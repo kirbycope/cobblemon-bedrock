@@ -7,83 +7,83 @@
 				"right_arm": {
 					"rotation": [
 						0,
-						0,
-						0
+						"12*math.sin(q.anim_time*90*0-70-70-40)",
+						"-35+ 2*math.sin(q.anim_time*90*0*2-45-90)"
 					]
 				},
 				"right_hand": {
 					"rotation": [
 						0,
 						0,
-						0
+						"12.5+ 2*math.sin(q.anim_time*90*0*2-45-90-90)"
 					]
 				},
 				"right_hand_bend": {
 					"rotation": [
 						0,
 						0,
-						0
+						"10+ 8*math.sin(q.anim_time*90*0*2-45-90-90-90)"
 					]
 				},
 				"left_arm": {
 					"rotation": [
-						0,
-						0,
-						0
+						"6*math.sin(q.anim_time*90*0*2)*0",
+						"12*math.sin(q.anim_time*90*0-70-70-35)",
+						"35- 2*math.sin(q.anim_time*90*0*2-90)"
 					]
 				},
 				"left_hand": {
 					"rotation": [
 						0,
 						0,
-						0
+						"-12.5- 4*math.sin(q.anim_time*90*0*2-90-90)"
 					]
 				},
 				"left_hand_bend": {
 					"rotation": [
 						0,
 						0,
-						0
+						"-10- 8*math.sin(q.anim_time*90*0*2-90-90-90)"
 					]
 				},
 				"frill_back_bend": {
 					"rotation": [
-						0,
+						"5+ 2*math.sin(q.anim_time*90*0*2)",
 						0,
 						0
 					]
 				},
 				"frill_back_end": {
 					"rotation": [
-						0,
+						"12.5+ 10*math.sin(q.anim_time*90*0*2-90-90)",
 						0,
 						0
 					]
 				},
 				"frill_left_bend": {
 					"rotation": [
-						0,
+						"5+math.sin(q.anim_time*90*0*2)*2",
 						0,
 						0
 					]
 				},
 				"frill_left_end": {
 					"rotation": [
-						0,
+						"-12.5+ math.sin(q.anim_time*90*0*2-90-90)*10",
 						0,
 						0
 					]
 				},
 				"frill_right_bend": {
 					"rotation": [
-						0,
+						"5+ 2*math.sin(q.anim_time*90*0*2)",
 						0,
 						0
 					]
 				},
 				"frill_right_end": {
 					"rotation": [
-						0,
+						"12.5+ 10*math.sin(q.anim_time*90*0*2-90-90)",
 						0,
 						0
 					]
@@ -104,96 +104,96 @@
 				},
 				"frill_left_bend2": {
 					"rotation": [
-						0,
+						"-5+math.sin(q.anim_time*90*0*2-90)*4",
 						0,
 						0
 					]
 				},
 				"frill_left_end2": {
 					"rotation": [
-						0,
+						"-5 +math.sin(q.anim_time*90*0*2-90-90-90)*12",
 						0,
 						0
 					]
 				},
 				"frill_right_bend2": {
 					"rotation": [
-						0,
+						"5+ 4*math.sin(q.anim_time*90*0*2-90)",
 						0,
 						0
 					]
 				},
 				"frill_right_end2": {
 					"rotation": [
-						0,
+						"5+12*math.sin(q.anim_time*90*0*2-90-90-90)",
 						0,
 						0
 					]
 				},
 				"frill_back_bend2": {
 					"rotation": [
-						0,
+						"5+math.sin(q.anim_time*90*0*2-90)*4",
 						0,
 						0
 					]
 				},
 				"frill_back_end2": {
 					"rotation": [
-						0,
+						"5+ 12*math.sin(q.anim_time*90*0*2-90-90-90)",
 						0,
 						0
 					]
 				},
 				"body": {
 					"position": [
-						0,
-						0,
-						0
+						"math.sin(q.anim_time*90*0)*0.3",
+						"0.075*math.sin(q.anim_time*90*0)+ 0.15*math.sin(q.anim_time*90*0*2)",
+						"math.sin(q.anim_time*90*0+90)*0.1+ math.sin(q.anim_time*90*0*2+90)*0.2"
 					]
 				},
 				"frill_back": {
 					"rotation": [
 						0,
-						0,
+						"12*math.sin(q.anim_time*90*0-70-70)",
 						0
 					]
 				},
 				"frill_left": {
 					"rotation": [
 						0,
-						0,
+						"12*math.sin(q.anim_time*90*0-70-65)",
 						0
 					]
 				},
 				"frill_right": {
 					"rotation": [
 						0,
-						0,
+						"12*math.sin(q.anim_time*90*0-70-72)",
 						0
 					]
 				},
 				"neck": {
 					"rotation": [
-						0,
-						0,
-						0
+						"1*math.sin(q.anim_time*90*0-90)+ 1*math.sin(q.anim_time*90*0*2-60)",
+						"6*math.sin(q.anim_time*90*0-70)",
+						"1*math.sin(q.anim_time*90*0-0)+ 2*math.sin(q.anim_time*90*0+90)"
 					]
 				},
 				"head": {
 					"rotation": [
-						0,
-						0,
-						0
+						"1.5*math.sin(q.anim_time*90*0)+ 1.5*math.sin(q.anim_time*90*0*2)",
+						"4*math.sin(q.anim_time*90*0-50)",
+						"1*math.sin(q.anim_time*90*0-80)"
 					],
 					"position": [
 						0,
-						0,
+						"0.075*math.sin(q.anim_time*90*0-90)+ 0.15*math.sin(q.anim_time*90*0*2-90)",
 						0
 					],
 					"scale": [
-						0,
-						0,
-						0
+						"1 -0.0125*math.sin(q.anim_time*90*0-130) -0.025*math.sin(q.anim_time*90*0*2-130)",
+						"1 +0.0125*math.sin(q.anim_time*90*0-130) +0.0125/2*math.sin(q.anim_time*90*0*2-130)",
+						"1 -0.0125*math.sin(q.anim_time*90*0-130) -0.025*math.sin(q.anim_time*90*0*2-130)"
 					]
 				}
 			}
@@ -208,16 +208,16 @@
 						0
 					],
 					"position": [
-						0,
-						0,
-						0
+						"0.05*math.sin(q.anim_time*90/2*0) +0.2*math.sin(q.anim_time*90*0)",
+						"0.1*math.sin(q.anim_time*90*0) +0.3*math.sin(q.anim_time*90*0*2)",
+						"0.05*math.sin(q.anim_time*90/2*0-160) +0.2*math.sin(q.anim_time*90*0-80)"
 					]
 				},
 				"neck": {
 					"rotation": [
-						0,
-						0,
-						0
+						"1*math.sin(q.anim_time*90*0-35)+ 1*math.sin(q.anim_time*90*0*2-45)",
+						"math.sin(q.anim_time*90*0-90)*3",
+						"math.sin(q.anim_time*90*0-180)"
 					],
 					"position": [
 						0,
@@ -226,90 +226,90 @@
 					],
 					"scale": [
 						1,
-						0,
+						"1 + math.sin(q.anim_time*90*0*2+90+90)*0.075",
 						1
 					]
 				},
 				"frill_right_bend": {
 					"rotation": [
-						0,
+						"7.5+ 2*math.sin(q.anim_time*90*0-35+25-90)+ 13*math.sin(q.anim_time*90*0*2-45+25-90)",
 						0,
 						0
 					]
 				},
 				"frill_right_bend2": {
 					"rotation": [
-						0,
+						"-5+15*math.sin(q.anim_time*90*0*2-90+25-90)",
 						0,
 						0
 					]
 				},
 				"frill_right_end": {
 					"rotation": [
-						0,
+						"17*math.sin(q.anim_time*90*0*2-90-90+25-90)",
 						0,
 						0
 					]
 				},
 				"frill_right_end2": {
 					"rotation": [
-						0,
+						"24*math.sin(q.anim_time*90*0*2-90-90-90)",
 						0,
 						0
 					]
 				},
 				"frill_back_bend": {
 					"rotation": [
-						0,
+						"5+ 2*math.sin(q.anim_time*90*0-35+25-90)+ 13*math.sin(q.anim_time*90*0*2-45+25-90)",
 						0,
 						0
 					]
 				},
 				"frill_back_bend2": {
 					"rotation": [
-						0,
+						"5+15*math.sin(q.anim_time*90*0*2-90-25-90)",
 						0,
 						0
 					]
 				},
 				"frill_back_end": {
 					"rotation": [
-						0,
+						"17*math.sin(q.anim_time*90*0*2-90-90-25-90)",
 						0,
 						0
 					]
 				},
 				"frill_back_end2": {
 					"rotation": [
-						0,
+						"24*math.sin(q.anim_time*90*0*2-90-90-25-90)",
 						0,
 						0
 					]
 				},
 				"frill_left_bend": {
 					"rotation": [
-						0,
+						"-7.5- 2*math.sin(q.anim_time*90*0-35-90)- 13*math.sin(q.anim_time*90*0*2-45-90)",
 						0,
 						0
 					]
 				},
 				"frill_left_bend2": {
 					"rotation": [
-						0,
+						"5-15*math.sin(q.anim_time*90*0*2-90-90)",
 						0,
 						0
 					]
 				},
 				"frill_left_end": {
 					"rotation": [
-						0,
+						"5-15*math.sin(q.anim_time*90*0*2-90-90-90)",
 						0,
 						0
 					]
 				},
 				"frill_left_end2": {
 					"rotation": [
-						0,
+						"-24*math.sin(q.anim_time*90*0*2-90-90-90)",
 						0,
 						0
 					]
@@ -318,59 +318,59 @@
 					"rotation": [
 						0,
 						0,
-						0
+						"35- 2*math.sin(q.anim_time*90*0+24-90)- 14*math.sin(q.anim_time*90*0*2+24-90)"
 					]
 				},
 				"left_hand": {
 					"rotation": [
 						0,
 						0,
-						0
+						"0- 20*math.sin(q.anim_time*90*0*2-90+24-90)"
 					]
 				},
 				"left_hand_bend": {
 					"rotation": [
 						0,
 						0,
-						0
+						"0- 28*math.sin(q.anim_time*90*0*2-90-90+24-90)"
 					]
 				},
 				"right_arm": {
 					"rotation": [
 						0,
 						0,
-						0
+						"-35+ 2*math.sin(q.anim_time*90*0+24-90)+ 14*math.sin(q.anim_time*90*0*2+24-90)"
 					]
 				},
 				"right_hand": {
 					"rotation": [
 						0,
 						0,
-						0
+						"0+ 20*math.sin(q.anim_time*90*0*2-90+24-90)"
 					]
 				},
 				"right_hand_bend": {
 					"rotation": [
 						0,
 						0,
-						0
+						"0+ 28*math.sin(q.anim_time*90*0*2-90-90+24-90)"
 					]
 				},
 				"head": {
 					"rotation": [
-						0,
-						0,
-						0
+						"-27.5+ 1*math.sin(q.anim_time*90*0-35+90-180)+ 2*math.sin(q.anim_time*90*0*2-45+90-180)",
+						"-math.sin(q.anim_time*90*0+90)*3",
+						"math.sin(q.anim_time*90*0-90)*1"
 					],
 					"position": [
 						0,
-						0,
+						"0.1*math.sin(q.anim_time*90*0-90) +0.22*math.sin(q.anim_time*90*0*2-90)",
 						0
 					],
 					"scale": [
-						0,
-						0,
-						0
+						"-0.0125*math.sin(q.anim_time*90*0*2-120)+1",
+						"0.025*math.sin(q.anim_time*90*0*2-120)+1",
+						"-0.0125*math.sin(q.anim_time*90*0*2-120)+1"
 					]
 				}
 			}
