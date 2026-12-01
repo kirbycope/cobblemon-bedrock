@@ -229,7 +229,9 @@ despawns it in the wrong weather; `Dimension.getWeather()` answered Clear well i
 
 Cobblemon's Blockbench exports carry things Bedrock's content log rejects (a `geckolib_format_version`
 key, `NaN` and unary `+` in Molang, animation names with spaces or parentheses, catmullrom keyframes on
-Molang values, models named `geometry.unknown`, Cobblemon-only queries such as `q.r.velocity_y`), so the
+Molang values, models named `geometry.unknown`, Cobblemon-only queries such as `q.r.velocity_y`, variables nothing
+sets such as Frillish's `sf`, which read 0 as Cobblemon's runtime reads them, and the rest of the expression stays,
+rather than the channel dropping to 0, which hid Frillish's head; `tools/test_fix_molang.py`), so the
 port fixes them after copying and names each model after its file. `python port.py --fix` runs only those fixes and regenerates the animation
 controllers and client entities, without downloading anything. It keeps what a full run makes once for each copy of the models, the spread layers, the held item quads and the portraits, so a change to any of those needs a full run, and it spreads again the folders it copies afresh every time (the Poke Balls, NPCs, fossils and gilded chest); run on packs it has just made, it changes nothing but the version.
 

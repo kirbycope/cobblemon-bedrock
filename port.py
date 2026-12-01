@@ -1061,10 +1061,12 @@ def fix_molang(expr):
     expr = re.sub(r"\)\s*(?=\d)", ")*", expr)
     # math.clamp with only a minimum is math.max
     expr = re.sub(r"math\.clamp\(([^(),]*(?:\([^()]*\)[^(),]*)*),([^(),]*)\)", r"math.max(\1,\2)", expr)
-    # an identifier that is neither a namespace nor a function is a test-only variable (walk, run)
-    # (a quoted name is no identifier: q.property('cobblemon:tail') in Slowpoke's generated pose)
-    for tok in re.findall(r"(?<![\w.])([A-Za-z_]\w*)(?![\w.(])", re.sub(r"'[^']*'", "''", expr)):
-        if tok not in MOLANG_KNOWN: return None
+    # an identifier that is neither a namespace nor a function is a variable nothing sets (Frillish's sf and sf2,
+    # Clamperl's speed, the test clips' walk and run), which Cobblemon's runtime reads as 0 and the rest of the
+    # expression stays; dropping it zeroed the whole channel, and a scale of 0 hid Frillish's head and flattened its
+    # neck (a quoted name is no identifier: q.property('cobblemon:tail') in Slowpoke's generated pose)
+    for tok in set(re.findall(r"(?<![\w.])([A-Za-z_]\w*)(?![\w.(])", re.sub(r"'[^']*'", "''", expr))):
+        if tok not in MOLANG_KNOWN: expr = re.sub(rf"(?<![\w.']){tok}(?![\w.('])", "0", expr)
     # a query only Cobblemon answers (q.r.velocity_y(0), q.r.yaw_change, q.input_up) reads 0, as on a still mount, and
     # the rest of the expression stays: dropping it zeroed its constants too (Gyarados' ride clips lost the body's 12.5
     # lift and every coil, so ridden it stood as a straight column)
