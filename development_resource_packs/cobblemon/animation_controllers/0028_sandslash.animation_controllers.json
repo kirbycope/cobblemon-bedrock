@@ -7,7 +7,7 @@
                 "standing": {
                     "animations": [
                         {
-                            "sandslash_alolan__ground_idle": "1 - (v.primary_w ?? 0)"
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
                         },
                         {
                             "pose_standing": "1 - (v.primary_w ?? 0)"
@@ -15,10 +15,26 @@
                     ],
                     "transitions": [
                         {
-                            "walk": "v.pose == 1"
+                            "sleep": "v.pose == 1"
                         },
                         {
-                            "sleep": "v.pose == 2"
+                            "walk": "v.pose == 2"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "sleep": {
+                    "animations": [
+                        {
+                            "sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose == 0"
+                        },
+                        {
+                            "walk": "v.pose == 2"
                         }
                     ],
                     "blend_transition": 0.5
@@ -26,7 +42,7 @@
                 "walk": {
                     "animations": [
                         {
-                            "sandslash_alolan__ground_walk": "1 - (v.primary_w ?? 0)"
+                            "ground_walk": "1 - (v.primary_w ?? 0)"
                         },
                         {
                             "pose_walk": "1 - (v.primary_w ?? 0)"
@@ -37,7 +53,63 @@
                             "standing": "v.pose == 0"
                         },
                         {
-                            "sleep": "v.pose == 2"
+                            "sleep": "v.pose == 1"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "standing": "v.pose == 0"
+                        },
+                        {
+                            "sleep": "v.pose == 1"
+                        },
+                        {
+                            "walk": "v.pose == 2"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.sandslash.pose_alolan": {
+            "initial_state": "spawn",
+            "states": {
+                "standing": {
+                    "animations": [
+                        {
+                            "sandslash_alolan__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "alolan_pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "walk": "v.pose_alolan == 1"
+                        },
+                        {
+                            "sleep": "v.pose_alolan == 2"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walk": {
+                    "animations": [
+                        {
+                            "sandslash_alolan__ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "alolan_pose_walk": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_alolan == 0"
+                        },
+                        {
+                            "sleep": "v.pose_alolan == 2"
                         }
                     ],
                     "blend_transition": 0.5
@@ -50,10 +122,10 @@
                     ],
                     "transitions": [
                         {
-                            "standing": "v.pose == 0"
+                            "standing": "v.pose_alolan == 0"
                         },
                         {
-                            "walk": "v.pose == 1"
+                            "walk": "v.pose_alolan == 1"
                         }
                     ],
                     "blend_transition": 0.5
@@ -61,13 +133,13 @@
                 "spawn": {
                     "transitions": [
                         {
-                            "standing": "v.pose == 0"
+                            "standing": "v.pose_alolan == 0"
                         },
                         {
-                            "walk": "v.pose == 1"
+                            "walk": "v.pose_alolan == 1"
                         },
                         {
-                            "sleep": "v.pose == 2"
+                            "sleep": "v.pose_alolan == 2"
                         }
                     ]
                 }

@@ -505,15 +505,37 @@ def kotlin_poses(path):
     return {"source": os.path.relpath(path, JAVA).replace("\\", "/"), "poses": poses, "parts": [], "root": bones.get("rootPart")} if poses else None
 
 
+REGIONAL_FORMS = ("alolan", "galarian", "hisuian", "paldean")
+
+
 def poser(pokemon):
     """A Pokemon's poses from its JSON poser or its Kotlin model, or None. pokemon is the folder name, 0004_charmander."""
     name = pokemon.split("_", 1)[1]
     folder = f"{POSERS}/{pokemon}"
-    if os.path.isdir(folder):
-        found = json_poses(folder, name)
-        if found: return found
     path = kotlin_model(name)
+    if os.path.isdir(folder):
+        # a regional form's poser (avalugg_hisuian.json) does not pose the base form when a Kotlin model does
+        # (AvaluggModel.kt): its bones and clips are the other geometry's, and the base Avalugg stood splayed in it
+        stems = [os.path.basename(f)[:-len(".json")] for f in glob.glob(f"{folder}/*.json")]
+        regional_only = stems and name not in stems and all(s.rsplit("_", 1)[-1] in REGIONAL_FORMS for s in stems)
+        found = None if regional_only and path else json_poses(folder, name)
+        if found: return found
     return kotlin_poses(path) if path else None
+
+
+def regional_posers(pokemon):
+    """[(form, poses)] for the regional forms poser() passed over for the base form's Kotlin model, each posed by its
+    own JSON poser (the Hisuian Avalugg by avalugg_hisuian.json: on AvaluggModel.kt's clips its legs splay)."""
+    name = pokemon.split("_", 1)[1]
+    base = poser(pokemon)
+    if not base or not base["source"].endswith(".kt"): return []
+    out = []
+    for path in sorted(glob.glob(f"{POSERS}/{pokemon}/{name}_*.json")):
+        form = os.path.basename(path)[len(name) + 1:-len(".json")]
+        if form not in REGIONAL_FORMS: continue
+        found = json_poses(os.path.dirname(path), f"{name}_{form}")
+        if found: out.append((form, found))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -632,15 +654,17 @@ def state_name(name, used):
     return out
 
 
-def to_bedrock(pokemon, found, animation_ids, model_bones, flier, has_look, ambient=None, rides=(), seat_shift=None):
+def to_bedrock(pokemon, found, animation_ids, model_bones, flier, has_look, ambient=None, rides=(), seat_shift=None, form=""):
     """What the pack needs for one Pokemon's poses:
       pre_animation   Molang setting v.pose_type and v.pose, the index of the first suitable pose
+                      (a regional form's plan, form="hisuian", sets v.pose_hisuian and names its clips hisuian_pose_*)
       states          the pose controller's states, one per pose an entity in the world can take
       keys            short animation keys the client entity must map, {key: animation id}
       animations      generated animations for the procedural parts, {id: animation}
       report          what could not be carried, for the audit
     """
     name = pokemon.split("_", 1)[1]
+    tag, var = (f"{form}_", f"v.pose_{form}") if form else ("", "v.pose")
     poses_ = world_poses(found)
     keys, generated, report, states, used = {}, {}, [], {}, set()
     names = [state_name(p["name"], used) for _, p in poses_]
@@ -714,21 +738,21 @@ def to_bedrock(pokemon, found, animation_ids, model_bones, flier, has_look, ambi
         for b in missing:
             report.append(f"{pose['name']}: no bone {b}"); del bones[b]
         if bones:
-            gid = f"animation.{pokemon}.pose_{state}"
+            gid = f"animation.{pokemon}.{tag}pose_{state}"
             generated[gid] = {"loop": True, "bones": bones}
-            keys[f"pose_{state}"] = gid
-            clips.append(f"pose_{state}")
+            keys[f"{tag}pose_{state}"] = gid
+            clips.append(f"{tag}pose_{state}")
         # while a primary clip plays (an attack, a faint: cobblemon:primary, set by scripts/main.js) the pose's own clips
         # fade out as it fades in, the two weights summing to one as Cobblemon's PrimaryAnimation has them (v.primary_w,
         # port.py's add_primary_controllers; 0 for a species with no primary clips)
         clips = [{c: "1 - (v.primary_w ?? 0)"} if isinstance(c, str) else {k: f"({v}) * (1 - (v.primary_w ?? 0))" for k, v in c.items()} for c in clips]
-        others = [{other: f"v.pose == {j}"} for j, other in enumerate(names) if other != state]
+        others = [{other: f"{var} == {j}"} for j, other in enumerate(names) if other != state]
         # a pose whose clips Cobblemon lacks plays nothing; Bedrock wants no animations key rather than an empty one
         states[state] = {**({"animations": clips} if clips else {}), "transitions": others, "blend_transition": round(min(pose.get("blend", 0.5), 1.0), 2)}
         effects = [e for c in clips for e in (ambient or {}).get(c if isinstance(c, str) else next(iter(c)), [])]
         if effects: states[state]["particle_effects"] = effects
     # Bedrock does not run the initial state's entry effects, so a throwaway first state hands over
-    states["spawn"] = {"transitions": [{s: f"v.pose == {j}"} for j, s in enumerate(names)]}
+    states["spawn"] = {"transitions": [{s: f"{var} == {j}"} for j, s in enumerate(names)]}
     choice = "0"
     for j in reversed(range(len(poses_))):
         pose = poses_[j][1]
@@ -736,6 +760,6 @@ def to_bedrock(pokemon, found, animation_ids, model_bones, flier, has_look, ambi
         cond = pose["condition"]
         test = f"({types})" + ("" if cond in ("1", "") else f" && ({cond})")
         choice = f"({test}) ? {j} : ({choice})"
-    pre = [pose_type_molang(flier, rides), f"v.pose = {choice};"]
+    pre = [pose_type_molang(flier, rides), f"{var} = {choice};"]
     # each Pokemon rolls once for the clips Cobblemon picks at random
     return {"initialize": ["v.clip_roll = math.random(0, 1);"], "pre_animation": pre, "states": states, "keys": keys, "animations": generated, "report": report, "names": names}

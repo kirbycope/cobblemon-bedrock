@@ -482,12 +482,18 @@
                 ],
                 "pre_animation": [
                     "v.moving = (q.ground_speed > 0.5 || math.abs(q.vertical_speed) > 0.5); v.pose_want = q.property('cobblemon:shoulder') > 0 ? 6 + q.property('cobblemon:shoulder') : (q.is_riding ? 0 : (q.is_sleeping ? 2 : (q.property('cobblemon:submerged') ? (v.moving ? 6 : 5) : (((0) && !q.is_on_ground && !q.is_in_water) ? (v.moving ? 4 : 3) : (v.moving ? 1 : 0))))); v.pose_hold = v.pose_want == (v.pose_next ?? -1) ? (v.pose_hold ?? 0) + q.delta_time : 0; v.pose_next = v.pose_want; v.pose_type = (v.pose_hold >= 0.2 || !(v.pose_set ?? 0)) ? v.pose_want : v.pose_type; v.pose_set = 1;",
-                    "v.pose = ((v.pose_type == 0)) ? 0 : (((v.pose_type == 1)) ? 1 : (((v.pose_type == 2)) ? 2 : (0)));",
+                    "v.pose = ((v.pose_type == 0 || v.pose_type == 3 || v.pose_type == 5)) ? 0 : (((v.pose_type == 2)) ? 1 : (((v.pose_type == 1 || v.pose_type == 4 || v.pose_type == 6)) ? 2 : (0)));",
+                    "v.pose_alolan = ((v.pose_type == 0)) ? 0 : (((v.pose_type == 1)) ? 1 : (((v.pose_type == 2)) ? 2 : (0)));",
                     "v.evo_t = q.property('cobblemon:evolving') ? (v.evo_t ?? 0) + q.delta_time : 0;",
                     "v.evo_glow = (v.evo_t > 5.25 && v.evo_t < 10.33) ? math.clamp(math.min(v.evo_t - 5.25, 10.33 - v.evo_t) / 0.25, 0, 0.85) : 0;"
                 ],
                 "animate": [
-                    "pose",
+                    {
+                        "pose": "!((q.variant == 2 || q.variant == 3))"
+                    },
+                    {
+                        "pose_alolan": "q.variant == 2 || q.variant == 3"
+                    },
                     "blink_quirk",
                     {
                         "evolution": "q.property('cobblemon:evolving')"
@@ -513,12 +519,15 @@
                 "annoyed": "animation.sandslash.annoyed",
                 "happy": "animation.sandslash.happy",
                 "hurt": "animation.sandslash.hurt",
-                "sandslash_alolan__ground_idle": "animation.sandslash_alolan.ground_idle",
                 "pose_standing": "animation.0028_sandslash.pose_standing",
-                "sandslash_alolan__ground_walk": "animation.sandslash_alolan.ground_walk",
                 "pose_walk": "animation.0028_sandslash.pose_walk",
+                "evolution": "animation.0028_sandslash.evolution",
+                "sandslash_alolan__ground_idle": "animation.sandslash_alolan.ground_idle",
+                "alolan_pose_standing": "animation.0028_sandslash.alolan_pose_standing",
+                "sandslash_alolan__ground_walk": "animation.sandslash_alolan.ground_walk",
+                "alolan_pose_walk": "animation.0028_sandslash.alolan_pose_walk",
                 "sandslash_alolan__sleep": "animation.sandslash_alolan.sleep",
-                "evolution": "animation.0028_sandslash.evolution"
+                "pose_alolan": "controller.animation.sandslash.pose_alolan"
             },
             "render_controllers": [
                 "controller.render.sandslash",
