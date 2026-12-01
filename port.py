@@ -1326,6 +1326,17 @@ def pose_plan(pokemon, pokemonName):
                                 client_ambient(pokemon, pokemonName), rides=ride_behaviours(species_for(pokemon) or {}),
                                 seat_shift=lambda pose: ride_poses.setdefault(pokemon, []).append(pose) or seat_shift(pokemon, pose))
         plan["source"] = found["source"]
+        # a regional form posed by its own poser gets its own controller, run while the entity shows that form's model
+        plan["forms"] = []
+        for form, regional in poses.regional_posers(pokemon):
+            path = f"{modelsBedrock}/{pokemon}/{pokemonName}_{form}.geo.json"
+            variants = [i for i, v in enumerate(resolver_variations(pokemon)) if v["model"] == f"{pokemonName}_{form}"]
+            if not os.path.exists(path) or not variants or not poses.world_poses(regional): continue
+            with open(path, encoding="utf-8") as file: bones = {b["name"] for g in json.load(file).get("minecraft:geometry", []) for b in g.get("bones", [])}
+            sub = poses.to_bedrock(pokemon, regional, animation_ids(), bones, flier, "head" in bones, client_ambient(pokemon, pokemonName),
+                                   rides=ride_behaviours(species_for(pokemon) or {}), form=form)
+            sub.update(form=form, source=regional["source"], test=" || ".join(f"q.variant == {i}" for i in variants))
+            plan["forms"].append(sub)
     pose_plans[pokemon] = plan
     return plan
 
@@ -2059,17 +2070,22 @@ def create_animation_controllers():
         if plan:
             # Cobblemon's own poses: one state per pose, chosen as its PosableModel chooses them
             controllers = {f"controller.animation.{pokemonName}.pose": {"initial_state": "spawn", "states": plan["states"]}}
+            generated_animations = dict(plan["animations"])
+            for sub in plan["forms"]:
+                controllers[f"controller.animation.{pokemonName}.pose_{sub['form']}"] = {"initial_state": "spawn", "states": sub["states"]}
+                generated_animations.update(sub["animations"])
             generated = f"{animationsBedrock}/{pokemon}/poses.animation.json"
-            if plan["animations"]:
+            if generated_animations:
                 os.makedirs(f"{animationsBedrock}/{pokemon}", exist_ok=True)
-                content = json.loads(json.dumps({"format_version": "1.8.0", "animations": plan["animations"]}))
+                content = json.loads(json.dumps({"format_version": "1.8.0", "animations": generated_animations}))
                 # left alone when nothing changed: a full run's separate_model_layers rewrites it in its own layout, and
                 # a --fix run, where that pass skips the models it spread before, would otherwise put it back
                 same = os.path.exists(generated) and json.load(open(generated, encoding="utf-8")) == content
                 if not same:
                     with open(generated, "w", encoding="utf-8") as file: file.write(json.dumps(content, indent=1))
             elif os.path.exists(generated): os.remove(generated)   # Bedrock rejects an empty animations list
-            report[pokemon] = {"source": plan["source"], "poses": plan["names"], "issues": plan["report"]}
+            report[pokemon] = {"source": plan["source"], "poses": plan["names"], "issues": plan["report"],
+                               **({"forms": {s["form"]: {"source": s["source"], "poses": s["names"], "issues": s["report"]} for s in plan["forms"]}} if plan["forms"] else {})}
             add_quirk_controllers(controllers, pokemonName, names)
             with open(f"{animationControllersBedrock}/{pokemon}.animation_controllers.json", "w") as file:
                 file.write(json.dumps({"format_version": "1.10.0", "animation_controllers": controllers}, indent=4))
@@ -2943,7 +2959,18 @@ def create_client_entities():
         if plan:
             # the pose controller picks the pose each frame and plays the look inside the poses that have it
             animations.update(plan["keys"])
-            scripts = {"initialize": plan["initialize"], "pre_animation": plan["pre_animation"], "animate": [a for a in animate if a != "look_at_target"]}
+            animate = [a for a in animate if a != "look_at_target"]
+            pre = list(plan["pre_animation"])
+            if plan["forms"]:
+                # one pose controller per model: the base form's while no regional form's model is showing
+                regional = " || ".join(f"({s['test']})" for s in plan["forms"])
+                at = animate.index("pose")
+                animate[at:at + 1] = [{"pose": f"!({regional})"}] + [{f"pose_{s['form']}": s["test"]} for s in plan["forms"]]
+                for s in plan["forms"]:
+                    animations.update(s["keys"])
+                    animations[f"pose_{s['form']}"] = f"controller.animation.{pokemonName}.pose_{s['form']}"
+                    pre += s["pre_animation"][1:]   # its v.pose_<form>; v.pose_type is the base plan's, the same Molang
+            scripts = {"initialize": plan["initialize"], "pre_animation": pre, "animate": animate}
         entity = {
             "format_version": "1.10.0",
             "minecraft:client_entity": {
