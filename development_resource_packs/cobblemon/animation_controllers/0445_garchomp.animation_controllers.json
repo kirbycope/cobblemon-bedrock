@@ -1521,6 +1521,143 @@
                 }
             }
         },
+        "controller.animation.garchomp.pose_mega_z": {
+            "initial_state": "spawn",
+            "states": {
+                "standing": {
+                    "animations": [
+                        {
+                            "garchomp_mega_z__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega_z == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega_z == 2"
+                        },
+                        {
+                            "hover": "v.pose_mega_z == 3"
+                        },
+                        {
+                            "fly": "v.pose_mega_z == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "garchomp_mega_z__battle_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega_z == 0"
+                        },
+                        {
+                            "walking": "v.pose_mega_z == 2"
+                        },
+                        {
+                            "hover": "v.pose_mega_z == 3"
+                        },
+                        {
+                            "fly": "v.pose_mega_z == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "garchomp_mega_z__air_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_z_pose_walking": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega_z == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega_z == 1"
+                        },
+                        {
+                            "hover": "v.pose_mega_z == 3"
+                        },
+                        {
+                            "fly": "v.pose_mega_z == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "hover": {
+                    "animations": [
+                        {
+                            "garchomp_mega_z__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega_z == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega_z == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega_z == 2"
+                        },
+                        {
+                            "fly": "v.pose_mega_z == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "fly": {
+                    "animations": [
+                        {
+                            "garchomp_mega_z__air_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega_z == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega_z == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega_z == 2"
+                        },
+                        {
+                            "hover": "v.pose_mega_z == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega_z == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega_z == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega_z == 2"
+                        },
+                        {
+                            "hover": "v.pose_mega_z == 3"
+                        },
+                        {
+                            "fly": "v.pose_mega_z == 4"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.garchomp.quirk": {
             "initial_state": "wait",
             "states": {

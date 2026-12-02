@@ -248,6 +248,247 @@
                 }
             }
         },
+        "controller.animation.scolipede.pose_mega": {
+            "initial_state": "spawn",
+            "states": {
+                "standing": {
+                    "animations": [
+                        {
+                            "scolipede_mega__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "in_air": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        },
+                        {
+                            "battle_sleep": "v.pose_mega == 4"
+                        },
+                        {
+                            "walk": "v.pose_mega == 5"
+                        },
+                        {
+                            "run": "v.pose_mega == 6"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "scolipede_mega__battle_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "in_air": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        },
+                        {
+                            "battle_sleep": "v.pose_mega == 4"
+                        },
+                        {
+                            "walk": "v.pose_mega == 5"
+                        },
+                        {
+                            "run": "v.pose_mega == 6"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "in_air": {
+                    "animations": [
+                        {
+                            "scolipede_mega__ride_jump": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_in_air": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        },
+                        {
+                            "battle_sleep": "v.pose_mega == 4"
+                        },
+                        {
+                            "walk": "v.pose_mega == 5"
+                        },
+                        {
+                            "run": "v.pose_mega == 6"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "sleep": {
+                    "animations": [
+                        {
+                            "scolipede_mega__sleep_wild": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "in_air": "v.pose_mega == 2"
+                        },
+                        {
+                            "battle_sleep": "v.pose_mega == 4"
+                        },
+                        {
+                            "walk": "v.pose_mega == 5"
+                        },
+                        {
+                            "run": "v.pose_mega == 6"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "battle_sleep": {
+                    "animations": [
+                        {
+                            "scolipede_mega__sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "in_air": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        },
+                        {
+                            "walk": "v.pose_mega == 5"
+                        },
+                        {
+                            "run": "v.pose_mega == 6"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walk": {
+                    "animations": [
+                        {
+                            "scolipede_mega__ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_walk": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "in_air": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        },
+                        {
+                            "battle_sleep": "v.pose_mega == 4"
+                        },
+                        {
+                            "run": "v.pose_mega == 6"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "run": {
+                    "animations": [
+                        {
+                            "scolipede_mega__ground_run": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_run": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "in_air": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        },
+                        {
+                            "battle_sleep": "v.pose_mega == 4"
+                        },
+                        {
+                            "walk": "v.pose_mega == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "in_air": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        },
+                        {
+                            "battle_sleep": "v.pose_mega == 4"
+                        },
+                        {
+                            "walk": "v.pose_mega == 5"
+                        },
+                        {
+                            "run": "v.pose_mega == 6"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.scolipede.quirk": {
             "initial_state": "wait",
             "states": {

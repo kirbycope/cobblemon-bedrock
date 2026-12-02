@@ -20,11 +20,20 @@
                 "emissive_2_0": "textures/entity/0678_meowstic/meowstic_female_emissive__glow__meowstic_female",
                 "v3": "textures/entity/0678_meowstic/meowstic_female_shiny",
                 "emissive_3_0": "textures/entity/0678_meowstic/meowstic_female_emissive__glow__meowstic_female_shiny",
+                "v4": "textures/entity/0678_meowstic/meowstic_mega",
+                "emissive_4_0": "textures/entity/0678_meowstic/meowstic_mega_emissive__glow__meowstic_mega",
+                "v5": "textures/entity/0678_meowstic/meowstic_mega_shiny",
+                "emissive_5_0": "textures/entity/0678_meowstic/meowstic_mega_emissive__glow__meowstic_mega_shiny",
+                "v6": "textures/entity/0678_meowstic/meowstic_mega",
+                "emissive_6_0": "textures/entity/0678_meowstic/meowstic_mega_emissive__glow__meowstic_mega",
+                "v7": "textures/entity/0678_meowstic/meowstic_mega_shiny",
+                "emissive_7_0": "textures/entity/0678_meowstic/meowstic_mega_emissive__glow__meowstic_mega_shiny",
                 "alpha_eyes": "textures/entity/0678_meowstic/meowstic_male_alpha"
             },
             "geometry": {
                 "g_meowstic_male": "geometry.meowstic_male",
-                "g_meowstic_female": "geometry.meowstic_female"
+                "g_meowstic_female": "geometry.meowstic_female",
+                "g_meowstic_mega": "geometry.meowstic_mega"
             },
             "scripts": {
                 "initialize": [
@@ -33,11 +42,17 @@
                 "pre_animation": [
                     "v.moving = (q.ground_speed > 0.5 || math.abs(q.vertical_speed) > 0.5); v.pose_want = q.property('cobblemon:shoulder') > 0 ? 6 + q.property('cobblemon:shoulder') : (q.is_riding ? 0 : (q.is_sleeping ? 2 : (q.property('cobblemon:submerged') ? (v.moving ? 6 : 5) : (((0) && !q.is_on_ground && !q.is_in_water) ? (v.moving ? 4 : 3) : (v.moving ? 1 : 0))))); v.pose_hold = v.pose_want == (v.pose_next ?? -1) ? (v.pose_hold ?? 0) + q.delta_time : 0; v.pose_next = v.pose_want; v.pose_type = (v.pose_hold >= 0.2 || !(v.pose_set ?? 0)) ? v.pose_want : v.pose_type; v.pose_set = 1;",
                     "v.pose = ((v.pose_type == 0 || v.pose_type == 5)) ? 0 : (((v.pose_type == 1 || v.pose_type == 6)) ? 1 : (0));",
+                    "v.pose_mega = ((v.pose_type == 0 || v.pose_type == 5)) ? 0 : (((v.pose_type == 0 || v.pose_type == 3 || v.pose_type == 5) && (q.property('cobblemon:battle'))) ? 1 : (((v.pose_type == 1 || v.pose_type == 6)) ? 2 : (0)));",
                     "v.evo_t = q.property('cobblemon:evolving') ? (v.evo_t ?? 0) + q.delta_time : 0;",
                     "v.evo_glow = (v.evo_t > 5.25 && v.evo_t < 10.33) ? math.clamp(math.min(v.evo_t - 5.25, 10.33 - v.evo_t) / 0.25, 0, 0.85) : 0;"
                 ],
                 "animate": [
-                    "pose",
+                    {
+                        "pose": "!((q.variant == 4 || q.variant == 5 || q.variant == 6 || q.variant == 7))"
+                    },
+                    {
+                        "pose_mega": "q.variant == 4 || q.variant == 5 || q.variant == 6 || q.variant == 7"
+                    },
                     "blink_quirk",
                     {
                         "evolution": "q.property('cobblemon:evolving')"
@@ -63,6 +78,12 @@
                 "meowstic_male__ground_idle": "animation.meowstic_male.ground_idle",
                 "pose_standing": "animation.0678_meowstic.pose_standing",
                 "pose_walking": "animation.0678_meowstic.pose_walking",
+                "meowstic_mega__ground_idle": "animation.meowstic_mega.ground_idle",
+                "mega_pose_standing": "animation.0678_meowstic.mega_pose_standing",
+                "meowstic_mega__battle_idle": "animation.meowstic_mega.battle_idle",
+                "mega_pose_battle_standing": "animation.0678_meowstic.mega_pose_battle_standing",
+                "mega_pose_walking": "animation.0678_meowstic.mega_pose_walking",
+                "pose_mega": "controller.animation.meowstic.pose_mega",
                 "evolution": "animation.0678_meowstic.evolution"
             },
             "render_controllers": [

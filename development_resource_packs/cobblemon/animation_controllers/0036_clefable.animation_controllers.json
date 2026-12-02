@@ -73,6 +73,140 @@
                 }
             }
         },
+        "controller.animation.clefable.pose_mega": {
+            "initial_state": "spawn",
+            "states": {
+                "standing": {
+                    "animations": [
+                        {
+                            "clefable_mega__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "walking": "v.pose_mega == 1"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 2"
+                        },
+                        {
+                            "hover": "v.pose_mega == 3"
+                        },
+                        {
+                            "fly": "v.pose_mega == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "clefable_mega__ground_walk": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 2"
+                        },
+                        {
+                            "hover": "v.pose_mega == 3"
+                        },
+                        {
+                            "fly": "v.pose_mega == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "sleep": {
+                    "animations": [
+                        {
+                            "clefable_mega__sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "walking": "v.pose_mega == 1"
+                        },
+                        {
+                            "hover": "v.pose_mega == 3"
+                        },
+                        {
+                            "fly": "v.pose_mega == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "hover": {
+                    "animations": [
+                        {
+                            "clefable_mega__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "walking": "v.pose_mega == 1"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 2"
+                        },
+                        {
+                            "fly": "v.pose_mega == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "fly": {
+                    "animations": [
+                        {
+                            "clefable_mega__ground_walk": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "walking": "v.pose_mega == 1"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 2"
+                        },
+                        {
+                            "hover": "v.pose_mega == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "walking": "v.pose_mega == 1"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 2"
+                        },
+                        {
+                            "hover": "v.pose_mega == 3"
+                        },
+                        {
+                            "fly": "v.pose_mega == 4"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.clefable.blink": {
             "initial_state": "open",
             "states": {

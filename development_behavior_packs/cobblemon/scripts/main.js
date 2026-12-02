@@ -17,7 +17,9 @@ import { POT_LAYOUT } from "./pot_layout.js";
 import { POKEMON, MOVES, METRONOME_POOL, TYPES, BALLS, ABILITY_NAMES, ABILITY_DESC, MOVE_DESC, NATURES, TIME_RANGES } from "./data.js";
 import { SUMMARY_LAYOUT } from "./summary_layout.js";
 import { NPC_SCENES, NPC_BATTLER } from "./npc_dialogue.js";
-import { initStorageNpc, tickStorageNpc, sceneNext, sceneAction, tellStarterSkipped } from "./storage_npc.js";
+import { initStorageNpc, tickStorageNpc, sceneNext, sceneAction, tellStarterSkipped, parsePastureKey } from "./storage_npc.js";
+import { initPastureLoot, tickPastureLoot, rollPastureLootNear } from "./pasture_loot.js";
+import { initMega, canMega, megaEvolve, restoreMega } from "./mega.js";
 import { RCT_TRAINER_IDS, RCT_TRAINERS, RCT_INITIAL_CAP, RCT_SERIES_DATA, RCT_TEXT, RCT_LOOT, RCT_DIALOG, RCT_TYPES } from "./rct_trainers.js";
 import { GYM_ROLES, GYM_TRAINER_IDS, GYM_GEMS, GYM_BADGES, GYM_LEAGUE } from "./gyms.js";
 import { initRctWorld, trainerOf as rctTrainerOf, typeOf as rctTypeOf, rctName, rctLine, speak as rctSpeak, record as rctRecord, addRecord as rctAddRecord,
@@ -2572,6 +2574,7 @@ function paradoxStat(battle, f) {
 const NO_TRACE = new Set([...NO_SWAP, "flowergift", "forecast", "zenmode", "neutralizinggas"]);
 function enter(battle, f, other) {
     f.enteredTurn = battle.turn;
+    restoreMega(battle, f);   // one that Mega Evolved earlier in the battle comes back Mega (mega.js)
     alphaBoost(battle, f);
     if (f.entity && prop(f.entity, OWNER) !== undefined) (realBattle(battle).faced ??= new Set()).add(memberKey(f.entity));
     f.magicRoom = realBattle(battle).magicroom > 0;
@@ -4325,6 +4328,7 @@ function turn(battle) {
     if (!ally.entity.isValid || !foe.entity.isValid) { endBattle(battle, "§7The battle ended."); return; }
     faceEachOther(battle);
     battle.turn++;
+    battle.megaArmed = false;   // the Mega button starts each turn off
     recordTurnFaced(battle);   // PokemonBattle.turn: who faced whom, for the experience
     const usable = ally.moves.filter((m) => canPick(ally, m));
     const options = usable.length ? ally.moves.map((m) => ({ kind: "move", move: m, blocked: blockedWhy(ally, m) })) : [{ kind: "move", move: STRUGGLE }];
@@ -4369,6 +4373,7 @@ function turn(battle) {
             }).catch((e) => battleFailed(battle, e));
             return;
         }
+        if (choice.kind !== "move") battle.megaArmed = false;
         if (choice.locked) { say(battle, `§7${ally.info.name} can only use ${MOVES[battle.choiceLock]?.name}!`); battle.turn--; turn(battle); return; }
         if (choice.blocked) { say(battle, `§7${choice.blocked}`); battle.turn--; turn(battle); return; }
         const move = choice.move;
@@ -4383,6 +4388,8 @@ function turn(battle) {
         }
         runTurn();
         function runTurn() {
+        // Mega Evolution comes before any move, and the new Speed counts this turn (Showdown, Gen 7 on)
+        if (battle.megaArmed) { battle.megaArmed = false; if (canMega(battle, ally)) megaEvolve(battle, ally, foe); }
         ally.chosenMove = move; foe.chosenMove = foeMove;
         const allyFirst = allyGoesFirst(battle, ally, foe, move, foeMove);
         battle.movedFirst = allyFirst ? ally : foe;
@@ -4516,15 +4523,30 @@ function pickAction(battle, options) {
         const shift = options.find((o) => o.kind === "shift");
         form.button("Back", `${UI}/battle/back`);
         if (shift) form.button("", `${UI}/battle/shift`);   // no text, so the move grid's tile for it stays hidden (shift_panel draws it)
+        // Mega Showdown's Mega button (BattleGimmickButton, mega.js), toggled on and off, while the Pokemon choosing may Mega
+        // Evolve: the one out in a single battle, the one whose turn it is to choose in a double or triple battle, where no
+        // Pokemon picked before it this turn is set to Mega Evolve already
+        const cur = battle.doubles ? battle.slots?.[battle.side === 1 ? "b" : "a"]?.find((x) => x && String(x.slot) === battle.choosing) : battle.ally;
+        const mega = !battle.pvp && !!cur && canMega(battle, cur) && !(battle.picks ?? []).some((p) => p.mega);
+        if (mega) form.button("", `${UI}/battle/gimmick_mega${battle.megaArmed ? "_on" : ""}`);
+        else battle.megaArmed = false;
         form.button("", LOG_TOGGLE);
+        const megaAt = moves.length + 1 + (shift ? 1 : 0);
         return form.show(battle.player).then((m) => {
             if (m.canceled || !battles.has(battle.player.id)) return undefined;
-            if (m.selection === moves.length + (shift ? 2 : 1)) { toggleLog(battle); return showMoves(); }
+            if (m.selection === megaAt + (mega ? 1 : 0)) { toggleLog(battle); return showMoves(); }
+            if (mega && m.selection === megaAt) {
+                battle.megaArmed = !battle.megaArmed;
+                try { battle.player.playSound("random.anvil_land", { volume: 0.4 }); } catch (e) { }
+                return showMoves();
+            }
             if (shift && m.selection === moves.length + 1) return shift;
             if (m.selection >= moves.length) return pickAction(battle, options);
             // an unselectable tile (MoveTile.selectable: disabled, choice-locked or out of PP) takes no click
             const picked = moves[m.selection];
             if (picked.locked || picked.blocked || (picked.move !== STRUGGLE && picked.move.left <= 0)) return showMoves();
+            picked.mega = mega && battle.megaArmed;   // a double battle's pick carries it (resolveMoves), a single battle's turn reads megaArmed
+            if (battle.doubles) battle.megaArmed = false;
             return picked;
         });
         };
@@ -6395,7 +6417,7 @@ function doubleTurn(battle) {
                 if (!battles.has(battle.player.id)) return;
                 if (target === undefined) { ask(k); return; }
                 if ((held(f)?.startsWith("choice_") || f.ability === "gorillatactics") && move !== STRUGGLE) f.choiceLock = f.choiceLock ?? move.id;
-                battle.picks.push({ f, move, target: target.slot, ally: target.ally });
+                battle.picks.push({ f, move, target: target.slot, ally: target.ally, mega: !!choice.mega });
                 ask(k + 1);
             }).catch((e) => battleFailed(battle, e));
         }).catch((e) => battleFailed(battle, e));
@@ -6437,6 +6459,11 @@ function resolveDouble(battle) {
     nextSwitch(0);
 }
 function resolveMoves(battle) {
+    // a Pokemon picked to Mega Evolve does so before any move, and its new Speed counts in this turn's order (mega.js)
+    for (const p of battle.picks.filter((p) => p.mega && alive(p.f))) {
+        const other = battle.slots[otherSide(p.f.sideKey)]?.find(alive);
+        if (canMega(battle, p.f)) megaEvolve(battle, p.f, other);
+    }
     const moves = actionOrder(battle, battle.picks.filter((p) => p.move || p.kind === "shift"));
     for (const p of moves) p.f.chosenMove = p.move;
     battle.movedFirst = moves[0]?.f ?? null;
@@ -7300,6 +7327,18 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         for (const e of source.dimension.getEntities({ families: ["pokemon"], location: { x, y, z }, maxDistance: r || 16 })) {
             if (!prop(e, OWNER) && !e.hasComponent(EntityComponentTypes.IsTamed)) try { e.remove(); } catch (err) { }
         }
+    } else if (event.id === "cobblemon:party_select" && source?.typeId === "minecraft:player") {
+        // testing: "/execute as <player> run scriptevent cobblemon:party_select <species>" selects the first party member
+        // of that species, as the Party item does, so a battle sends it out
+        const want = event.message.trim().toLowerCase(), slots = partyOf(source.id);
+        const i = slots.findIndex((slot) => (POKEMON[partyMember(source, slot)?.typeId]?.name ?? "").toLowerCase() === want);
+        if (i >= 0) source.setDynamicProperty(PARTY_SEL, i);
+        source.sendMessage(i >= 0 ? `§7Selected ${want} (slot ${i + 1})` : `§7No ${want} in the party`);
+    } else if (event.id === "cobblemon:pasture_loot_roll") {
+        // testing: "/execute as <player> run scriptevent cobblemon:pasture_loot_roll" rolls Pasture Loot's drop once for
+        // every pastured Pokemon within 32 blocks, the item limit still in force
+        const n = rollPastureLootNear(source, 32);
+        try { source.sendMessage?.(`Pasture Loot: rolled ${n} pastured Pokemon`); } catch (err) { }
     } else if (event.id === "cobblemon:fossil_time") {
         // testing: /execute as <player> run scriptevent cobblemon:fossil_time <seconds> sets what running machines have left
         loadMachines();
@@ -9906,8 +9945,9 @@ function getDrops(table) {
 function wildDrops(e, battle) {
     try {
         if (!POKEMON[e.typeId] || prop(e, OWNER) !== undefined || !ruleOn("doPokemonLoot")) return;   // the doPokemonLoot game rule
-        // the spawn entry's own table where it had one (PokemonSpawnDetail.drops), else the species'
-        const table = entryDrops(e) ?? POKEMON[e.typeId].drops, at = { ...e.location, y: e.location.y + 0.5 };
+        // the spawn entry's own table where it had one (PokemonSpawnDetail.drops), else its form's (FormData.drops: an
+        // Alolan Diglett's, which formInfo takes from the variant where the form has its own), else the species'
+        const table = entryDrops(e) ?? formInfo(e.typeId, variantOf(e))?.drops, at = { ...e.location, y: e.location.y + 0.5 };
         const held = prop(e, "cobblemon:held");
         if (held) e.dimension.spawnItem(new ItemStack(held, 1), at);
         if (!table) return;
@@ -16406,6 +16446,11 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
 initStorageNpc({ prop, setProp, summaryParty, missingShare, healerRecords, healerCharge, healingAt, useHealingMachine, recall, setPastureLamp,
                  startNpcBattle, showScene, POKEMON, NPC_BATTLER, PASTURE_AT, OWNER, STATUS, PP_LEFT, pastureViewers });
 system.runInterval(tickStorageNpc, 20);
+// scripts/pasture_loot.js: Pasture Loot's drops from pastured Pokemon, rolled every second
+initPastureLoot({ prop, friendshipOf, formInfo, variantOf, getDrops, filterPasses, parsePastureKey, PASTURE_AT, FAINTED });
+system.runInterval(tickPastureLoot, 20);
+// scripts/mega.js: Mega Showdown's Mega Evolution in battle
+initMega({ say, itemName, changeForm, realBattle, memberKey, entryAbility, POKEMON });
 // the item behaviours module's hold on this file's helpers (item_behaviours.js: regional foods, Aprijuice party select)
 registerItemBehaviours({ consumeHand, giveOrDrop, prop, setProp, statusOf, STATUS, OWNER, FAINTED, nicknameOf, partyOf, partyMember, stackSlot, useAprijuiceOn, RIDES,
     inBattle: (playerId) => battles.has(playerId) });

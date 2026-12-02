@@ -300,6 +300,235 @@
                 }
             }
         },
+        "controller.animation.starmie.pose_mega": {
+            "initial_state": "spawn",
+            "states": {
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "starmie_mega__battle_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        },
+                        {
+                            "float": "v.pose_mega == 4"
+                        },
+                        {
+                            "swim": "v.pose_mega == 5"
+                        },
+                        {
+                            "run": "v.pose_mega == 6"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "starmie_mega__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        },
+                        {
+                            "float": "v.pose_mega == 4"
+                        },
+                        {
+                            "swim": "v.pose_mega == 5"
+                        },
+                        {
+                            "run": "v.pose_mega == 6"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "starmie_mega__ground_walk": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        },
+                        {
+                            "float": "v.pose_mega == 4"
+                        },
+                        {
+                            "swim": "v.pose_mega == 5"
+                        },
+                        {
+                            "run": "v.pose_mega == 6"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "sleep": {
+                    "animations": [
+                        {
+                            "starmie_mega__sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "float": "v.pose_mega == 4"
+                        },
+                        {
+                            "swim": "v.pose_mega == 5"
+                        },
+                        {
+                            "run": "v.pose_mega == 6"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "float": {
+                    "animations": [
+                        {
+                            "starmie_mega__water_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        },
+                        {
+                            "swim": "v.pose_mega == 5"
+                        },
+                        {
+                            "run": "v.pose_mega == 6"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "swim": {
+                    "animations": [
+                        {
+                            "starmie_mega__surfacewater_swim": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        },
+                        {
+                            "float": "v.pose_mega == 4"
+                        },
+                        {
+                            "run": "v.pose_mega == 6"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "run": {
+                    "animations": [
+                        {
+                            "starmie_mega__ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "starmie_mega__ground_walk": "(q.has_rider && 1) * (1 - (v.primary_w ?? 0))"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        },
+                        {
+                            "float": "v.pose_mega == 4"
+                        },
+                        {
+                            "swim": "v.pose_mega == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        },
+                        {
+                            "float": "v.pose_mega == 4"
+                        },
+                        {
+                            "swim": "v.pose_mega == 5"
+                        },
+                        {
+                            "run": "v.pose_mega == 6"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.starmie.primary": {
             "initial_state": "off",
             "states": {

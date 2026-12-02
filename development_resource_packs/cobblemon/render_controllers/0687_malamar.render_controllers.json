@@ -17,13 +17,17 @@
                 "textures": {
                     "Array.skin": [
                         "Texture.v0",
-                        "Texture.v1"
+                        "Texture.v1",
+                        "Texture.v2",
+                        "Texture.v3"
                     ]
                 },
                 "geometries": {
                     "Array.geo": [
                         "Geometry.g_malamar",
-                        "Geometry.g_malamar"
+                        "Geometry.g_malamar",
+                        "Geometry.g_malamarmega",
+                        "Geometry.g_malamarmega"
                     ]
                 }
             },
@@ -31,6 +35,65 @@
             "textures": [
                 "Array.skin[query.variant]"
             ]
+        },
+        "controller.render.malamar_emissive": {
+            "materials": [
+                {
+                    "*": "Material.emissive"
+                }
+            ],
+            "arrays": {
+                "textures": {
+                    "Array.emissive": [
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.emissive_2_0",
+                        "Texture.emissive_2_1",
+                        "Texture.emissive_2_2",
+                        "Texture.emissive_2_3",
+                        "Texture.emissive_2_4",
+                        "Texture.emissive_2_5",
+                        "Texture.emissive_2_6",
+                        "Texture.emissive_3_0",
+                        "Texture.emissive_3_1",
+                        "Texture.emissive_3_2",
+                        "Texture.emissive_3_3",
+                        "Texture.emissive_3_4",
+                        "Texture.emissive_3_5",
+                        "Texture.emissive_3_6"
+                    ]
+                },
+                "geometries": {
+                    "Array.geo": [
+                        "Geometry.g_malamar",
+                        "Geometry.g_malamar",
+                        "Geometry.g_malamarmega",
+                        "Geometry.g_malamarmega"
+                    ]
+                }
+            },
+            "textures": [
+                "Array.emissive[query.variant * 7 + math.mod(math.floor(q.life_time * 4), 7)]"
+            ],
+            "overlay_color": {
+                "r": 1.0,
+                "g": "q.property('cobblemon:red') > 0 ? 0.1 : 1.0",
+                "b": "q.property('cobblemon:red') > 0 ? 0.1 : 1.0",
+                "a": "math.max(q.property('cobblemon:red'), v.evo_glow ?? 0)"
+            },
+            "geometry": "Array.geo[query.variant]"
         },
         "controller.render.malamar_alpha": {
             "materials": [
@@ -46,7 +109,9 @@
                 "geometries": {
                     "Array.geo": [
                         "Geometry.g_malamar",
-                        "Geometry.g_malamar"
+                        "Geometry.g_malamar",
+                        "Geometry.g_malamarmega",
+                        "Geometry.g_malamarmega"
                     ]
                 }
             }

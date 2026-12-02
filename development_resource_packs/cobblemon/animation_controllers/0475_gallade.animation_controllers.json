@@ -107,6 +107,106 @@
                 }
             }
         },
+        "controller.animation.gallade.pose_mega": {
+            "initial_state": "spawn",
+            "states": {
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "gallade_mega__battle_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleeping": "v.pose_mega == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "gallade_mega__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleeping": "v.pose_mega == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "gallade_mega__ground_walk": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "sleeping": "v.pose_mega == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "sleeping": {
+                    "animations": [
+                        {
+                            "gallade_mega__sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleeping": "v.pose_mega == 3"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.gallade.blink": {
             "initial_state": "open",
             "states": {

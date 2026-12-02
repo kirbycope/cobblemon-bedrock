@@ -193,6 +193,255 @@
                 }
             }
         },
+        "controller.animation.raichu.pose_mega_x": {
+            "initial_state": "spawn",
+            "states": {
+                "standing": {
+                    "animations": [
+                        {
+                            "raichu_mega_x__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_x_pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega_x == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega_x == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega_x == 3"
+                        },
+                        {
+                            "fly": "v.pose_mega_x == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "raichu_mega_x__battle_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_x_pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega_x == 0"
+                        },
+                        {
+                            "walking": "v.pose_mega_x == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega_x == 3"
+                        },
+                        {
+                            "fly": "v.pose_mega_x == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "raichu_mega_x__ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_x_pose_walking": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega_x == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega_x == 1"
+                        },
+                        {
+                            "sleep": "v.pose_mega_x == 3"
+                        },
+                        {
+                            "fly": "v.pose_mega_x == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "sleep": {
+                    "animations": [
+                        {
+                            "raichu_mega_x__sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega_x == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega_x == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega_x == 2"
+                        },
+                        {
+                            "fly": "v.pose_mega_x == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "fly": {
+                    "animations": [
+                        {
+                            "raichu_mega_x__battle_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega_x == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega_x == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega_x == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega_x == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega_x == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega_x == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega_x == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega_x == 3"
+                        },
+                        {
+                            "fly": "v.pose_mega_x == 4"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.raichu.pose_mega_y": {
+            "initial_state": "spawn",
+            "states": {
+                "walking": {
+                    "animations": [
+                        {
+                            "raichu_mega_y__ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_y_pose_walking": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega_y == 1"
+                        },
+                        {
+                            "standing": "v.pose_mega_y == 2"
+                        },
+                        {
+                            "sleeping": "v.pose_mega_y == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "raichu_mega_y__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_y_pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "walking": "v.pose_mega_y == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega_y == 2"
+                        },
+                        {
+                            "sleeping": "v.pose_mega_y == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "raichu_mega_y__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_y_pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "walking": "v.pose_mega_y == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega_y == 1"
+                        },
+                        {
+                            "sleeping": "v.pose_mega_y == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "sleeping": {
+                    "animations": [
+                        {
+                            "raichu_mega_y__sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "walking": "v.pose_mega_y == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega_y == 1"
+                        },
+                        {
+                            "standing": "v.pose_mega_y == 2"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "walking": "v.pose_mega_y == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega_y == 1"
+                        },
+                        {
+                            "standing": "v.pose_mega_y == 2"
+                        },
+                        {
+                            "sleeping": "v.pose_mega_y == 3"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.raichu.quirk": {
             "initial_state": "wait",
             "states": {

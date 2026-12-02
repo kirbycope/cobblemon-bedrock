@@ -19,7 +19,11 @@
                         "Texture.v0",
                         "Texture.v1",
                         "Texture.v2",
-                        "Texture.v3"
+                        "Texture.v3",
+                        "Texture.v4",
+                        "Texture.v5",
+                        "Texture.v6",
+                        "Texture.v7"
                     ]
                 },
                 "geometries": {
@@ -27,7 +31,11 @@
                         "Geometry.g_blaziken_male",
                         "Geometry.g_blaziken_male",
                         "Geometry.g_blaziken_female",
-                        "Geometry.g_blaziken_female"
+                        "Geometry.g_blaziken_female",
+                        "Geometry.g_blaziken_mega",
+                        "Geometry.g_blaziken_mega",
+                        "Geometry.g_blaziken_mega",
+                        "Geometry.g_blaziken_mega"
                     ]
                 }
             },
@@ -35,6 +43,102 @@
             "textures": [
                 "Array.skin[query.variant]"
             ],
+            "part_visibility": [
+                {
+                    "*": true
+                },
+                {
+                    "foot_fire_left": "q.property('cobblemon:battle')"
+                },
+                {
+                    "foot_fire_left1": "q.property('cobblemon:battle')"
+                },
+                {
+                    "foot_fire_left2": "q.property('cobblemon:battle')"
+                },
+                {
+                    "foot_fire_left3": "q.property('cobblemon:battle')"
+                },
+                {
+                    "foot_fire_right": "q.property('cobblemon:battle')"
+                },
+                {
+                    "foot_fire_right1": "q.property('cobblemon:battle')"
+                },
+                {
+                    "foot_fire_right2": "q.property('cobblemon:battle')"
+                },
+                {
+                    "foot_fire_right3": "q.property('cobblemon:battle')"
+                },
+                {
+                    "hand_fire_left": "q.property('cobblemon:battle')"
+                },
+                {
+                    "hand_fire_left1": "q.property('cobblemon:battle')"
+                },
+                {
+                    "hand_fire_left2": "q.property('cobblemon:battle')"
+                },
+                {
+                    "hand_fire_left3": "q.property('cobblemon:battle')"
+                },
+                {
+                    "hand_fire_right": "q.property('cobblemon:battle')"
+                },
+                {
+                    "hand_fire_right1": "q.property('cobblemon:battle')"
+                },
+                {
+                    "hand_fire_right2": "q.property('cobblemon:battle')"
+                },
+                {
+                    "hand_fire_right3": "q.property('cobblemon:battle')"
+                }
+            ]
+        },
+        "controller.render.blaziken_emissive": {
+            "materials": [
+                {
+                    "*": "Material.emissive"
+                }
+            ],
+            "arrays": {
+                "textures": {
+                    "Array.emissive": [
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.emissive_4_0",
+                        "Texture.emissive_5_0",
+                        "Texture.emissive_6_0",
+                        "Texture.emissive_7_0"
+                    ]
+                },
+                "geometries": {
+                    "Array.geo": [
+                        "Geometry.g_blaziken_male",
+                        "Geometry.g_blaziken_male",
+                        "Geometry.g_blaziken_female",
+                        "Geometry.g_blaziken_female",
+                        "Geometry.g_blaziken_mega",
+                        "Geometry.g_blaziken_mega",
+                        "Geometry.g_blaziken_mega",
+                        "Geometry.g_blaziken_mega"
+                    ]
+                }
+            },
+            "textures": [
+                "Array.emissive[query.variant * 1]"
+            ],
+            "overlay_color": {
+                "r": 1.0,
+                "g": "q.property('cobblemon:red') > 0 ? 0.1 : 1.0",
+                "b": "q.property('cobblemon:red') > 0 ? 0.1 : 1.0",
+                "a": "math.max(q.property('cobblemon:red'), v.evo_glow ?? 0)"
+            },
+            "geometry": "Array.geo[query.variant]",
             "part_visibility": [
                 {
                     "*": true
@@ -105,7 +209,11 @@
                         "Geometry.g_blaziken_male",
                         "Geometry.g_blaziken_male",
                         "Geometry.g_blaziken_female",
-                        "Geometry.g_blaziken_female"
+                        "Geometry.g_blaziken_female",
+                        "Geometry.g_blaziken_mega",
+                        "Geometry.g_blaziken_mega",
+                        "Geometry.g_blaziken_mega",
+                        "Geometry.g_blaziken_mega"
                     ]
                 }
             },

@@ -17,13 +17,17 @@
                 "textures": {
                     "Array.skin": [
                         "Texture.v0",
-                        "Texture.v1"
+                        "Texture.v1",
+                        "Texture.v2",
+                        "Texture.v3"
                     ]
                 },
                 "geometries": {
                     "Array.geo": [
                         "Geometry.g_camerupt",
-                        "Geometry.g_camerupt"
+                        "Geometry.g_camerupt",
+                        "Geometry.g_camerupt_mega",
+                        "Geometry.g_camerupt_mega"
                     ]
                 }
             },
@@ -31,6 +35,41 @@
             "textures": [
                 "Array.skin[query.variant]"
             ]
+        },
+        "controller.render.camerupt_emissive": {
+            "materials": [
+                {
+                    "*": "Material.emissive"
+                }
+            ],
+            "arrays": {
+                "textures": {
+                    "Array.emissive": [
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.emissive_2_0",
+                        "Texture.emissive_3_0"
+                    ]
+                },
+                "geometries": {
+                    "Array.geo": [
+                        "Geometry.g_camerupt",
+                        "Geometry.g_camerupt",
+                        "Geometry.g_camerupt_mega",
+                        "Geometry.g_camerupt_mega"
+                    ]
+                }
+            },
+            "textures": [
+                "Array.emissive[query.variant * 1]"
+            ],
+            "overlay_color": {
+                "r": 1.0,
+                "g": "q.property('cobblemon:red') > 0 ? 0.1 : 1.0",
+                "b": "q.property('cobblemon:red') > 0 ? 0.1 : 1.0",
+                "a": "math.max(q.property('cobblemon:red'), v.evo_glow ?? 0)"
+            },
+            "geometry": "Array.geo[query.variant]"
         },
         "controller.render.camerupt_alpha": {
             "materials": [
@@ -46,7 +85,9 @@
                 "geometries": {
                     "Array.geo": [
                         "Geometry.g_camerupt",
-                        "Geometry.g_camerupt"
+                        "Geometry.g_camerupt",
+                        "Geometry.g_camerupt_mega",
+                        "Geometry.g_camerupt_mega"
                     ]
                 }
             }

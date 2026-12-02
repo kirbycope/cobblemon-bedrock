@@ -1,0 +1,41 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "cobblemon:mega_showdown_blazikenite"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "pattern": [
+      " c ",
+      "gmh",
+      " u "
+    ],
+    "key": {
+      "c": {
+        "item": "cobblemon:focus_band"
+      },
+      "m": {
+        "item": "mega_showdown:mega_stone"
+      },
+      "u": {
+        "item": "minecraft:diamond"
+      },
+      "g": {
+        "item": "cobblemon:fire_gem"
+      },
+      "h": {
+        "item": "cobblemon:fighting_gem"
+      }
+    },
+    "result": {
+      "item": "mega_showdown:blazikenite"
+    },
+    "unlock": [
+      {
+        "item": "cobblemon:focus_band"
+      }
+    ]
+  }
+}

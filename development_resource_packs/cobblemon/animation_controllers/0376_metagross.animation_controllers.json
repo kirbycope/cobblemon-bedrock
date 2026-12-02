@@ -510,6 +510,22 @@
                 }
             }
         },
+        "controller.animation.metagross.pose_mega": {
+            "initial_state": "spawn",
+            "states": {
+                "standing": {
+                    "transitions": [],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.metagross.blink": {
             "initial_state": "open",
             "states": {

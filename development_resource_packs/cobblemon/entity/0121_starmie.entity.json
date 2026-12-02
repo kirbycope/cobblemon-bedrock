@@ -16,10 +16,15 @@
                 "glow_0_0": "textures/entity/0121_starmie/starmie_emissive__glow__starmie",
                 "v1": "textures/entity/0121_starmie/starmie_shiny",
                 "glow_1_0": "textures/entity/0121_starmie/starmie_shiny_emissive__glow__starmie_shiny",
+                "v2": "textures/entity/0121_starmie/starmie_mega",
+                "glow_2_0": "textures/entity/0121_starmie/starmie_mega_emissive__glow__starmie_mega",
+                "v3": "textures/entity/0121_starmie/starmie_mega_shiny",
+                "glow_3_0": "textures/entity/0121_starmie/starmie_mega_shiny_emissive__glow__starmie_mega_shiny",
                 "alpha_eyes": "textures/entity/0121_starmie/starmie_alpha"
             },
             "geometry": {
-                "g_starmie": "geometry.starmie"
+                "g_starmie": "geometry.starmie",
+                "g_starmie_mega": "geometry.starmie_mega"
             },
             "scripts": {
                 "initialize": [
@@ -29,6 +34,7 @@
                 "pre_animation": [
                     "v.moving = (q.ground_speed > 0.5 || math.abs(q.vertical_speed) > 0.5); v.pose_want = q.property('cobblemon:shoulder') > 0 ? 6 + q.property('cobblemon:shoulder') : (q.is_riding ? 0 : (q.is_sleeping ? 2 : (q.property('cobblemon:submerged') ? (v.moving ? 6 : 5) : (((0) && !q.is_on_ground && !q.is_in_water) ? (v.moving ? 4 : 3) : (v.moving ? 1 : 0))))); v.pose_hold = v.pose_want == (v.pose_next ?? -1) ? (v.pose_hold ?? 0) + q.delta_time : 0; v.pose_next = v.pose_want; v.pose_type = (v.pose_hold >= 0.2 || !(v.pose_set ?? 0)) ? v.pose_want : v.pose_type; v.pose_set = 1;",
                     "v.pose = ((v.pose_type == 0) && (q.property('cobblemon:battle') && !q.is_in_water)) ? 0 : (((v.pose_type == 0) && (!q.property('cobblemon:battle') && !q.is_in_water)) ? 1 : (((v.pose_type == 1) && (!q.is_in_water)) ? 2 : (((v.pose_type == 1) && (!q.is_in_water && ((q.has_rider && q.ground_speed > 7)))) ? 3 : (((v.pose_type == 2) && (!q.is_in_water)) ? 4 : (((v.pose_type == 1 || v.pose_type == 6) && (q.is_in_water && !q.property('cobblemon:submerged'))) ? 5 : (((v.pose_type == 0 || v.pose_type == 5) && (q.is_in_water)) ? 6 : (((v.pose_type == 6) && (q.property('cobblemon:submerged'))) ? 7 : (0))))))));",
+                    "v.pose_mega = ((v.pose_type == 0) && (q.property('cobblemon:battle'))) ? 0 : (((v.pose_type == 0)) ? 1 : (((v.pose_type == 1)) ? 2 : (((v.pose_type == 2)) ? 3 : (((v.pose_type == 5)) ? 4 : (((v.pose_type == 6)) ? 5 : (((v.pose_type == 0 || v.pose_type == 1) && (!q.property('cobblemon:battle') && (!(!q.is_on_ground && !q.is_in_water) && (q.has_rider && q.ground_speed > 7)))) ? 6 : (0)))))));",
                     "v.evo_t = q.property('cobblemon:evolving') ? (v.evo_t ?? 0) + q.delta_time : 0;",
                     "v.evo_glow = (v.evo_t > 5.25 && v.evo_t < 10.33) ? math.clamp(math.min(v.evo_t - 5.25, 10.33 - v.evo_t) / 0.25, 0, 0.85) : 0;",
                     "v.primary_t = q.property('cobblemon:primary') == v.primary_last ? v.primary_t + q.delta_time : 0;",
@@ -38,7 +44,12 @@
                     "v.primary_w = v.primary ? math.clamp(math.min(v.primary_t, v.primary_len - v.primary_t) / v.primary_fade, 0, 1) : 0;"
                 ],
                 "animate": [
-                    "pose",
+                    {
+                        "pose": "!((q.variant == 2 || q.variant == 3))"
+                    },
+                    {
+                        "pose_mega": "q.variant == 2 || q.variant == 3"
+                    },
                     {
                         "alpha_eyes": "q.property('cobblemon:alpha')"
                     },
@@ -73,6 +84,13 @@
                 "pose_sprinting": "animation.0121_starmie.pose_sprinting",
                 "pose_float": "animation.0121_starmie.pose_float",
                 "pose_swim": "animation.0121_starmie.pose_swim",
+                "starmie_mega__battle_idle": "animation.starmie_mega.battle_idle",
+                "starmie_mega__ground_idle": "animation.starmie_mega.ground_idle",
+                "starmie_mega__ground_walk": "animation.starmie_mega.ground_walk",
+                "starmie_mega__sleep": "animation.starmie_mega.sleep",
+                "starmie_mega__water_idle": "animation.starmie_mega.water_idle",
+                "starmie_mega__surfacewater_swim": "animation.starmie_mega.surfacewater_swim",
+                "pose_mega": "controller.animation.starmie.pose_mega",
                 "alpha_eyes": "animation.cobblemon.alpha_eyes.0121_starmie",
                 "evolution": "animation.0121_starmie.evolution",
                 "primary_1": "animation.starmie.faint",

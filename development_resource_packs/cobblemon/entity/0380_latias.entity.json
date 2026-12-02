@@ -14,10 +14,13 @@
                 "blank": "textures/entity/blank",
                 "v0": "textures/entity/0380_latias/latias",
                 "v1": "textures/entity/0380_latias/latias_shiny",
+                "v2": "textures/entity/0380_latias/megalatias",
+                "v3": "textures/entity/0380_latias/megalatias_shiny",
                 "alpha_eyes": "textures/entity/0380_latias/latias_alpha"
             },
             "geometry": {
-                "g_latias": "geometry.latias"
+                "g_latias": "geometry.latias",
+                "g_mega_latias": "geometry.mega_latias"
             },
             "scripts": {
                 "initialize": [
@@ -26,11 +29,17 @@
                 "pre_animation": [
                     "v.moving = (q.ground_speed > 0.5 || math.abs(q.vertical_speed) > 0.5); v.pose_want = q.property('cobblemon:shoulder') > 0 ? 6 + q.property('cobblemon:shoulder') : (q.is_riding ? 0 : (q.is_sleeping ? 2 : (q.property('cobblemon:submerged') ? (v.moving ? 6 : 5) : (((1) && !q.is_on_ground && !q.is_in_water) ? (v.moving ? 4 : 3) : (v.moving ? 1 : 0))))); v.pose_hold = v.pose_want == (v.pose_next ?? -1) ? (v.pose_hold ?? 0) + q.delta_time : 0; v.pose_next = v.pose_want; v.pose_type = (v.pose_hold >= 0.2 || !(v.pose_set ?? 0)) ? v.pose_want : v.pose_type; v.pose_set = 1;",
                     "v.pose = ((v.pose_type == 0) && (!q.property('cobblemon:battle'))) ? 0 : (0);",
+                    "v.pose_mega = ((v.pose_type == 0) && (q.property('cobblemon:battle') && !q.is_in_water)) ? 0 : (((v.pose_type == 0) && (!q.property('cobblemon:battle') && !q.is_in_water && (!(!q.is_on_ground && !q.is_in_water)))) ? 1 : (((v.pose_type == 1) && (!q.property('cobblemon:battle') && !q.is_in_water && (!(!q.is_on_ground && !q.is_in_water) && !(q.has_rider && q.ground_speed > 7)))) ? 2 : (((v.pose_type == 3) && (!q.property('cobblemon:battle') && !q.is_in_water)) ? 3 : (((v.pose_type == 4) && (!q.property('cobblemon:battle') && !q.is_in_water && (!0))) ? 4 : (((v.pose_type == 0 || v.pose_type == 1 || v.pose_type == 6) && (!q.property('cobblemon:battle') && q.is_in_water)) ? 5 : (0))))));",
                     "v.evo_t = q.property('cobblemon:evolving') ? (v.evo_t ?? 0) + q.delta_time : 0;",
                     "v.evo_glow = (v.evo_t > 5.25 && v.evo_t < 10.33) ? math.clamp(math.min(v.evo_t - 5.25, 10.33 - v.evo_t) / 0.25, 0, 0.85) : 0;"
                 ],
                 "animate": [
-                    "pose",
+                    {
+                        "pose": "!((q.variant == 2 || q.variant == 3))"
+                    },
+                    {
+                        "pose_mega": "q.variant == 2 || q.variant == 3"
+                    },
                     "blink_quirk",
                     {
                         "alpha_eyes": "q.property('cobblemon:alpha')"
@@ -57,6 +66,17 @@
                 "worried": "animation.latias.worried",
                 "render": "animation.latias.render",
                 "pose_standing": "animation.0380_latias.pose_standing",
+                "mega_latias__battle_idle": "animation.mega_latias.battle_idle",
+                "mega_pose_battle_standing": "animation.0380_latias.mega_pose_battle_standing",
+                "mega_latias__ground_idle": "animation.mega_latias.ground_idle",
+                "mega_pose_standing": "animation.0380_latias.mega_pose_standing",
+                "mega_latias__ground_walk": "animation.mega_latias.ground_walk",
+                "mega_pose_walking": "animation.0380_latias.mega_pose_walking",
+                "mega_pose_hover": "animation.0380_latias.mega_pose_hover",
+                "mega_latias__air_sprint": "animation.mega_latias.air_sprint",
+                "mega_pose_fly": "animation.0380_latias.mega_pose_fly",
+                "mega_pose_swimming": "animation.0380_latias.mega_pose_swimming",
+                "pose_mega": "controller.animation.latias.pose_mega",
                 "alpha_eyes": "animation.cobblemon.alpha_eyes.0380_latias",
                 "evolution": "animation.0380_latias.evolution"
             },

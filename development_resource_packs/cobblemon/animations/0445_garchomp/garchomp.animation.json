@@ -18,7 +18,7 @@
             0
           ]
         },
-        "body": {
+        "body_": {
           "rotation": [
             "17.5+math.sin(q.anim_time*90*2)*2",
             0,
@@ -249,7 +249,7 @@
       "loop": true,
       "animation_length": 1.3333,
       "bones": {
-        "body": {
+        "body_": {
           "position": [
             "0.5*math.sin((q.anim_time*90*3))",
             "-0.5+0.5*math.sin((q.anim_time*90*6)+60)",
@@ -1485,7 +1485,7 @@
     "animation.garchomp.ride_ground_walk": {
       "loop": true,
       "bones": {
-        "body": {
+        "body_": {
           "rotation": [
             0,
             0,
@@ -1610,7 +1610,7 @@
       "loop": true,
       "animation_length": 0.6667,
       "bones": {
-        "body": {
+        "body_": {
           "position": [
             "3*math.sin((q.anim_time*90*6)-15)",
             "-2+2*math.cos((q.anim_time*90*12)-15)",
@@ -3000,7 +3000,7 @@
     "animation.garchomp.ride_ground_run": {
       "loop": true,
       "bones": {
-        "body": {
+        "body_": {
           "rotation": [
             0,
             0,
@@ -3124,7 +3124,7 @@
     "animation.garchomp.ride_jump_land": {
       "loop": true,
       "bones": {
-        "body": {
+        "body_": {
           "position": [
             0,
             "math.clamp((0*12),8,12)",
@@ -3327,7 +3327,7 @@
       "loop": "hold_on_last_frame",
       "animation_length": 0.875,
       "bones": {
-        "body": {
+        "body_": {
           "rotation": {
             "0.0": {
               "post": [
@@ -6806,7 +6806,7 @@
             -5.0648
           ]
         },
-        "body": {
+        "body_": {
           "rotation": [
             "17.8981+math.sin(q.anim_time*90*4)*2",
             -11.91276,
@@ -7099,7 +7099,7 @@
             }
           }
         },
-        "body": {
+        "body_": {
           "rotation": {
             "0.0": {
               "post": [
@@ -10451,7 +10451,7 @@
     "animation.garchomp.physical_alt": {
       "animation_length": 3,
       "bones": {
-        "body": {
+        "body_": {
           "rotation": {
             "0.0": {
               "post": [
@@ -13533,7 +13533,7 @@
     "animation.garchomp.physical_blunt": {
       "animation_length": 3,
       "bones": {
-        "body": {
+        "body_": {
           "rotation": {
             "0.0": {
               "post": [
@@ -18467,7 +18467,7 @@
     "animation.garchomp.special": {
       "animation_length": 3,
       "bones": {
-        "body": {
+        "body_": {
           "rotation": {
             "0.0": {
               "post": [
@@ -22159,7 +22159,7 @@
     "animation.garchomp.status": {
       "animation_length": 3,
       "bones": {
-        "body": {
+        "body_": {
           "rotation": {
             "0.0": {
               "post": [
@@ -25779,7 +25779,7 @@
     "animation.garchomp.battle_cry": {
       "animation_length": 3,
       "bones": {
-        "body": {
+        "body_": {
           "rotation": {
             "0.0": {
               "post": [
@@ -29896,7 +29896,7 @@
             -5.0648
           ]
         },
-        "body": {
+        "body_": {
           "rotation": [
             "17.8981+math.sin(q.anim_time*90*2)*2",
             -11.91276,
@@ -30388,7 +30388,7 @@
             -0.1
           ]
         },
-        "body": {
+        "body_": {
           "rotation": [
             48.5,
             0,
@@ -30604,7 +30604,7 @@
             0
           ]
         },
-        "body": {
+        "body_": {
           "rotation": [
             "97.4955+math.cos(q.anim_time*90*16)*-1",
             "math.sin(q.anim_time*90*16)*-0.7582",
@@ -30862,7 +30862,7 @@
     "animation.garchomp.ride_sand_swim": {
       "loop": true,
       "bones": {
-        "body": {
+        "body_": {
           "rotation": [
             0,
             0,
@@ -31161,7 +31161,7 @@
             -0.1
           ]
         },
-        "body": {
+        "body_": {
           "rotation": [
             48.5,
             0,
@@ -31382,7 +31382,7 @@
             0
           ]
         },
-        "body": {
+        "body_": {
           "rotation": [
             "97.4955+math.cos(q.anim_time*90*4)*-1",
             "math.sin(q.anim_time*90*8)*-0.7582",
@@ -31649,7 +31649,7 @@
             0
           ]
         },
-        "body": {
+        "body_": {
           "rotation": [
             "97.5+0*-35",
             0,
@@ -31923,7 +31923,7 @@
     "animation.garchomp.ride_surfacewater_swim": {
       "loop": true,
       "bones": {
-        "body": {
+        "body_": {
           "rotation": [
             0,
             0,
@@ -32040,7 +32040,7 @@
     "animation.garchomp.air_fly": {
       "loop": true,
       "bones": {
-        "body": {
+        "body_": {
           "rotation": [
             "87.56+math.sin(q.anim_time*90*1.2-90)*-2+math.sin(q.anim_time*90*18-60)*-0.1",
             "math.sin(q.anim_time*90*1-45)*-2",
@@ -32347,7 +32347,7 @@
     "animation.garchomp.ride_air_fly": {
       "loop": true,
       "bones": {
-        "body": {
+        "body_": {
           "rotation": [
             0,
             0,
@@ -32520,7 +32520,7 @@
     "animation.garchomp.air_fly_quirk1": {
       "animation_length": 3.5,
       "bones": {
-        "body": {
+        "body_": {
           "rotation": {
             "0.0": {
               "post": [
@@ -32609,7 +32609,7 @@
     "animation.garchomp.air_fly_quirk2": {
       "animation_length": 7.96,
       "bones": {
-        "body": {
+        "body_": {
           "rotation": {
             "0.0": {
               "post": [
@@ -32871,7 +32871,7 @@
             "-q.anim_time*90*0.255"
           ]
         },
-        "body": {
+        "body_": {
           "position": [
             0,
             0,
@@ -32890,7 +32890,7 @@
             "-q.anim_time*90*0.255"
           ]
         },
-        "body": {
+        "body_": {
           "position": [
             0,
             0,
@@ -32909,7 +32909,7 @@
             "-q.anim_time*90*0.255"
           ]
         },
-        "body": {
+        "body_": {
           "position": [
             0,
             0,
@@ -33042,7 +33042,7 @@
     "animation.garchomp.jet": {
       "loop": true,
       "bones": {
-        "body": {
+        "body_": {
           "rotation": [
             "87.56+math.sin(q.anim_time*90*1.2-90)*-2+math.sin(q.anim_time*90*18-60)*-0.1",
             "math.sin(q.anim_time*90*1-45)*-2",
@@ -33546,7 +33546,7 @@
     "animation.garchomp.sleep_WIP": {
       "loop": true,
       "bones": {
-        "body": {
+        "body_": {
           "rotation": [
             80,
             15,
@@ -33805,7 +33805,7 @@
     "animation.garchomp.bite_WIP": {
       "animation_length": 3,
       "bones": {
-        "body": {
+        "body_": {
           "rotation": {
             "0.0": {
               "post": [
@@ -37535,7 +37535,7 @@
             }
           }
         },
-        "body": {
+        "body_": {
           "rotation": {
             "0.0": {
               "post": [
@@ -39444,7 +39444,7 @@
             }
           }
         },
-        "body": {
+        "body_": {
           "rotation": {
             "0.0": {
               "post": [
