@@ -135,6 +135,27 @@ Money and the Cobble Merchant, from [CobbleDollars](https://modrinth.com/mod/cob
   for everyone; `give`, `remove` and `set <players> <amount>` for operators. `/cobblemerchant shop|bank [player]` (alias
   `/cm`, operators) opens the default shop or bank anywhere.
 
+## Pasture Loot
+Pokemon in a pasture drop items now and then, from a port of [Cobblemon Pasture Loot](https://modrinth.com/mod/cobblemon-pasture-loot)
+by DrEmixam at its default settings (`scripts/pasture_loot.js`; a modified version of that mod under its licence, which
+ships as `PASTURE_LOOT_LICENSE.txt` in the behavior pack). Put hoppers round the pasture and it is a farm.
+
+- **How often.** Each pastured Pokemon that is out and not fainted drops about 3 times an hour while its chunk is
+  loaded, rising in a straight line with friendship to twice that at 255.
+- **What.** One roll of the drop table a wild Pokemon of its form drops when beaten (an Alolan Diglett's, not a Diglett's),
+  so one drop can be several items, at Cobblemon's chances and amounts. Where the pasture stands matters as it does for a
+  wild spawn: a Gastly in a Nether pasture drops its Nether table's ghast tears, the same Gastly in the Overworld does not.
+- **Never** the items a Pokemon only gives by dying, or that are already harvested from Pokemon: raw and cooked meat and
+  fish (Cobblemon's Tasty Tail among them), pufferfish, leather, rabbit hide and foot, bones, bone blocks and bone meal,
+  spider eyes, rotten flesh, honey bottles, white wool and Sharp Beaks.
+- **Item limit.** A pasture stops dropping while 32 or more items lie within 32 blocks of it.
+- **Not carried:** the mod's settings and overrides files and its `/pastureloot` commands. For testing,
+  `/execute as <player> run scriptevent cobblemon:pasture_loot_roll` rolls once for every pastured Pokemon within 32
+  blocks. `node tools/battle_test/run.mjs pasture_loot` checks the rate, the limit, the place and form tables and the filter.
+
+Wild Pokemon drop their form's own table too (Cobblemon's 77 forms that have one), where before every form dropped its
+species'.
+
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
 (it is over GitHub's 100 MB limit for a file in the repository, so it is git-ignored). Pushing a

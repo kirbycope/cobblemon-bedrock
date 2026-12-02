@@ -17,7 +17,8 @@ import { POT_LAYOUT } from "./pot_layout.js";
 import { POKEMON, MOVES, METRONOME_POOL, TYPES, BALLS, ABILITY_NAMES, ABILITY_DESC, MOVE_DESC, NATURES, TIME_RANGES } from "./data.js";
 import { SUMMARY_LAYOUT } from "./summary_layout.js";
 import { NPC_SCENES, NPC_BATTLER } from "./npc_dialogue.js";
-import { initStorageNpc, tickStorageNpc, sceneNext, sceneAction, tellStarterSkipped } from "./storage_npc.js";
+import { initStorageNpc, tickStorageNpc, sceneNext, sceneAction, tellStarterSkipped, parsePastureKey } from "./storage_npc.js";
+import { initPastureLoot, tickPastureLoot, rollPastureLootNear } from "./pasture_loot.js";
 import { RCT_TRAINER_IDS, RCT_TRAINERS, RCT_INITIAL_CAP, RCT_SERIES_DATA, RCT_TEXT, RCT_LOOT, RCT_DIALOG, RCT_TYPES } from "./rct_trainers.js";
 import { GYM_ROLES, GYM_TRAINER_IDS, GYM_GEMS, GYM_BADGES, GYM_LEAGUE } from "./gyms.js";
 import { initRctWorld, trainerOf as rctTrainerOf, typeOf as rctTypeOf, rctName, rctLine, speak as rctSpeak, record as rctRecord, addRecord as rctAddRecord,
@@ -7300,6 +7301,11 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         for (const e of source.dimension.getEntities({ families: ["pokemon"], location: { x, y, z }, maxDistance: r || 16 })) {
             if (!prop(e, OWNER) && !e.hasComponent(EntityComponentTypes.IsTamed)) try { e.remove(); } catch (err) { }
         }
+    } else if (event.id === "cobblemon:pasture_loot_roll") {
+        // testing: "/execute as <player> run scriptevent cobblemon:pasture_loot_roll" rolls Pasture Loot's drop once for
+        // every pastured Pokemon within 32 blocks, the item limit still in force
+        const n = rollPastureLootNear(source, 32);
+        try { source.sendMessage?.(`Pasture Loot: rolled ${n} pastured Pokemon`); } catch (err) { }
     } else if (event.id === "cobblemon:fossil_time") {
         // testing: /execute as <player> run scriptevent cobblemon:fossil_time <seconds> sets what running machines have left
         loadMachines();
@@ -9906,8 +9912,9 @@ function getDrops(table) {
 function wildDrops(e, battle) {
     try {
         if (!POKEMON[e.typeId] || prop(e, OWNER) !== undefined || !ruleOn("doPokemonLoot")) return;   // the doPokemonLoot game rule
-        // the spawn entry's own table where it had one (PokemonSpawnDetail.drops), else the species'
-        const table = entryDrops(e) ?? POKEMON[e.typeId].drops, at = { ...e.location, y: e.location.y + 0.5 };
+        // the spawn entry's own table where it had one (PokemonSpawnDetail.drops), else its form's (FormData.drops: an
+        // Alolan Diglett's, which formInfo takes from the variant where the form has its own), else the species'
+        const table = entryDrops(e) ?? formInfo(e.typeId, variantOf(e))?.drops, at = { ...e.location, y: e.location.y + 0.5 };
         const held = prop(e, "cobblemon:held");
         if (held) e.dimension.spawnItem(new ItemStack(held, 1), at);
         if (!table) return;
@@ -16406,6 +16413,9 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
 initStorageNpc({ prop, setProp, summaryParty, missingShare, healerRecords, healerCharge, healingAt, useHealingMachine, recall, setPastureLamp,
                  startNpcBattle, showScene, POKEMON, NPC_BATTLER, PASTURE_AT, OWNER, STATUS, PP_LEFT, pastureViewers });
 system.runInterval(tickStorageNpc, 20);
+// scripts/pasture_loot.js: Pasture Loot's drops from pastured Pokemon, rolled every second
+initPastureLoot({ prop, friendshipOf, formInfo, variantOf, getDrops, filterPasses, parsePastureKey, PASTURE_AT, FAINTED });
+system.runInterval(tickPastureLoot, 20);
 // the item behaviours module's hold on this file's helpers (item_behaviours.js: regional foods, Aprijuice party select)
 registerItemBehaviours({ consumeHand, giveOrDrop, prop, setProp, statusOf, STATUS, OWNER, FAINTED, nicknameOf, partyOf, partyMember, stackSlot, useAprijuiceOn, RIDES,
     inBattle: (playerId) => battles.has(playerId) });

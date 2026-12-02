@@ -2006,7 +2006,7 @@ def learnset_data(entry, moves, level):
     return {"learnset": learnset, "egg": egg, "moves": chosen or ["tackle"]}
 
 
-def variant_battle_overrides(pokemon, species, moves=None, level=5):
+def variant_battle_overrides(pokemon, species, moves=None, level=5, items=None):
     """What each variant that is one of the species' forms fights with: its name, types and stats, and, where the form declares
     its own (FormData's getters fall back to the species for each), its abilities, level-up and egg moves, EV yield, base
     experience, base friendship, catch rate and weight. The form is the last whose aspects the look all has (Species.getForm),
@@ -2037,6 +2037,9 @@ def variant_battle_overrides(pokemon, species, moves=None, level=5):
         if "baseFriendship" in form and form["baseFriendship"] != species.get("baseFriendship"): override["friendship"] = form["baseFriendship"]
         if "catchRate" in form and form["catchRate"] != species.get("catchRate"): override["catchRate"] = catch_rate(form)
         if "weight" in form and form["weight"] != species.get("weight"): override["weight"] = form["weight"]
+        # its own drop table (FormData.drops, which PokemonServerDelegate drops for it: an Alolan Diglett drops what an
+        # Alolan Diglett drops); None where the form's table has no item Bedrock has
+        if "drops" in form and form["drops"] != species.get("drops"): override["drops"] = species_drops(form, items if items is not None else _AnyItem())
         overrides[n] = override
     return overrides
 
@@ -7119,7 +7122,7 @@ def create_battle_data():
         data = learnset_data(species, moves, level)
         learnset, egg, learned = data["learnset"], data["egg"], data["moves"]
         # and each form's own (Alolan Ninetales, Indeedee's F), which its variant fights with
-        variants = variant_battle_overrides(pokemon, species, moves, level)
+        variants = variant_battle_overrides(pokemon, species, moves, level, items)
         for known in [data] + [v for v in variants.values() if "learnset" in v]:
             used.update(known["moves"]); used.update(m for _, m in known["learnset"]); used.update(known["egg"])
         # and the moves it learns by TM or tutor, which a TM taught (scripts/tms.js) must find in the battle data
@@ -8118,6 +8121,29 @@ def cobbledollars_offers(offers, items):
         price = str(int(str(o.get("price", "0"))))
         out.append({"item": ids[0], "price": price} if len(ids) == 1 else {"items": ids, "name": o.get("tag", ids[0]), "price": price})
     return out
+
+
+# Cobblemon Pasture Loot by DrEmixam (https://modrinth.com/mod/cobblemon-pasture-loot): scripts/pasture_loot.js is a
+# port of its pasture drops at their default settings, read from its source cloned into the git-ignored
+# java_pastureloot/. Its licence (DrEmixam's Lab License, section 4) asks a port to carry the licence and copyright
+# notice, to say it is a modified version, and to link an official source, which PASTURE_LOOT_LICENSE.txt does.
+PASTURE_LOOT_REPO = "https://github.com/dremixam/CobblemonPastureLoot.git"
+PASTURE_LOOT_COMMIT = "4275cf6"   # 2.x for Cobblemon 1.8, 5 Nov 2026
+pastureLootSource = f"{pwd}/java_pastureloot"
+
+
+def create_pasture_loot_license():
+    """PASTURE_LOOT_LICENSE.txt: what the port is and where it came from, then the mod's own LICENSE.md."""
+    if not os.path.exists(f"{pastureLootSource}/LICENSE.md"):
+        subprocess.run(["git", "clone", "-q", PASTURE_LOOT_REPO, pastureLootSource], check=True)
+        subprocess.run(["git", "-C", pastureLootSource, "checkout", "-q", PASTURE_LOOT_COMMIT], check=True)
+    with open(f"{pastureLootSource}/LICENSE.md", encoding="utf-8") as file: licence = file.read()
+    with open(f"{behaviorPack}/PASTURE_LOOT_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+        file.write("scripts/pasture_loot.js in this behavior pack is a modified version of Cobblemon Pasture Loot by DrEmixam,\n"
+                   "ported from Java to Bedrock's scripting API at the mod's default settings, without its settings files,\n"
+                   f"overrides or commands. Official source: https://modrinth.com/mod/cobblemon-pasture-loot (code at commit\n"
+                   f"{PASTURE_LOOT_COMMIT} of https://github.com/dremixam/CobblemonPastureLoot). It is not the official mod, and\n"
+                   "that part of this add-on is published under the licence below.\n\n" + licence)
 
 
 def create_cobbledollars():
@@ -18459,6 +18485,7 @@ def main():
     create_trade_injections()
     create_gyms()   # after the furniture and the structures' folders
     create_cobbledollars()   # after every item is written, and the entity folders
+    create_pasture_loot_license()
     create_battle_data()
     create_block_sounds()   # after the blocks and sounds, whose ids it pairs
     create_move_fx()   # after the client entities and particles, whose clips and ids it keeps
