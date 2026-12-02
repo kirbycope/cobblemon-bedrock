@@ -14,10 +14,15 @@
                 "blank": "textures/entity/blank",
                 "v0": "textures/entity/0323_camerupt/camerupt",
                 "v1": "textures/entity/0323_camerupt/camerupt_shiny",
+                "v2": "textures/entity/0323_camerupt/camerupt_mega",
+                "emissive_2_0": "textures/entity/0323_camerupt/camerupt_mega_emissive__glow__camerupt_mega",
+                "v3": "textures/entity/0323_camerupt/camerupt_mega_shiny",
+                "emissive_3_0": "textures/entity/0323_camerupt/camerupt_mega_emissive__glow__camerupt_mega_shiny",
                 "alpha_eyes": "textures/entity/0323_camerupt/camerupt_alpha"
             },
             "geometry": {
-                "g_camerupt": "geometry.camerupt"
+                "g_camerupt": "geometry.camerupt",
+                "g_camerupt_mega": "geometry.camerupt_mega"
             },
             "scripts": {
                 "initialize": [
@@ -64,6 +69,7 @@
             },
             "render_controllers": [
                 "controller.render.camerupt",
+                "controller.render.camerupt_emissive",
                 {
                     "controller.render.camerupt_alpha": "q.property('cobblemon:alpha')"
                 }

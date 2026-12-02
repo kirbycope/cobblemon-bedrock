@@ -76,6 +76,72 @@
                 }
             }
         },
+        "controller.animation.mawile.pose_mega": {
+            "initial_state": "spawn",
+            "states": {
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "mawile_mega__battle_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "mawile_mega__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "mawile_mega__ground_walk": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.mawile.blink": {
             "initial_state": "open",
             "states": {

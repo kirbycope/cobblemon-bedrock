@@ -156,6 +156,38 @@ ships as `PASTURE_LOOT_LICENSE.txt` in the behavior pack). Put hoppers round the
 Wild Pokemon drop their form's own table too (Cobblemon's 77 forms that have one), where before every form dropped its
 species'.
 
+## Mega Evolution
+From [Cobblemon: Mega Showdown](https://modrinth.com/mod/cobblemon-mega-showdown) by Yajat Kaul, its Mega Evolution
+(`scripts/mega.js`; the licence ships as `MEGA_SHOWDOWN_LICENSE.txt` in both packs, and Mega Showdown's own models,
+animations and textures are CC BY-NC-SA 4.0).
+
+- **78 species Mega Evolve**, with 83 Mega Stones: the classic Megas (Charizard X and Y, Mewtwo X and Y, Gengar,
+  Gardevoir...) and Legends Z-A's (Raichu X and Y, Clefable, Victreebel, Starmie, Dragonite...). Each Mega look is Mega
+  Showdown's model, animations and textures, posed by its own poser where it has one (Mega Charizard Y's own pose
+  controller, `pose_mega_y`), with Mega Showdown's stats, types and ability. Not carried: Mega Diancie and Mega
+  Baxcalibur (the pack has no Diancie or Baxcalibur) and Mega Floette (it needs the Eternal Flower, which Cobblemon lacks).
+- **In battle**: carry a Mega Bracelet (any of the 17 bracelets and trainers' accessories, anywhere in your inventory,
+  since Bedrock has no accessory slots) and give the Pokemon its own Mega Stone; Rayquaza needs no stone, only Dragon
+  Ascent. The Mega button beside Back on the move screen (Cobblemon's own) toggles it; the move you then pick comes
+  after it Mega Evolves, at the start of the turn, before anyone moves, so its new Speed counts that turn. It takes the
+  Mega's types, stats and ability (Mega Charizard Y's Drought sets the sun as it turns), keeps its HP, and stays Mega
+  for the rest of the battle, switched out or not. One Mega a battle for each side, as in Showdown.
+- **The items**: the Mega Stones (held items), the Key Stone, the raw Mega Stone and the bracelets, with Mega Showdown's
+  recipes: 44 Mega Stones from a raw Mega Stone with gems and other items, the bracelets and accessories from a Key
+  Stone, and nine Key Stones from a Key Stone block.
+- **Where they come from**: Mega Showdown's two meteorite structures, underground in the Overworld. A **Megaroid**
+  (y -32 to -20, about one in 2,900 chunks) holds a Key Stone ore, which drops a Key Stone. A **Mega site** (y -19 to 5,
+  about one in 2,000 chunks) holds a Mega Crystal, which glows and drops a raw Mega Stone, among elemental meteorite
+  ores that drop Cobblemon's evolution stones (Fire, Water, Thunder, Leaf, Ice, Moon, Sun, Shiny, Dusk, Dawn). Not
+  carried: Silk Touch keeping an ore or the crystal as a block, Fortune on the ores, and Mega Showdown's other
+  structures (the observatory, the archaeological sites, the Wishing Weald).
+- **Double and triple battles** too: the Mega button shows for each of your Pokemon in turn while none picked before it
+  this turn is set to Mega Evolve, and the Mega Evolution comes before the turn's order is worked out.
+- **Not yet**: Mega Evolution between players, and Mega Evolving outside battle (Mega Showdown's default lets a party
+  Pokemon toggle it). `node tools/battle_test/run.mjs mega` checks who may Mega Evolve, what it does and where the items
+  come from. For testing, `/execute as <player> run scriptevent cobblemon:party_select <species>` selects the first
+  party member of that species, as the Party item does, so a battle sends it out.
+
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
 (it is over GitHub's 100 MB limit for a file in the repository, so it is git-ignored). Pushing a

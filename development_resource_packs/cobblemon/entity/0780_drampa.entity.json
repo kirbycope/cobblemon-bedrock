@@ -14,10 +14,13 @@
                 "blank": "textures/entity/blank",
                 "v0": "textures/entity/0780_drampa/drampa",
                 "v1": "textures/entity/0780_drampa/drampa_shiny",
+                "v2": "textures/entity/0780_drampa/drampa_mega",
+                "v3": "textures/entity/0780_drampa/drampa_mega_shiny",
                 "alpha_eyes": "textures/entity/0780_drampa/drampa_alpha"
             },
             "geometry": {
-                "g_drampa": "geometry.drampa"
+                "g_drampa": "geometry.drampa",
+                "g_drampamega": "geometry.drampamega"
             },
             "scripts": {
                 "initialize": [
@@ -26,11 +29,17 @@
                 "pre_animation": [
                     "v.moving = (q.ground_speed > 0.5 || math.abs(q.vertical_speed) > 0.5); v.pose_want = q.property('cobblemon:shoulder') > 0 ? 6 + q.property('cobblemon:shoulder') : (q.is_riding ? 0 : (q.is_sleeping ? 2 : ((q.property('cobblemon:submerged') || q.has_rider && q.is_in_water) ? (v.moving ? 6 : 5) : (((1) && !q.is_on_ground && !q.is_in_water) ? (v.moving ? 4 : 3) : (v.moving ? 1 : 0))))); v.pose_hold = v.pose_want == (v.pose_next ?? -1) ? (v.pose_hold ?? 0) + q.delta_time : 0; v.pose_next = v.pose_want; v.pose_type = (v.pose_hold >= 0.2 || !(v.pose_set ?? 0)) ? v.pose_want : v.pose_type; v.pose_set = 1;",
                     "v.pose = ((v.pose_type == 0) && (q.property('cobblemon:battle'))) ? 0 : (((v.pose_type == 0) && (!q.property('cobblemon:battle'))) ? 1 : (((v.pose_type == 1)) ? 2 : (((v.pose_type == 2)) ? 3 : (((v.pose_type == 3)) ? 4 : (((v.pose_type == 4)) ? 5 : (0))))));",
+                    "v.pose_mega = ((v.pose_type == 0)) ? 0 : (((v.pose_type == 1)) ? 1 : (0));",
                     "v.evo_t = q.property('cobblemon:evolving') ? (v.evo_t ?? 0) + q.delta_time : 0;",
                     "v.evo_glow = (v.evo_t > 5.25 && v.evo_t < 10.33) ? math.clamp(math.min(v.evo_t - 5.25, 10.33 - v.evo_t) / 0.25, 0, 0.85) : 0;"
                 ],
                 "animate": [
-                    "pose",
+                    {
+                        "pose": "!((q.variant == 2 || q.variant == 3))"
+                    },
+                    {
+                        "pose_mega": "q.variant == 2 || q.variant == 3"
+                    },
                     "quirk",
                     {
                         "alpha_eyes": "q.property('cobblemon:alpha')"
@@ -61,6 +70,7 @@
                 "pose_walking": "animation.0780_drampa.pose_walking",
                 "pose_hovering": "animation.0780_drampa.pose_hovering",
                 "pose_flying": "animation.0780_drampa.pose_flying",
+                "pose_mega": "controller.animation.drampa.pose_mega",
                 "alpha_eyes": "animation.cobblemon.alpha_eyes.0780_drampa",
                 "evolution": "animation.0780_drampa.evolution"
             },

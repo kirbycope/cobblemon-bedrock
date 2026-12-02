@@ -1,0 +1,41 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "cobblemon:mega_showdown_manectite"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "pattern": [
+      " c ",
+      "gmh",
+      " u "
+    ],
+    "key": {
+      "c": {
+        "item": "cobblemon:thunder_stone"
+      },
+      "m": {
+        "item": "mega_showdown:mega_stone"
+      },
+      "u": {
+        "item": "minecraft:diamond"
+      },
+      "g": {
+        "item": "cobblemon:electric_gem"
+      },
+      "h": {
+        "item": "cobblemon:electric_gem"
+      }
+    },
+    "result": {
+      "item": "mega_showdown:manectite"
+    },
+    "unlock": [
+      {
+        "item": "cobblemon:thunder_stone"
+      }
+    ]
+  }
+}

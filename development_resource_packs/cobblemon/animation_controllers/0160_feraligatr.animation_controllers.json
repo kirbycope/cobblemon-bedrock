@@ -391,6 +391,369 @@
                 }
             }
         },
+        "controller.animation.feraligatr.pose_mega": {
+            "initial_state": "spawn",
+            "states": {
+                "standing": {
+                    "animations": [
+                        {
+                            "feraligatr_mega__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "surface_float": "v.pose_mega == 3"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 4"
+                        },
+                        {
+                            "float": "v.pose_mega == 5"
+                        },
+                        {
+                            "swim": "v.pose_mega == 6"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 7"
+                        },
+                        {
+                            "water_sleep": "v.pose_mega == 8"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "feraligatr_mega__battle_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "surface_float": "v.pose_mega == 3"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 4"
+                        },
+                        {
+                            "float": "v.pose_mega == 5"
+                        },
+                        {
+                            "swim": "v.pose_mega == 6"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 7"
+                        },
+                        {
+                            "water_sleep": "v.pose_mega == 8"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "feraligatr_mega__ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_walking": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "surface_float": "v.pose_mega == 3"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 4"
+                        },
+                        {
+                            "float": "v.pose_mega == 5"
+                        },
+                        {
+                            "swim": "v.pose_mega == 6"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 7"
+                        },
+                        {
+                            "water_sleep": "v.pose_mega == 8"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "surface_float": {
+                    "animations": [
+                        {
+                            "feraligatr_mega__watersurface_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_surface_float": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 4"
+                        },
+                        {
+                            "float": "v.pose_mega == 5"
+                        },
+                        {
+                            "swim": "v.pose_mega == 6"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 7"
+                        },
+                        {
+                            "water_sleep": "v.pose_mega == 8"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "surface_swim": {
+                    "animations": [
+                        {
+                            "feraligatr_mega__watersurface_swim": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_surface_swim": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "surface_float": "v.pose_mega == 3"
+                        },
+                        {
+                            "float": "v.pose_mega == 5"
+                        },
+                        {
+                            "swim": "v.pose_mega == 6"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 7"
+                        },
+                        {
+                            "water_sleep": "v.pose_mega == 8"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "float": {
+                    "animations": [
+                        {
+                            "feraligatr_mega__water_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_float": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "surface_float": "v.pose_mega == 3"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 4"
+                        },
+                        {
+                            "swim": "v.pose_mega == 6"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 7"
+                        },
+                        {
+                            "water_sleep": "v.pose_mega == 8"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "swim": {
+                    "animations": [
+                        {
+                            "feraligatr_mega__water_swim": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_swim": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "surface_float": "v.pose_mega == 3"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 4"
+                        },
+                        {
+                            "float": "v.pose_mega == 5"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 7"
+                        },
+                        {
+                            "water_sleep": "v.pose_mega == 8"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "sleep": {
+                    "animations": [
+                        {
+                            "feraligatr_mega__sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "surface_float": "v.pose_mega == 3"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 4"
+                        },
+                        {
+                            "float": "v.pose_mega == 5"
+                        },
+                        {
+                            "swim": "v.pose_mega == 6"
+                        },
+                        {
+                            "water_sleep": "v.pose_mega == 8"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "water_sleep": {
+                    "animations": [
+                        {
+                            "feraligatr_mega__water_sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "surface_float": "v.pose_mega == 3"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 4"
+                        },
+                        {
+                            "float": "v.pose_mega == 5"
+                        },
+                        {
+                            "swim": "v.pose_mega == 6"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 7"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "surface_float": "v.pose_mega == 3"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 4"
+                        },
+                        {
+                            "float": "v.pose_mega == 5"
+                        },
+                        {
+                            "swim": "v.pose_mega == 6"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 7"
+                        },
+                        {
+                            "water_sleep": "v.pose_mega == 8"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.feraligatr.blink": {
             "initial_state": "open",
             "states": {

@@ -146,8 +146,12 @@ FACING_DIRECTION = {"down": 0, "up": 1, "north": 2, "south": 3, "west": 4, "east
 TORCH_FACING = {"east": "west", "west": "east", "south": "north", "north": "south"}   # Bedrock names the side it hangs from
 
 
+MEGA_SHOWDOWN_BLOCKS = set()   # the Mega Showdown blocks the pack defines (port.py's create_mega_blocks)
+
+
 def bedrock_name(java, props=None):
     name = java.split(":", 1)[1] if ":" in java else java
+    if java.startswith("mega_showdown:"): return java if name in MEGA_SHOWDOWN_BLOCKS else None
     if java.startswith("cobblefurnies:"): return f"cobblefurnies:{name}" if name in FURNITURE else None
     if java.startswith("cobblemon:"):
         if name in PACK_BLOCKS: return f"cobblemon:{name}"   # a block the pack has: Cobblemon's own
@@ -174,6 +178,7 @@ def convert_states(java_name, name, props):
     if name in ("cobblemon:relic_coin_pouch", "cobblemon:relic_coin_sack", "cobblemon:pc", "cobblemon:healing_machine") and props and props.get("natural") == "true":
         return {"cobblemon:natural": Tag(BYTE, 1)}
     if name.startswith("cobblemon:"): return {}   # the pack's blocks keep their default states
+    if name.startswith("mega_showdown:"): return {}
     if name.startswith("cobblefurnies:"):
         # a furniture piece keeps the shape it was saved in: its facing, its half and the rest of its properties
         for key, state in FURNITURE.get(name.split(":", 1)[1], {}).items():

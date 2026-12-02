@@ -190,6 +190,195 @@
                 }
             }
         },
+        "controller.animation.alakazam.pose_mega": {
+            "initial_state": "spawn",
+            "states": {
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "alakazam_mega__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "running": "v.pose_mega == 3"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 4"
+                        },
+                        {
+                            "wild_sleep": "v.pose_mega == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "alakazam_mega__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "running": "v.pose_mega == 3"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 4"
+                        },
+                        {
+                            "wild_sleep": "v.pose_mega == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "alakazam_male__ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_walking": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "running": "v.pose_mega == 3"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 4"
+                        },
+                        {
+                            "wild_sleep": "v.pose_mega == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "running": {
+                    "animations": [
+                        {
+                            "alakazam_male__ground_run": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_running": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 4"
+                        },
+                        {
+                            "wild_sleep": "v.pose_mega == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "sleep": {
+                    "animations": [
+                        {
+                            "alakazam_male__sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "running": "v.pose_mega == 3"
+                        },
+                        {
+                            "wild_sleep": "v.pose_mega == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "wild_sleep": {
+                    "animations": [
+                        {
+                            "alakazam_male__wild_sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "running": "v.pose_mega == 3"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "running": "v.pose_mega == 3"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 4"
+                        },
+                        {
+                            "wild_sleep": "v.pose_mega == 5"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.alakazam.blink": {
             "initial_state": "open",
             "states": {

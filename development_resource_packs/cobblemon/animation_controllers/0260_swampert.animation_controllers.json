@@ -76,6 +76,597 @@
                 }
             }
         },
+        "controller.animation.swampert.pose_mega": {
+            "initial_state": "spawn",
+            "states": {
+                "ground_jump": {
+                    "animations": [
+                        {
+                            "swampert_mega__ride_jump": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "water_jump": "v.pose_mega == 1"
+                        },
+                        {
+                            "standing": "v.pose_mega == 2"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 3"
+                        },
+                        {
+                            "walk": "v.pose_mega == 4"
+                        },
+                        {
+                            "run": "v.pose_mega == 5"
+                        },
+                        {
+                            "float": "v.pose_mega == 6"
+                        },
+                        {
+                            "swim": "v.pose_mega == 7"
+                        },
+                        {
+                            "mount_surface_idle": "v.pose_mega == 8"
+                        },
+                        {
+                            "mount_surface_swim": "v.pose_mega == 9"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega == 10"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 11"
+                        }
+                    ],
+                    "blend_transition": 0.1
+                },
+                "water_jump": {
+                    "animations": [
+                        {
+                            "swampert_mega__water_swim": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "ground_jump": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 2"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 3"
+                        },
+                        {
+                            "walk": "v.pose_mega == 4"
+                        },
+                        {
+                            "run": "v.pose_mega == 5"
+                        },
+                        {
+                            "float": "v.pose_mega == 6"
+                        },
+                        {
+                            "swim": "v.pose_mega == 7"
+                        },
+                        {
+                            "mount_surface_idle": "v.pose_mega == 8"
+                        },
+                        {
+                            "mount_surface_swim": "v.pose_mega == 9"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega == 10"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 11"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "swampert_mega__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "ground_jump": "v.pose_mega == 0"
+                        },
+                        {
+                            "water_jump": "v.pose_mega == 1"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 3"
+                        },
+                        {
+                            "walk": "v.pose_mega == 4"
+                        },
+                        {
+                            "run": "v.pose_mega == 5"
+                        },
+                        {
+                            "float": "v.pose_mega == 6"
+                        },
+                        {
+                            "swim": "v.pose_mega == 7"
+                        },
+                        {
+                            "mount_surface_idle": "v.pose_mega == 8"
+                        },
+                        {
+                            "mount_surface_swim": "v.pose_mega == 9"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega == 10"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 11"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "swampert_mega__battle_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "ground_jump": "v.pose_mega == 0"
+                        },
+                        {
+                            "water_jump": "v.pose_mega == 1"
+                        },
+                        {
+                            "standing": "v.pose_mega == 2"
+                        },
+                        {
+                            "walk": "v.pose_mega == 4"
+                        },
+                        {
+                            "run": "v.pose_mega == 5"
+                        },
+                        {
+                            "float": "v.pose_mega == 6"
+                        },
+                        {
+                            "swim": "v.pose_mega == 7"
+                        },
+                        {
+                            "mount_surface_idle": "v.pose_mega == 8"
+                        },
+                        {
+                            "mount_surface_swim": "v.pose_mega == 9"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega == 10"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 11"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "walk": {
+                    "animations": [
+                        {
+                            "swampert_mega__ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "swampert_mega__blink": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "swampert_mega__ride_ground_walk": "(q.has_rider && 1 && !(!q.is_on_ground && !q.is_in_water)) * (1 - (v.primary_w ?? 0))"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "ground_jump": "v.pose_mega == 0"
+                        },
+                        {
+                            "water_jump": "v.pose_mega == 1"
+                        },
+                        {
+                            "standing": "v.pose_mega == 2"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 3"
+                        },
+                        {
+                            "run": "v.pose_mega == 5"
+                        },
+                        {
+                            "float": "v.pose_mega == 6"
+                        },
+                        {
+                            "swim": "v.pose_mega == 7"
+                        },
+                        {
+                            "mount_surface_idle": "v.pose_mega == 8"
+                        },
+                        {
+                            "mount_surface_swim": "v.pose_mega == 9"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega == 10"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 11"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "run": {
+                    "animations": [
+                        {
+                            "swampert_mega__ground_run": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "swampert_mega__blink": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "swampert_mega__ride_water_swim": "(q.has_rider && 1 && !(!q.is_on_ground && !q.is_in_water)) * (1 - (v.primary_w ?? 0))"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "ground_jump": "v.pose_mega == 0"
+                        },
+                        {
+                            "water_jump": "v.pose_mega == 1"
+                        },
+                        {
+                            "standing": "v.pose_mega == 2"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 3"
+                        },
+                        {
+                            "walk": "v.pose_mega == 4"
+                        },
+                        {
+                            "float": "v.pose_mega == 6"
+                        },
+                        {
+                            "swim": "v.pose_mega == 7"
+                        },
+                        {
+                            "mount_surface_idle": "v.pose_mega == 8"
+                        },
+                        {
+                            "mount_surface_swim": "v.pose_mega == 9"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega == 10"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 11"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "float": {
+                    "animations": [
+                        {
+                            "swampert_mega__water_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "swampert_mega__ride_water_swim": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "ground_jump": "v.pose_mega == 0"
+                        },
+                        {
+                            "water_jump": "v.pose_mega == 1"
+                        },
+                        {
+                            "standing": "v.pose_mega == 2"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 3"
+                        },
+                        {
+                            "walk": "v.pose_mega == 4"
+                        },
+                        {
+                            "run": "v.pose_mega == 5"
+                        },
+                        {
+                            "swim": "v.pose_mega == 7"
+                        },
+                        {
+                            "mount_surface_idle": "v.pose_mega == 8"
+                        },
+                        {
+                            "mount_surface_swim": "v.pose_mega == 9"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega == 10"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 11"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "swim": {
+                    "animations": [
+                        {
+                            "swampert_mega__water_swim": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "swampert_mega__ride_water_swim": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "ground_jump": "v.pose_mega == 0"
+                        },
+                        {
+                            "water_jump": "v.pose_mega == 1"
+                        },
+                        {
+                            "standing": "v.pose_mega == 2"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 3"
+                        },
+                        {
+                            "walk": "v.pose_mega == 4"
+                        },
+                        {
+                            "run": "v.pose_mega == 5"
+                        },
+                        {
+                            "float": "v.pose_mega == 6"
+                        },
+                        {
+                            "mount_surface_idle": "v.pose_mega == 8"
+                        },
+                        {
+                            "mount_surface_swim": "v.pose_mega == 9"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega == 10"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 11"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "mount_surface_idle": {
+                    "animations": [
+                        {
+                            "swampert_mega__water_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "swampert_mega__ride_surface_water": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "ground_jump": "v.pose_mega == 0"
+                        },
+                        {
+                            "water_jump": "v.pose_mega == 1"
+                        },
+                        {
+                            "standing": "v.pose_mega == 2"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 3"
+                        },
+                        {
+                            "walk": "v.pose_mega == 4"
+                        },
+                        {
+                            "run": "v.pose_mega == 5"
+                        },
+                        {
+                            "float": "v.pose_mega == 6"
+                        },
+                        {
+                            "swim": "v.pose_mega == 7"
+                        },
+                        {
+                            "mount_surface_swim": "v.pose_mega == 9"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega == 10"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 11"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "mount_surface_swim": {
+                    "animations": [
+                        {
+                            "swampert_mega__water_surface_swim": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "swampert_mega__ride_surface_water": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "ground_jump": "v.pose_mega == 0"
+                        },
+                        {
+                            "water_jump": "v.pose_mega == 1"
+                        },
+                        {
+                            "standing": "v.pose_mega == 2"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 3"
+                        },
+                        {
+                            "walk": "v.pose_mega == 4"
+                        },
+                        {
+                            "run": "v.pose_mega == 5"
+                        },
+                        {
+                            "float": "v.pose_mega == 6"
+                        },
+                        {
+                            "swim": "v.pose_mega == 7"
+                        },
+                        {
+                            "mount_surface_idle": "v.pose_mega == 8"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega == 10"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 11"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "surface_idle": {
+                    "animations": [
+                        {
+                            "swampert_mega__water_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "swampert_mega__ride_surface_water": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "ground_jump": "v.pose_mega == 0"
+                        },
+                        {
+                            "water_jump": "v.pose_mega == 1"
+                        },
+                        {
+                            "standing": "v.pose_mega == 2"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 3"
+                        },
+                        {
+                            "walk": "v.pose_mega == 4"
+                        },
+                        {
+                            "run": "v.pose_mega == 5"
+                        },
+                        {
+                            "float": "v.pose_mega == 6"
+                        },
+                        {
+                            "swim": "v.pose_mega == 7"
+                        },
+                        {
+                            "mount_surface_idle": "v.pose_mega == 8"
+                        },
+                        {
+                            "mount_surface_swim": "v.pose_mega == 9"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 11"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "surface_swim": {
+                    "animations": [
+                        {
+                            "swampert_mega__water_swim": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "swampert_mega__water_idle": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "ground_jump": "v.pose_mega == 0"
+                        },
+                        {
+                            "water_jump": "v.pose_mega == 1"
+                        },
+                        {
+                            "standing": "v.pose_mega == 2"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 3"
+                        },
+                        {
+                            "walk": "v.pose_mega == 4"
+                        },
+                        {
+                            "run": "v.pose_mega == 5"
+                        },
+                        {
+                            "float": "v.pose_mega == 6"
+                        },
+                        {
+                            "swim": "v.pose_mega == 7"
+                        },
+                        {
+                            "mount_surface_idle": "v.pose_mega == 8"
+                        },
+                        {
+                            "mount_surface_swim": "v.pose_mega == 9"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega == 10"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "ground_jump": "v.pose_mega == 0"
+                        },
+                        {
+                            "water_jump": "v.pose_mega == 1"
+                        },
+                        {
+                            "standing": "v.pose_mega == 2"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 3"
+                        },
+                        {
+                            "walk": "v.pose_mega == 4"
+                        },
+                        {
+                            "run": "v.pose_mega == 5"
+                        },
+                        {
+                            "float": "v.pose_mega == 6"
+                        },
+                        {
+                            "swim": "v.pose_mega == 7"
+                        },
+                        {
+                            "mount_surface_idle": "v.pose_mega == 8"
+                        },
+                        {
+                            "mount_surface_swim": "v.pose_mega == 9"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega == 10"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 11"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.swampert.blink": {
             "initial_state": "open",
             "states": {

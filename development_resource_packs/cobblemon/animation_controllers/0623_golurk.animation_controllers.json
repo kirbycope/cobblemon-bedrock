@@ -315,6 +315,320 @@
                 }
             }
         },
+        "controller.animation.golurk.pose_mega": {
+            "initial_state": "spawn",
+            "states": {
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "golurk_mega__battle_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "in_air": "v.pose_mega == 2"
+                        },
+                        {
+                            "walk": "v.pose_mega == 3"
+                        },
+                        {
+                            "run": "v.pose_mega == 4"
+                        },
+                        {
+                            "hover": "v.pose_mega == 5"
+                        },
+                        {
+                            "fly": "v.pose_mega == 6"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 7"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "golurk_mega__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "in_air": "v.pose_mega == 2"
+                        },
+                        {
+                            "walk": "v.pose_mega == 3"
+                        },
+                        {
+                            "run": "v.pose_mega == 4"
+                        },
+                        {
+                            "hover": "v.pose_mega == 5"
+                        },
+                        {
+                            "fly": "v.pose_mega == 6"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 7"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "in_air": {
+                    "animations": [
+                        {
+                            "golurk_mega__ride_jump": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_in_air": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walk": "v.pose_mega == 3"
+                        },
+                        {
+                            "run": "v.pose_mega == 4"
+                        },
+                        {
+                            "hover": "v.pose_mega == 5"
+                        },
+                        {
+                            "fly": "v.pose_mega == 6"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 7"
+                        }
+                    ],
+                    "blend_transition": 0.1
+                },
+                "walk": {
+                    "animations": [
+                        {
+                            "golurk_mega__ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "golurk_mega__ride_ground_run": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "mega_pose_walk": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "in_air": "v.pose_mega == 2"
+                        },
+                        {
+                            "run": "v.pose_mega == 4"
+                        },
+                        {
+                            "hover": "v.pose_mega == 5"
+                        },
+                        {
+                            "fly": "v.pose_mega == 6"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 7"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "run": {
+                    "animations": [
+                        {
+                            "golurk_mega__ground_run": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "golurk_mega__ride_ground_run": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "mega_pose_run": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "in_air": "v.pose_mega == 2"
+                        },
+                        {
+                            "walk": "v.pose_mega == 3"
+                        },
+                        {
+                            "hover": "v.pose_mega == 5"
+                        },
+                        {
+                            "fly": "v.pose_mega == 6"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 7"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "hover": {
+                    "animations": [
+                        {
+                            "golurk_mega__air_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "golurk_mega__ride_air_idle": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "mega_pose_hover": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "in_air": "v.pose_mega == 2"
+                        },
+                        {
+                            "walk": "v.pose_mega == 3"
+                        },
+                        {
+                            "run": "v.pose_mega == 4"
+                        },
+                        {
+                            "fly": "v.pose_mega == 6"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 7"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "fly": {
+                    "animations": [
+                        {
+                            "golurk_mega__air_fly": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "golurk_mega__ride_air_fly": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "mega_pose_fly": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "in_air": "v.pose_mega == 2"
+                        },
+                        {
+                            "walk": "v.pose_mega == 3"
+                        },
+                        {
+                            "run": "v.pose_mega == 4"
+                        },
+                        {
+                            "hover": "v.pose_mega == 5"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 7"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "sleep": {
+                    "animations": [
+                        {
+                            "golurk_mega__sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "in_air": "v.pose_mega == 2"
+                        },
+                        {
+                            "walk": "v.pose_mega == 3"
+                        },
+                        {
+                            "run": "v.pose_mega == 4"
+                        },
+                        {
+                            "hover": "v.pose_mega == 5"
+                        },
+                        {
+                            "fly": "v.pose_mega == 6"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "in_air": "v.pose_mega == 2"
+                        },
+                        {
+                            "walk": "v.pose_mega == 3"
+                        },
+                        {
+                            "run": "v.pose_mega == 4"
+                        },
+                        {
+                            "hover": "v.pose_mega == 5"
+                        },
+                        {
+                            "fly": "v.pose_mega == 6"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 7"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.golurk.quirk": {
             "initial_state": "wait",
             "states": {

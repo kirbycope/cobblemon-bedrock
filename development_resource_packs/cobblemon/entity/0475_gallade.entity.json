@@ -14,10 +14,13 @@
                 "blank": "textures/entity/blank",
                 "v0": "textures/entity/0475_gallade/gallade",
                 "v1": "textures/entity/0475_gallade/gallade_shiny",
+                "v2": "textures/entity/0475_gallade/gallade_mega",
+                "v3": "textures/entity/0475_gallade/gallade_mega_shiny",
                 "alpha_eyes": "textures/entity/0475_gallade/gallade_alpha"
             },
             "geometry": {
-                "g_gallade": "geometry.gallade"
+                "g_gallade": "geometry.gallade",
+                "g_gallade_mega": "geometry.gallade_mega"
             },
             "scripts": {
                 "initialize": [
@@ -26,11 +29,17 @@
                 "pre_animation": [
                     "v.moving = (q.ground_speed > 0.5 || math.abs(q.vertical_speed) > 0.5); v.pose_want = q.property('cobblemon:shoulder') > 0 ? 6 + q.property('cobblemon:shoulder') : (q.is_riding ? 0 : (q.is_sleeping ? 2 : (q.property('cobblemon:submerged') ? (v.moving ? 6 : 5) : (((0) && !q.is_on_ground && !q.is_in_water) ? (v.moving ? 4 : 3) : (v.moving ? 1 : 0))))); v.pose_hold = v.pose_want == (v.pose_next ?? -1) ? (v.pose_hold ?? 0) + q.delta_time : 0; v.pose_next = v.pose_want; v.pose_type = (v.pose_hold >= 0.2 || !(v.pose_set ?? 0)) ? v.pose_want : v.pose_type; v.pose_set = 1;",
                     "v.pose = ((v.pose_type == 2)) ? 0 : (((v.pose_type == 0 || v.pose_type == 3 || v.pose_type == 5) && (!q.property('cobblemon:battle'))) ? 1 : (((v.pose_type == 1 || v.pose_type == 4 || v.pose_type == 6)) ? 2 : (((v.pose_type == 0 || v.pose_type == 3 || v.pose_type == 5) && (q.property('cobblemon:battle'))) ? 3 : (0))));",
+                    "v.pose_mega = ((v.pose_type == 0 || v.pose_type == 1) && (q.property('cobblemon:battle'))) ? 0 : (((v.pose_type == 0) && (!q.property('cobblemon:battle'))) ? 1 : (((v.pose_type == 1)) ? 2 : (((v.pose_type == 2)) ? 3 : (0))));",
                     "v.evo_t = q.property('cobblemon:evolving') ? (v.evo_t ?? 0) + q.delta_time : 0;",
                     "v.evo_glow = (v.evo_t > 5.25 && v.evo_t < 10.33) ? math.clamp(math.min(v.evo_t - 5.25, 10.33 - v.evo_t) / 0.25, 0, 0.85) : 0;"
                 ],
                 "animate": [
-                    "pose",
+                    {
+                        "pose": "!((q.variant == 2 || q.variant == 3))"
+                    },
+                    {
+                        "pose_mega": "q.variant == 2 || q.variant == 3"
+                    },
                     "blink_quirk",
                     {
                         "alpha_eyes": "q.property('cobblemon:alpha')"
@@ -59,6 +68,12 @@
                 "pose_standing": "animation.0475_gallade.pose_standing",
                 "pose_walking": "animation.0475_gallade.pose_walking",
                 "pose_battle_idle": "animation.0475_gallade.pose_battle_idle",
+                "gallade_mega__battle_idle": "animation.gallade_mega.battle_idle",
+                "mega_pose_battle_standing": "animation.0475_gallade.mega_pose_battle_standing",
+                "gallade_mega__ground_idle": "animation.gallade_mega.ground_idle",
+                "gallade_mega__ground_walk": "animation.gallade_mega.ground_walk",
+                "gallade_mega__sleep": "animation.gallade_mega.sleep",
+                "pose_mega": "controller.animation.gallade.pose_mega",
                 "alpha_eyes": "animation.cobblemon.alpha_eyes.0475_gallade",
                 "evolution": "animation.0475_gallade.evolution"
             },

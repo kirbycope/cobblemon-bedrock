@@ -358,6 +358,26 @@
                     "value": 7
                 }
             },
+            "cobblemon:variant_8": {
+                "minecraft:variant": {
+                    "value": 8
+                }
+            },
+            "cobblemon:variant_9": {
+                "minecraft:variant": {
+                    "value": 9
+                }
+            },
+            "cobblemon:variant_10": {
+                "minecraft:variant": {
+                    "value": 10
+                }
+            },
+            "cobblemon:variant_11": {
+                "minecraft:variant": {
+                    "value": 11
+                }
+            },
             "cobblemon:pasture_conflict": {
                 "minecraft:behavior.nearest_attackable_target": {
                     "priority": 2,
@@ -964,7 +984,11 @@
                         "cobblemon:variant_4",
                         "cobblemon:variant_5",
                         "cobblemon:variant_6",
-                        "cobblemon:variant_7"
+                        "cobblemon:variant_7",
+                        "cobblemon:variant_8",
+                        "cobblemon:variant_9",
+                        "cobblemon:variant_10",
+                        "cobblemon:variant_11"
                     ]
                 },
                 "add": {
@@ -982,7 +1006,11 @@
                         "cobblemon:variant_4",
                         "cobblemon:variant_5",
                         "cobblemon:variant_6",
-                        "cobblemon:variant_7"
+                        "cobblemon:variant_7",
+                        "cobblemon:variant_8",
+                        "cobblemon:variant_9",
+                        "cobblemon:variant_10",
+                        "cobblemon:variant_11"
                     ]
                 },
                 "add": {
@@ -1000,7 +1028,11 @@
                         "cobblemon:variant_4",
                         "cobblemon:variant_5",
                         "cobblemon:variant_6",
-                        "cobblemon:variant_7"
+                        "cobblemon:variant_7",
+                        "cobblemon:variant_8",
+                        "cobblemon:variant_9",
+                        "cobblemon:variant_10",
+                        "cobblemon:variant_11"
                     ]
                 },
                 "add": {
@@ -1018,7 +1050,11 @@
                         "cobblemon:variant_4",
                         "cobblemon:variant_5",
                         "cobblemon:variant_6",
-                        "cobblemon:variant_7"
+                        "cobblemon:variant_7",
+                        "cobblemon:variant_8",
+                        "cobblemon:variant_9",
+                        "cobblemon:variant_10",
+                        "cobblemon:variant_11"
                     ]
                 },
                 "add": {
@@ -1036,7 +1072,11 @@
                         "cobblemon:variant_3",
                         "cobblemon:variant_5",
                         "cobblemon:variant_6",
-                        "cobblemon:variant_7"
+                        "cobblemon:variant_7",
+                        "cobblemon:variant_8",
+                        "cobblemon:variant_9",
+                        "cobblemon:variant_10",
+                        "cobblemon:variant_11"
                     ]
                 },
                 "add": {
@@ -1054,7 +1094,11 @@
                         "cobblemon:variant_3",
                         "cobblemon:variant_4",
                         "cobblemon:variant_6",
-                        "cobblemon:variant_7"
+                        "cobblemon:variant_7",
+                        "cobblemon:variant_8",
+                        "cobblemon:variant_9",
+                        "cobblemon:variant_10",
+                        "cobblemon:variant_11"
                     ]
                 },
                 "add": {
@@ -1072,7 +1116,11 @@
                         "cobblemon:variant_3",
                         "cobblemon:variant_4",
                         "cobblemon:variant_5",
-                        "cobblemon:variant_7"
+                        "cobblemon:variant_7",
+                        "cobblemon:variant_8",
+                        "cobblemon:variant_9",
+                        "cobblemon:variant_10",
+                        "cobblemon:variant_11"
                     ]
                 },
                 "add": {
@@ -1090,12 +1138,104 @@
                         "cobblemon:variant_3",
                         "cobblemon:variant_4",
                         "cobblemon:variant_5",
-                        "cobblemon:variant_6"
+                        "cobblemon:variant_6",
+                        "cobblemon:variant_8",
+                        "cobblemon:variant_9",
+                        "cobblemon:variant_10",
+                        "cobblemon:variant_11"
                     ]
                 },
                 "add": {
                     "component_groups": [
                         "cobblemon:variant_7"
+                    ]
+                }
+            },
+            "cobblemon:set_variant_8": {
+                "remove": {
+                    "component_groups": [
+                        "cobblemon:variant_0",
+                        "cobblemon:variant_1",
+                        "cobblemon:variant_2",
+                        "cobblemon:variant_3",
+                        "cobblemon:variant_4",
+                        "cobblemon:variant_5",
+                        "cobblemon:variant_6",
+                        "cobblemon:variant_7",
+                        "cobblemon:variant_9",
+                        "cobblemon:variant_10",
+                        "cobblemon:variant_11"
+                    ]
+                },
+                "add": {
+                    "component_groups": [
+                        "cobblemon:variant_8"
+                    ]
+                }
+            },
+            "cobblemon:set_variant_9": {
+                "remove": {
+                    "component_groups": [
+                        "cobblemon:variant_0",
+                        "cobblemon:variant_1",
+                        "cobblemon:variant_2",
+                        "cobblemon:variant_3",
+                        "cobblemon:variant_4",
+                        "cobblemon:variant_5",
+                        "cobblemon:variant_6",
+                        "cobblemon:variant_7",
+                        "cobblemon:variant_8",
+                        "cobblemon:variant_10",
+                        "cobblemon:variant_11"
+                    ]
+                },
+                "add": {
+                    "component_groups": [
+                        "cobblemon:variant_9"
+                    ]
+                }
+            },
+            "cobblemon:set_variant_10": {
+                "remove": {
+                    "component_groups": [
+                        "cobblemon:variant_0",
+                        "cobblemon:variant_1",
+                        "cobblemon:variant_2",
+                        "cobblemon:variant_3",
+                        "cobblemon:variant_4",
+                        "cobblemon:variant_5",
+                        "cobblemon:variant_6",
+                        "cobblemon:variant_7",
+                        "cobblemon:variant_8",
+                        "cobblemon:variant_9",
+                        "cobblemon:variant_11"
+                    ]
+                },
+                "add": {
+                    "component_groups": [
+                        "cobblemon:variant_10"
+                    ]
+                }
+            },
+            "cobblemon:set_variant_11": {
+                "remove": {
+                    "component_groups": [
+                        "cobblemon:variant_0",
+                        "cobblemon:variant_1",
+                        "cobblemon:variant_2",
+                        "cobblemon:variant_3",
+                        "cobblemon:variant_4",
+                        "cobblemon:variant_5",
+                        "cobblemon:variant_6",
+                        "cobblemon:variant_7",
+                        "cobblemon:variant_8",
+                        "cobblemon:variant_9",
+                        "cobblemon:variant_10"
+                    ]
+                },
+                "add": {
+                    "component_groups": [
+                        "cobblemon:variant_11"
                     ]
                 }
             },
@@ -1111,7 +1251,11 @@
                                 "cobblemon:variant_3",
                                 "cobblemon:variant_5",
                                 "cobblemon:variant_6",
-                                "cobblemon:variant_7"
+                                "cobblemon:variant_7",
+                                "cobblemon:variant_8",
+                                "cobblemon:variant_9",
+                                "cobblemon:variant_10",
+                                "cobblemon:variant_11"
                             ]
                         },
                         "add": {
@@ -1130,7 +1274,11 @@
                                 "cobblemon:variant_3",
                                 "cobblemon:variant_4",
                                 "cobblemon:variant_6",
-                                "cobblemon:variant_7"
+                                "cobblemon:variant_7",
+                                "cobblemon:variant_8",
+                                "cobblemon:variant_9",
+                                "cobblemon:variant_10",
+                                "cobblemon:variant_11"
                             ]
                         },
                         "add": {
@@ -1149,7 +1297,11 @@
                                 "cobblemon:variant_3",
                                 "cobblemon:variant_4",
                                 "cobblemon:variant_5",
-                                "cobblemon:variant_7"
+                                "cobblemon:variant_7",
+                                "cobblemon:variant_8",
+                                "cobblemon:variant_9",
+                                "cobblemon:variant_10",
+                                "cobblemon:variant_11"
                             ]
                         },
                         "add": {
@@ -1168,7 +1320,11 @@
                                 "cobblemon:variant_3",
                                 "cobblemon:variant_4",
                                 "cobblemon:variant_5",
-                                "cobblemon:variant_6"
+                                "cobblemon:variant_6",
+                                "cobblemon:variant_8",
+                                "cobblemon:variant_9",
+                                "cobblemon:variant_10",
+                                "cobblemon:variant_11"
                             ]
                         },
                         "add": {
@@ -1179,8 +1335,106 @@
                     }
                 ]
             },
+            "cobblemon:spawn_form_mega": {
+                "randomize": [
+                    {
+                        "weight": 6143250,
+                        "remove": {
+                            "component_groups": [
+                                "cobblemon:variant_0",
+                                "cobblemon:variant_1",
+                                "cobblemon:variant_2",
+                                "cobblemon:variant_3",
+                                "cobblemon:variant_4",
+                                "cobblemon:variant_5",
+                                "cobblemon:variant_6",
+                                "cobblemon:variant_7",
+                                "cobblemon:variant_9",
+                                "cobblemon:variant_10",
+                                "cobblemon:variant_11"
+                            ]
+                        },
+                        "add": {
+                            "component_groups": [
+                                "cobblemon:variant_8"
+                            ]
+                        }
+                    },
+                    {
+                        "weight": 750,
+                        "remove": {
+                            "component_groups": [
+                                "cobblemon:variant_0",
+                                "cobblemon:variant_1",
+                                "cobblemon:variant_2",
+                                "cobblemon:variant_3",
+                                "cobblemon:variant_4",
+                                "cobblemon:variant_5",
+                                "cobblemon:variant_6",
+                                "cobblemon:variant_7",
+                                "cobblemon:variant_8",
+                                "cobblemon:variant_10",
+                                "cobblemon:variant_11"
+                            ]
+                        },
+                        "add": {
+                            "component_groups": [
+                                "cobblemon:variant_9"
+                            ]
+                        }
+                    },
+                    {
+                        "weight": 2047750,
+                        "remove": {
+                            "component_groups": [
+                                "cobblemon:variant_0",
+                                "cobblemon:variant_1",
+                                "cobblemon:variant_2",
+                                "cobblemon:variant_3",
+                                "cobblemon:variant_4",
+                                "cobblemon:variant_5",
+                                "cobblemon:variant_6",
+                                "cobblemon:variant_7",
+                                "cobblemon:variant_8",
+                                "cobblemon:variant_9",
+                                "cobblemon:variant_11"
+                            ]
+                        },
+                        "add": {
+                            "component_groups": [
+                                "cobblemon:variant_10"
+                            ]
+                        }
+                    },
+                    {
+                        "weight": 250,
+                        "remove": {
+                            "component_groups": [
+                                "cobblemon:variant_0",
+                                "cobblemon:variant_1",
+                                "cobblemon:variant_2",
+                                "cobblemon:variant_3",
+                                "cobblemon:variant_4",
+                                "cobblemon:variant_5",
+                                "cobblemon:variant_6",
+                                "cobblemon:variant_7",
+                                "cobblemon:variant_8",
+                                "cobblemon:variant_9",
+                                "cobblemon:variant_10"
+                            ]
+                        },
+                        "add": {
+                            "component_groups": [
+                                "cobblemon:variant_11"
+                            ]
+                        }
+                    }
+                ]
+            },
             "cobblemon:herd_seed_alpha": {},
             "cobblemon:spawn_mult_0": {},
+            "cobblemon:spawn_mult_1": {},
+            "cobblemon:spawn_mult_2": {},
             "cobblemon:conflict_on": {
                 "add": {
                     "component_groups": [
@@ -1235,9 +1489,7 @@
                         "cobblemon:herd_follower"
                     ]
                 }
-            },
-            "cobblemon:spawn_mult_1": {},
-            "cobblemon:spawn_mult_2": {}
+            }
         }
     }
 }

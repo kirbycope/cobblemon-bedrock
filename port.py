@@ -201,8 +201,9 @@ def spawn_form(words, events):
 
 
 def load_species_features():
-    """Map every aspect a species feature can produce to its feature, and whether a spawn picks it at random."""
-    for path in glob.glob(f"{cobblemonData}/species_features/*.json"):
+    """Map every aspect a species feature can produce to its feature, and whether a spawn picks it at random. Mega
+    Showdown's mega_evolution is one (choices mega, mega_x, mega_y, mega_z, default none: never picked at spawn)."""
+    for path in glob.glob(f"{cobblemonData}/species_features/*.json") + glob.glob(f"{msdData}/species_features/mega_evolution.json"):
         with open(path, encoding="utf-8") as file: feature = json.load(file)
         name = os.path.basename(path)[:-len(".json")]
         if feature.get("type") == "flag":
@@ -287,6 +288,7 @@ def load_cobblemon_data():
     with open(f"{cobblemon}/lang/en_us.json", encoding="utf-8") as file: lang = json.load(file)
     with open(f"{cobblemon}/sounds.json", encoding="utf-8") as file: cobblemon_sounds = json.load(file)
     print(f"Loaded {len(species_by_number)} species, {len(spawn_level_by_name)} spawn levels.")
+    merge_mega_forms()
 
 
 def species_for(pokemon):
@@ -1339,6 +1341,25 @@ def pose_plan(pokemon, pokemonName):
                                    rides=ride_behaviours(species_for(pokemon) or {}), form=form)
             sub.update(form=form, source=regional["source"], test=" || ".join(f"q.variant == {i}" for i in variants))
             plan["forms"].append(sub)
+        # a Mega Showdown Mega look whose resolver names a poser of its own (Mega Charizard Y's charizard_mega_y) is posed
+        # by it while it shows; one that names none (Mega Charizard X) keeps the species' poser, as Cobblemon's resolver
+        # merge keeps the last poser set
+        megas = {}
+        for data in msd_mega_resolvers().get(pokemon, []):
+            for v in data.get("variations", []):
+                form = next((a for a in v.get("aspects", []) if a in MEGA_ASPECTS), None)
+                path = msd_poser_path(pokemon, v.get("poser"))
+                if form and path: megas.setdefault(form, path)
+        for form, path in megas.items():
+            looks = [(i, v) for i, v in enumerate(resolver_variations(pokemon)) if v["form"] == form]
+            found = poses.json_poses(os.path.dirname(path), os.path.basename(path)[:-len(".json")])
+            model = f"{modelsBedrock}/{pokemon}/{looks[0][1]['model']}.geo.json" if looks else None
+            if not found or not model or not os.path.exists(model) or not poses.world_poses(found): continue
+            with open(model, encoding="utf-8") as file: bones = {b["name"] for g in json.load(file).get("minecraft:geometry", []) for b in g.get("bones", [])}
+            sub = poses.to_bedrock(pokemon, found, animation_ids(), bones, flier, "head" in bones, client_ambient(pokemon, pokemonName),
+                                   rides=ride_behaviours(species_for(pokemon) or {}), form=form)
+            sub.update(form=form, source=os.path.relpath(path, pwd).replace("\\", "/"), test=" || ".join(f"q.variant == {i}" for i, _ in looks))
+            plan["forms"].append(sub)
     pose_plans[pokemon] = plan
     return plan
 
@@ -1359,6 +1380,289 @@ def texture_for(pokemon, pokemonName):
         if candidate in names: return f"textures/entity/{pokemon}/{candidate}"
     plain = [n for n in names if not any(tag in n for tag in ("shiny", "alpha", "emissive", "decoration", "flame"))]
     return f"textures/entity/{pokemon}/{plain[0] if plain else pokemonName}"
+
+
+# ---------------------------------------------------------------------------
+# Mega Showdown by Yajat Kaul (https://modrinth.com/mod/cobblemon-mega-showdown), its Mega Evolution: the Mega forms'
+# looks come from its resolvers, models, posers, animations and textures (its own assets are CC BY-NC-SA 4.0), and
+# their stats, types and abilities from its species files, read beside Cobblemon's own. Its source is cloned into the
+# git-ignored java_megashowdown/ at MSD_COMMIT. A Mega look is appended after a species' existing looks, so the
+# variant numbers saved on Pokemon already in worlds keep their meaning.
+# ---------------------------------------------------------------------------
+MSD_REPO = "https://github.com/yajatkaul/Mega_Showdown.git"
+MSD_COMMIT = "1bd2f63"   # 1 Dec 2026
+msdResources = f"{pwd}/java_megashowdown/common/src/main/resources"
+msdPokemon = f"{msdResources}/assets/cobblemon/bedrock/pokemon"
+msdTextures = f"{msdResources}/assets/cobblemon/textures/pokemon"
+msdData = f"{msdResources}/data/cobblemon"
+MEGA_ASPECTS = ("mega", "mega_x", "mega_y", "mega_z")   # species_features/mega_evolution.json's choices
+
+
+def mega_name(name, aspect):
+    """'Charizard', 'mega_x' -> 'Mega Charizard X'; 'Gengar', 'mega' -> 'Mega Gengar'."""
+    suffix = aspect.split("_", 1)[1].upper() if "_" in aspect else ""
+    return f"Mega {name}" + (f" {suffix}" if suffix else "")
+
+
+def get_mega_showdown():
+    """Mega Showdown's source at MSD_COMMIT, cloned once into java_megashowdown/."""
+    root = f"{pwd}/java_megashowdown"
+    if not os.path.isdir(f"{root}/.git"):
+        subprocess.run(["git", "clone", "-q", MSD_REPO, root], check=True)
+        subprocess.run(["git", "-C", root, "checkout", "-q", MSD_COMMIT], check=True)
+
+
+_msd_resolvers = None
+
+
+def msd_mega_resolvers():
+    """{pack folder: [resolver]}: Mega Showdown's resolver files that give a species a Mega look (1_charizard_mega_y,
+    2_charizard_mega_x), in file order; its other files (Gigantamax, fusions) are later phases'."""
+    global _msd_resolvers
+    if _msd_resolvers is None:
+        _msd_resolvers = {}
+        for path in sorted(glob.glob(f"{msdPokemon}/resolvers/*/*.json")):
+            with open(path, encoding="utf-8") as file: data = json.load(file)
+            if any(set(v.get("aspects", [])) & set(MEGA_ASPECTS) for v in data.get("variations", [])):
+                _msd_resolvers.setdefault(os.path.basename(os.path.dirname(path)), []).append(data)
+    return _msd_resolvers
+
+
+def msd_poser_path(pokemon, ref):
+    """'cobblemon:charizard_mega_y' -> Mega Showdown's posers/0006_charizard/charizard_mega_y.json, or None."""
+    if not isinstance(ref, str): return None
+    path = f"{msdPokemon}/posers/{pokemon}/{ref.split(':')[-1]}.json"
+    return path if os.path.exists(path) else None
+
+
+def copy_mega_showdown():
+    """The files Mega Showdown's Mega resolvers name, into the pack beside Cobblemon's: each Mega model, the animation files
+    its poser plays clips from, and its textures and layers. Only species the pack already has, and never over a file of
+    Cobblemon's own."""
+    print("Copying Mega Showdown's Mega forms...")
+    copied = 0
+    def copy(src, dst):
+        nonlocal copied
+        if os.path.exists(src) and not os.path.exists(dst):
+            os.makedirs(os.path.dirname(dst), exist_ok=True); shutil.copyfile(src, dst); copied += 1
+    for pokemon, resolvers in msd_mega_resolvers().items():
+        if not os.path.isdir(f"{texturesEntityBedrock}/{pokemon}"): continue
+        groups = set()
+        for data in resolvers:
+            for v in data.get("variations", []):
+                if isinstance(v.get("model"), str):
+                    stem = re.sub(r"\.geo$", "", v["model"].split(":")[-1])
+                    copy(f"{msdPokemon}/models/{pokemon}/{stem}.geo.json", f"{modelsBedrock}/{pokemon}/{stem.lower()}.geo.json")
+                poser = msd_poser_path(pokemon, v.get("poser"))
+                if poser:
+                    with open(poser, encoding="utf-8") as file: groups |= set(re.findall(r"q\.bedrock(?:_quirk|_stateful|_primary)?\(\s*'([^']+)'", file.read()))
+                refs = [v.get("texture")] + [l.get("texture") for l in v.get("layers", [])]
+                for ref in refs:
+                    for frame in (ref.get("frames", []) if isinstance(ref, dict) else [ref]):
+                        if isinstance(frame, str) and frame.startswith("cobblemon:textures/pokemon/"):
+                            rel = frame[len("cobblemon:textures/pokemon/"):]
+                            copy(f"{msdTextures}/{rel}", f"{texturesEntityBedrock}/{rel}")
+        for path in glob.glob(f"{msdPokemon}/animations/{pokemon}/*.animation.json"):
+            with open(path, encoding="utf-8") as file: text = file.read()
+            if any(f'"animation.{g}.' in text for g in groups): copy(path, f"{animationsBedrock}/{pokemon}/{os.path.basename(path)}")
+    print(f"Copy Mega Showdown complete: {copied} files for {len(msd_mega_resolvers())} species.")
+
+
+def merge_mega_forms():
+    """Mega Showdown's Mega forms (aspects mega, mega_x, mega_y, mega_z: their stats, types, abilities, battleOnly) into
+    the species they belong to, from its species files and its species_additions, with the mega_evolution feature."""
+    by_key = {species_key(s): s for s in species_by_number.values()}
+    added = 0
+    def merge(target, forms):
+        nonlocal added
+        if not target: return
+        have = {tuple(f.get("aspects", [])) for f in target.get("forms", [])}
+        for form in forms:
+            if not set(form.get("aspects", [])) & set(MEGA_ASPECTS) or tuple(form.get("aspects", [])) in have: continue
+            target.setdefault("forms", []).append(form); added += 1
+        if "mega_evolution" not in target.setdefault("features", []): target["features"].append("mega_evolution")
+    for path in glob.glob(f"{msdData}/species/**/*.json", recursive=True):
+        with open(path, encoding="utf-8") as file: data = json.load(file)
+        if any(set(f.get("aspects", [])) & set(MEGA_ASPECTS) for f in data.get("forms", [])):
+            merge(species_by_number.get(data.get("nationalPokedexNumber")), data["forms"])
+    for path in glob.glob(f"{msdData}/species_additions/*.json"):
+        with open(path, encoding="utf-8") as file: data = json.load(file)
+        if any(set(f.get("aspects", [])) & set(MEGA_ASPECTS) for f in data.get("forms", [])):
+            merge(by_key.get(data.get("target", "").split(":")[-1]), data["forms"])
+    print(f"Merged {added} Mega forms from Mega Showdown.")
+
+
+msdItems = f"{msdResources}/assets/mega_showdown"
+MEGA_RECIPE_DIRS = ("mega_stones", "mega_accessories")   # with keystone.json, Mega Showdown's Mega recipes
+
+
+def mega_stones():
+    """{stone: {"species": [entity ids], "form": aspect}}: Mega Showdown's Mega Stones (data/mega_showdown/mega_showdown/
+    mega/<stone>.json, MegaGimmick: the species it Mega Evolves and the aspect it applies), kept to the ones whose
+    species the pack has with that Mega look."""
+    by_name = {}
+    for pokemon in pokemons:
+        species = species_for(pokemon)
+        if species: by_name[species["name"]] = pokemon
+    out = {}
+    for path in sorted(glob.glob(f"{msdResources}/data/mega_showdown/mega_showdown/mega/*.json")):
+        with open(path, encoding="utf-8") as file: data = json.load(file)
+        aspects = data.get("aspect_conditions", {}).get("apply", {}).get("aspects", [])
+        form = next((a.split("=", 1)[1] for a in aspects if a.startswith("mega_evolution=")), None)
+        species = [entity_id(by_name[n]) for n in data.get("pokemons", []) if n in by_name
+                   and any(v["form"] == form for v in resolver_variations(by_name[n]))]
+        if form and species: out[os.path.basename(path)[:-len(".json")]] = {"species": species, "form": form}
+    return out
+
+
+def mega_bracelets():
+    """Mega Showdown's mega_bracelet item tag: the bracelets and the trainers' accessories that hold a Key Stone."""
+    with open(f"{pwd}/java_megashowdown/common/src/generated/data/mega_showdown/tags/item/mega_bracelet.json", encoding="utf-8") as file:
+        return [v.split(":", 1)[1] for v in json.load(file)["values"]]
+
+
+def create_mega_items():
+    """Mega Showdown's Mega items: each Mega Stone the pack has a Mega for (held by its Pokemon), the Key Stone, the raw
+    Mega Stone they are crafted from, and the bracelets and accessories that count as a Mega Bracelet (stacks of one),
+    with their icons and English names, and scripts/mega_data.js for the battle (MEGA_STONES, MEGA_BRACELETS)."""
+    print("Creating Mega Showdown's Mega items...")
+    with open(f"{msdItems}/lang/en_us.json", encoding="utf-8") as file: names = json.load(file)
+    stones, bracelets = mega_stones(), mega_bracelets()
+    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
+    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
+    os.makedirs(f"{itemsBedrock}/mega_showdown", exist_ok=True)
+    made = []
+    for name, stack in [(s, 64) for s in stones] + [("keystone", 64), ("mega_stone", 64)] + [(b, 1) for b in bracelets]:
+        icon = f"{msdItems}/textures/item/{name}.png"
+        if not os.path.exists(icon) or f"item.mega_showdown.{name}" not in names: continue
+        key = f"mega_showdown_{name}"
+        shutil.copyfile(icon, f"{texturesItemsBedrock}/{key}.png")
+        itemTextureData["texture_data"][key] = {"textures": [f"textures/items/{key}"]}
+        with open(f"{itemsBedrock}/mega_showdown/{name}.json", "w", encoding="utf-8") as file:
+            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                "description": {"identifier": f"mega_showdown:{name}", "menu_category": {"category": "equipment"}},
+                "components": {"minecraft:icon": key, "minecraft:display_name": {"value": f"item.mega_showdown:{name}.name"},
+                               "minecraft:max_stack_size": stack}}}, indent=2))
+        made.append(name)
+    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
+    with open(f"{textsBedrock}/en_US.lang", "a", encoding="utf-8") as file:
+        for name in made: file.write(f"item.mega_showdown:{name}.name={names[f'item.mega_showdown.{name}']}" + chr(10))
+    with open(f"{scriptsBedrock}/mega_data.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// generated by port.py from Mega Showdown (Yajat Kaul): each Mega Stone's species and the Mega look it gives\n"
+                   "// (MegaGimmick), and the items that count as a Mega Bracelet (the mega_bracelet tag)\n")
+        file.write("export const MEGA_STONES = " + json.dumps({f"mega_showdown:{s}": v for s, v in stones.items() if s in made}) + ";\n")
+        file.write("export const MEGA_BRACELETS = " + json.dumps([f"mega_showdown:{b}" for b in bracelets if b in made]) + ";\n")
+    # Mega Showdown License 2.1, section 1.3: clear credit and an intact copy of the licence; section 1.4: its own art is
+    # CC BY-NC-SA 4.0. Both packs carry it, the art being in the resource pack and the rules in the behavior pack.
+    with open(f"{pwd}/java_megashowdown/LICENSE.md", encoding="utf-8") as file: licence = file.read()
+    notice = ("The Mega Evolution in this add-on (scripts/mega.js and mega_data.js, the Mega forms' models, animations, posers and\n"
+              "textures, the Mega Stones, the Key Stone and the Mega Bracelets) is ported from Cobblemon: Mega Showdown by Yajat\n"
+              f"Kaul (https://modrinth.com/mod/cobblemon-mega-showdown, https://github.com/yajatkaul/Mega_Showdown at commit {MSD_COMMIT}).\n"
+              "Its models, animations and textures remain the work of their authors and of Mega Showdown, and are used under\n"
+              "CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/): never for commercial use, and shared under\n"
+              "the same licence. Mega Showdown's licence follows, intact.\n\n")
+    for pack in (behaviorPack, resourcePack):
+        with open(f"{pack}/MEGA_SHOWDOWN_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file: file.write(notice + licence)
+    print(f"Create Mega items complete: {sum(1 for s in stones if s in made)} Mega Stones, {len(made)} items.")
+
+
+# Where Mega Showdown's Mega items come from in a world: the Megaroid (a meteorite underground with a Key Stone ore in it)
+# and the Mega site (one with a Mega Crystal, which drops a raw Mega Stone, and elemental ores that drop Cobblemon's
+# evolution stones), each a single piece placed as its structure_set spreads it, and the blocks they are built of
+MEGA_STRUCTURES = {"megaroid": {"y": [-32, -20], "spacing": 38, "frequency": 0.5},
+                   "mega_site": {"y": [-19, 5], "spacing": 32, "frequency": 0.5}}
+MEGA_ORES = ("dawn", "dusk", "fire", "ice", "leaf", "moon", "shiny", "sun", "thunder", "water")
+MEGA_BLOCKS = ["mega_meteorid_block", "mega_meteorid_radiated_block", "keystone_block", "keystone_ore", *[f"mega_meteorid_{o}_ore" for o in MEGA_ORES]]
+
+
+def create_mega_blocks():
+    """Mega Showdown's meteorite blocks, Key Stone ore and block, elemental ores and the Mega Crystal, with their drops
+    (its block loot tables, as broken without Silk Touch: the Key Stone ore gives a Key Stone, the Mega Crystal a raw
+    Mega Stone, an elemental ore its evolution stone) and English names."""
+    print("Creating Mega Showdown's blocks...")
+    ASSET_ROOTS["mega_showdown"] = msdItems
+    import nbt_to_mcstructure
+    with open(f"{msdItems}/lang/en_us.json", encoding="utf-8") as file: names = json.load(file)
+    items = defined_items() | {f"mega_showdown:{b}" for b in MEGA_BLOCKS + ["mega_stone_crystal"]}
+    loot_dir = f"{behaviorPack}/loot_tables/mega_showdown/blocks"
+    os.makedirs(loot_dir, exist_ok=True)
+    def loot(name):
+        path = f"{pwd}/java_megashowdown/common/src/generated/data/mega_showdown/loot_table/blocks/{name}.json"
+        with open(path, encoding="utf-8") as file: table = convert_loot_table(json.load(file), items)
+        with open(f"{loot_dir}/{name}.json", "w", encoding="utf-8") as file: file.write(json.dumps(table, indent=2))
+        return f"loot_tables/mega_showdown/blocks/{name}.json"
+    for name in MEGA_BLOCKS:
+        full_block(f"mega_showdown:{name}", {"*": f"mega_showdown:block/{name}"}, loot=loot(name),
+                   extra={"minecraft:destructible_by_mining": {"seconds_to_destroy": 3.0},
+                          **({"minecraft:light_emission": 7} if "radiated" in name or "keystone" in name else {})})
+    # the Mega Crystal (MegaStoneStand, drawn from the mega_stone_stand model): its model stood on the block and centred
+    with open(f"{msdItems}/bedrock/block_entities/models/mega_stone_stand.geo.json", encoding="utf-8") as file: geo = json.load(file)
+    g = geo["minecraft:geometry"][0]
+    cubes = [c for b in g["bones"] for c in b.get("cubes", [])]
+    lo = [min(c["origin"][i] for c in cubes) for i in range(3)]; hi = [max(c["origin"][i] + c["size"][i] for c in cubes) for i in range(3)]
+    shift = [-(lo[0] + hi[0]) / 2, -lo[1], -(lo[2] + hi[2]) / 2]
+    def moved(p): return [round(p[0] + shift[0], 4), round(p[1] + shift[1], 4), round(p[2] + shift[2], 4)]
+    for b in g["bones"]:
+        # the root's half turn about a pivot off the block (MegaStoneStandRenderer undoes it) would swing the cubes half a
+        # block out of the space a block's model may fill, and Bedrock then draws nothing in that chunk section; on a
+        # block it only decides which way the crystal faces, so it goes
+        if not b.get("parent"): b.pop("rotation", None)
+        if "pivot" in b: b["pivot"] = moved(b["pivot"])
+        for c in b.get("cubes", []):
+            c["origin"] = moved(c["origin"])
+            if "pivot" in c: c["pivot"] = moved(c["pivot"])
+    g["description"] = {"identifier": "geometry.mega_showdown.mega_stone_crystal", "texture_width": g["description"]["texture_width"],
+                        "texture_height": g["description"]["texture_height"]}
+    os.makedirs(f"{resourcePack}/models/blocks", exist_ok=True)
+    with open(f"{resourcePack}/models/blocks/mega_stone_crystal.geo.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.12.0", "minecraft:geometry": [g]}, indent=2))
+    texture = java_texture("mega_showdown:bedrock/block/mega_stone_stand")
+    with open(f"{blocksBedrock}/mega_stone_crystal.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.21.90", "minecraft:block": {
+            "description": {"identifier": "mega_showdown:mega_stone_crystal", "menu_category": {"category": "nature"}},
+            "components": {"minecraft:geometry": "geometry.mega_showdown.mega_stone_crystal",
+                           "minecraft:material_instances": {"*": {"texture": texture, "render_method": "alpha_test"}},
+                           "minecraft:light_emission": 15, "minecraft:light_dampening": 0,
+                           "minecraft:collision_box": {"origin": [-6, 0, -6], "size": [12, 16, 12]},
+                           "minecraft:selection_box": {"origin": [-6, 0, -6], "size": [12, 16, 12]},
+                           "minecraft:destructible_by_mining": {"seconds_to_destroy": 1.5}, "minecraft:loot": loot("mega_stone_crystal")}}}, indent=2))
+    nbt_to_mcstructure.MEGA_SHOWDOWN_BLOCKS.update(MEGA_BLOCKS + ["mega_stone_crystal"])
+    with open(f"{textsBedrock}/en_US.lang", "a", encoding="utf-8") as file:
+        for name in MEGA_BLOCKS + ["mega_stone_crystal"]:
+            if f"block.mega_showdown.{name}" in names: file.write(f"tile.mega_showdown:{name}.name={names[f'block.mega_showdown.{name}']}" + chr(10))
+    print(f"Create Mega blocks complete: {len(MEGA_BLOCKS) + 1} blocks.")
+
+
+def create_mega_structures():
+    """The Megaroid and the Mega site as Bedrock structures (their pieces converted, their processors' elemental ores
+    rolled in), each placed underground in the Overworld at its own heights by a feature rule, about as often as its
+    structure_set spreads it (frequency over spacing squared, a chunk at a time)."""
+    print("Creating Mega Showdown's structures...")
+    from nbt_to_mcstructure import convert, load_invalid, parse_processors
+    invalid, unmapped = load_invalid(), {}
+    root = f"{msdResources}/data/mega_showdown"
+    for name, info in MEGA_STRUCTURES.items():
+        processors = {}
+        path = f"{root}/worldgen/processor_list/{name}.json"
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as file: processors = json.load(file)
+        piece = f"mega_showdown_{name}"
+        convert(f"{root}/structure/{name}.nbt", f"{structuresBedrock}/{piece}.mcstructure", invalid, unmapped, parse_processors(processors.get("processors", [])))
+        with open(f"{featuresBedrock}/{piece}_piece.json", "w", encoding="utf-8") as file:
+            file.write(json.dumps({"format_version": "1.13.0", "minecraft:structure_template_feature": {
+                "description": {"identifier": f"cobblemon:{piece}_piece"}, "structure_name": f"cobblemon:{piece}",
+                "adjustment_radius": 4, "facing_direction": "random",
+                "constraints": {"block_intersection": {"block_allowlist": ["minecraft:stone", "minecraft:deepslate", "minecraft:tuff", "minecraft:granite",
+                                                                           "minecraft:diorite", "minecraft:andesite", "minecraft:dirt", "minecraft:gravel", "minecraft:air", "minecraft:cave_air"]}}}}, indent=4))
+        with open(f"{featureRulesBedrock}/{piece}_rule.json", "w", encoding="utf-8") as file:
+            file.write(json.dumps({"format_version": "1.13.0", "minecraft:feature_rules": {
+                "description": {"identifier": f"cobblemon:{piece}_rule", "places_feature": f"cobblemon:{piece}_piece"},
+                "conditions": {"placement_pass": "underground_pass", "minecraft:biome_filter": [{"test": "has_biome_tag", "operator": "==", "value": "overworld"}]},
+                "distribution": {"iterations": 1, "scatter_chance": {"numerator": 1, "denominator": round(info["spacing"] ** 2 / info["frequency"])},
+                                 "x": {"distribution": "uniform", "extent": [0, 15]}, "y": {"distribution": "uniform", "extent": info["y"]},
+                                 "z": {"distribution": "uniform", "extent": [0, 15]}}}}, indent=4))
+    if unmapped: print(f"  unmapped: {dict(sorted(unmapped.items(), key=lambda kv: -kv[1])[:8])}")
+    print(f"Create Mega structures complete: {len(MEGA_STRUCTURES)} structures.")
 
 
 VARIANT_FORMS = ("alolan", "galarian", "hisuian", "paldean")
@@ -1454,9 +1758,14 @@ def resolver_variations(pokemon):
             for variation in data.get("variations", []):
                 aspects = set(variation.get("aspects", []))
                 if aspects <= VARIANT_ASPECTS | set(feature_aspects): raw.append((aspects, variation))
+    for data in msd_mega_resolvers().get(pokemon, []):   # Mega Showdown's Mega looks, after Cobblemon's resolvers
+        for variation in data.get("variations", []):
+            aspects = set(variation.get("aspects", []))
+            if aspects <= VARIANT_ASPECTS | set(MEGA_ASPECTS): raw.append((aspects, variation))
     present = set().union(*[a for a, _ in raw]) if raw else set()
-    # regional forms and feature values (Unown letters, Vivillon wings, Valencian Vileplume) are mutually exclusive looks
-    forms = [None] + [f for f in VARIANT_FORMS if f in present] + sorted(a for a in present if a in feature_aspects and a not in VARIANT_ASPECTS)
+    # regional forms and feature values (Unown letters, Vivillon wings, Valencian Vileplume) are mutually exclusive looks;
+    # the Mega looks come last, so the looks a species had before keep their variant numbers
+    forms = [None] + [f for f in VARIANT_FORMS if f in present] + sorted(a for a in present if a in feature_aspects and a not in VARIANT_ASPECTS and a not in MEGA_ASPECTS)         + [a for a in MEGA_ASPECTS if a in present]
     genders = [False, True] if "female" in present else [False]
     shinies = [False, True] if "shiny" in present else [False]
     base_model = geometry_for(pokemon, pokemonName)[len("geometry."):]
@@ -2022,7 +2331,8 @@ def variant_battle_overrides(pokemon, species, moves=None, level=5, items=None):
         stats = form.get("baseStats") or species.get("baseStats", {})
         label = variation["form"]
         override = {
-            "name": display_name(species) if not label else f"{label.capitalize()} {display_name(species)}" if label in VARIANT_FORMS else f"{display_name(species)} ({form.get('name', label)})",
+            "name": display_name(species) if not label else f"{label.capitalize()} {display_name(species)}" if label in VARIANT_FORMS
+                    else mega_name(display_name(species), label) if label in MEGA_ASPECTS else f"{display_name(species)} ({form.get('name', label)})",
             "types": [t for t in (form.get("primaryType", species.get("primaryType")), form.get("secondaryType", species.get("secondaryType") if "primaryType" not in form else None)) if t],
             "stats": {"hp": stats.get("hp", 40), "atk": stats.get("attack", 40), "def": stats.get("defence", 40), "spa": stats.get("special_attack", 40), "spd": stats.get("special_defence", 40), "spe": stats.get("speed", 40)}
         }
@@ -5074,25 +5384,31 @@ def strip_server_ambient_keyframes():
     for pokemon in pokemons:
         pokemonName = pokemon[pokemon.index("_")+1:]
         served = server_ambient(pokemon, pokemonName)
-        path = animation_file(pokemon, pokemonName)
-        if not served or not path: continue
-        with open(path, encoding="utf-8") as file: text = file.read()
-        data = json.loads(text); indent = "\t" if text.startswith("{\n\t") else 2   # the layout the file already has
-        changed = False
-        for anim in data.get("animations", {}).values():
-            effects = anim.get("particle_effects", {})
-            if not anim.get("loop") or "0.0" not in effects: continue
-            keyframe = effects["0.0"] if isinstance(effects["0.0"], list) else [effects["0.0"]]
-            kept = [e for e in keyframe if not (isinstance(e, dict) and (e.get("effect"), e.get("locator")) in served)]
-            if len(kept) == len(keyframe): continue
-            changed = True
-            if kept: effects["0.0"] = kept
-            else: effects.pop("0.0")
-            if not effects: anim.pop("particle_effects")
-        if changed:
-            count += 1
-            with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(data, indent=indent))
+        if not served: continue
+        # every animation file of the species: Mega Showdown's Mega clips (lucario_mega's battle_idle) carry the aura too
+        for path in sorted(glob.glob(f"{animationsBedrock}/{pokemon}/*.animation.json")):
+            count += strip_ambient_file(path, served)
     print(f"Strip server ambient keyframes complete: {count} file(s) changed.")
+
+
+def strip_ambient_file(path, served):
+    """One animation file's looping time-0 keyframes of the served effects taken out; 1 when it changed."""
+    with open(path, encoding="utf-8") as file: text = file.read()
+    data = json.loads(text); indent = "\t" if text.startswith("{\n\t") else 2   # the layout the file already has
+    changed = False
+    for anim in data.get("animations", {}).values():
+        effects = anim.get("particle_effects", {})
+        if not anim.get("loop") or "0.0" not in effects: continue
+        keyframe = effects["0.0"] if isinstance(effects["0.0"], list) else [effects["0.0"]]
+        kept = [e for e in keyframe if not (isinstance(e, dict) and (e.get("effect"), e.get("locator")) in served)]
+        if len(kept) == len(keyframe): continue
+        changed = True
+        if kept: effects["0.0"] = kept
+        else: effects.pop("0.0")
+        if not effects: anim.pop("particle_effects")
+    if changed:
+        with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(data, indent=indent))
+    return int(changed)
 
 
 def animation_effects(pokemon, pokemonName):
@@ -11628,7 +11944,7 @@ BEDROCK_TAGS = {"minecraft:planks", "minecraft:logs", "minecraft:wool", "minecra
 
 def create_recipes():
     print("Creating recipes...")
-    items = defined_items() | {f"cobblemon:{os.path.basename(pth)[:-5]}" for pth in glob.glob(f"{blocksBedrock}/*.json")}
+    items = defined_items() | {f"cobblemon:{os.path.basename(pth)[:-5]}" for pth in glob.glob(f"{blocksBedrock}/*.json")}         | {f"mega_showdown:{b}" for b in MEGA_BLOCKS}   # Mega Showdown's blocks, the Key Stone block among them
     tag_cache = {}
     def resolve_tag(tag):
         if tag in tag_cache: return tag_cache[tag]
@@ -11666,8 +11982,11 @@ def create_recipes():
         return {"item": item_id}
     made, skipped = 0, 0
     missing = collections.Counter()
-    for path in sorted(glob.glob(f"{cobblemonData}/recipe/*.json")):
+    msd_recipes = f"{msdResources}/data/mega_showdown/recipe"
+    sources = [(p, "cobblemon") for p in sorted(glob.glob(f"{cobblemonData}/recipe/*.json"))] +         [(p, "mega_showdown") for p in [f"{msd_recipes}/keystone.json"] + sorted(glob.glob(f"{msd_recipes}/mega_stones/*.json")) + sorted(glob.glob(f"{msd_recipes}/mega_accessories/*.json"))]
+    for path, namespace in sources:
         name = os.path.basename(path)[:-len(".json")]
+        if namespace != "cobblemon": name = f"mega_showdown_{name}"
         if os.path.exists(f"{behaviorPack}/recipes/{name}.json"): continue   # written by its own feature
         with open(path, encoding="utf-8") as file: recipe = json.load(file)
         kind = recipe.get("type", "")
@@ -12430,7 +12749,8 @@ def held_item_ids(defined):
     """What a right-click gives a Pokemon to hold: Cobblemon's held/is_held_item tag, the items it shows on the face or
     hat, and every berry; the summary's Give button takes anything else but containers."""
     return sorted((item_tag("held/is_held_item") | item_tag("held/visibility/face") | item_tag("held/visibility/hat")) & defined
-                  | {i for i in defined if i.endswith("_berry")})
+                  | {i for i in defined if i.endswith("_berry")}
+                  | {f"mega_showdown:{s}" for s in mega_stones()} & defined)   # Mega Showdown's Mega Stones
 
 
 def item_icon_path(item):
@@ -12897,10 +13217,13 @@ def create_alpha_eye_particle():
 
 
 def alpha_eye_locators(pokemon):
-    """The eye locators (AlphaEyeRenderer: any locator with "eye" in its name) every geometry of the Pokemon shares."""
+    """The eye locators (AlphaEyeRenderer: any locator with "eye" in its name) every geometry of the Pokemon shares. A
+    model only a Mega look uses is left out: a Mega is battle-only, never a wild alpha."""
+    looks = resolver_variations(pokemon)
+    mega_only = {v["model"] for v in looks if v["form"] in MEGA_ASPECTS} - {v["model"] for v in looks if v["form"] not in MEGA_ASPECTS}
     shared = None
     for path in glob.glob(f"{modelsBedrock}/{pokemon}/*.geo.json"):
-        if path.endswith(".held.geo.json"): continue
+        if path.endswith(".held.geo.json") or os.path.basename(path)[:-len(".geo.json")] in mega_only: continue
         try:
             with open(path, encoding="utf-8") as file: geometry = json.load(file)
         except (OSError, ValueError): continue
@@ -17075,6 +17398,18 @@ def create_battle_ui():
                                                                              {"binding_name": "#form_button_texture", "binding_type": "collection", "binding_collection_name": "form_buttons"},
                                                                              {"binding_type": "view", "source_property_name": f"(#form_button_texture = '{T}/battle/shift')", "target_property_name": "#visible"}]}}
                                                 for i in range(2, 6)]}}
+    # BattleGimmickButton (36 by 34 at half scale, 0.65 of the Back button's width right of it): Mega Showdown's Mega button,
+    # the form's button whose texture is battle/gimmick_mega, or gimmick_mega_on while it is toggled (scripts/mega.js)
+    gimmick_shown = f"((#form_button_texture = '{T}/battle/gimmick_mega') or (#form_button_texture = '{T}/battle/gimmick_mega_on'))"
+    gimmick_panel = {"gimmick_panel": {"type": "collection_panel", "collection_name": "form_buttons", "size": ["100%", "100%"], "layer": 5,
+                                       "bindings": [{"binding_name": "#title_text"}, {"binding_type": "view",
+                                                    "source_property_name": "(not ((#title_text - 'cbm:battle_moves') = #title_text))", "target_property_name": "#visible"}],
+                                       "controls": [{f"gimmick_{i}": {**button([18, 17], []), "collection_index": i, "anchor_from": "bottom_left", "anchor_to": "bottom_left",
+                                                                      "offset": [9 + 29 * 1.3, -5],
+                                                                      "bindings": [{"binding_type": "collection_details", "binding_collection_name": "form_buttons"},
+                                                                                   {"binding_name": "#form_button_texture", "binding_type": "collection", "binding_collection_name": "form_buttons"},
+                                                                                   {"binding_type": "view", "source_property_name": gimmick_shown, "target_property_name": "#visible"}]}}
+                                                    for i in range(2, 8)]}}
     ui = {
         "namespace": "server_form",
         # the vanilla panel is sized 0 by 0 at the centre; the battle layout anchors to the screen's corners
@@ -17095,7 +17430,7 @@ def create_battle_ui():
                              "bindings": [{"binding_name": "#title_text"}, {"binding_type": "view",
                                           "source_property_name": "(not ((#title_text - 'cbm:battle') = #title_text))", "target_property_name": "#visible"}],
                              "controls": [info_tile(0), info_tile(1), *[compact_tile(side) for side in range(4)], *[compact_tile(side, 3) for side in range(6)],
-                                          battle_log, switch_screen, target_screen(2), target_screen(3), shift_panel,
+                                          battle_log, switch_screen, target_screen(2), target_screen(3), shift_panel, gimmick_panel,
                                           battle_tiles("menu_grid", "cobblemon_menu_item", [93, 29], [12, -85], "cbm:battle_menu"),
                                           battle_tiles("move_grid", "cobblemon_move_item", [105, 29], [11, -84], "cbm:battle_moves")]},
         "cobblemon_menu_item": menu_item,
@@ -17107,6 +17442,11 @@ def create_battle_ui():
     Image.new("RGBA", (1, 1), (0, 0, 0, 0)).save(f"{uiTextures}/hit.png"); Image.new("RGBA", (1, 1), FOCUS_WASH).save(f"{uiTextures}/hit_hover.png")
     shift = Image.open(f"{guiMain}/battle/triple_battle_shift.png").convert("RGBA")
     shift.crop((0, 0, 72, 34)).save(f"{uiTextures}/battle/shift.png"); shift.crop((0, 34, 72, 68)).save(f"{uiTextures}/battle/shift_hover.png")
+    # the Mega button's two frames: off, and on or hovered (BattleGimmickButton's vOffset)
+    gimmick = Image.open(f"{guiMain}/battle/battle_gimmick_mega.png").convert("RGBA")
+    off, on = gimmick.crop((0, 0, 36, 34)), gimmick.crop((0, 34, 36, 68))
+    off.save(f"{uiTextures}/battle/gimmick_mega.png"); on.save(f"{uiTextures}/battle/gimmick_mega_hover.png")
+    on.save(f"{uiTextures}/battle/gimmick_mega_on.png"); on.save(f"{uiTextures}/battle/gimmick_mega_on_hover.png")
     frame = Image.new("RGBA", (94, 26), (0, 0, 0, 0))
     ImageDraw.Draw(frame).rectangle((0, 0, 93, 25), outline=(255, 255, 255, 255))
     frame.save(f"{uiTextures}/battle/move_focus.png")
@@ -18396,6 +18736,8 @@ def main():
         copy_animations()
         copy_models()
         copy_textures()
+        get_mega_showdown()
+        copy_mega_showdown()   # after Cobblemon's own files, which it never overwrites
     load_cobblemon_data()
     fix_animations()
     fix_models()
@@ -18423,6 +18765,7 @@ def main():
     create_berry_groves()
     create_fishing()
     create_pokedex()
+    create_mega_items()   # before the general items, whose held list takes the Mega Stones
     general_items = create_general_items()
     create_aprijuice_qualities()
     create_revival_herb()   # after the items, whose Revival Herb it makes plantable
@@ -18478,7 +18821,9 @@ def main():
     create_recipes()
     create_furniture_behaviours()   # after the furniture blocks and the recipes folder
     add_chest_loot_states()   # after the blocks, before the structures that set the states
+    create_mega_blocks()   # before the structures, whose pieces place them
     create_structures()
+    create_mega_structures()
     create_pokecenters()   # after the blocks it places and the entity folders
     create_villager_gathering()
     create_loot_injections()

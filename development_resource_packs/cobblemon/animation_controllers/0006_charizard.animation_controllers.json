@@ -646,6 +646,651 @@
                 }
             }
         },
+        "controller.animation.charizard.pose_mega_y": {
+            "initial_state": "spawn",
+            "states": {
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "charizard_mega_y__battle_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "charizard_mega_y__hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "mega_y_pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_flying": "v.pose_mega_y == 1"
+                        },
+                        {
+                            "jump": "v.pose_mega_y == 2"
+                        },
+                        {
+                            "running": "v.pose_mega_y == 3"
+                        },
+                        {
+                            "standing": "v.pose_mega_y == 4"
+                        },
+                        {
+                            "walking": "v.pose_mega_y == 5"
+                        },
+                        {
+                            "hover": "v.pose_mega_y == 6"
+                        },
+                        {
+                            "fly": "v.pose_mega_y == 7"
+                        },
+                        {
+                            "glide": "v.pose_mega_y == 8"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega_y == 9"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega_y == 10"
+                        },
+                        {
+                            "sleep": "v.pose_mega_y == 11"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "battle_flying": {
+                    "animations": [
+                        {
+                            "charizard_mega_y__air_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "charizard_mega_y__hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "mega_y_pose_battle_flying": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega_y == 0"
+                        },
+                        {
+                            "jump": "v.pose_mega_y == 2"
+                        },
+                        {
+                            "running": "v.pose_mega_y == 3"
+                        },
+                        {
+                            "standing": "v.pose_mega_y == 4"
+                        },
+                        {
+                            "walking": "v.pose_mega_y == 5"
+                        },
+                        {
+                            "hover": "v.pose_mega_y == 6"
+                        },
+                        {
+                            "fly": "v.pose_mega_y == 7"
+                        },
+                        {
+                            "glide": "v.pose_mega_y == 8"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega_y == 9"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega_y == 10"
+                        },
+                        {
+                            "sleep": "v.pose_mega_y == 11"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "jump": {
+                    "animations": [
+                        {
+                            "charizard_mega_y__ride_jump": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "charizard_mega_y__hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "mega_y_pose_jump": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega_y == 0"
+                        },
+                        {
+                            "battle_flying": "v.pose_mega_y == 1"
+                        },
+                        {
+                            "running": "v.pose_mega_y == 3"
+                        },
+                        {
+                            "standing": "v.pose_mega_y == 4"
+                        },
+                        {
+                            "walking": "v.pose_mega_y == 5"
+                        },
+                        {
+                            "hover": "v.pose_mega_y == 6"
+                        },
+                        {
+                            "fly": "v.pose_mega_y == 7"
+                        },
+                        {
+                            "glide": "v.pose_mega_y == 8"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega_y == 9"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega_y == 10"
+                        },
+                        {
+                            "sleep": "v.pose_mega_y == 11"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "running": {
+                    "animations": [
+                        {
+                            "charizard_mega_y__ground_run": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "charizard_mega_y__ride_ground_run": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "charizard_mega_y__hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "mega_y_pose_running": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega_y == 0"
+                        },
+                        {
+                            "battle_flying": "v.pose_mega_y == 1"
+                        },
+                        {
+                            "jump": "v.pose_mega_y == 2"
+                        },
+                        {
+                            "standing": "v.pose_mega_y == 4"
+                        },
+                        {
+                            "walking": "v.pose_mega_y == 5"
+                        },
+                        {
+                            "hover": "v.pose_mega_y == 6"
+                        },
+                        {
+                            "fly": "v.pose_mega_y == 7"
+                        },
+                        {
+                            "glide": "v.pose_mega_y == 8"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega_y == 9"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega_y == 10"
+                        },
+                        {
+                            "sleep": "v.pose_mega_y == 11"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "charizard_mega_y__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "charizard_mega_y__hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "mega_y_pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega_y == 0"
+                        },
+                        {
+                            "battle_flying": "v.pose_mega_y == 1"
+                        },
+                        {
+                            "jump": "v.pose_mega_y == 2"
+                        },
+                        {
+                            "running": "v.pose_mega_y == 3"
+                        },
+                        {
+                            "walking": "v.pose_mega_y == 5"
+                        },
+                        {
+                            "hover": "v.pose_mega_y == 6"
+                        },
+                        {
+                            "fly": "v.pose_mega_y == 7"
+                        },
+                        {
+                            "glide": "v.pose_mega_y == 8"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega_y == 9"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega_y == 10"
+                        },
+                        {
+                            "sleep": "v.pose_mega_y == 11"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "charizard_mega_y__ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "charizard_mega_y__ride_ground_run": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "charizard_mega_y__hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "mega_y_pose_walking": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega_y == 0"
+                        },
+                        {
+                            "battle_flying": "v.pose_mega_y == 1"
+                        },
+                        {
+                            "jump": "v.pose_mega_y == 2"
+                        },
+                        {
+                            "running": "v.pose_mega_y == 3"
+                        },
+                        {
+                            "standing": "v.pose_mega_y == 4"
+                        },
+                        {
+                            "hover": "v.pose_mega_y == 6"
+                        },
+                        {
+                            "fly": "v.pose_mega_y == 7"
+                        },
+                        {
+                            "glide": "v.pose_mega_y == 8"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega_y == 9"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega_y == 10"
+                        },
+                        {
+                            "sleep": "v.pose_mega_y == 11"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "hover": {
+                    "animations": [
+                        {
+                            "charizard_mega_y__air_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "charizard_mega_y__hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "mega_y_pose_hover": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega_y == 0"
+                        },
+                        {
+                            "battle_flying": "v.pose_mega_y == 1"
+                        },
+                        {
+                            "jump": "v.pose_mega_y == 2"
+                        },
+                        {
+                            "running": "v.pose_mega_y == 3"
+                        },
+                        {
+                            "standing": "v.pose_mega_y == 4"
+                        },
+                        {
+                            "walking": "v.pose_mega_y == 5"
+                        },
+                        {
+                            "fly": "v.pose_mega_y == 7"
+                        },
+                        {
+                            "glide": "v.pose_mega_y == 8"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega_y == 9"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega_y == 10"
+                        },
+                        {
+                            "sleep": "v.pose_mega_y == 11"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "fly": {
+                    "animations": [
+                        {
+                            "charizard_mega_y__air_fly": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "charizard_mega_y__ride_air_fly": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "charizard_mega_y__hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "mega_y_pose_fly": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega_y == 0"
+                        },
+                        {
+                            "battle_flying": "v.pose_mega_y == 1"
+                        },
+                        {
+                            "jump": "v.pose_mega_y == 2"
+                        },
+                        {
+                            "running": "v.pose_mega_y == 3"
+                        },
+                        {
+                            "standing": "v.pose_mega_y == 4"
+                        },
+                        {
+                            "walking": "v.pose_mega_y == 5"
+                        },
+                        {
+                            "hover": "v.pose_mega_y == 6"
+                        },
+                        {
+                            "glide": "v.pose_mega_y == 8"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega_y == 9"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega_y == 10"
+                        },
+                        {
+                            "sleep": "v.pose_mega_y == 11"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "glide": {
+                    "animations": [
+                        {
+                            "charizard_mega_y__air_glide": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "charizard_mega_y__ride_air_dive": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "charizard_mega_y__ride_air_fly": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "charizard_mega_y__hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "mega_y_pose_glide": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega_y == 0"
+                        },
+                        {
+                            "battle_flying": "v.pose_mega_y == 1"
+                        },
+                        {
+                            "jump": "v.pose_mega_y == 2"
+                        },
+                        {
+                            "running": "v.pose_mega_y == 3"
+                        },
+                        {
+                            "standing": "v.pose_mega_y == 4"
+                        },
+                        {
+                            "walking": "v.pose_mega_y == 5"
+                        },
+                        {
+                            "hover": "v.pose_mega_y == 6"
+                        },
+                        {
+                            "fly": "v.pose_mega_y == 7"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega_y == 9"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega_y == 10"
+                        },
+                        {
+                            "sleep": "v.pose_mega_y == 11"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "surface_idle": {
+                    "animations": [
+                        {
+                            "charizard_mega_y__surfacewater_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "charizard_mega_y__hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "mega_y_pose_surface_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega_y == 0"
+                        },
+                        {
+                            "battle_flying": "v.pose_mega_y == 1"
+                        },
+                        {
+                            "jump": "v.pose_mega_y == 2"
+                        },
+                        {
+                            "running": "v.pose_mega_y == 3"
+                        },
+                        {
+                            "standing": "v.pose_mega_y == 4"
+                        },
+                        {
+                            "walking": "v.pose_mega_y == 5"
+                        },
+                        {
+                            "hover": "v.pose_mega_y == 6"
+                        },
+                        {
+                            "fly": "v.pose_mega_y == 7"
+                        },
+                        {
+                            "glide": "v.pose_mega_y == 8"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega_y == 10"
+                        },
+                        {
+                            "sleep": "v.pose_mega_y == 11"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "surface_swim": {
+                    "animations": [
+                        {
+                            "charizard_mega_y__surfacewater_swim": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "charizard_mega_y__hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "mega_y_pose_surface_swim": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega_y == 0"
+                        },
+                        {
+                            "battle_flying": "v.pose_mega_y == 1"
+                        },
+                        {
+                            "jump": "v.pose_mega_y == 2"
+                        },
+                        {
+                            "running": "v.pose_mega_y == 3"
+                        },
+                        {
+                            "standing": "v.pose_mega_y == 4"
+                        },
+                        {
+                            "walking": "v.pose_mega_y == 5"
+                        },
+                        {
+                            "hover": "v.pose_mega_y == 6"
+                        },
+                        {
+                            "fly": "v.pose_mega_y == 7"
+                        },
+                        {
+                            "glide": "v.pose_mega_y == 8"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega_y == 9"
+                        },
+                        {
+                            "sleep": "v.pose_mega_y == 11"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "sleep": {
+                    "animations": [
+                        {
+                            "charizard_mega_y__sleep": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "charizard_mega_y__hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega_y == 0"
+                        },
+                        {
+                            "battle_flying": "v.pose_mega_y == 1"
+                        },
+                        {
+                            "jump": "v.pose_mega_y == 2"
+                        },
+                        {
+                            "running": "v.pose_mega_y == 3"
+                        },
+                        {
+                            "standing": "v.pose_mega_y == 4"
+                        },
+                        {
+                            "walking": "v.pose_mega_y == 5"
+                        },
+                        {
+                            "hover": "v.pose_mega_y == 6"
+                        },
+                        {
+                            "fly": "v.pose_mega_y == 7"
+                        },
+                        {
+                            "glide": "v.pose_mega_y == 8"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega_y == 9"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega_y == 10"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega_y == 0"
+                        },
+                        {
+                            "battle_flying": "v.pose_mega_y == 1"
+                        },
+                        {
+                            "jump": "v.pose_mega_y == 2"
+                        },
+                        {
+                            "running": "v.pose_mega_y == 3"
+                        },
+                        {
+                            "standing": "v.pose_mega_y == 4"
+                        },
+                        {
+                            "walking": "v.pose_mega_y == 5"
+                        },
+                        {
+                            "hover": "v.pose_mega_y == 6"
+                        },
+                        {
+                            "fly": "v.pose_mega_y == 7"
+                        },
+                        {
+                            "glide": "v.pose_mega_y == 8"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega_y == 9"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega_y == 10"
+                        },
+                        {
+                            "sleep": "v.pose_mega_y == 11"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.charizard.quirk": {
             "initial_state": "wait",
             "states": {

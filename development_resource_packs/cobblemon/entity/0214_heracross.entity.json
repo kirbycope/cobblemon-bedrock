@@ -20,11 +20,24 @@
                 "wings_2_0": "textures/entity/0214_heracross/heracross_transparency__cut__heracross",
                 "v3": "textures/entity/0214_heracross/heracross_shiny",
                 "wings_3_0": "textures/entity/0214_heracross/heracross_transparency__cut__heracross_shiny",
+                "v4": "textures/entity/0214_heracross/heracross_mega",
+                "wings_4_0": "textures/entity/0214_heracross/heracross_transparency__cut__heracross_mega",
+                "emissive_4_0": "textures/entity/0214_heracross/heracross_transparency_mega__cut__heracross_mega",
+                "v5": "textures/entity/0214_heracross/heracross_mega_shiny",
+                "wings_5_0": "textures/entity/0214_heracross/heracross_transparency__cut__heracross_mega_shiny",
+                "emissive_5_0": "textures/entity/0214_heracross/heracross_transparency_mega__cut__heracross_mega_shiny",
+                "v6": "textures/entity/0214_heracross/heracross_mega",
+                "wings_6_0": "textures/entity/0214_heracross/heracross_transparency__cut__heracross_mega",
+                "emissive_6_0": "textures/entity/0214_heracross/heracross_transparency_mega__cut__heracross_mega",
+                "v7": "textures/entity/0214_heracross/heracross_mega_shiny",
+                "wings_7_0": "textures/entity/0214_heracross/heracross_transparency__cut__heracross_mega_shiny",
+                "emissive_7_0": "textures/entity/0214_heracross/heracross_transparency_mega__cut__heracross_mega_shiny",
                 "alpha_eyes": "textures/entity/0214_heracross/heracross_alpha"
             },
             "geometry": {
                 "g_heracross_male": "geometry.heracross_male",
-                "g_heracross_female": "geometry.heracross_female"
+                "g_heracross_female": "geometry.heracross_female",
+                "g_heracross_mega": "geometry.heracross_mega"
             },
             "scripts": {
                 "initialize": [
@@ -66,6 +79,7 @@
             "render_controllers": [
                 "controller.render.heracross",
                 "controller.render.heracross_wings",
+                "controller.render.heracross_emissive",
                 {
                     "controller.render.heracross_alpha": "q.property('cobblemon:alpha')"
                 }
