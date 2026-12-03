@@ -59,6 +59,15 @@
                     "default": 1.0,
                     "client_sync": true
                 },
+                "cobblemon:dynamax": {
+                    "type": "int",
+                    "range": [
+                        0,
+                        2
+                    ],
+                    "default": 0,
+                    "client_sync": true
+                },
                 "cobblemon:red": {
                     "type": "float",
                     "range": [
@@ -906,6 +915,7 @@
             },
             "cobblemon:spawn_mult_2": {},
             "cobblemon:spawn_mult_3": {},
+            "cobblemon:spawn_mult_4": {},
             "cobblemon:conflict_on": {
                 "add": {
                     "component_groups": [
@@ -960,8 +970,7 @@
                         "cobblemon:herd_follower"
                     ]
                 }
-            },
-            "cobblemon:spawn_mult_4": {}
+            }
         }
     }
 }

@@ -48,6 +48,30 @@
                 }
             }
         },
+        "controller.animation.grimmsnarl.pose_gmax": {
+            "initial_state": "spawn",
+            "states": {
+                "standing": {
+                    "animations": [
+                        {
+                            "grimmsnarl_gmax__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "gmax_pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "standing": "v.pose_gmax == 0"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.grimmsnarl.blink": {
             "initial_state": "open",
             "states": {

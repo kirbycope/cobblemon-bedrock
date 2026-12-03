@@ -23,7 +23,9 @@
                         "Texture.v4",
                         "Texture.v5",
                         "Texture.v6",
-                        "Texture.v7"
+                        "Texture.v7",
+                        "Texture.v8",
+                        "Texture.v9"
                     ]
                 },
                 "geometries": {
@@ -35,7 +37,9 @@
                         "Geometry.g_blastoise",
                         "Geometry.g_blastoise",
                         "Geometry.g_blastoise_mega",
-                        "Geometry.g_blastoise_mega"
+                        "Geometry.g_blastoise_mega",
+                        "Geometry.g_gmaxblastoise",
+                        "Geometry.g_gmaxblastoise"
                     ]
                 }
             },
@@ -60,7 +64,9 @@
                         "Texture.blank",
                         "Texture.blank",
                         "Texture.emissive_6_0",
-                        "Texture.emissive_7_0"
+                        "Texture.emissive_7_0",
+                        "Texture.blank",
+                        "Texture.blank"
                     ]
                 },
                 "geometries": {
@@ -72,12 +78,61 @@
                         "Geometry.g_blastoise",
                         "Geometry.g_blastoise",
                         "Geometry.g_blastoise_mega",
-                        "Geometry.g_blastoise_mega"
+                        "Geometry.g_blastoise_mega",
+                        "Geometry.g_gmaxblastoise",
+                        "Geometry.g_gmaxblastoise"
                     ]
                 }
             },
             "textures": [
                 "Array.emissive[query.variant * 1]"
+            ],
+            "overlay_color": {
+                "r": 1.0,
+                "g": "q.property('cobblemon:red') > 0 ? 0.1 : 1.0",
+                "b": "q.property('cobblemon:red') > 0 ? 0.1 : 1.0",
+                "a": "math.max(q.property('cobblemon:red'), v.evo_glow ?? 0)"
+            },
+            "geometry": "Array.geo[query.variant]"
+        },
+        "controller.render.blastoise_glow": {
+            "materials": [
+                {
+                    "*": "Material.emissive"
+                }
+            ],
+            "arrays": {
+                "textures": {
+                    "Array.glow": [
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.glow_8_0",
+                        "Texture.glow_9_0"
+                    ]
+                },
+                "geometries": {
+                    "Array.geo": [
+                        "Geometry.g_blastoise",
+                        "Geometry.g_blastoise",
+                        "Geometry.g_blastoise",
+                        "Geometry.g_blastoise",
+                        "Geometry.g_blastoise",
+                        "Geometry.g_blastoise",
+                        "Geometry.g_blastoise_mega",
+                        "Geometry.g_blastoise_mega",
+                        "Geometry.g_gmaxblastoise",
+                        "Geometry.g_gmaxblastoise"
+                    ]
+                }
+            },
+            "textures": [
+                "Array.glow[query.variant * 1]"
             ],
             "overlay_color": {
                 "r": 1.0,
@@ -642,7 +697,9 @@
                         "Geometry.g_blastoise_held",
                         "Geometry.g_blastoise_held",
                         "Geometry.g_blastoise_mega_held",
-                        "Geometry.g_blastoise_mega_held"
+                        "Geometry.g_blastoise_mega_held",
+                        "Geometry.g_gmaxblastoise_held",
+                        "Geometry.g_gmaxblastoise_held"
                     ]
                 }
             },
@@ -685,7 +742,9 @@
                         "Geometry.g_blastoise",
                         "Geometry.g_blastoise",
                         "Geometry.g_blastoise_mega",
-                        "Geometry.g_blastoise_mega"
+                        "Geometry.g_blastoise_mega",
+                        "Geometry.g_gmaxblastoise",
+                        "Geometry.g_gmaxblastoise"
                     ]
                 }
             }

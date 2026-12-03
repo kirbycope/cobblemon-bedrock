@@ -1,0 +1,50 @@
+{
+  "format_version": "1.21.90",
+  "minecraft:block": {
+    "description": {
+      "identifier": "mega_showdown:wishing_star_crystal",
+      "menu_category": {
+        "category": "nature"
+      }
+    },
+    "components": {
+      "minecraft:geometry": "geometry.mega_showdown.wishing_star_crystal",
+      "minecraft:material_instances": {
+        "*": {
+          "texture": "mega_showdown_bedrock_block_wishingstar_block",
+          "render_method": "alpha_test"
+        }
+      },
+      "minecraft:light_emission": 10,
+      "minecraft:light_dampening": 0,
+      "minecraft:collision_box": {
+        "origin": [
+          -5.5,
+          0,
+          -5.5
+        ],
+        "size": [
+          11.0,
+          15.5,
+          11.0
+        ]
+      },
+      "minecraft:selection_box": {
+        "origin": [
+          -5.5,
+          0,
+          -5.5
+        ],
+        "size": [
+          11.0,
+          15.5,
+          11.0
+        ]
+      },
+      "minecraft:destructible_by_mining": {
+        "seconds_to_destroy": 1.5
+      },
+      "minecraft:loot": "loot_tables/mega_showdown/blocks/wishing_star_crystal.json"
+    }
+  }
+}

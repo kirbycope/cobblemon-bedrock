@@ -193,6 +193,47 @@
                 }
             }
         },
+        "controller.animation.duraludon.pose_gmax": {
+            "initial_state": "spawn",
+            "states": {
+                "standing": {
+                    "animations": [
+                        {
+                            "gmaxduraludon__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "walking": "v.pose_gmax == 1"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "gmaxduraludon__ground_walk": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_gmax == 0"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "standing": "v.pose_gmax == 0"
+                        },
+                        {
+                            "walking": "v.pose_gmax == 1"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.duraludon.blink": {
             "initial_state": "open",
             "states": {

@@ -208,6 +208,25 @@
           ]
         }
       }
+    },
+    "animation.0823_corviknight.gmax_pose_standing": {
+      "loop": true,
+      "bones": {
+        "head": {
+          "rotation": [
+            "1 * math.clamp(q.target_x_rotation, -45, 70)",
+            "1 * math.clamp(q.target_y_rotation, -45, 45)",
+            "0"
+          ]
+        },
+        "beard": {
+          "rotation": [
+            "-1 * math.clamp(q.target_x_rotation, -45, 70)",
+            "-1 * math.clamp(q.target_y_rotation, -45, 45)",
+            "0"
+          ]
+        }
+      }
     }
   }
 }

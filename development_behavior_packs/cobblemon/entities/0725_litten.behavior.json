@@ -59,6 +59,15 @@
                     "default": 1.0,
                     "client_sync": true
                 },
+                "cobblemon:dynamax": {
+                    "type": "int",
+                    "range": [
+                        0,
+                        2
+                    ],
+                    "default": 0,
+                    "client_sync": true
+                },
                 "cobblemon:red": {
                     "type": "float",
                     "range": [
@@ -1105,6 +1114,23 @@
                     }
                 ]
             },
+            "cobblemon:spawn_mult_0": {
+                "sequence": [
+                    {
+                        "filters": {
+                            "test": "weather_at_position",
+                            "subject": "self",
+                            "operator": "!=",
+                            "value": "clear"
+                        },
+                        "add": {
+                            "component_groups": [
+                                "cobblemon:gone"
+                            ]
+                        }
+                    }
+                ]
+            },
             "cobblemon:shoulder_on": {
                 "add": {
                     "component_groups": [
@@ -1192,23 +1218,6 @@
                         "cobblemon:herd_follower"
                     ]
                 }
-            },
-            "cobblemon:spawn_mult_0": {
-                "sequence": [
-                    {
-                        "filters": {
-                            "test": "weather_at_position",
-                            "subject": "self",
-                            "operator": "!=",
-                            "value": "clear"
-                        },
-                        "add": {
-                            "component_groups": [
-                                "cobblemon:gone"
-                            ]
-                        }
-                    }
-                ]
             }
         }
     }

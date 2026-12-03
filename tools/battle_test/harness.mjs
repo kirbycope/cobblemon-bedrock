@@ -31,7 +31,7 @@ export function flush(limit = 200) { for (let n = 0; n < limit && queue.length; 
 // a stand-in entity: its dynamic properties in a map, everything else accepted
 function entity(typeId) {
     const store = new Map();
-    return new Proxy({ typeId, id: `test-${typeId}-${Math.random()}`, isValid: true, location: { x: 0, y: 0, z: 0 },
+    return new Proxy({ typeId, id: `test-${typeId}-${Math.random()}`, isValid: true, nameTag: "", location: { x: 0, y: 0, z: 0 },
         getDynamicProperty: (k) => store.get(k), setDynamicProperty: (k, v) => (checkProperty(k, v), v === undefined ? store.delete(k) : store.set(k, v)),
         getComponent: () => undefined, hasComponent: () => false, getProperty: () => 0, setProperty() { }, triggerEvent() { },
         addEffect() { }, removeEffect() { }, getHeadLocation: () => ({ x: 0, y: 1, z: 0 }), dimension: new Proxy({}, { get: () => () => [] }) },

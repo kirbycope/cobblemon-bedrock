@@ -20,6 +20,8 @@ import { NPC_SCENES, NPC_BATTLER } from "./npc_dialogue.js";
 import { initStorageNpc, tickStorageNpc, sceneNext, sceneAction, tellStarterSkipped, parsePastureKey } from "./storage_npc.js";
 import { initPastureLoot, tickPastureLoot, rollPastureLootNear } from "./pasture_loot.js";
 import { initMega, canMega, megaEvolve, restoreMega } from "./mega.js";
+import { initDynamax, canDynamax, dynamax, endDynamax, clearDynamaxLook, maxMoveFor, maxMoveEffect, dynamaxEndOfTurn, useDynamaxItem, DYNAMAX_ITEMS,
+    canGigantamax, GMAX_FACTOR, DMAX_LEVEL } from "./dynamax.js";
 import { RCT_TRAINER_IDS, RCT_TRAINERS, RCT_INITIAL_CAP, RCT_SERIES_DATA, RCT_TEXT, RCT_LOOT, RCT_DIALOG, RCT_TYPES } from "./rct_trainers.js";
 import { GYM_ROLES, GYM_TRAINER_IDS, GYM_GEMS, GYM_BADGES, GYM_LEAGUE } from "./gyms.js";
 import { initRctWorld, trainerOf as rctTrainerOf, typeOf as rctTypeOf, rctName, rctLine, speak as rctSpeak, record as rctRecord, addRecord as rctAddRecord,
@@ -189,7 +191,7 @@ function trappedIn(battle, f) {
         || (other.ability === "magnetpull" && f.info.types.includes("steel")))) return true;
     return (!!f.bound && f.bound.by === other) || (!!f.trappedBy && f.trappedBy === other);
 }
-const PROTECTING = new Set(["protect", "detect", "spikyshield", "kingsshield", "banefulbunker", "silktrap", "obstruct", "burningbulwark", "endure"]);
+const PROTECTING = new Set(["protect", "detect", "spikyshield", "kingsshield", "banefulbunker", "silktrap", "obstruct", "burningbulwark", "endure", "maxguard"]);
 const STRUGGLE = { name: "Struggle", type: "???", power: 50, accuracy: true, category: "Physical", priority: 0, pp: 1, target: "normal", contact: true };
 
 function statAt(base, level, iv = 31, ev = 0, nature = 1) { return Math.floor((Math.floor(((2 * base + iv + Math.floor(ev / 4)) * level) / 100) + 5) * nature); }
@@ -422,7 +424,7 @@ function sideOf(battle, f) {
     return real.sides[f?.sideKey ?? (f === real.ally ? "a" : "b")];
 }
 const SIDE_MOVES = { reflect: "Reflect", lightscreen: "Light Screen", auroraveil: "Aurora Veil", safeguard: "Safeguard", mist: "Mist", tailwind: "Tailwind", luckychant: "Lucky Chant" };
-const HAZARDS = { stealthrock: 1, spikes: 3, toxicspikes: 2, stickyweb: 1 };
+const HAZARDS = { stealthrock: 1, spikes: 3, toxicspikes: 2, stickyweb: 1, gmaxsteelsurge: 1 };   // G-Max Steelsurge's steel (dynamax.js)
 // the side and field moves, and the status moves that act on HP, stats or types outright: true when the move was one
 function fieldMove(battle, a, d, move) {
     const name = a.info.name, used = () => say(battle, `§e${name} used ${move.name}!`), fail = () => say(battle, "§7But it failed!");
@@ -448,7 +450,7 @@ function fieldMove(battle, a, d, move) {
         if (move.id === "tailwind" && a.ability === "windrider") boost(battle, a, { atk: 1 });
         return true;
     }
-    if (HAZARDS[move.id]) {
+    if (HAZARDS[move.id] && move.category === "Status") {
         const side = sideOf(battle, d);
         used();
         if ((side[move.id] ?? 0) >= HAZARDS[move.id]) { fail(); return true; }
@@ -914,7 +916,7 @@ function fieldMove(battle, a, d, move) {
         // Showdown's protecting moves: the user is safe from moves with the protect flag this turn, failing when it moves
         // last or, used again in a row, two times in three, then eight in nine; the shields answer contact as well
         case "protect": case "detect": case "spikyshield": case "kingsshield": case "banefulbunker": case "silktrap": case "obstruct": case "burningbulwark":
-        case "endure":
+        case "endure": case "maxguard":
             used();
             if (battle.movedFirst !== a || Math.random() >= 1 / Math.pow(3, a.protectChain ?? 0)) { a.protectChain = 0; fail(); return true; }
             a.protectChain = (a.protectChain ?? 0) + 1;
@@ -1000,6 +1002,7 @@ function entryHazards(battle, f) {
     const side = sideOf(battle, f), grounded = !f.info.types.includes("flying") && f.ability !== "levitate" && held(f) !== "air_balloon";
     if (held(f) === "heavy_duty_boots") return;
     if (side.stealthrock) hurt(battle, f, (f.stats.hp / 8) * effectiveness("rock", f.info.types), `Pointed stones dug into ${f.info.name}!`);
+    if (side.gmaxsteelsurge) hurt(battle, f, (f.stats.hp / 8) * effectiveness("steel", f.info.types), `The sharp steel bit into ${f.info.name}!`);
     if (side.spikes && grounded) hurt(battle, f, f.stats.hp / [8, 6, 4][side.spikes - 1], `${f.info.name} is hurt by the spikes!`);
     if (side.toxicspikes && grounded) {
         if (f.info.types.includes("poison")) { delete side.toxicspikes; say(battle, `§7The poison spikes disappeared from around ${f.info.name}'s team!`); }
@@ -1275,6 +1278,7 @@ function canAct(battle, f, move) {
         if (f.truant) { f.truant = false; say(battle, `§7${f.info.name} is loafing around!`); return false; }
         f.truant = true;
     }
+    if (f.flinched && f.dmax) f.flinched = false;   // Showdown's dynamax condition: no flinching
     if (f.flinched) {
         f.flinched = false;
         say(battle, `§7${f.info.name} flinched and couldn't move!`);
@@ -1485,6 +1489,7 @@ function movePower(battle, a, d, move) {
         case "fling": { const item = held(a); return !item ? 0 : FLING[item] ?? (item.endsWith("_berry") ? 10 : 30); }
         case "trumpcard": { const left = move.left ?? 5; return left <= 0 ? 200 : left === 1 ? 80 : left === 2 ? 60 : left === 3 ? 50 : 40; }
         case "present": { const r = Math.random(); return r < 0.4 ? 40 : r < 0.7 ? 80 : r < 0.8 ? 120 : 0; }
+        case "behemothblade": case "behemothbash": case "dynamaxcannon": return d.dmax ? move.power * 2 : move.power;
         case "lowkick": case "grassknot": { const w = kg(d); return w >= 200 ? 120 : w >= 100 ? 100 : w >= 50 ? 80 : w >= 25 ? 60 : w >= 10 ? 40 : 20; }
         case "heavyslam": case "heatcrash": { const r = kg(a) / Math.max(0.1, kg(d)); return r >= 5 ? 120 : r >= 4 ? 100 : r >= 3 ? 80 : r >= 2 ? 60 : 40; }
         case "gyroball": return Math.min(150, Math.floor((25 * spe(d)) / Math.max(1, spe(a))) + 1);
@@ -1643,9 +1648,10 @@ function useMove(battle, attacker, defender, move, called = false) {
         else if (!attacker.locked) attacker.locked = { id: move.id, left: 1 + Math.floor(Math.random() * 2) };
         else if (--attacker.locked.left <= 0) { attacker.locked = null; confuse(battle, attacker, true, true); }
     }
+    if (worked && move.isMax && move.category !== "Status") maxMoveEffect(battle, attacker, defender, move);
     if (!worked || battle.pvp || battle.swap) return;
     if (move.selfSwitch && attacker.hp > 0 && defender.hp > 0) battle.swap = { side: attacker === battle.ally ? "ally" : "foe", pass: move.selfSwitch === "copyvolatile" };
-    else if (move.forceSwitch && move.category !== "Status" && attacker.hp > 0 && defender.hp > 0 && ability(defender, attacker) !== "suctioncups") battle.swap = { side: defender === battle.ally ? "ally" : "foe", drag: true };
+    else if (move.forceSwitch && move.category !== "Status" && attacker.hp > 0 && defender.hp > 0 && !defender.dmax && ability(defender, attacker) !== "suctioncups") battle.swap = { side: defender === battle.ally ? "ally" : "foe", drag: true };
 }
 // how many times a multi-hit move hits: its fixed count, or 2 to 5 at 35, 35, 15 and 15 in 100 (Skill Link all 5, Loaded
 // Dice 4 or 5), as Showdown's sim/battle-actions.ts rolls it
@@ -1704,6 +1710,9 @@ function moveFails(battle, a, d, move, firstAction) {
     if ((move.id === "suckerpunch" || move.id === "thunderclap") && !(waiting && chosen.category !== "Status")) return fail();
     if (move.id === "upperhand" && !(waiting && priorityOf(battle, d, chosen) > 0)) return fail();
     if (move.id === "dreameater" && d.status !== "slp" && d.ability !== "comatose") return fail(`${d.info.name} wasn't affected!`);
+    // the weight moves fail on a Dynamaxed target, and so does anything that forces it out or locks its moves
+    if (d.dmax && ["lowkick", "grassknot", "heatcrash", "heavyslam", "roar", "whirlwind", "dragontail", "circlethrow", "encore", "disable", "instruct"].includes(move.id)
+        && (move.category === "Status" || ["lowkick", "grassknot", "heatcrash", "heavyslam"].includes(move.id))) return fail();
     // a move for the user's ally (Coaching, Dragon Cheer, Helping Hand) has none to target in a single battle, and in a
     // double battle only its partner
     if (move.target === "adjacentAlly" && !(battle.doubles && d !== a && d.sideKey === a.sideKey && d.hp > 0)) return fail();
@@ -1818,7 +1827,12 @@ function runMove(battle, attacker, defender, move, called = false) {
         return;
     }
     if (move.breaksProtect && defender.protected?.turn === battle.turn) { defender.protected = null; say(battle, `§7${defender.info.name} fell for the feint!`); }
-    if (!self && defender.protected?.turn === battle.turn && move.flags?.includes("protect") && !(atkAb === "unseenfist" && move.contact)
+    // Max Guard keeps out everything; a Max Move goes through any other protection for a quarter of its damage (Showdown's
+    // isZOrMaxPowered)
+    const maxGuard = defender.protected?.turn === battle.turn && defender.protected.kind === "maxguard";
+    if (!self && !maxGuard && move.isMax && defender.protected?.turn === battle.turn && move.category !== "Status") {
+        move = { ...move, brokeProtect: true }; say(battle, `§7${defender.info.name} couldn't fully protect itself and got hurt!`);
+    } else if (!self && defender.protected?.turn === battle.turn && (maxGuard || move.flags?.includes("protect")) && !(atkAb === "unseenfist" && move.contact && !maxGuard)
         && !(["kingsshield", "silktrap", "obstruct"].includes(defender.protected.kind) && move.category === "Status")) {
         if (battle.curFx) battle.curFx.missed = true;
         say(battle, `§e${name} used ${move.name}!§r §7${defender.info.name} protected itself!`);
@@ -1923,7 +1937,7 @@ function runMove(battle, attacker, defender, move, called = false) {
     if (self) { say(battle, `§e${name} used ${move.name}!`); if (!healMove(battle, attacker, move)) boost(battle, attacker, move.boosts, attacker); return; }
     if ((move.id === "thunderwave" && effectiveness(move.type, defender.info.types) === 0)
         || (move.flags?.includes("powder") && (defender.info.types.includes("grass") || defAb === "overcoat"))
-        || (move.ohko && (effectiveness(move.type, defender.info.types) === 0 || (move.id === "sheercold" && defender.info.types.includes("ice"))))) {
+        || (move.ohko && (defender.dmax || effectiveness(move.type, defender.info.types) === 0 || (move.id === "sheercold" && defender.info.types.includes("ice"))))) {
         say(battle, `§e${name} used ${move.name}!§r §7It doesn't affect ${defender.info.name}...`); return;
     }
     if (move.flags?.includes("powder") && held(defender) === "safety_goggles") { say(battle, `§e${name} used ${move.name}!§r §7${defender.info.name} is protected by its Safety Goggles!`); return; }
@@ -2083,6 +2097,7 @@ function runMove(battle, attacker, defender, move, called = false) {
             if (crit) dmg = Math.floor(dmg * (atkAb === "sniper" ? 2.25 : 1.5));
             dmg = damageRoll(dmg);   // Showdown rolls after the critical hit and before STAB and type (modifyDamage)
             if (attacker.info.types.includes(move.type)) dmg = Math.floor(dmg * (atkAb === "adaptability" ? 2 : 1.5));
+            if (move.brokeProtect) dmg = Math.floor(dmg * 0.25);
             dmg = Math.floor(dmg * eff);
             const resist = unnerved(battle, defender) ? null : RESIST_BERRIES[held(defender)];
             if (resist === move.type && (eff > 1 || resist === "normal")) {
@@ -2432,6 +2447,7 @@ const RESIST_BERRIES = { occa_berry: "fire", passho_berry: "water", wacan_berry:
 
 function freeze(entity, on) {
     if (!on) {
+        clearDynamaxLook(entity);
         const base = prop(entity, BATTLE_FORM);
         if (base !== undefined) { setProp(entity, BATTLE_FORM, undefined); try { entity.triggerEvent(`cobblemon:set_variant_${base}`); } catch (e) { } }
     }
@@ -2538,7 +2554,7 @@ function endBattle(battle, text) {
         for (const p of [battle.player, battle.opponent]) { try { if (p.isValid) uiManager.closeAllForms(p); } catch (e) { } }
     }
     const sides = battle.pvp ? (battle.doubles ? allActives(battle) : [battle.ally, battle.foe]) : battle.doubles ? battle.slots.a.filter(Boolean) : [battle.ally];
-    for (const f of allActives(battle)) if (f) untransform(f);   // its own moves' PP is what is kept, not the copy's
+    for (const f of allActives(battle)) if (f) { untransform(f); endDynamax(battle, f, true); }   // its own moves' PP is what is kept, not the copy's; its HP as it was before Dynamaxing
     burmyCloaks(battle);
     for (const f of sides) if (f?.entity && !f.clone) { keepStatus(f.entity, f.hp > 0 ? f.status : null); if (!(battle.adjustLevel > 0)) keepPp(f.entity, f.moves); }
     for (const [id, k] of Object.entries(battle.kept ?? {})) {
@@ -4214,6 +4230,7 @@ function switchTo(battle, entity) {
     const old = battle.ally.entity;
     battle.kept = battle.kept ?? {};
     const leaving = battle.ally;
+    endDynamax(battle, leaving, true);   // Showdown's dynamax condition ends on switching out
     leaving.charging = null; leaving.hiding = null; leaving.mustRecharge = false; leaving.confused = 0; leaving.locked = null;
     leaving.sub = 0; leaving.seeded = false; leaving.taunt = 0; leaving.yawn = 0; leaving.perish = 0; leaving.destinyBond = false; leaving.protectChain = 0;
     leaving.encore = null; leaving.disabled = null; leaving.rolling = null; leaving.bide = null; leaving.furyCutter = null; leaving.curled = false;
@@ -4328,14 +4345,14 @@ function turn(battle) {
     if (!ally.entity.isValid || !foe.entity.isValid) { endBattle(battle, "§7The battle ended."); return; }
     faceEachOther(battle);
     battle.turn++;
-    battle.megaArmed = false;   // the Mega button starts each turn off
+    battle.megaArmed = false; battle.dmaxArmed = false;   // the Mega and Dynamax buttons start each turn off
     recordTurnFaced(battle);   // PokemonBattle.turn: who faced whom, for the experience
     const usable = ally.moves.filter((m) => canPick(ally, m));
     const options = usable.length ? ally.moves.map((m) => ({ kind: "move", move: m, blocked: blockedWhy(ally, m) })) : [{ kind: "move", move: STRUGGLE }];
     const canSwitch = findParty(battle.player).some((e) => e.id !== ally.entity.id), stuck = trappedIn(battle, ally);
     if (canSwitch) options.push({ kind: "switch", stuck });
     if (!stuck) options.push({ kind: "run" });   // BattleGeneralActionSelection leaves Run out while trapped
-    if (battle.choiceLock && held(ally)?.startsWith("choice_")) {
+    if (battle.choiceLock && held(ally)?.startsWith("choice_") && !ally.dmax) {   // a Dynamaxed Pokemon's Max Moves are not choice-locked
         for (const o of options) if (o.kind === "move" && o.move !== STRUGGLE && o.move.id !== battle.choiceLock) o.locked = true;
     }
     const lockedIn = forcedMove(ally);
@@ -4373,11 +4390,11 @@ function turn(battle) {
             }).catch((e) => battleFailed(battle, e));
             return;
         }
-        if (choice.kind !== "move") battle.megaArmed = false;
+        if (choice.kind !== "move") { battle.megaArmed = false; battle.dmaxArmed = false; }
         if (choice.locked) { say(battle, `§7${ally.info.name} can only use ${MOVES[battle.choiceLock]?.name}!`); battle.turn--; turn(battle); return; }
         if (choice.blocked) { say(battle, `§7${choice.blocked}`); battle.turn--; turn(battle); return; }
         const move = choice.move;
-        if ((held(ally)?.startsWith("choice_") || ally.ability === "gorillatactics") && move !== STRUGGLE && move !== RECHARGE) battle.choiceLock = battle.choiceLock ?? move.id;
+        if ((held(ally)?.startsWith("choice_") || ally.ability === "gorillatactics") && move !== STRUGGLE && move !== RECHARGE && !ally.dmax && !battle.dmaxArmed) battle.choiceLock = battle.choiceLock ?? move.id;
         if (move !== STRUGGLE && !lockedIn && move.left <= 0) { say(battle, "§cThere's no PP left for this move!"); battle.turn--; turn(battle); return; }
         let foeMove = forcedMove(foe) ?? (battle.gym ? gymFoeAction(battle) : pickFoeMove(foe));
         // the trainer's switch comes first; the player's move then goes at the one coming in
@@ -4390,6 +4407,8 @@ function turn(battle) {
         function runTurn() {
         // Mega Evolution comes before any move, and the new Speed counts this turn (Showdown, Gen 7 on)
         if (battle.megaArmed) { battle.megaArmed = false; if (canMega(battle, ally)) megaEvolve(battle, ally, foe); }
+        // and Dynamax the same (dynamax.js), whose moves are then Max Moves
+        if (battle.dmaxArmed) { battle.dmaxArmed = false; if (canDynamax(battle, ally, canMega(battle, ally))) dynamax(battle, ally); }
         ally.chosenMove = move; foe.chosenMove = foeMove;
         const allyFirst = allyGoesFirst(battle, ally, foe, move, foeMove);
         battle.movedFirst = allyFirst ? ally : foe;
@@ -4404,6 +4423,7 @@ function turn(battle) {
             if (a !== (mine ? ally : foe) || a.hp <= 0 || d.hp <= 0 || m === GYM_ITEM) { step(i + 1); return; }
             if (m === RECHARGE) { a.mustRecharge = false; say(battle, `§7${a.info.name} must recharge!`); step(i + 1); return; }
             if (a.encore && m.id !== a.encore.id && !a.charging && !a.locked && !a.rolling && !a.bide) m = a.moves.find((x) => x.id === a.encore.id && x.left > 0) ?? m;
+            m = maxMoveFor(a, m);   // a Dynamaxed Pokemon's move becomes its Max Move
             useMove(battle, a, d, m);
             const swap = battle.swap;
             battle.swap = null;
@@ -4512,8 +4532,17 @@ function pickAction(battle, options) {
         const moves = options.filter((o) => o.kind === "move");
         const showMoves = () => {
         const form = new ActionFormData().title(battleTitle(battle, "moves")).body(battleBody(battle));
+        // Mega Showdown's gimmick buttons (BattleGimmickButton), toggled on and off, for the Pokemon choosing: the one out in
+        // a single battle, the one whose turn it is to choose in a double or triple battle, where no Pokemon picked before it
+        // this turn is set to use that gimmick already. Mega Evolution (mega.js) where it may; else Dynamax (dynamax.js)
+        const cur = battle.doubles ? battle.slots?.[battle.side === 1 ? "b" : "a"]?.find((x) => x && String(x.slot) === battle.choosing) : battle.ally;
+        const mega = !battle.pvp && !!cur && canMega(battle, cur) && !(battle.picks ?? []).some((p) => p.mega);
+        const dmax = !battle.pvp && !mega && !!cur && canDynamax(battle, cur, !!cur && canMega(battle, cur)) && !(battle.picks ?? []).some((p) => p.dmax);
+        // while Dynamaxed, or with the button on, each tile shows the Max Move its move becomes
+        const preview = cur?.dmax ? cur : dmax && battle.dmaxArmed ? { ...cur, dmax: { gmax: !!prop(cur.entity, GMAX_FACTOR) && canGigantamax(cur.entity.typeId) } } : null;
         for (const o of moves) {
-            const m = o.move, off = o.locked || o.blocked || (m !== STRUGGLE && m.left <= 0);
+            const base = o.move, off = o.locked || o.blocked || (base !== STRUGGLE && base.left <= 0);
+            const m = preview && base !== STRUGGLE ? maxMoveFor(preview, base) : base;
             const colour = m === STRUGGLE ? "§f" : m.left === 0 ? "§c" : m.left <= Math.floor(m.pp / 2) ? "§6" : "§f";
             // the category's code after the name (port.py's MOVE_CATEGORY_CODES), for MoveCategoryIcon
             const category = { Physical: "p", Special: "s", Status: "x" }[m.category ?? MOVES[m.id]?.category] ?? "p";
@@ -4523,20 +4552,18 @@ function pickAction(battle, options) {
         const shift = options.find((o) => o.kind === "shift");
         form.button("Back", `${UI}/battle/back`);
         if (shift) form.button("", `${UI}/battle/shift`);   // no text, so the move grid's tile for it stays hidden (shift_panel draws it)
-        // Mega Showdown's Mega button (BattleGimmickButton, mega.js), toggled on and off, while the Pokemon choosing may Mega
-        // Evolve: the one out in a single battle, the one whose turn it is to choose in a double or triple battle, where no
-        // Pokemon picked before it this turn is set to Mega Evolve already
-        const cur = battle.doubles ? battle.slots?.[battle.side === 1 ? "b" : "a"]?.find((x) => x && String(x.slot) === battle.choosing) : battle.ally;
-        const mega = !battle.pvp && !!cur && canMega(battle, cur) && !(battle.picks ?? []).some((p) => p.mega);
         if (mega) form.button("", `${UI}/battle/gimmick_mega${battle.megaArmed ? "_on" : ""}`);
         else battle.megaArmed = false;
+        if (dmax) form.button("", `${UI}/battle/gimmick_max${battle.dmaxArmed ? "_on" : ""}`);
+        else battle.dmaxArmed = false;
+        const gimmick = mega || dmax;
         form.button("", LOG_TOGGLE);
         const megaAt = moves.length + 1 + (shift ? 1 : 0);
         return form.show(battle.player).then((m) => {
             if (m.canceled || !battles.has(battle.player.id)) return undefined;
-            if (m.selection === megaAt + (mega ? 1 : 0)) { toggleLog(battle); return showMoves(); }
-            if (mega && m.selection === megaAt) {
-                battle.megaArmed = !battle.megaArmed;
+            if (m.selection === megaAt + (gimmick ? 1 : 0)) { toggleLog(battle); return showMoves(); }
+            if (gimmick && m.selection === megaAt) {
+                if (mega) battle.megaArmed = !battle.megaArmed; else battle.dmaxArmed = !battle.dmaxArmed;
                 try { battle.player.playSound("random.anvil_land", { volume: 0.4 }); } catch (e) { }
                 return showMoves();
             }
@@ -4546,7 +4573,8 @@ function pickAction(battle, options) {
             const picked = moves[m.selection];
             if (picked.locked || picked.blocked || (picked.move !== STRUGGLE && picked.move.left <= 0)) return showMoves();
             picked.mega = mega && battle.megaArmed;   // a double battle's pick carries it (resolveMoves), a single battle's turn reads megaArmed
-            if (battle.doubles) battle.megaArmed = false;
+            picked.dmax = dmax && battle.dmaxArmed;   // and dmaxArmed the same
+            if (battle.doubles) { battle.megaArmed = false; battle.dmaxArmed = false; }
             return picked;
         });
         };
@@ -4647,6 +4675,7 @@ function foeTurn(battle, chosen) {
 
 // burn and poison damage, then whoever fainted
 function endOfTurn(battle) {
+    dynamaxEndOfTurn(battle, allActives(battle));   // G-Max Wildfire and the rest, and a Dynamax's three turns (dynamax.js)
     for (const f of allActives(battle)) {
         focus(battle, f);
         if (f.hp <= 0) continue;
@@ -6417,7 +6446,7 @@ function doubleTurn(battle) {
                 if (!battles.has(battle.player.id)) return;
                 if (target === undefined) { ask(k); return; }
                 if ((held(f)?.startsWith("choice_") || f.ability === "gorillatactics") && move !== STRUGGLE) f.choiceLock = f.choiceLock ?? move.id;
-                battle.picks.push({ f, move, target: target.slot, ally: target.ally, mega: !!choice.mega });
+                battle.picks.push({ f, move, target: target.slot, ally: target.ally, mega: !!choice.mega, dmax: !!choice.dmax });
                 ask(k + 1);
             }).catch((e) => battleFailed(battle, e));
         }).catch((e) => battleFailed(battle, e));
@@ -6464,6 +6493,7 @@ function resolveMoves(battle) {
         const other = battle.slots[otherSide(p.f.sideKey)]?.find(alive);
         if (canMega(battle, p.f)) megaEvolve(battle, p.f, other);
     }
+    for (const p of battle.picks.filter((p) => p.dmax && alive(p.f))) if (canDynamax(battle, p.f, canMega(battle, p.f))) dynamax(battle, p.f);
     const moves = actionOrder(battle, battle.picks.filter((p) => p.move || p.kind === "shift"));
     for (const p of moves) p.f.chosenMove = p.move;
     battle.movedFirst = moves[0]?.f ?? null;
@@ -6476,6 +6506,7 @@ function resolveMoves(battle) {
         if (moves[i].kind === "shift") { shiftToCenter(battle, a); step(i + 1); return; }
         if (m === RECHARGE) { a.mustRecharge = false; say(battle, `§7${a.info.name} must recharge!`); step(i + 1); return; }
         if (a.encore && m.id !== a.encore.id && !a.charging && !a.locked && !a.rolling && !a.bide) m = a.moves.find((x) => x.id === a.encore.id && x.left > 0) ?? m;
+        m = maxMoveFor(a, m);   // a Dynamaxed Pokemon's move becomes its Max Move
         const targets = moveTargets(battle, a, m, target, ally);
         if (!targets.length) { focus(battle, a); say(battle, `§e${a.info.name} used ${m.name}!§r §7But there was no target...`); step(i + 1); return; }
         battle.spread = SPREAD_TARGETS.has(m.target) && targets.length > 1;
@@ -7329,9 +7360,10 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         }
     } else if (event.id === "cobblemon:party_select" && source?.typeId === "minecraft:player") {
         // testing: "/execute as <player> run scriptevent cobblemon:party_select <species>" selects the first party member
-        // of that species, as the Party item does, so a battle sends it out
+        // of that species, as the Party item does, so a battle sends it out; a number 1 to 6 selects that slot
         const want = event.message.trim().toLowerCase(), slots = partyOf(source.id);
-        const i = slots.findIndex((slot) => (POKEMON[partyMember(source, slot)?.typeId]?.name ?? "").toLowerCase() === want);
+        const i = /^[1-6]$/.test(want) ? (Number(want) - 1 < slots.length ? Number(want) - 1 : -1)
+            : slots.findIndex((slot) => (POKEMON[partyMember(source, slot)?.typeId]?.name ?? "").toLowerCase() === want);
         if (i >= 0) source.setDynamicProperty(PARTY_SEL, i);
         source.sendMessage(i >= 0 ? `§7Selected ${want} (slot ${i + 1})` : `§7No ${want} in the party`);
     } else if (event.id === "cobblemon:pasture_loot_roll") {
@@ -8449,7 +8481,8 @@ const KEPT = ["cobblemon:ivs", "cobblemon:evs", "cobblemon:nature", "cobblemon:m
     "cobblemon:gender", "cobblemon:caught_ball", "cobblemon:markings", "cobblemon:marks", "cobblemon:active_mark", "cobblemon:benched", "cobblemon:fullness", "cobblemon:blocks_traveled",
     "cobblemon:gimmighoul_coins", "cobblemon:gimmighoul_netherite", "cobblemon:ride_boosts", "cobblemon:status", "cobblemon:scale",
     "cobblemon:ot", "cobblemon:friendship_by", "cobblemon:cosmetic", "cobblemon:alpha", "cobblemon:progress", "cobblemon:region_bias",
-    "cobblemon:tradeable", "cobblemon:uncatchable", "cobblemon:labels", "cobblemon:held_hidden"];   // PokemonProperties' tradeable, uncatchable, label and held_item_visible
+    "cobblemon:tradeable", "cobblemon:uncatchable", "cobblemon:labels", "cobblemon:held_hidden",
+    "cobblemon:dmax_level", "cobblemon:gmax_factor"];   // Mega Showdown's Dynamax Level and Gigantamax Factor (dynamax.js)   // PokemonProperties' tradeable, uncatchable, label and held_item_visible
 // Pokemon.markings: six markings, each 0 (off) or one of two colours, cycled by the Summary's MarkingsWidget
 const MARKINGS = "cobblemon:markings";
 
@@ -11492,9 +11525,10 @@ function heartyGrainsSurvive(inWater, floor) { return (inWater ? GRAINS_WATER_FL
 // formula with light 9 (CropBlock, RevivalHerbBlock: one in 25 / moisture + 1, so one in 13 on dry farmland and one
 // in 7 on hydrated)
 const CROP_GROWTH = { "cobblemon:medicinal_leek_block": [3 / 4, false], "cobblemon:hearty_grains_block": [3 / 16, true],
-                      "cobblemon:vivichoke_seeds_block": [null, true], "cobblemon:revival_herb": [null, true] };
+                      "cobblemon:vivichoke_seeds_block": [null, true], "cobblemon:revival_herb": [null, true],
+                      "mega_showdown:max_mushroom": [1 / 5, false] };   // MaxMushroomBlock.randomTick: one in 5, any light
 const MINT_CROP = /^cobblemon:(red|blue|cyan|pink|green|white)_mint$/;
-const CROP_MAX_AGE = { "cobblemon:medicinal_leek_block": 3, "cobblemon:hearty_grains_block": 6, "cobblemon:revival_herb": 8 };   // the mints and Vivichoke 7
+const CROP_MAX_AGE = { "cobblemon:medicinal_leek_block": 3, "cobblemon:hearty_grains_block": 6, "cobblemon:revival_herb": 8, "mega_showdown:max_mushroom": 3 };   // the mints and Vivichoke 7
 function cropGrowthChance(block) {
     const [chance, lit] = CROP_GROWTH[block.typeId] ?? [3 / 8, true];
     if (lit && !litEnough(block)) return 0;
@@ -12402,7 +12436,7 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
         }
     }
     const battleItem = BATTLE_ITEMS[id], trains = MOCHIS[id] || HYPER_CANDIES[id] || id === FRESH_START || PP_RAISE[id];
-    if (!medicine && !battleItem && candy === undefined && !held && !changer && !evItem && !mint && !evBerry && !stash && !trains) return;
+    if (!medicine && !battleItem && candy === undefined && !held && !changer && !evItem && !mint && !evBerry && !stash && !trains && !DYNAMAX_ITEMS.has(id)) return;
     if (prop(target, OWNER) !== player.id) return;   // on a wild Pokemon the item does nothing, and its panel opens
     event.cancel = true;
     // StashHandler.interactMob comes first: the item goes into the stash rather than being held
@@ -12456,6 +12490,16 @@ function useItemOn(player, target, id, itemStack) {
     const changer = id === "cobblemon:ability_capsule" || id === "cobblemon:ability_patch";
     const evItem = EV_ITEMS[id], mint = MINTS[id], evBerry = EV_BERRIES[id], mochi = MOCHIS[id], hyper = HYPER_CANDIES[id];
     const name = nicknameOf(target) || POKEMON[target.typeId].name;
+    // Mega Showdown's Max Soup and Dynamax Candy (dynamax.js): the Gigantamax Factor on or off, the Dynamax Level up one
+    if (DYNAMAX_ITEMS.has(id)) {
+        const r = useDynamaxItem(target, id);
+        if (!r) { player.sendMessage("§7It won't have any effect."); return; }
+        player.sendMessage(r.text.startsWith("§") ? r.text : `§a${r.text}`);
+        if (r.keep) return;
+        consumeHand(player);
+        if (r.bowl && player.getGameMode?.() !== "Creative") try { player.getComponent(EntityComponentTypes.Inventory)?.container?.addItem(new ItemStack("minecraft:bowl")); } catch (e) { }
+        return;
+    }
     if (POKE_FOOD.includes(id) && fullnessOf(target) >= maxFullness(target.typeId)) { player.sendMessage("§7It won't have any effect."); return; }
     // the foods' feedPokemon: five for the portion berries, one for the other berries and Berry Juice
     const feeds = id === "cobblemon:berry_juice" || id.endsWith("_berry") ? (PORTION_BERRIES.has(id) ? 5 : 1) : 0;
@@ -12572,7 +12616,7 @@ function usePpItem(player, target, id, medicine) {
 // PartySelectGUI: an item a Pokemon takes, used in the air out of battle, asks which party member it is for, those in
 // their balls (a fainted one for a Revive) included
 const PARTY_ITEMS_USABLE = (id) => !!(MEDICINE[id] || CANDIES[id] !== undefined || EV_ITEMS[id] || MINTS[id] || EV_BERRIES[id] || MOCHIS[id] || HYPER_CANDIES[id] || PP_RAISE[id]
-    || id === FRESH_START || id === "cobblemon:ability_capsule" || id === "cobblemon:ability_patch");
+    || id === FRESH_START || id === "cobblemon:ability_capsule" || id === "cobblemon:ability_patch" || DYNAMAX_ITEMS.has(id));
 world.afterEvents.itemUse.subscribe(({ source: player, itemStack }) => {
     const id = itemStack?.typeId;
     if (player?.typeId !== "minecraft:player" || !id || !PARTY_ITEMS_USABLE(id) || battles.has(player.id)) return;
@@ -14026,7 +14070,9 @@ const BATTLE_ITEMS = { "cobblemon:x_attack": { boost: "atk" }, "cobblemon:x_defe
     "cobblemon:x_special_defence": { boost: "spd" }, "cobblemon:x_speed": { boost: "spe" }, "cobblemon:x_accuracy": { boost: "accuracy" },
     "cobblemon:dire_hit": { focus: true }, "cobblemon:guard_spec": { mist: true },
     // MoomooMilk's bag item (clear_boost.js) and StatusCuringBerryItem's cure_status for the volatiles: Persim confusion, Eggant infatuation
-    "cobblemon:moomoo_milk": { clearBoost: true }, "cobblemon:persim_berry": { confusion: true }, "cobblemon:eggant_berry": { attract: true } };
+    "cobblemon:moomoo_milk": { clearBoost: true }, "cobblemon:persim_berry": { confusion: true }, "cobblemon:eggant_berry": { attract: true },
+    // Mega Showdown's Max Mushroom (MaxMushroom's bag item): Attack, Defense, Sp. Atk, Sp. Def and Speed up a stage each
+    "mega_showdown:max_mushroom": { boostAll: true } };
 // PortionHealingBerryItem: the stat whose nature dislikes each berry's flavour (Berry.dislikedBy), Showdown's onEat confusion
 const PORTION_DISLIKE = { "cobblemon:figy_berry": "atk", "cobblemon:wiki_berry": "spa", "cobblemon:mago_berry": "spe", "cobblemon:aguav_berry": "spd", "cobblemon:iapapa_berry": "def" };
 function useBagItem(battle, id) {
@@ -14034,6 +14080,9 @@ function useBagItem(battle, id) {
     let used = false;
     if (item?.boost && f.hp > 0 && f.stages[item.boost] < 6) {
         boost(battle, f, { [item.boost]: 2 }, f); gainFriendship(f.entity, 1); used = true;
+    }
+    if (item?.boostAll && f.hp > 0 && ["atk", "def", "spa", "spd", "spe"].some((k) => f.stages[k] < 6)) {
+        boost(battle, f, { atk: 1, def: 1, spa: 1, spd: 1, spe: 1 }, f); gainFriendship(f.entity, 1); used = true;
     }
     // DireHitItem and GuardSpecItem add a point of friendship too (incrementFriendship(1))
     if (item?.focus && !f.focusEnergy) { f.focusEnergy = true; gainFriendship(f.entity, 1); say(battle, `§a${f.info.name} is getting pumped!`); used = true; }
@@ -16451,6 +16500,8 @@ initPastureLoot({ prop, friendshipOf, formInfo, variantOf, getDrops, filterPasse
 system.runInterval(tickPastureLoot, 20);
 // scripts/mega.js: Mega Showdown's Mega Evolution in battle
 initMega({ say, itemName, changeForm, realBattle, memberKey, entryAbility, POKEMON });
+initDynamax({ say, itemName, changeForm, realBattle, POKEMON, MOVES, syncHealth, prop, setProp, boost, inflict, confuse, attract, setWeather, setTerrain,
+    sideOf, hurt, opponentsOf, livingIn, trap, held, HAZARDS, nicknameOf });
 // the item behaviours module's hold on this file's helpers (item_behaviours.js: regional foods, Aprijuice party select)
 registerItemBehaviours({ consumeHand, giveOrDrop, prop, setProp, statusOf, STATUS, OWNER, FAINTED, nicknameOf, partyOf, partyMember, stackSlot, useAprijuiceOn, RIDES,
     inBattle: (playerId) => battles.has(playerId) });

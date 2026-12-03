@@ -412,6 +412,30 @@
                 }
             }
         },
+        "controller.animation.corviknight.pose_gmax": {
+            "initial_state": "spawn",
+            "states": {
+                "standing": {
+                    "animations": [
+                        {
+                            "air_glide": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "gmax_pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "standing": "v.pose_gmax == 0"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.corviknight.blink": {
             "initial_state": "open",
             "states": {

@@ -98,6 +98,27 @@
                 }
             }
         },
+        "controller.animation.kingler.pose_gmax": {
+            "initial_state": "spawn",
+            "states": {
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "kingler_gmax__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_gmax == 0"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.kingler.quirk": {
             "initial_state": "wait",
             "states": {

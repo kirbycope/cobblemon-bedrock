@@ -180,13 +180,56 @@ animations and textures are CC BY-NC-SA 4.0).
   about one in 2,000 chunks) holds a Mega Crystal, which glows and drops a raw Mega Stone, among elemental meteorite
   ores that drop Cobblemon's evolution stones (Fire, Water, Thunder, Leaf, Ice, Moon, Sun, Shiny, Dusk, Dawn). Not
   carried: Silk Touch keeping an ore or the crystal as a block, Fortune on the ores, and Mega Showdown's other
-  structures (the observatory, the archaeological sites, the Wishing Weald).
+  structures (the observatory, the archaeological sites).
 - **Double and triple battles** too: the Mega button shows for each of your Pokemon in turn while none picked before it
   this turn is set to Mega Evolve, and the Mega Evolution comes before the turn's order is worked out.
 - **Not yet**: Mega Evolution between players, and Mega Evolving outside battle (Mega Showdown's default lets a party
   Pokemon toggle it). `node tools/battle_test/run.mjs mega` checks who may Mega Evolve, what it does and where the items
   come from. For testing, `/execute as <player> run scriptevent cobblemon:party_select <species>` selects the first
   party member of that species, as the Party item does, so a battle sends it out.
+
+## Dynamax and Gigantamax
+Also from Mega Showdown: its Dynamax (`scripts/dynamax.js`), under the same licence as its Mega Evolution.
+
+- **In battle**: carry a Dynamax Band (anywhere in your inventory) and stand within 20 blocks of a **Power Spot**, as
+  Mega Showdown asks by default. The Dynamax button beside Back on the move screen (Cobblemon's own) toggles it, and the
+  move tiles then show the Max Moves your moves become. The Pokemon grows to four times its size over three seconds,
+  wears Mega Showdown's red clouds over its head, and its HP and max HP go up by 1.5 times, plus 0.05 for each
+  Dynamax Level. It lasts three turns, then shrinks back with its HP scaled down again; switching out or the battle
+  ending also ends it. One Dynamax a battle for each side, and a Pokemon that could Mega Evolve does not Dynamax.
+  Eternatus cannot Dynamax (Mega Showdown bars Zacian and Zamazenta too, which the pack does not have).
+- **Max Moves**, as Showdown has them: each damaging move becomes its type's Max Move at that move's own Max Move power
+  (Flamethrower's Max Flare is 130), keeping its category and priority and spending its PP; status moves become Max
+  Guard, which blocks everything. Max Moves hit through Protect for a quarter of the damage. Their effects follow a hit:
+  Max Flare, Geyser, Rockfall and Hailstorm set the weather; Max Lightning, Overgrowth, Mindstorm and Starfall the
+  terrain; Max Airstream, Knuckle, Ooze, Quake and Steelspike raise a stat for your side; Max Flutterby, Darkness,
+  Phantasm, Strike and Wyrmwind lower one for the foe. A Dynamaxed Pokemon cannot flinch, cannot be forced out, and
+  takes nothing from Low Kick, Grass Knot, Heat Crash, Heavy Slam or a one-hit KO move; Behemoth Blade, Behemoth Bash
+  and Dynamax Cannon do double damage to it. A Choice item does not lock its Max Moves.
+- **Gigantamax**: 29 species have Mega Showdown's Gigantamax look (Venusaur, Charizard, Blastoise, Butterfree, Pikachu,
+  Meowth, Machamp, Gengar, Kingler, Lapras, Eevee, Snorlax, Garbodor, Rillaboom, Cinderace, Inteleon, Corviknight,
+  Drednaw, Coalossal, Flapple, Appletun, Sandaconda, Toxtricity, Centiskorch, Hatterene, Grimmsnarl, Alcremie,
+  Copperajah, Duraludon). Feed one **Max Soup** to give it the Gigantamax Factor (another bowl takes it away again).
+  It then Gigantamaxes rather than Dynamaxing, takes the Gigantamax look, and its moves of its G-Max Move's type become
+  that G-Max Move, with Showdown's effects: G-Max Wildfire, Vine Lash, Cannonade and Volcalith hurt the foe's side for
+  four turns, Volt Crash paralyses, Befuddle, Malodor and Stun Shock poison or paralyse, Gold Rush and Smite confuse,
+  Terror traps, Cuddle infatuates, Resonance sets Aurora Veil, Stonesurge and Steelsurge lay hazards, Gravitas sets
+  Gravity, Wind Rage clears the field, Chi Strike raises critical hits, Sweetness cures your side, Finale heals it,
+  Replenish brings back berries, Depletion drains PP, Snooze makes the foe drowsy, and Drum Solo, Fireball and Hydrosnipe
+  hit at 160 through abilities.
+- **The items**: the Dynamax Band (from a Wishing Star, apricorns and iron), the Power Spot (a Wishing Star, a Max
+  Mushroom, redstone and stone), **Dynamax Candy** (a Max Mushroom in four Small Exp. Candies; raises the Dynamax
+  Level by one, up to 10), **Max Soup** (three Max Mushrooms and a bowl in the campfire pot), **Max Honey** (a Max
+  Mushroom and honeycomb in the pot; a Max Revive), and the **Max Mushroom** itself, which in battle raises every stat
+  but HP by a stage. Max Mushrooms grow in patches in lush caves and can be replanted on moss, where they grow through
+  four stages; a grown one drops three.
+- **Where the Wishing Star comes from**: the **Wishing Weald**, Mega Showdown's ruin in a dark forest (about one in
+  1,800 chunks there), holds a Wishing Star Crystal, which glows and drops a Wishing Star, and a gilded chest.
+- **Not yet**: Dynamax between players or for trainers' and wild Pokemon, Sweet Max Soup and Urshifu, Melmetal's and
+  Orbeetle's Gigantamax (the pack has no Melmetal, Orbeetle or Urshifu), the Wishing Weald's suspicious gravel, and
+  Mega Showdown's red glow round a Dynamaxed Pokemon (Bedrock has no outline glow). The red clouds sit over the
+  head where it rests, not following it as the Pokemon moves (a second model cannot hang from another's bone). `node tools/battle_test/run.mjs
+  dynamax` checks who may Dynamax, what it does, the Max and G-Max Moves and the items.
 
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset

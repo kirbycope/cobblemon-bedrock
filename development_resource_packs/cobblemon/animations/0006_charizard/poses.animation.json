@@ -420,7 +420,7 @@
             "0"
           ]
         },
-        "body": {
+        "body_": {
           "position": [
             "0",
             "-22",
@@ -467,7 +467,7 @@
             "0"
           ]
         },
-        "body": {
+        "body_": {
           "position": [
             "0",
             "-22",
@@ -874,7 +874,7 @@
             "0"
           ]
         },
-        "body": {
+        "body_": {
           "position": [
             "0",
             "-22",
@@ -921,10 +921,34 @@
             "0"
           ]
         },
-        "body": {
+        "body_": {
           "position": [
             "0",
             "-22",
+            "0"
+          ]
+        }
+      }
+    },
+    "animation.0006_charizard.gmax_pose_standing": {
+      "loop": true,
+      "bones": {
+        "head": {
+          "rotation": [
+            "1 * math.clamp(q.target_x_rotation, -45, 70)",
+            "1 * math.clamp(q.target_y_rotation, -45, 45)",
+            "0"
+          ]
+        }
+      }
+    },
+    "animation.0006_charizard.gmax_pose_hover": {
+      "loop": true,
+      "bones": {
+        "head": {
+          "rotation": [
+            "1 * math.clamp(q.target_x_rotation, -45, 70)",
+            "1 * math.clamp(q.target_y_rotation, -45, 45)",
             "0"
           ]
         }
