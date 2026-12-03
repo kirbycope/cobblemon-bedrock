@@ -142,6 +142,47 @@
                 }
             }
         },
+        "controller.animation.gengar.pose_gmax": {
+            "initial_state": "spawn",
+            "states": {
+                "standing": {
+                    "animations": [
+                        {
+                            "gengar_gmax__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_gmax == 1"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "gengar_gmax__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_gmax == 0"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "standing": "v.pose_gmax == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_gmax == 1"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.gengar.blink": {
             "initial_state": "open",
             "states": {

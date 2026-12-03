@@ -59,6 +59,15 @@
                     "default": 1.0,
                     "client_sync": true
                 },
+                "cobblemon:dynamax": {
+                    "type": "int",
+                    "range": [
+                        0,
+                        2
+                    ],
+                    "default": 0,
+                    "client_sync": true
+                },
                 "cobblemon:red": {
                     "type": "float",
                     "range": [
@@ -1205,47 +1214,6 @@
                     }
                 ]
             },
-            "cobblemon:conflict_on": {
-                "add": {
-                    "component_groups": [
-                        "cobblemon:pasture_conflict"
-                    ]
-                }
-            },
-            "cobblemon:conflict_off": {
-                "remove": {
-                    "component_groups": [
-                        "cobblemon:pasture_conflict"
-                    ]
-                }
-            },
-            "cobblemon:alpha_retaliate": {
-                "add": {
-                    "component_groups": [
-                        "cobblemon:alpha_retaliates"
-                    ]
-                },
-                "remove": {
-                    "component_groups": [
-                        "cobblemon:panics",
-                        "cobblemon:fleeing"
-                    ]
-                }
-            },
-            "cobblemon:wary": {
-                "add": {
-                    "component_groups": [
-                        "cobblemon:wary"
-                    ]
-                }
-            },
-            "cobblemon:calm_wary": {
-                "remove": {
-                    "component_groups": [
-                        "cobblemon:wary"
-                    ]
-                }
-            },
             "cobblemon:spawn_mult_0": {
                 "randomize": [
                     {
@@ -1288,7 +1256,48 @@
                     }
                 ]
             },
-            "cobblemon:spawn_mult_1": {}
+            "cobblemon:spawn_mult_1": {},
+            "cobblemon:conflict_on": {
+                "add": {
+                    "component_groups": [
+                        "cobblemon:pasture_conflict"
+                    ]
+                }
+            },
+            "cobblemon:conflict_off": {
+                "remove": {
+                    "component_groups": [
+                        "cobblemon:pasture_conflict"
+                    ]
+                }
+            },
+            "cobblemon:alpha_retaliate": {
+                "add": {
+                    "component_groups": [
+                        "cobblemon:alpha_retaliates"
+                    ]
+                },
+                "remove": {
+                    "component_groups": [
+                        "cobblemon:panics",
+                        "cobblemon:fleeing"
+                    ]
+                }
+            },
+            "cobblemon:wary": {
+                "add": {
+                    "component_groups": [
+                        "cobblemon:wary"
+                    ]
+                }
+            },
+            "cobblemon:calm_wary": {
+                "remove": {
+                    "component_groups": [
+                        "cobblemon:wary"
+                    ]
+                }
+            }
         }
     }
 }

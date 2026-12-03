@@ -42,6 +42,27 @@
                 }
             }
         },
+        "controller.animation.hatterene.pose_gmax": {
+            "initial_state": "spawn",
+            "states": {
+                "standing": {
+                    "animations": [
+                        {
+                            "hatterene_gmax__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "standing": "v.pose_gmax == 0"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.hatterene.blink": {
             "initial_state": "open",
             "states": {

@@ -18,20 +18,24 @@
                 "v3": "textures/entity/0423_gastrodon/gastrodon_east_shiny",
                 "v4": "textures/entity/0423_gastrodon/gastrodon_west",
                 "v5": "textures/entity/0423_gastrodon/gastrodon_west_shiny",
+                "dmax_clouds": "textures/entity/dmax/dmax_clouds",
                 "alpha_eyes": "textures/entity/0423_gastrodon/gastrodon_west_alpha"
             },
             "geometry": {
                 "g_gastrodon_west": "geometry.gastrodon_west",
-                "g_gastrodon_east": "geometry.gastrodon_east"
+                "g_gastrodon_east": "geometry.gastrodon_east",
+                "dmax_clouds": "geometry.cobblemon.dmax_clouds"
             },
             "scripts": {
                 "initialize": [
                     "v.clip_roll = math.random(0, 1);",
+                    "v.dmax_head = 22;",
                     "v.primary_last = 0; v.primary_t = 0;"
                 ],
                 "pre_animation": [
                     "v.moving = (q.ground_speed > 0.5 || math.abs(q.vertical_speed) > 0.5); v.pose_want = q.property('cobblemon:shoulder') > 0 ? 6 + q.property('cobblemon:shoulder') : (q.is_riding ? 0 : (q.is_sleeping ? 2 : (q.property('cobblemon:submerged') ? (v.moving ? 6 : 5) : (((0) && !q.is_on_ground && !q.is_in_water) ? (v.moving ? 4 : 3) : (v.moving ? 1 : 0))))); v.pose_hold = v.pose_want == (v.pose_next ?? -1) ? (v.pose_hold ?? 0) + q.delta_time : 0; v.pose_next = v.pose_want; v.pose_type = (v.pose_hold >= 0.2 || !(v.pose_set ?? 0)) ? v.pose_want : v.pose_type; v.pose_set = 1;",
                     "v.pose = ((v.pose_type == 0) && (q.property('cobblemon:battle'))) ? 0 : (((v.pose_type == 0 || v.pose_type == 1) && (((!q.is_on_ground && !q.is_in_water)))) ? 1 : (((v.pose_type == 1 || v.pose_type == 6) && (!q.property('cobblemon:battle') && (!(!q.is_on_ground && !q.is_in_water) && (q.has_rider && q.ground_speed > 7)))) ? 2 : (((v.pose_type == 0 || v.pose_type == 5) && (!q.property('cobblemon:battle') && (!(!q.is_on_ground && !q.is_in_water)))) ? 3 : (((v.pose_type == 1 || v.pose_type == 6) && ((!(!q.is_on_ground && !q.is_in_water) && !(q.has_rider && q.ground_speed > 7)))) ? 4 : (((v.pose_type == 2)) ? 5 : (0))))));",
+                    "v.dmax_t = math.clamp((v.dmax_t ?? 0) + (q.property('cobblemon:dynamax') > 0 ? 1 : -1) * q.delta_time / 3, 0, 1);",
                     "v.evo_t = q.property('cobblemon:evolving') ? (v.evo_t ?? 0) + q.delta_time : 0;",
                     "v.evo_glow = (v.evo_t > 5.25 && v.evo_t < 10.33) ? math.clamp(math.min(v.evo_t - 5.25, 10.33 - v.evo_t) / 0.25, 0, 0.85) : 0;",
                     "v.primary_t = q.property('cobblemon:primary') == v.primary_last ? v.primary_t + q.delta_time : 0;",
@@ -44,11 +48,17 @@
                     "pose",
                     "quirk",
                     {
+                        "dmax_clouds_place": "q.property('cobblemon:dynamax') == 1"
+                    },
+                    {
+                        "dmax_clouds_idle": "q.property('cobblemon:dynamax') == 1"
+                    },
+                    {
                         "evolution": "q.property('cobblemon:evolving')"
                     },
                     "primary_controller"
                 ],
-                "scale": "q.property('cobblemon:size') * q.property('cobblemon:intrinsic')"
+                "scale": "q.property('cobblemon:size') * q.property('cobblemon:intrinsic') * (1 + 3 * v.dmax_t)"
             },
             "animations": {
                 "pose": "controller.animation.gastrodon.pose",
@@ -91,6 +101,8 @@
                 "gastrodon_east__ride_ground_walk": "animation.gastrodon_east.ride_ground_walk",
                 "pose_walking": "animation.0423_gastrodon.pose_walking",
                 "gastrodon_east__sleep": "animation.gastrodon_east.sleep",
+                "dmax_clouds_place": "animation.cobblemon.dmax_clouds.place",
+                "dmax_clouds_idle": "animation.cobblemon.dmax_clouds.idle",
                 "evolution": "animation.0423_gastrodon.evolution",
                 "primary_1": "animation.gastrodon_east.faint",
                 "primary_2": "animation.gastrodon_east.physical",
@@ -100,6 +112,9 @@
             },
             "render_controllers": [
                 "controller.render.gastrodon",
+                {
+                    "controller.render.cobblemon_dmax_clouds": "q.property('cobblemon:dynamax') == 1"
+                },
                 {
                     "controller.render.gastrodon_alpha": "q.property('cobblemon:alpha')"
                 }

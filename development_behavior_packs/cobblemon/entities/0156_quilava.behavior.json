@@ -59,6 +59,15 @@
                     "default": 1.0,
                     "client_sync": true
                 },
+                "cobblemon:dynamax": {
+                    "type": "int",
+                    "range": [
+                        0,
+                        2
+                    ],
+                    "default": 0,
+                    "client_sync": true
+                },
                 "cobblemon:red": {
                     "type": "float",
                     "range": [
@@ -1083,6 +1092,30 @@
             },
             "cobblemon:herd_seed": {},
             "cobblemon:spawn_mult_0": {},
+            "cobblemon:spawn_mult_1": {
+                "sequence": [
+                    {
+                        "filters": {
+                            "test": "weather_at_position",
+                            "subject": "self",
+                            "operator": "!=",
+                            "value": "clear"
+                        },
+                        "add": {
+                            "component_groups": [
+                                "cobblemon:gone"
+                            ]
+                        }
+                    }
+                ]
+            },
+            "cobblemon:spawn_mult_2": {
+                "set_property": {
+                    "cobblemon:region_bias": "hisui"
+                }
+            },
+            "cobblemon:spawn_mult_3": {},
+            "cobblemon:spawn_mult_4": {},
             "cobblemon:conflict_on": {
                 "add": {
                     "component_groups": [
@@ -1151,31 +1184,7 @@
                         "cobblemon:herd_follower"
                     ]
                 }
-            },
-            "cobblemon:spawn_mult_1": {
-                "sequence": [
-                    {
-                        "filters": {
-                            "test": "weather_at_position",
-                            "subject": "self",
-                            "operator": "!=",
-                            "value": "clear"
-                        },
-                        "add": {
-                            "component_groups": [
-                                "cobblemon:gone"
-                            ]
-                        }
-                    }
-                ]
-            },
-            "cobblemon:spawn_mult_2": {
-                "set_property": {
-                    "cobblemon:region_bias": "hisui"
-                }
-            },
-            "cobblemon:spawn_mult_3": {},
-            "cobblemon:spawn_mult_4": {}
+            }
         }
     }
 }

@@ -45,6 +45,47 @@
                 }
             }
         },
+        "controller.animation.coalossal.pose_gmax": {
+            "initial_state": "spawn",
+            "states": {
+                "standing": {
+                    "animations": [
+                        {
+                            "gmax_coalossal__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "walk": "v.pose_gmax == 1"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walk": {
+                    "animations": [
+                        {
+                            "gmax_coalossal__ground_walk": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_gmax == 0"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "standing": "v.pose_gmax == 0"
+                        },
+                        {
+                            "walk": "v.pose_gmax == 1"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.coalossal.blink": {
             "initial_state": "open",
             "states": {

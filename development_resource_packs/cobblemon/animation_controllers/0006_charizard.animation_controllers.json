@@ -1291,6 +1291,53 @@
                 }
             }
         },
+        "controller.animation.charizard.pose_gmax": {
+            "initial_state": "spawn",
+            "states": {
+                "standing": {
+                    "animations": [
+                        {
+                            "charizard_gigantamax__battle_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "gmax_pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "hover": "v.pose_gmax == 1"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "hover": {
+                    "animations": [
+                        {
+                            "charizard_gigantamax__air_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "gmax_pose_hover": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_gmax == 0"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "standing": "v.pose_gmax == 0"
+                        },
+                        {
+                            "hover": "v.pose_gmax == 1"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.charizard.quirk": {
             "initial_state": "wait",
             "states": {

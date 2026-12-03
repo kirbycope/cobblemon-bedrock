@@ -1,0 +1,201 @@
+{
+  "format_version": "1.21.90",
+  "minecraft:block": {
+    "description": {
+      "identifier": "mega_showdown:max_mushroom",
+      "menu_category": {
+        "category": "nature"
+      },
+      "states": {
+        "cobblemon:age": [
+          0,
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    "components": {
+      "minecraft:geometry": "geometry.mega_showdown_max_mushroom_0",
+      "minecraft:material_instances": {
+        "t0": {
+          "texture": "mega_showdown_block_max_mushroom_3d",
+          "render_method": "alpha_test",
+          "ambient_occlusion": false,
+          "face_dimming": false
+        },
+        "*": {
+          "texture": "mega_showdown_block_max_mushroom_3d",
+          "render_method": "alpha_test",
+          "ambient_occlusion": false,
+          "face_dimming": false
+        }
+      },
+      "minecraft:selection_box": {
+        "origin": [
+          -4.0,
+          0,
+          -4.0
+        ],
+        "size": [
+          8,
+          6,
+          8
+        ]
+      },
+      "minecraft:loot": "loot_tables/mega_showdown/blocks/max_mushroom_0.json",
+      "minecraft:collision_box": false,
+      "minecraft:light_dampening": 0,
+      "minecraft:destructible_by_mining": {
+        "seconds_to_destroy": 0
+      },
+      "cobblemon:grows": {},
+      "minecraft:placement_filter": {
+        "conditions": [
+          {
+            "allowed_faces": [
+              "up"
+            ],
+            "block_filter": [
+              "minecraft:moss_block"
+            ]
+          }
+        ]
+      }
+    },
+    "permutations": [
+      {
+        "condition": "q.block_state('cobblemon:age') == 0",
+        "components": {
+          "minecraft:geometry": "geometry.mega_showdown_max_mushroom_0",
+          "minecraft:material_instances": {
+            "t0": {
+              "texture": "mega_showdown_block_max_mushroom_3d",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "*": {
+              "texture": "mega_showdown_block_max_mushroom_3d",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            }
+          },
+          "minecraft:selection_box": {
+            "origin": [
+              -4.0,
+              0,
+              -4.0
+            ],
+            "size": [
+              8,
+              6,
+              8
+            ]
+          },
+          "minecraft:loot": "loot_tables/mega_showdown/blocks/max_mushroom_0.json"
+        }
+      },
+      {
+        "condition": "q.block_state('cobblemon:age') == 1",
+        "components": {
+          "minecraft:geometry": "geometry.mega_showdown_max_mushroom_1",
+          "minecraft:material_instances": {
+            "t0": {
+              "texture": "mega_showdown_block_max_mushroom_3d",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "*": {
+              "texture": "mega_showdown_block_max_mushroom_3d",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            }
+          },
+          "minecraft:selection_box": {
+            "origin": [
+              -5.0,
+              0,
+              -5.0
+            ],
+            "size": [
+              10,
+              10,
+              10
+            ]
+          },
+          "minecraft:loot": "loot_tables/mega_showdown/blocks/max_mushroom_1.json"
+        }
+      },
+      {
+        "condition": "q.block_state('cobblemon:age') == 2",
+        "components": {
+          "minecraft:geometry": "geometry.mega_showdown_max_mushroom_2",
+          "minecraft:material_instances": {
+            "t0": {
+              "texture": "mega_showdown_block_max_mushroom_3d",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "*": {
+              "texture": "mega_showdown_block_max_mushroom_3d",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            }
+          },
+          "minecraft:selection_box": {
+            "origin": [
+              -6.0,
+              0,
+              -6.0
+            ],
+            "size": [
+              12,
+              12,
+              12
+            ]
+          },
+          "minecraft:loot": "loot_tables/mega_showdown/blocks/max_mushroom_2.json"
+        }
+      },
+      {
+        "condition": "q.block_state('cobblemon:age') == 3",
+        "components": {
+          "minecraft:geometry": "geometry.mega_showdown_max_mushroom_3",
+          "minecraft:material_instances": {
+            "t0": {
+              "texture": "mega_showdown_block_max_mushroom_3d",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "*": {
+              "texture": "mega_showdown_block_max_mushroom_3d",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            }
+          },
+          "minecraft:selection_box": {
+            "origin": [
+              -7.0,
+              0,
+              -7.0
+            ],
+            "size": [
+              14,
+              16,
+              14
+            ]
+          },
+          "minecraft:loot": "loot_tables/mega_showdown/blocks/max_mushroom_3.json"
+        }
+      }
+    ]
+  }
+}

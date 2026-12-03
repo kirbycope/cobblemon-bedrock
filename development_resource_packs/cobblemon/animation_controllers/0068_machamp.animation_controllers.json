@@ -48,6 +48,53 @@
                 }
             }
         },
+        "controller.animation.machamp.pose_gmax": {
+            "initial_state": "spawn",
+            "states": {
+                "standing": {
+                    "animations": [
+                        {
+                            "machamp_gmax__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "gmax_pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_gmax == 1"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "machamp_gmax__battle_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "gmax_pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_gmax == 0"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "standing": "v.pose_gmax == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_gmax == 1"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.machamp.blink": {
             "initial_state": "open",
             "states": {

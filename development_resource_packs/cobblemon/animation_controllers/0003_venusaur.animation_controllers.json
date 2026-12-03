@@ -463,6 +463,112 @@
                 }
             }
         },
+        "controller.animation.venusaur.pose_gmax": {
+            "initial_state": "spawn",
+            "states": {
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "venusaur_gmax__battle_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "gmax_pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_gmax == 1"
+                        },
+                        {
+                            "walking": "v.pose_gmax == 2"
+                        },
+                        {
+                            "sleep": "v.pose_gmax == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "venusaur_gmax__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "gmax_pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_gmax == 0"
+                        },
+                        {
+                            "walking": "v.pose_gmax == 2"
+                        },
+                        {
+                            "sleep": "v.pose_gmax == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "venusaur_gmax__ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "gmax_pose_walking": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_gmax == 0"
+                        },
+                        {
+                            "standing": "v.pose_gmax == 1"
+                        },
+                        {
+                            "sleep": "v.pose_gmax == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "sleep": {
+                    "animations": [
+                        {
+                            "venusaur_gmax__sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_gmax == 0"
+                        },
+                        {
+                            "standing": "v.pose_gmax == 1"
+                        },
+                        {
+                            "walking": "v.pose_gmax == 2"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_gmax == 0"
+                        },
+                        {
+                            "standing": "v.pose_gmax == 1"
+                        },
+                        {
+                            "walking": "v.pose_gmax == 2"
+                        },
+                        {
+                            "sleep": "v.pose_gmax == 3"
+                        }
+                    ]
+                }
+            }
+        },
         "controller.animation.venusaur.quirk": {
             "initial_state": "wait",
             "states": {

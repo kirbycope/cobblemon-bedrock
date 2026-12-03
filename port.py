@@ -1035,6 +1035,7 @@ def fix_molang(expr):
     # Cobblemon's NPC animations use Java-side helpers: radians to degrees, limb swing and age in ticks
     expr = re.sub(r"math\.r2d\(", "57.2958*(", expr)
     expr = re.sub(r"math\.s\(", "math.sin(", expr)   # Slakoth's ground_sprint in 1.8.2 has math.s( for math.sin(
+    expr = re.sub(r"math\.coa\(", "math.cos(", expr)   # Mega Showdown's Gigantamax Hatterene ground_idle has math.coa( for math.cos(
     expr = re.sub(r"(?<![\w.])(?:v|variable)\.limb_swing_amount(?![\w])", "q.modified_move_speed", expr)
     expr = re.sub(r"(?<![\w.])(?:v|variable)\.limb_swing(?![\w])", "q.walk_distance", expr)
     expr = re.sub(r"(?<![\w.])(?:v|variable)\.age_in_ticks(?![\w])", "(q.life_time*20)", expr)
@@ -1347,7 +1348,7 @@ def pose_plan(pokemon, pokemonName):
         megas = {}
         for data in msd_mega_resolvers().get(pokemon, []):
             for v in data.get("variations", []):
-                form = next((a for a in v.get("aspects", []) if a in MEGA_ASPECTS), None)
+                form = next((a for a in v.get("aspects", []) if a in MSD_LOOK_ASPECTS), None)
                 path = msd_poser_path(pokemon, v.get("poser"))
                 if form and path: megas.setdefault(form, path)
         for form, path in megas.items():
@@ -1396,10 +1397,36 @@ msdPokemon = f"{msdResources}/assets/cobblemon/bedrock/pokemon"
 msdTextures = f"{msdResources}/assets/cobblemon/textures/pokemon"
 msdData = f"{msdResources}/data/cobblemon"
 MEGA_ASPECTS = ("mega", "mega_x", "mega_y", "mega_z")   # species_features/mega_evolution.json's choices
+# Mega Showdown's looks of its own: the Megas and Gigantamax (aspect gmax, the Dynamax phase), each appended after the
+# looks a species already had, Megas first, so a variant number saved before keeps its meaning
+MSD_LOOK_ASPECTS = MEGA_ASPECTS + ("gmax",)
+DYNAMAX_SCALE = 4   # MegaShowdownConfig.dynamaxScaleFactor
+# MaxGimmick.startGradualScaling: 60 ticks to grow, and as long to shrink back
+DYNAMAX_EASE = "v.dmax_t = math.clamp((v.dmax_t ?? 0) + (q.property('cobblemon:dynamax') > 0 ? 1 : -1) * q.delta_time / 3, 0, 1);"
+DYNAMAX_CLOUDS_SHOWN = "q.property('cobblemon:dynamax') == 1"   # the msd:dmax aspect, which a Gigantamax form does not get
+
+
+def dmax_cloud_height(pokemon, pokemonName):
+    """Where DynamaxCloudsLayer stands its clouds, in model pixels: the base model's head (Cobblemon's head locator),
+    else the top of the model."""
+    path = f"{modelsBedrock}/{pokemon}/{geometry_for(pokemon, pokemonName)[len('geometry.'):]}.geo.json"
+    if not os.path.exists(path): return 0
+    with open(path, encoding="utf-8") as file: data = json.load(file)
+    bones = [b for geo in data.get("minecraft:geometry", []) for b in geo.get("bones", [])]
+    head = next((b for b in bones if b["name"].lower() == "head" and "pivot" in b), None)
+    if head: return round(head["pivot"][1], 3)
+    tops = [c["origin"][1] + c["size"][1] for b in bones for c in b.get("cubes", [])]
+    return round(max(tops), 3) if tops else 0
+
+
+def dmax_clouds_texture(pokemon):
+    """DynamaxCloudsLayer's texture: Calyrex's clouds are blue, everyone else's red."""
+    return "textures/entity/dmax/dmax_clouds_blue" if pokemon.endswith("_calyrex") else "textures/entity/dmax/dmax_clouds"
 
 
 def mega_name(name, aspect):
-    """'Charizard', 'mega_x' -> 'Mega Charizard X'; 'Gengar', 'mega' -> 'Mega Gengar'."""
+    """'Charizard', 'mega_x' -> 'Mega Charizard X'; 'Gengar', 'mega' -> 'Mega Gengar'; 'Charizard', 'gmax' -> 'Gigantamax Charizard'."""
+    if aspect == "gmax": return f"Gigantamax {name}"
     suffix = aspect.split("_", 1)[1].upper() if "_" in aspect else ""
     return f"Mega {name}" + (f" {suffix}" if suffix else "")
 
@@ -1416,14 +1443,14 @@ _msd_resolvers = None
 
 
 def msd_mega_resolvers():
-    """{pack folder: [resolver]}: Mega Showdown's resolver files that give a species a Mega look (1_charizard_mega_y,
-    2_charizard_mega_x), in file order; its other files (Gigantamax, fusions) are later phases'."""
+    """{pack folder: [resolver]}: Mega Showdown's resolver files that give a species a Mega or Gigantamax look
+    (1_charizard_mega_y, 2_charizard_mega_x, 3_charizard_gmax), in file order; its other files (fusions) are later phases'."""
     global _msd_resolvers
     if _msd_resolvers is None:
         _msd_resolvers = {}
         for path in sorted(glob.glob(f"{msdPokemon}/resolvers/*/*.json")):
             with open(path, encoding="utf-8") as file: data = json.load(file)
-            if any(set(v.get("aspects", [])) & set(MEGA_ASPECTS) for v in data.get("variations", [])):
+            if any(set(v.get("aspects", [])) & set(MSD_LOOK_ASPECTS) for v in data.get("variations", [])):
                 _msd_resolvers.setdefault(os.path.basename(os.path.dirname(path)), []).append(data)
     return _msd_resolvers
 
@@ -1478,16 +1505,17 @@ def merge_mega_forms():
         if not target: return
         have = {tuple(f.get("aspects", [])) for f in target.get("forms", [])}
         for form in forms:
-            if not set(form.get("aspects", [])) & set(MEGA_ASPECTS) or tuple(form.get("aspects", [])) in have: continue
+            if not set(form.get("aspects", [])) & set(MSD_LOOK_ASPECTS) or tuple(form.get("aspects", [])) in have: continue
             target.setdefault("forms", []).append(form); added += 1
-        if "mega_evolution" not in target.setdefault("features", []): target["features"].append("mega_evolution")
+        if any(set(f.get("aspects", [])) & set(MEGA_ASPECTS) for f in forms) and "mega_evolution" not in target.setdefault("features", []):
+            target["features"].append("mega_evolution")
     for path in glob.glob(f"{msdData}/species/**/*.json", recursive=True):
         with open(path, encoding="utf-8") as file: data = json.load(file)
-        if any(set(f.get("aspects", [])) & set(MEGA_ASPECTS) for f in data.get("forms", [])):
+        if any(set(f.get("aspects", [])) & set(MSD_LOOK_ASPECTS) for f in data.get("forms", [])):
             merge(species_by_number.get(data.get("nationalPokedexNumber")), data["forms"])
     for path in glob.glob(f"{msdData}/species_additions/*.json"):
         with open(path, encoding="utf-8") as file: data = json.load(file)
-        if any(set(f.get("aspects", [])) & set(MEGA_ASPECTS) for f in data.get("forms", [])):
+        if any(set(f.get("aspects", [])) & set(MSD_LOOK_ASPECTS) for f in data.get("forms", [])):
             merge(by_key.get(data.get("target", "").split(":")[-1]), data["forms"])
     print(f"Merged {added} Mega forms from Mega Showdown.")
 
@@ -1555,8 +1583,10 @@ def create_mega_items():
     # Mega Showdown License 2.1, section 1.3: clear credit and an intact copy of the licence; section 1.4: its own art is
     # CC BY-NC-SA 4.0. Both packs carry it, the art being in the resource pack and the rules in the behavior pack.
     with open(f"{pwd}/java_megashowdown/LICENSE.md", encoding="utf-8") as file: licence = file.read()
-    notice = ("The Mega Evolution in this add-on (scripts/mega.js and mega_data.js, the Mega forms' models, animations, posers and\n"
-              "textures, the Mega Stones, the Key Stone and the Mega Bracelets) is ported from Cobblemon: Mega Showdown by Yajat\n"
+    notice = ("The Mega Evolution and Dynamax in this add-on (scripts/mega.js, mega_data.js, dynamax.js and dynamax_data.js, the\n"
+              "Mega and Gigantamax forms' models, animations, posers and textures, the Dynamax clouds, the Mega Stones, the Key\n"
+              "Stone, the Mega Bracelets, the Dynamax items, the Power Spot, the Max Mushroom, the Wishing Star Crystal and the\n"
+              "Wishing Weald) is ported from Cobblemon: Mega Showdown by Yajat\n"
               f"Kaul (https://modrinth.com/mod/cobblemon-mega-showdown, https://github.com/yajatkaul/Mega_Showdown at commit {MSD_COMMIT}).\n"
               "Its models, animations and textures remain the work of their authors and of Mega Showdown, and are used under\n"
               "CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/): never for commercial use, and shared under\n"
@@ -1572,6 +1602,7 @@ def create_mega_items():
 MEGA_STRUCTURES = {"megaroid": {"y": [-32, -20], "spacing": 38, "frequency": 0.5},
                    "mega_site": {"y": [-19, 5], "spacing": 32, "frequency": 0.5}}
 MEGA_ORES = ("dawn", "dusk", "fire", "ice", "leaf", "moon", "shiny", "sun", "thunder", "water")
+DYNAMAX_BLOCKS = ["power_spot", "max_mushroom", "wishing_star_crystal"]
 MEGA_BLOCKS = ["mega_meteorid_block", "mega_meteorid_radiated_block", "keystone_block", "keystone_ore", *[f"mega_meteorid_{o}_ore" for o in MEGA_ORES]]
 
 
@@ -1663,6 +1694,225 @@ def create_mega_structures():
                                  "z": {"distribution": "uniform", "extent": [0, 15]}}}}, indent=4))
     if unmapped: print(f"  unmapped: {dict(sorted(unmapped.items(), key=lambda kv: -kv[1])[:8])}")
     print(f"Create Mega structures complete: {len(MEGA_STRUCTURES)} structures.")
+
+
+# Mega Showdown's Dynamax phase: its items (the Dynamax Band, which counts anywhere in the inventory, Bedrock having no
+# accessory slots; Dynamax Candy; the Wishing Star; Max Honey; Max Soup; the Max Mushroom, a crop), its blocks (the Power
+# Spot a trainer must stand within powerSpotRange of, the Max Mushroom at its four ages, the Wishing Star Crystal) and
+# where they come from (Max Mushrooms in lush caves, the Wishing Weald in spooky forests)
+DYNAMAX_ITEMS = [("dynamax_band", 1), ("dynamax_candy", 64), ("wishing_star", 64), ("max_honey", 64), ("max_soup", 1), ("max_mushroom", 64)]
+DYNAMAX_RECIPES = ("dynamax_band", "dynamax_candy", "blocks/power_spot")
+POWER_SPOT_RANGE = 20   # MegaShowdownConfig.powerSpotRange
+WISHING_WEALD = {"spacing": 30, "frequency": 0.5}   # its structure_set
+
+
+def dynamax_bands():
+    """Mega Showdown's dynamax_band item tag."""
+    with open(f"{pwd}/java_megashowdown/common/src/generated/data/mega_showdown/tags/item/dynamax_band.json", encoding="utf-8") as file:
+        return [v for v in json.load(file)["values"] if v.startswith("mega_showdown:")]
+
+
+def create_dynamax_items():
+    """The Dynamax items with their icons and English names, the Dynamax sound (MegaShowdownSounds.DYNAMAX), and
+    scripts/dynamax_data.js for the battle: the items that count as a Dynamax Band, the species that cannot Dynamax
+    (dynamaxBlocked), the Power Spot's reach and Cobblemon's maxDynamaxLevel."""
+    print("Creating Mega Showdown's Dynamax items...")
+    with open(f"{msdItems}/lang/en_us.json", encoding="utf-8") as file: names = json.load(file)
+    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
+    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
+    os.makedirs(f"{itemsBedrock}/mega_showdown", exist_ok=True)
+    made = []
+    for name, stack in DYNAMAX_ITEMS:
+        icon = f"{msdItems}/textures/item/{name}.png"
+        if not os.path.exists(icon) or f"item.mega_showdown.{name}" not in names: continue
+        key = f"mega_showdown_{name}"
+        shutil.copyfile(icon, f"{texturesItemsBedrock}/{key}.png")
+        itemTextureData["texture_data"][key] = {"textures": [f"textures/items/{key}"]}
+        components = {"minecraft:icon": key, "minecraft:display_name": {"value": f"item.mega_showdown:{name}.name"}, "minecraft:max_stack_size": stack}
+        # MaxMushroomBlock.mayPlaceOn: it is planted on moss
+        if name == "max_mushroom": components["minecraft:block_placer"] = {"block": "mega_showdown:max_mushroom", "use_on": ["minecraft:moss_block"], "replace_block_item": True}
+        with open(f"{itemsBedrock}/mega_showdown/{name}.json", "w", encoding="utf-8") as file:
+            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                "description": {"identifier": f"mega_showdown:{name}", "menu_category": {"category": "nature" if name == "max_mushroom" else "equipment"}},
+                "components": components}}, indent=2))
+        made.append(name)
+    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
+    with open(f"{textsBedrock}/en_US.lang", "a", encoding="utf-8") as file:
+        for name in made: file.write(f"item.mega_showdown:{name}.name={names[f'item.mega_showdown.{name}']}" + chr(10))
+    # the sound a Pokemon Dynamaxing makes, at the volume and pitch dynamaxStarted plays it
+    os.makedirs(f"{soundsBedrock}/mega_showdown", exist_ok=True)
+    shutil.copyfile(f"{msdItems}/sounds/dynamaxing.ogg", f"{soundsBedrock}/mega_showdown/dynamaxing.ogg")
+    with open(f"{soundsBedrock}/sound_definitions.json", encoding="utf-8") as file: sounds = json.load(file)
+    sounds["sound_definitions"]["mega_showdown.dynamaxing"] = {"category": "neutral", "sounds": [{"name": "sounds/mega_showdown/dynamaxing", "volume": 0.6}]}
+    with open(f"{soundsBedrock}/sound_definitions.json", "w") as file: file.write(json.dumps(sounds, indent=4))
+    blocked = sorted(entity_id(p) for p in pokemons if (species_for(p) or {}).get("dynamaxBlocked"))
+    messages = {k.split(".", 2)[2]: names[k] for k in ("message.mega_showdown.dmax_level_up", "message.mega_showdown.dmax_level_cap",
+                                                       "message.mega_showdown.gmax_possible", "message.mega_showdown.gmax_not_possible")}
+    with open(f"{scriptsBedrock}/dynamax_data.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// generated by port.py from Mega Showdown (Yajat Kaul) and Cobblemon: the items that count as a Dynamax Band (the\n"
+                   "// dynamax_band tag), the species that cannot Dynamax (dynamaxBlocked), MegaShowdownConfig.powerSpotRange,\n"
+                   "// CobblemonConfig.maxDynamaxLevel and Mega Showdown's English messages\n")
+        file.write("export const DYNAMAX_BANDS = " + json.dumps([b for b in dynamax_bands() if b.split(":", 1)[1] in made]) + ";\n")
+        file.write("export const CANNOT_DYNAMAX = " + json.dumps(blocked) + ";\n")
+        file.write(f"export const POWER_SPOT_RANGE = {POWER_SPOT_RANGE};\n")
+        file.write("export const MAX_DYNAMAX_LEVEL = 10;\n")
+        file.write("export const DYNAMAX_TEXT = " + json.dumps(messages) + ";\n")
+    print(f"Create Dynamax items complete: {len(made)} items, {len(blocked)} species that cannot Dynamax.")
+
+
+def java_block_geometry(model_ref, gid):
+    """A Java block model's elements as Bedrock block geometry gid, with its material instances."""
+    cubes, instances = java_model_cubes(java_model(model_ref))
+    write_block_geometry(gid, cubes)
+    return material_instances(instances)
+
+
+def create_dynamax_blocks():
+    """The Power Spot (a full block with Mega Showdown's model, giving light), the Max Mushroom at its four ages
+    (MaxMushroomBlock: a sweet berry bush on moss that ages one step in five random ticks, its loot by age) and the
+    Wishing Star Crystal (WishingStarCrystalBlock, drawn from the wishingstar model, dropping a Wishing Star), with
+    their English names; then the Max Mushroom patches in lush caves (max_mushroom_placed_key: ten tries a chunk from
+    y -63 to 60, six mushrooms in a patch, at age 3) and the Wishing Weald in spooky forests."""
+    print("Creating Mega Showdown's Dynamax blocks...")
+    ASSET_ROOTS["mega_showdown"] = msdItems
+    import nbt_to_mcstructure
+    with open(f"{msdItems}/lang/en_us.json", encoding="utf-8") as file: names = json.load(file)
+    items = defined_items()
+    loot_dir = f"{behaviorPack}/loot_tables/mega_showdown/blocks"
+    os.makedirs(loot_dir, exist_ok=True)
+    def loot(name, state=None, suffix=""):
+        path = f"{pwd}/java_megashowdown/common/src/generated/data/mega_showdown/loot_table/blocks/{name}.json"
+        with open(path, encoding="utf-8") as file: table = convert_loot_table(json.load(file), items, state)
+        with open(f"{loot_dir}/{name}{suffix}.json", "w", encoding="utf-8") as file: file.write(json.dumps(table, indent=2))
+        return f"loot_tables/mega_showdown/blocks/{name}{suffix}.json"
+    # the Power Spot
+    with open(f"{blocksBedrock}/power_spot.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.21.90", "minecraft:block": {
+            "description": {"identifier": "mega_showdown:power_spot", "menu_category": {"category": "construction"}},
+            "components": {"minecraft:geometry": "geometry.mega_showdown_power_spot",
+                           "minecraft:material_instances": java_block_geometry("mega_showdown:block/power_spot", "geometry.mega_showdown_power_spot"),
+                           "minecraft:light_emission": 15, "minecraft:destructible_by_mining": {"seconds_to_destroy": 3.0},
+                           "minecraft:loot": loot("power_spot")}}}, indent=2))
+    # the Max Mushroom: its age a state the cobblemon:grows component steps (CROP_GROWTH in main.js: one in five, any light)
+    permutations = []
+    shapes = {0: (8, 6), 1: (10, 10), 2: (12, 12), 3: (14, 16)}   # MaxMushroomBlock's SHAPE_AGE_n, width and height
+    for age, model in enumerate(["max_mushroom_stage_0", "max_mushroom_stage_1", "max_mushroom_stage_2", "max_mushroom"]):
+        gid = f"geometry.mega_showdown_max_mushroom_{age}"
+        width, height = shapes[age]
+        permutations.append({"condition": f"q.block_state('cobblemon:age') == {age}", "components": {
+            "minecraft:geometry": gid, "minecraft:material_instances": java_block_geometry(f"mega_showdown:block/{model}", gid),
+            "minecraft:selection_box": {"origin": [-width / 2, 0, -width / 2], "size": [width, height, width]},
+            "minecraft:loot": loot("max_mushroom", {"age": str(age)}, f"_{age}")}})
+    with open(f"{blocksBedrock}/max_mushroom.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.21.90", "minecraft:block": {
+            "description": {"identifier": "mega_showdown:max_mushroom", "menu_category": {"category": "nature"}, "states": {"cobblemon:age": [0, 1, 2, 3]}},
+            "components": {**permutations[0]["components"], "minecraft:collision_box": False, "minecraft:light_dampening": 0,
+                           "minecraft:destructible_by_mining": {"seconds_to_destroy": 0}, "cobblemon:grows": {},
+                           "minecraft:placement_filter": {"conditions": [{"allowed_faces": ["up"], "block_filter": ["minecraft:moss_block"]}]}},
+            "permutations": permutations}}, indent=2))
+    # the Wishing Star Crystal: the wishingstar model stood on the block and centred, as the Mega Crystal is
+    with open(f"{msdItems}/bedrock/block_entities/models/wishingstar.geo.json", encoding="utf-8") as file: geo = json.load(file)
+    g = geo["minecraft:geometry"][0]
+    cubes = [c for b in g["bones"] for c in b.get("cubes", [])]
+    lo = [min(c["origin"][i] for c in cubes) for i in range(3)]; hi = [max(c["origin"][i] + c["size"][i] for c in cubes) for i in range(3)]
+    shift = [-(lo[0] + hi[0]) / 2, -lo[1], -(lo[2] + hi[2]) / 2]
+    def moved(p): return [round(p[0] + shift[0], 4), round(p[1] + shift[1], 4), round(p[2] + shift[2], 4)]
+    for b in g["bones"]:
+        if "pivot" in b: b["pivot"] = moved(b["pivot"])
+        for c in b.get("cubes", []):
+            c["origin"] = moved(c["origin"])
+            if "pivot" in c: c["pivot"] = moved(c["pivot"])
+    g["description"] = {"identifier": "geometry.mega_showdown.wishing_star_crystal", "texture_width": g["description"]["texture_width"],
+                        "texture_height": g["description"]["texture_height"]}
+    os.makedirs(f"{resourcePack}/models/blocks", exist_ok=True)
+    with open(f"{resourcePack}/models/blocks/wishing_star_crystal.geo.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.12.0", "minecraft:geometry": [g]}, indent=2))
+    width = min(16, max(hi[0] - lo[0], hi[2] - lo[2])); height = min(16, hi[1] - lo[1])
+    with open(f"{blocksBedrock}/wishing_star_crystal.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.21.90", "minecraft:block": {
+            "description": {"identifier": "mega_showdown:wishing_star_crystal", "menu_category": {"category": "nature"}},
+            "components": {"minecraft:geometry": "geometry.mega_showdown.wishing_star_crystal",
+                           "minecraft:material_instances": {"*": {"texture": java_texture("mega_showdown:bedrock/block/wishingstar_block"), "render_method": "alpha_test"}},
+                           "minecraft:light_emission": 10, "minecraft:light_dampening": 0,
+                           "minecraft:collision_box": {"origin": [-width / 2, 0, -width / 2], "size": [width, height, width]},
+                           "minecraft:selection_box": {"origin": [-width / 2, 0, -width / 2], "size": [width, height, width]},
+                           "minecraft:destructible_by_mining": {"seconds_to_destroy": 1.5}, "minecraft:loot": loot("wishing_star_crystal")}}}, indent=2))
+    nbt_to_mcstructure.MEGA_SHOWDOWN_BLOCKS.update(DYNAMAX_BLOCKS)
+    with open(f"{textsBedrock}/en_US.lang", "a", encoding="utf-8") as file:
+        for name in DYNAMAX_BLOCKS:
+            file.write(f"tile.mega_showdown:{name}.name={names[f'block.mega_showdown.{name}']}" + chr(10))
+    # Max Mushroom patches: random_patch's six tries within 3 across and 2 up or down, each on moss with air above
+    write_feature("mega_showdown_max_mushroom", "minecraft:single_block_feature", {
+        "places_block": {"name": "mega_showdown:max_mushroom", "states": {"cobblemon:age": 3}},
+        "enforce_placement_rules": True, "enforce_survivability_rules": True, "may_replace": ["minecraft:air", "minecraft:cave_air"]})
+    write_feature("mega_showdown_max_mushroom_patch", "minecraft:scatter_feature", {
+        "places_feature": "cobblemon:mega_showdown_max_mushroom", "iterations": 6,
+        "x": {"distribution": "uniform", "extent": [-3, 3]}, "y": {"distribution": "uniform", "extent": [-2, 2]}, "z": {"distribution": "uniform", "extent": [-3, 3]}})
+    with open(f"{featureRulesBedrock}/mega_showdown_max_mushroom_rule.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.13.0", "minecraft:feature_rules": {
+            "description": {"identifier": "cobblemon:mega_showdown_max_mushroom_rule", "places_feature": "cobblemon:mega_showdown_max_mushroom_patch"},
+            "conditions": {"placement_pass": "underground_pass", "minecraft:biome_filter": [{"test": "has_biome_tag", "operator": "==", "value": "lush_caves"}]},
+            "distribution": {"iterations": 10, "x": {"distribution": "uniform", "extent": [0, 15]}, "y": {"distribution": "uniform", "extent": [-63, 60]},
+                             "z": {"distribution": "uniform", "extent": [0, 15]}}}}, indent=4))
+    print("Create Dynamax blocks complete: 3 blocks and the Max Mushroom patches.")
+
+
+def create_wishing_weald():
+    """The Wishing Weald: its one piece on the surface of a spooky forest, about as often as its structure_set spreads
+    it; its gilded chest fills from its own table (gilded_chest_loot_tables, which create_structures has numbered by
+    now), its suspicious gravel from none."""
+    from nbt_to_mcstructure import convert, load_invalid
+    items = defined_items()
+    invalid, unmapped = load_invalid(), {}
+    table = f"{msdResources}/data/mega_showdown/loot_table/wishing_weald/wishing_weald_chest.json"
+    with open(table, encoding="utf-8") as file: converted = convert_loot_table(json.load(file), items)
+    os.makedirs(f"{behaviorPack}/loot_tables/wishing_weald", exist_ok=True)
+    with open(f"{behaviorPack}/loot_tables/wishing_weald/wishing_weald_chest.json", "w", encoding="utf-8") as file: file.write(json.dumps(converted, indent=2))
+    convert(f"{msdResources}/data/mega_showdown/structure/wishing_weald/wishing_weald.nbt", f"{structuresBedrock}/mega_showdown_wishing_weald.mcstructure", invalid, unmapped)
+    with open(f"{featuresBedrock}/mega_showdown_wishing_weald_piece.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.13.0", "minecraft:structure_template_feature": {
+            "description": {"identifier": "cobblemon:mega_showdown_wishing_weald_piece"}, "structure_name": "cobblemon:mega_showdown_wishing_weald",
+            "adjustment_radius": 4, "facing_direction": "random",
+            # in a dark forest's trees, the gyms' list of natural ground and growth to build over (GYM_REPLACEABLE), or it
+            # would fit almost nowhere
+            "constraints": {"grounded": {}, "block_intersection": {"block_allowlist": GYM_REPLACEABLE + [
+                "minecraft:brown_mushroom_block", "minecraft:red_mushroom_block", "minecraft:mushroom_stem"]}}}}, indent=4))
+    with open(f"{featureRulesBedrock}/mega_showdown_wishing_weald_rule.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.13.0", "minecraft:feature_rules": {
+            "description": {"identifier": "cobblemon:mega_showdown_wishing_weald_rule", "places_feature": "cobblemon:mega_showdown_wishing_weald_piece"},
+            "conditions": {"placement_pass": "surface_pass", "minecraft:biome_filter": biome_filter_for(["#cobblemon:is_spooky"])},
+            "distribution": {"iterations": 1, "scatter_chance": {"numerator": 1, "denominator": round(WISHING_WEALD["spacing"] ** 2 / WISHING_WEALD["frequency"])},
+                             "x": {"distribution": "uniform", "extent": [0, 15]}, "y": "query.heightmap(variable.worldx, variable.worldz)",
+                             "z": {"distribution": "uniform", "extent": [0, 15]}}}}, indent=4))
+    if unmapped: print(f"  unmapped: {dict(sorted(unmapped.items(), key=lambda kv: -kv[1])[:8])}")
+    print("Create Wishing Weald complete.")
+
+
+def create_dynamax_clouds():
+    """DynamaxCloudsLayer: the red clouds a Dynamaxed Pokemon wears over its head (blue for Calyrex), as one geometry
+    every Pokemon's client entity lists and draws in a render controller of its own while cobblemon:dynamax is 1, glowing
+    (the layer is emissive), stood at the Pokemon's head (v.dmax_head) and turning as dmax_clouds.animation.json turns
+    them."""
+    generic = f"{msdResources}/assets/cobblemon/bedrock/generic"
+    with open(f"{generic}/models/dmax_clouds.geo.json", encoding="utf-8") as file: geo = json.load(file)
+    geo["minecraft:geometry"][0]["description"]["identifier"] = "geometry.cobblemon.dmax_clouds"
+    with open(f"{modelsBedrock}/dmax_clouds.geo.json", "w", encoding="utf-8") as file: file.write(json.dumps(geo, indent=1))
+    with open(f"{generic}/animations/dmax_clouds.animation.json", encoding="utf-8") as file: anim = json.load(file)
+    animations = {"animation.cobblemon.dmax_clouds.idle": anim["animations"]["animation.dmax_clouds.idle"],
+                  "animation.cobblemon.dmax_clouds.place": {"loop": True, "bones": {"dmax_clouds": {"position": [0, "v.dmax_head", 0]}}}}
+    with open(f"{animationsBedrock}/dmax_clouds.animation.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.8.0", "animations": animations}, indent=1))
+    os.makedirs(f"{texturesEntityBedrock}/dmax", exist_ok=True)
+    for colour in ("", "_blue"):
+        # glowing all over: entity_emissive_alpha_one_sided glows where alpha is 0, and drops texels that are all 0
+        image = numpy.asarray(Image.open(f"{msdResources}/assets/cobblemon/textures/dmax/dmax_clouds{colour}.png").convert("RGBA")).copy()
+        clear = image[..., 3] < 26
+        image[..., 3] = 0; image[clear] = 0
+        Image.fromarray(image, "RGBA").save(f"{texturesEntityBedrock}/dmax/dmax_clouds{colour}.png")
+    with open(f"{renderControllersBedrock}/dmax_clouds.render_controllers.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.8.0", "render_controllers": {"controller.render.cobblemon_dmax_clouds": {
+            "geometry": "Geometry.dmax_clouds", "materials": [{"*": "Material.emissive"}], "textures": ["Texture.dmax_clouds"]}}}, indent=2))
+    print("Dynamax clouds written.")
 
 
 VARIANT_FORMS = ("alolan", "galarian", "hisuian", "paldean")
@@ -1761,11 +2011,11 @@ def resolver_variations(pokemon):
     for data in msd_mega_resolvers().get(pokemon, []):   # Mega Showdown's Mega looks, after Cobblemon's resolvers
         for variation in data.get("variations", []):
             aspects = set(variation.get("aspects", []))
-            if aspects <= VARIANT_ASPECTS | set(MEGA_ASPECTS): raw.append((aspects, variation))
+            if aspects <= VARIANT_ASPECTS | set(MSD_LOOK_ASPECTS): raw.append((aspects, variation))
     present = set().union(*[a for a, _ in raw]) if raw else set()
     # regional forms and feature values (Unown letters, Vivillon wings, Valencian Vileplume) are mutually exclusive looks;
     # the Mega looks come last, so the looks a species had before keep their variant numbers
-    forms = [None] + [f for f in VARIANT_FORMS if f in present] + sorted(a for a in present if a in feature_aspects and a not in VARIANT_ASPECTS and a not in MEGA_ASPECTS)         + [a for a in MEGA_ASPECTS if a in present]
+    forms = [None] + [f for f in VARIANT_FORMS if f in present] + sorted(a for a in present if a in feature_aspects and a not in VARIANT_ASPECTS and a not in MSD_LOOK_ASPECTS)         + [a for a in MSD_LOOK_ASPECTS if a in present]
     genders = [False, True] if "female" in present else [False]
     shinies = [False, True] if "shiny" in present else [False]
     base_model = geometry_for(pokemon, pokemonName)[len("geometry."):]
@@ -2332,7 +2582,7 @@ def variant_battle_overrides(pokemon, species, moves=None, level=5, items=None):
         label = variation["form"]
         override = {
             "name": display_name(species) if not label else f"{label.capitalize()} {display_name(species)}" if label in VARIANT_FORMS
-                    else mega_name(display_name(species), label) if label in MEGA_ASPECTS else f"{display_name(species)} ({form.get('name', label)})",
+                    else mega_name(display_name(species), label) if label in MSD_LOOK_ASPECTS else f"{display_name(species)} ({form.get('name', label)})",
             "types": [t for t in (form.get("primaryType", species.get("primaryType")), form.get("secondaryType", species.get("secondaryType") if "primaryType" not in form else None)) if t],
             "stats": {"hp": stats.get("hp", 40), "atk": stats.get("attack", 40), "def": stats.get("defence", 40), "spa": stats.get("special_attack", 40), "spd": stats.get("special_defence", 40), "spe": stats.get("speed", 40)}
         }
@@ -3286,6 +3536,13 @@ def create_client_entities():
                     animations[f"pose_{s['form']}"] = f"controller.animation.{pokemonName}.pose_{s['form']}"
                     pre += s["pre_animation"][1:]   # its v.pose_<form>; v.pose_type is the base plan's, the same Molang
             scripts = {"initialize": plan["initialize"], "pre_animation": pre, "animate": animate}
+        # Mega Showdown's Dynamax (scripts/dynamax.js): cobblemon:dynamax is 1 Dynamaxed, 2 Gigantamaxed. v.dmax_t eases
+        # from 0 to 1 over MaxGimmick's 60 ticks as the Pokemon grows to dynamaxScaleFactor's 4 times, and back as it
+        # ends; a Dynamaxed (not Gigantamaxed) Pokemon wears DynamaxCloudsLayer's red clouds over its head
+        scripts.setdefault("initialize", []).append(f"v.dmax_head = {dmax_cloud_height(pokemon, pokemonName)};")
+        scripts.setdefault("pre_animation", []).append(DYNAMAX_EASE)
+        scripts["animate"] = list(scripts.get("animate", animate)) + [{"dmax_clouds_place": DYNAMAX_CLOUDS_SHOWN}, {"dmax_clouds_idle": DYNAMAX_CLOUDS_SHOWN}]
+        animations.update({"dmax_clouds_place": "animation.cobblemon.dmax_clouds.place", "dmax_clouds_idle": "animation.cobblemon.dmax_clouds.idle"})
         entity = {
             "format_version": "1.10.0",
             "minecraft:client_entity": {
@@ -3296,11 +3553,11 @@ def create_client_entities():
                         "emissive": "entity_emissive_alpha_one_sided",
                         "translucent": "entity_alphablend"
                     },
-                    "textures": variant_textures(pokemon),
-                    "geometry": variant_geometries(pokemon),
-                    "scripts": {**scripts, "scale": "q.property('cobblemon:size') * q.property('cobblemon:intrinsic')"},
+                    "textures": {**variant_textures(pokemon), "dmax_clouds": dmax_clouds_texture(pokemon)},
+                    "geometry": {**variant_geometries(pokemon), "dmax_clouds": "geometry.cobblemon.dmax_clouds"},
+                    "scripts": {**scripts, "scale": f"q.property('cobblemon:size') * q.property('cobblemon:intrinsic') * (1 + {DYNAMAX_SCALE - 1} * v.dmax_t)"},
                     "animations": animations,
-                    "render_controllers": render_controller_names(pokemon, pokemonName),
+                    "render_controllers": render_controller_names(pokemon, pokemonName) + [{"controller.render.cobblemon_dmax_clouds": DYNAMAX_CLOUDS_SHOWN}],
                     "spawn_egg": {"texture": f"{pokemon}_spawn_egg"}
                 }
             }
@@ -3524,6 +3781,8 @@ def create_behavior_entities():
                                    "cobblemon:size": {"type": "float", "range": [0.0, 1.0], "default": 1.0, "client_sync": True},
                                    # Pokemon.scaleModifier, rolled between pokemonIntrinsicSizeMin and Max by the script
                                    "cobblemon:intrinsic": {"type": "float", "range": [0.5, 2.0], "default": 1.0, "client_sync": True},
+                                   # Mega Showdown's Dynamax: 1 Dynamaxed, 2 Gigantamaxed (scripts/dynamax.js)
+                                   "cobblemon:dynamax": {"type": "int", "range": [0, 2], "default": 0, "client_sync": True},
                                    "cobblemon:red": {"type": "float", "range": [0.0, 1.0], "default": 0.0, "client_sync": True},
                                    # Pokemon.isAlpha, for the alpha eyes' glow (create_alpha_eyes)
                                    "cobblemon:alpha": {"type": "bool", "default": False, "client_sync": True},
@@ -7036,6 +7295,15 @@ def bump_pack_versions():
 scriptsBedrock = f"{behaviorPack}/scripts"
 
 
+def max_move_power(power, kind):
+    """Showdown's dex-moves.ts: the power of the Max Move a damaging move becomes, by its own power, Fighting and Poison
+    moves on a lower scale; a move of no fixed power (Low Kick, Gyro Ball) becomes 100."""
+    if not power: return 100
+    steps = (150, 110, 75, 65, 55, 45)
+    table = (100, 95, 90, 85, 80, 75, 70) if kind in ("fighting", "poison") else (150, 140, 130, 120, 110, 100, 90)
+    return next((table[i] for i, floor in enumerate(steps) if power >= floor), table[-1])
+
+
 def showdown_moves():
     """{id: {name, type, power, accuracy, category, priority}} from Showdown's moves.js."""
     import zipfile
@@ -7155,6 +7423,14 @@ def showdown_moves():
                 if boosts(text): effect["boosts"] = boosts(text); effect["self"] = False
                 if len(effect) > 1: effects.append(effect)
             if effects: move["secondaries"] = effects
+        # Dynamax (Mega Showdown's Dynamax phase): the Max Move's power a damaging move turns into (its own maxMove, else
+        # Showdown's dex-moves table by its power and type), and the Max and G-Max Moves themselves (isMax, a G-Max
+        # Move naming its Gigantamax species)
+        is_max = re.search(r'^    isMax: (true|"([^"]+)")', body, re.M)
+        if is_max: move["isMax"] = is_max.group(2) or True
+        if move["category"] != "Status" and match.group(1) != "struggle" and not is_max and not re.search(r"^    isZ: ", body, re.M):
+            own = re.search(r"^    maxMove: \{\s*basePower: (\d+)", body, re.M)
+            move["maxPower"] = int(own.group(1)) if own else max_move_power(move["power"], move["type"])
         moves[match.group(1)] = move
     return moves
 
@@ -7477,6 +7753,8 @@ def create_battle_data():
             used.update(m.split(":")[-1] for member in json.load(trainer).get("team", []) for m in member.get("moveset", []) if m.split(":")[-1] in moves)
     # and every move Metronome can call, which it picks from uniformly (METRONOME_POOL)
     pool = metronome_pool(); used.update(pool)
+    # and the Max and G-Max Moves a Dynamax Pokemon's moves become (scripts/dynamax.js)
+    used.update(m for m, v in moves.items() if v.get("isMax"))
     with open(f"{scriptsBedrock}/data.js", "w", encoding="utf-8") as file:
         file.write("// generated by port.py from Cobblemon's species files and Showdown's move table and type chart\n")
         file.write("export const POKEMON = " + json.dumps(table, ensure_ascii=False) + ";\n")
@@ -11944,7 +12222,7 @@ BEDROCK_TAGS = {"minecraft:planks", "minecraft:logs", "minecraft:wool", "minecra
 
 def create_recipes():
     print("Creating recipes...")
-    items = defined_items() | {f"cobblemon:{os.path.basename(pth)[:-5]}" for pth in glob.glob(f"{blocksBedrock}/*.json")}         | {f"mega_showdown:{b}" for b in MEGA_BLOCKS}   # Mega Showdown's blocks, the Key Stone block among them
+    items = defined_items() | {f"cobblemon:{os.path.basename(pth)[:-5]}" for pth in glob.glob(f"{blocksBedrock}/*.json")}         | {f"mega_showdown:{b}" for b in MEGA_BLOCKS + DYNAMAX_BLOCKS}   # Mega Showdown's blocks, the Key Stone block and the Power Spot among them
     tag_cache = {}
     def resolve_tag(tag):
         if tag in tag_cache: return tag_cache[tag]
@@ -11983,7 +12261,8 @@ def create_recipes():
     made, skipped = 0, 0
     missing = collections.Counter()
     msd_recipes = f"{msdResources}/data/mega_showdown/recipe"
-    sources = [(p, "cobblemon") for p in sorted(glob.glob(f"{cobblemonData}/recipe/*.json"))] +         [(p, "mega_showdown") for p in [f"{msd_recipes}/keystone.json"] + sorted(glob.glob(f"{msd_recipes}/mega_stones/*.json")) + sorted(glob.glob(f"{msd_recipes}/mega_accessories/*.json"))]
+    sources = [(p, "cobblemon") for p in sorted(glob.glob(f"{cobblemonData}/recipe/*.json"))] +         [(p, "mega_showdown") for p in [f"{msd_recipes}/keystone.json"] + sorted(glob.glob(f"{msd_recipes}/mega_stones/*.json")) + sorted(glob.glob(f"{msd_recipes}/mega_accessories/*.json"))
+                                                  + [f"{msd_recipes}/{n}.json" for n in DYNAMAX_RECIPES]]
     for path, namespace in sources:
         name = os.path.basename(path)[:-len(".json")]
         if namespace != "cobblemon": name = f"mega_showdown_{name}"
@@ -12375,6 +12654,8 @@ def create_general_items():
         # the bitter medicines' friendshipDrop (remedies.json): the Pokemon likes its trainer less for them
         if effect.get("friendship") in mechanics["remedies"]["remedies"]: effect["friendship"] = -int(mechanics["remedies"]["remedies"][effect["friendship"]]["friendshipDrop"])
         medicine[f"cobblemon:{name}"] = effect
+    # Mega Showdown's Max Honey (MaxHoney): a fainted Pokemon back to its full HP, as a Max Revive
+    if "mega_showdown:max_honey" in defined: medicine["mega_showdown:max_honey"] = {"revive": 1.0}
     held = held_item_ids(defined)
     with open(f"{scriptsBedrock}/items.js", "w", encoding="utf-8") as file:
         file.write("// generated by port.py: held items (CobblemonItems.kt), medicine with its amounts (mechanics), candies" + chr(10))
@@ -13220,7 +13501,7 @@ def alpha_eye_locators(pokemon):
     """The eye locators (AlphaEyeRenderer: any locator with "eye" in its name) every geometry of the Pokemon shares. A
     model only a Mega look uses is left out: a Mega is battle-only, never a wild alpha."""
     looks = resolver_variations(pokemon)
-    mega_only = {v["model"] for v in looks if v["form"] in MEGA_ASPECTS} - {v["model"] for v in looks if v["form"] not in MEGA_ASPECTS}
+    mega_only = {v["model"] for v in looks if v["form"] in MSD_LOOK_ASPECTS} - {v["model"] for v in looks if v["form"] not in MSD_LOOK_ASPECTS}
     shared = None
     for path in glob.glob(f"{modelsBedrock}/{pokemon}/*.geo.json"):
         if path.endswith(".held.geo.json") or os.path.basename(path)[:-len(".geo.json")] in mega_only: continue
@@ -13565,7 +13846,8 @@ def gilded_chest_loot_tables():
                 name = rule.get("output_state", {}).get("Name", "")
                 loot = (rule.get("block_entity_modifier") or {}).get("loot_table")
                 if loot and name.startswith("cobblemon:") and name.endswith(("gilded_chest", "gimmighoul_chest")): tables.add(loot)
-    for path in glob.glob(f"{structuresMain}/**/*.nbt", recursive=True):
+    # and Mega Showdown's Wishing Weald's (create_wishing_weald)
+    for path in glob.glob(f"{structuresMain}/**/*.nbt", recursive=True) + [f"{msdResources}/data/mega_showdown/structure/wishing_weald/wishing_weald.nbt"]:
         with open(path, "rb") as file: java = read_nbt(gzip.decompress(file.read()))
         palette = java.get("palette", [])
         for block in java.get("blocks", []):
@@ -13583,7 +13865,7 @@ def add_chest_loot_states():
         if not name.endswith(("gilded_chest", "gimmighoul_chest")): continue
         with open(path, encoding="utf-8") as file: block = json.load(file)
         states = block["minecraft:block"]["description"].setdefault("states", {})
-        states["cobblemon:loot_set"] = list(range(2)); states["cobblemon:loot"] = list(range(16))
+        states["cobblemon:loot_set"] = list(range((len(tables) + 1 + 15) // 16)); states["cobblemon:loot"] = list(range(16))
         with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(block, indent=4))
     with open(f"{scriptsBedrock}/chest_loot.js", "w", encoding="utf-8") as file:
         file.write("// generated by port.py (add_chest_loot_states): the loot tables a structure's gilded and Gimmighoul chests name, by number" + chr(10))
@@ -16133,10 +16415,11 @@ def cooking_recipes():
                     items.update(accepts({"tag": it[1:]} if it.startswith("#") else {"item": it}))
         if items: unlocks[os.path.basename(path)[:-5]] = sorted(items)
     shaped, shapeless = [], []
-    for path in sorted(glob.glob(f"{cobblemonData}/recipe/campfire_pot/*.json")):
+    # and Mega Showdown's Max Honey and Max Soup (its Sweet Max Soup is for Urshifu, which the pack does not have)
+    for path in sorted(glob.glob(f"{cobblemonData}/recipe/campfire_pot/*.json")) + [f"{msdResources}/data/mega_showdown/recipe/cooking_pot/{n}.json" for n in ("max_honey", "max_soup")]:
         with open(path, encoding="utf-8") as file: r = json.load(file)
         result = r.get("result", {})
-        base = {"id": os.path.basename(path)[:-5], "out": bedrock(result.get("id") or result.get("item", "")), "n": result.get("count", 1),
+        base = {"id": ("mega_showdown_" if "mega_showdown" in path else "") + os.path.basename(path)[:-5], "out": bedrock(result.get("id") or result.get("item", "")), "n": result.get("count", 1),
                 "cat": r.get("category", "misc"), "grp": r.get("group", ""),
                 "tag": r.get("seasoningTag", "cobblemon:empty"), "proc": r.get("seasoningProcessors", []),
                 **({"unlock": unlocks[os.path.basename(path)[:-5]]} if os.path.basename(path)[:-5] in unlocks else {})}
@@ -17400,7 +17683,8 @@ def create_battle_ui():
                                                 for i in range(2, 6)]}}
     # BattleGimmickButton (36 by 34 at half scale, 0.65 of the Back button's width right of it): Mega Showdown's Mega button,
     # the form's button whose texture is battle/gimmick_mega, or gimmick_mega_on while it is toggled (scripts/mega.js)
-    gimmick_shown = f"((#form_button_texture = '{T}/battle/gimmick_mega') or (#form_button_texture = '{T}/battle/gimmick_mega_on'))"
+    # and the Dynamax button the same way, battle/gimmick_max and gimmick_max_on (scripts/dynamax.js)
+    gimmick_shown = "(" + " or ".join(f"(#form_button_texture = '{T}/battle/gimmick_{g}{on}')" for g in ("mega", "max") for on in ("", "_on")) + ")"
     gimmick_panel = {"gimmick_panel": {"type": "collection_panel", "collection_name": "form_buttons", "size": ["100%", "100%"], "layer": 5,
                                        "bindings": [{"binding_name": "#title_text"}, {"binding_type": "view",
                                                     "source_property_name": "(not ((#title_text - 'cbm:battle_moves') = #title_text))", "target_property_name": "#visible"}],
@@ -17442,11 +17726,12 @@ def create_battle_ui():
     Image.new("RGBA", (1, 1), (0, 0, 0, 0)).save(f"{uiTextures}/hit.png"); Image.new("RGBA", (1, 1), FOCUS_WASH).save(f"{uiTextures}/hit_hover.png")
     shift = Image.open(f"{guiMain}/battle/triple_battle_shift.png").convert("RGBA")
     shift.crop((0, 0, 72, 34)).save(f"{uiTextures}/battle/shift.png"); shift.crop((0, 34, 72, 68)).save(f"{uiTextures}/battle/shift_hover.png")
-    # the Mega button's two frames: off, and on or hovered (BattleGimmickButton's vOffset)
-    gimmick = Image.open(f"{guiMain}/battle/battle_gimmick_mega.png").convert("RGBA")
-    off, on = gimmick.crop((0, 0, 36, 34)), gimmick.crop((0, 34, 36, 68))
-    off.save(f"{uiTextures}/battle/gimmick_mega.png"); on.save(f"{uiTextures}/battle/gimmick_mega_hover.png")
-    on.save(f"{uiTextures}/battle/gimmick_mega_on.png"); on.save(f"{uiTextures}/battle/gimmick_mega_on_hover.png")
+    # the Mega and Dynamax buttons' two frames: off, and on or hovered (BattleGimmickButton's vOffset)
+    for g in ("mega", "max"):
+        gimmick = Image.open(f"{guiMain}/battle/battle_gimmick_{g}.png").convert("RGBA")
+        off, on = gimmick.crop((0, 0, 36, 34)), gimmick.crop((0, 34, 36, 68))
+        off.save(f"{uiTextures}/battle/gimmick_{g}.png"); on.save(f"{uiTextures}/battle/gimmick_{g}_hover.png")
+        on.save(f"{uiTextures}/battle/gimmick_{g}_on.png"); on.save(f"{uiTextures}/battle/gimmick_{g}_on_hover.png")
     frame = Image.new("RGBA", (94, 26), (0, 0, 0, 0))
     ImageDraw.Draw(frame).rectangle((0, 0, 93, 25), outline=(255, 255, 255, 255))
     frame.save(f"{uiTextures}/battle/move_focus.png")
@@ -18766,6 +19051,7 @@ def main():
     create_fishing()
     create_pokedex()
     create_mega_items()   # before the general items, whose held list takes the Mega Stones
+    create_dynamax_items()   # after create_sounds, whose definitions it adds to
     general_items = create_general_items()
     create_aprijuice_qualities()
     create_revival_herb()   # after the items, whose Revival Herb it makes plantable
@@ -18822,8 +19108,11 @@ def main():
     create_furniture_behaviours()   # after the furniture blocks and the recipes folder
     add_chest_loot_states()   # after the blocks, before the structures that set the states
     create_mega_blocks()   # before the structures, whose pieces place them
+    create_dynamax_blocks()   # the same, before create_structures writes the terrain textures
     create_structures()
     create_mega_structures()
+    create_wishing_weald()   # after create_structures numbers the chests' loot tables
+    create_dynamax_clouds()
     create_pokecenters()   # after the blocks it places and the entity folders
     create_villager_gathering()
     create_loot_injections()
