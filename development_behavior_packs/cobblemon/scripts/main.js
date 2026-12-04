@@ -38,6 +38,7 @@ import { RIDES } from "./rides.js";
 import * as riding from "./riding.js";
 import { DEFENDERS, PREDATORS } from "./defenders.js";
 import * as fof from "./fight_or_flight.js";
+import * as raid from "./raid_dens.js";
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -1178,6 +1179,7 @@ function sayNow(battle, own, other) {
 }
 
 function syncHealth(f) {
+    if (f.raid) raid.raidHealth(f);   // a raid boss's loss comes off the shared pool, which every raider's battle shows
     if (f.clone) return;   // a level rule's clone keeps its health in the battle only
     try {
         const health = f.entity.getComponent(EntityComponentTypes.Health);
@@ -2544,6 +2546,7 @@ function battleFailed(battle, e) { console.warn(`[cobblemon] battle error: ${e}
 ${e?.stack ?? ""}`); endBattle(battle); }
 function endBattle(battle, text) {
     if (battle.side === 1) battle = battle.mirror;   // a battle between players, ended from the second player's side
+    raid.raidBattleEnded(battle);   // a raider out of the battle loses a life (raid_dens.js)
     payCobbleDollars(battle);   // before the experience, which empties the list of foes knocked out
     payBattleExperience(battle);   // PokemonBattle.end: the experience and EVs for the foes knocked out, now that it is over
     battles.delete(battle.player.id);
@@ -2575,7 +2578,7 @@ function endBattle(battle, text) {
     // PokemonBattle.end: a wild Pokemon still out heals fully, whether it won, fled or was left
     if (battle.gym) gymEnded(battle);
     const foe = battle.foe?.entity;
-    if (!battle.trainer && foe?.isValid && POKEMON[foe.typeId] && !prop(foe, OWNER)) { healFully(foe); setProp(foe, STATUS, undefined); }
+    if (!battle.trainer && foe?.isValid && POKEMON[foe.typeId] && !prop(foe, OWNER) && !raid.isRaidBoss(foe)) { healFully(foe); setProp(foe, STATUS, undefined); }
     if (text) say(battle, text);
 }
 
@@ -4169,6 +4172,7 @@ function sendOut(battle, entity, spot) {
 
 function startBattle(player, foeEntity, trainer) {
     if (battles.has(player.id)) return;
+    if (raid.isRaidBoss(foeEntity) && !raid.mayBattle(player, foeEntity)) return;   // only its raiders battle a raid boss (raid_dens.js)
     const party = findParty(player);
     if (!party.length) { player.sendMessage("§cYou have no Pokemon that can fight. Claim one with a Poke Ball, or heal yours."); return; }
     // the selected Pokemon leads, as the send-out key throws it (BattleBuilder.pve's leading Pokemon), else the first able
@@ -4177,9 +4181,11 @@ function startBattle(player, foeEntity, trainer) {
     if (!foe) return;
     const battle = { player, foe, trainer, turn: 0, spot: { x: foeEntity.location.x - 2, y: foeEntity.location.y, z: foeEntity.location.z } };
     battles.set(player.id, battle); resetBattleCrits(player);
+    raid.raidBattleStarted(battle);   // a raid boss's HP is the raid's shared pool
     battleMusic(player, trainer ? "pvn" : "pvw");
     freeze(foeEntity, true);
-    say(battle, trainer ? `§6${typeof trainer === "string" ? trainer : "Trainer"} sent out ${foe.info.name}! §7(Lv ${foe.level})` : `§6A wild ${foe.info.name} appeared! §7(Lv ${foe.level})`);
+    say(battle, trainer ? `§6${typeof trainer === "string" ? trainer : "Trainer"} sent out ${foe.info.name}! §7(Lv ${foe.level})`
+        : battle.raid ? `§6The raid boss ${foe.info.name} stands before you! §7(Lv ${foe.level})` : `§6A wild ${foe.info.name} appeared! §7(Lv ${foe.level})`);
     if (!trainer) shinyRing(foe.entity);   // BattleSide.playCries: a wild shiny's ring as the battle starts
     register(player, foeEntity.typeId, 1, variantOf(foeEntity));
     // the player's Pokemon is sent out between the player and the foe, spaced by both sizes (a trainer's foe is placed
@@ -4344,13 +4350,14 @@ function turn(battle) {
     if (!battles.has(battle.player.id)) return;
     const { ally, foe } = battle;
     if (!ally.entity.isValid || !foe.entity.isValid) { endBattle(battle, "§7The battle ended."); return; }
+    if (raid.raidTurn(battle)) return;   // the raid is ending; its other battles share the boss's stages, status, weather and terrain
     faceEachOther(battle);
     battle.turn++;
     battle.megaArmed = false; battle.dmaxArmed = false;   // the Mega and Dynamax buttons start each turn off
     recordTurnFaced(battle);   // PokemonBattle.turn: who faced whom, for the experience
     const usable = ally.moves.filter((m) => canPick(ally, m));
     const options = usable.length ? ally.moves.map((m) => ({ kind: "move", move: m, blocked: blockedWhy(ally, m) })) : [{ kind: "move", move: STRUGGLE }];
-    const canSwitch = findParty(battle.player).some((e) => e.id !== ally.entity.id), stuck = trappedIn(battle, ally);
+    const canSwitch = !raid.raidNoSwitch(battle) && findParty(battle.player).some((e) => e.id !== ally.entity.id), stuck = trappedIn(battle, ally);
     if (canSwitch) options.push({ kind: "switch", stuck });
     if (!stuck) options.push({ kind: "run" });   // BattleGeneralActionSelection leaves Run out while trapped
     if (battle.choiceLock && held(ally)?.startsWith("choice_") && !ally.dmax) {   // a Dynamaxed Pokemon's Max Moves are not choice-locked
@@ -4372,6 +4379,7 @@ function turn(battle) {
         // FleeAttemptActionResponse: Run only says to get away; the battle ends once the player is 32 blocks from the
         // wild Pokemon (PokemonBattle.checkFlee, defaultFleeDistance)
         if (choice.stuck) { say(battle, `§7${ally.info.name} can't escape!`); battle.turn--; turn(battle); return; }
+        if (choice.kind === "run" && battle.raid) { endBattle(battle, "§7You fled from the raid battle."); return; }   // the den has no 32 blocks to run
         if (choice.kind === "run") { battle.fleeing = true; minimise(battle, "§7Run away from the opposing Pokemon to flee."); return; }
         if (choice.kind === "switch") {
             chooseSwitch(battle, false).then((entity) => {
@@ -4426,6 +4434,7 @@ function turn(battle) {
             if (a.encore && m.id !== a.encore.id && !a.charging && !a.locked && !a.rolling && !a.bide) m = a.moves.find((x) => x.id === a.encore.id && x.left > 0) ?? m;
             m = maxMoveFor(a, m);   // a Dynamaxed Pokemon's move becomes its Max Move
             useMove(battle, a, d, m);
+            if (mine && battle.raid) raid.raidSupport(battle, m.id);   // a support move reaches every raider (raid/support)
             const swap = battle.swap;
             battle.swap = null;
             if (!swap || battle.ally.hp <= 0 || battle.foe.hp <= 0) { step(i + 1); return; }
@@ -4964,6 +4973,7 @@ function payBattleExperience(battle) {
 }
 
 function faint(battle, fainted) {
+    if (fainted === battle.foe && raid.raidFoeFainted(battle)) return;   // a raid is won for every raider at once (raid_dens.js)
     if (fainted === battle.foe) {
         say(battle, `§a${battle.foe.info.name} fainted! ${battle.ally.info.name} wins!`);
         try { battle.player.setDynamicProperty(BATTLE_WINS, (battle.player.getDynamicProperty(BATTLE_WINS) ?? 0) + 1); } catch (e) { }
@@ -4986,6 +4996,8 @@ function faint(battle, fainted) {
     countProgress(battle.ally, (p) => { p.damage = 0; p.recoil = 0; });   // the damage and recoil it lived through start again
     freeze(battle.ally.entity, false);
     try { battle.ally.entity.triggerEvent("cobblemon:stay"); } catch (e) { }
+    // a raid's raid_party_size of one: the raider's one Pokemon is down, and so is their battle
+    if (raid.raidNoSwitch(battle)) { endBattle(battle, `§c${battle.ally.info.name} can't fight any more.`); return; }
     chooseSwitch(battle, true).then((entity) => {
         if (!battles.has(battle.player.id)) return;
         if (!entity) { endBattle(battle, "§cYou have no more Pokemon that can fight!"); return; }
@@ -10638,6 +10650,7 @@ function spawnDrawn(dim, drawn, spot) {
     return pokemon;
 }
 function specialSpawn(player) {
+    if (raid.inArena(player.location, player.dimension.id)) return;   // nothing spawns in the raid arena
     const dim = player.dimension;
     const angle = Math.random() * Math.PI * 2, r = SPECIAL_RANGE[0] + Math.random() * (SPECIAL_RANGE[1] - SPECIAL_RANGE[0]);
     const where = spawnerSpot(dim, { x: Math.floor(player.location.x + Math.cos(angle) * r), y: Math.floor(player.location.y), z: Math.floor(player.location.z + Math.sin(angle) * r) });
@@ -14616,6 +14629,8 @@ watchNaturalSpawns({ POKEMON, prop, OWNER, LEVEL, PID, cause: EntityInitializati
 system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRegistry }) => {
     try { registerCommands(customCommandRegistry); } catch (e) { console.warn(`[cobblemon] commands: ${e}`); }
     try { cobbleDollars.registerCommands(customCommandRegistry); } catch (e) { console.warn(`[cobbledollars] commands: ${e}`); }
+    try { raid.registerRaidCommands(customCommandRegistry, CustomCommandParamType, CommandPermissionLevel.GameDirectors, ok, bad); } catch (e) { console.warn(`[raid dens] commands: ${e}`); }
+    try { raid.registerRaidComponents(blockComponentRegistry); } catch (e) { console.warn(`[raid dens] crystal: ${e}`); }
     registerApricornComponents(blockComponentRegistry);
     registerWoodComponents(blockComponentRegistry);
     registerModelBlockComponents(blockComponentRegistry);
@@ -15219,6 +15234,8 @@ function startCapture(player, projectileId, pokemon, hit, velocity, battle) {
     if (refusal) { try { player.sendMessage(`§c${refusal}`); } catch (e) { } dropBall(dim, ballId, hit, player); if (battle) system.runTimeout(() => foeTurn(battle), 20); return; }
     // Fight or Flight: a wild Pokemon fighting someone out of battle cannot be caught; the ball drops
     if (!battle && !inBattle && fof.refusesBall(pokemon)) { dropBall(dim, ballId, hit, player); return; }
+    // a raid boss is never caught: the reward is offered once it is beaten (raid_dens.js)
+    if (raid.refusesBall(pokemon)) { try { player.sendMessage("§cA raid boss cannot be caught."); } catch (e) { } dropBall(dim, ballId, hit, player); if (battle) system.runTimeout(() => foeTurn(battle), 20); return; }
     if (!battle && mine?.foe?.entity?.id === pokemon.id) { restore(mine); battle = mine; }
     capturing.add(pokemon.id);
     if (battle) captureBattles.set(pokemon.id, battle);
@@ -16557,6 +16574,11 @@ fof.initFightOrFlight({ POKEMON, MOVES, TYPES, prop, LEVEL, OWNER, FAINTED, MOVE
     },
     forcePvp: (a, b) => { if (!a?.isValid || !b?.isValid || a.id === b.id || battles.has(a.id) || battles.has(b.id)) return false; startPvp(a, b); return battles.has(a.id); } });
 fof.start();
+// scripts/raid_dens.js: Cobblemon Raid Dens, its crystals, raids in the reserved arena, rewards, pouches, cheers and shards
+raid.initRaidDens({ POKEMON, MOVES, BALLS, TMS, TM_SPECIES, MOVESET, prop, setProp, speciesNamed, formInfo, fighter, applyProps, recordFor, addRecord, register,
+    consumeHand, findParty, realBattle, syncHealth, say, endBattle, foeTurn, startBattle, restoreBattle: restore, battles, earn: (p, n) => cobbleDollars.earn(p, n),
+    healParty: (player) => { healAround(player.dimension, player.location, player); for (const e of summaryParty(player)) setProp(e, STATUS, undefined); } });
+raid.start();
 initDynamax({ say, itemName, changeForm, realBattle, POKEMON, MOVES, syncHealth, prop, setProp, boost, inflict, confuse, attract, setWeather, setTerrain,
     sideOf, hurt, opponentsOf, livingIn, trap, held, HAZARDS, nicknameOf });
 // the item behaviours module's hold on this file's helpers (item_behaviours.js: regional foods, Aprijuice party select)

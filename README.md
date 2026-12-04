@@ -314,6 +314,56 @@ anger (see Testing commands for the rest), and `node tools/battle_test/run.mjs f
 damage, the type stages, the timing, the ledge check, the move shapes, the staff, the yields, the health curve and the
 settings.
 
+## Raid Dens
+Raid dens out in the world, each holding a boss for up to four players to fight together, from a port of
+[Cobblemon Raid Dens](https://modrinth.com/mod/cobblemonraiddens) by necro50n3 at its default settings
+(`scripts/raid_dens.js`, with its data in `scripts/raid_dens_data.js`; a modified version of that mod under its MIT
+licence, which ships as `RAID_DENS_LICENSE.txt` in the behavior pack). Bedrock packs cannot add a dimension, so the mod's
+raid dimension is a reserved area of the Overworld far out at x and z 1,000,000, at y 280.
+
+- **Dens.** A raid crystal (`cobblemonraiddens:raid_crystal`) generates on the surface in about one chunk in 256 of the
+  Overworld. It holds one of the mod's 942 bosses, tiers 1 to 5 (the mod bundles none for tiers 6 and 7), its tier rolled
+  by the mod's weights and its type and boss at random. It sparkles, chimes every six seconds, and sends up a beam in
+  its type's colour, fainter at the low tiers, as the mod draws it. A den rolls a new boss after two hours unless a raid
+  is under way, and closes after three clears. A crystal found in the world drops nothing when broken; one a player
+  placed drops itself.
+- **Starting and joining.** Using a crystal starts its raid with that player as host and takes them to the arena: the
+  mod's den structure, one slot per raid in a spiral 2,000 blocks apart, with slow falling until it has loaded. Using a
+  den whose raid is under way sends the host a request to accept or deny; a full lobby, an adventure already begun, or a
+  den already cleared by that player is refused. A player left in the arena with no raid is sent back to where they
+  started, and raiders take no damage outside their battles.
+- **The fight.** Each raider fights the boss in a battle of their own, one Pokemon each (no switching; a faint ends that
+  raider's battle and costs a life). The boss's health is one shared pool, its HP times the tier's multiplier (5 at
+  tier 1 up to 30 at tier 7), so every raider's damage counts against it, and its stat stages, status, weather and
+  terrain are kept the same in every battle. The boss's moves are the mod's raid move picker, Wonder Guard and Perish
+  Body are never its ability, and its blacklisted moves are never chosen. A player out of lives is out of the raid, and
+  the raid fails when everyone is out.
+- **Cheers.** Cheer items (`cheer_attack`, `cheer_defense`, `cheer_heal`) used during a raid, with the battle minimised,
+  raise Attack and Special Attack or Defence and Special Defence a stage for every raider's Pokemon, or heal them by half
+  and cure them, up to three each per raid.
+- **Rewards.** On a win every raider is offered the boss to catch, at the tier's reward level and IVs and with its
+  marks: holding any Poke Ball, Catch takes it at the boss's catch rate (a Catching Charm in the offhand raises it and
+  is used up) and Pass declines it; a form closed without a choice asks again. Everyone also gets a Raid Pouch, which
+  opens into the mod's loot for that tier and type (its type's gem, a TM of its type and the rest), the CobbleDollars of
+  the tier (1,000 at tier 1), and charge on any Raid Shard they carry.
+- **Raid Shards.** A shard (`raid_shard`) charges with every raid won, by the tier's energy (none at tier 1, 20 at
+  tier 7); full at 100, used, it becomes a raid crystal to
+  place, a den of its own with a boss rolled for it.
+- **Wishing Pieces** (crafted, as in the mod, in five tier ranges) re-roll a den's boss from that range of tiers, once
+  per den until it resets.
+- **Adventures.** The mod's fifteen adventures (such as Aerodactyl's) need a key (`cobblemonraiddens:raidite`, smelted
+  from raidite ore) and run as a chain of stages: raid battles, a choice the host makes between paths (the first if no
+  choice is made in 17 seconds), rest stops that heal the party, and the final boss.
+- **Not carried:** the mod's boss script engine (it bundles no scripts, so none of its tiers use one), the bucket cycle
+  mode (its bundled buckets have no weight), boss scaling, Tera and Dynamax raid features (every bundled boss is a
+  default one) and raid music.
+
+For testing, `/cobblemon:crd dens <boss>` puts a den of that boss where the command runs (see Commands), `/execute as
+<player> run scriptevent cobblemon:raid use|battle|state` uses the nearest crystal, starts a battle with the boss or logs
+the raid (see Testing commands), and `node tools/battle_test/run.mjs raid_dens` checks the spiral, the tier and boss
+rolls, the boss moves, the shared pool across two battles, lives, the win, the pouch loot, the shards, the charm and the
+generated blocks, items, recipes and particles.
+
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
 (it is over GitHub's 100 MB limit for a file in the repository, so it is git-ignored). Pushing a
@@ -380,6 +430,8 @@ python tools/check_block_permutations.py            # the total and the heaviest
     - Cobblemon Pokemon Badges by Jamesssssssssssssss, designs by SireSolo: the eight badge icons and names (All Rights Reserved), read from the mod's jar in the git-ignored `java_badges/`. Credited in the behavior pack's `BADGES_CREDITS.txt`. Which leader gives which badge follows RCT's badge datapack by hd42.
 - https://modrinth.com/mod/cobbledollars
     - CobbleDollars by Harmex, version 2.0.0 Beta-6.1 (All Rights Reserved): the money, the Cobble Merchant, its shop, bank and commands, re-implemented in `scripts/cobbledollars.js` from the mod's decompiled source; its default shop and bank, the merchant's profession texture and the money box texture are read from its jar in the git-ignored `java_cobbledollars/`. Credited in the behavior pack's `COBBLEDOLLARS_CREDITS.txt`.
+- https://modrinth.com/mod/cobblemonraiddens
+    - Cobblemon Raid Dens by necro50n3, MIT: raid dens, raids, their items, loot, den structure and particles, ported in `scripts/raid_dens.js` from the source in the git-ignored `java_raiddens/` (github.com/necro50n3/cobblemon-raiddens), with its textures. Its MIT notice ships as the behavior pack's `RAID_DENS_LICENSE.txt`.
 - https://pokemondb.net/sprites/
     - [Spawn Egg] Item textures
 - https://learn.microsoft.com/en-us/minecraft/creator/documents/gettingstarted?view=minecraft-bedrock-stable&tabs=Windows10#installing-extensions
@@ -669,6 +721,7 @@ aliases are commands of their own here: `pokegive`, `pokegiveother`, `pokespawn`
 | `givetm <move> [quantity] [player]`, `technicalmachine unlock\|lock <player> <move\|all>`, `technicalmachine check <player>` | TMs, up to 2304 in stacks of 64 (the rest dropped at the player when the inventory is full), and the TM Machine's list; `check` unlocks every TM a Pokemon of the player's party or PC can learn (TmCommand.executeCheck) |
 | `stopbattle [player]`, `spectatebattle <player>` | ends a battle, or follows one in chat |
 | `freezepokemon <seconds>`, `openstarterscreen [player]` | freezes the Pokemon looked at for that long (Cobblemon's FreezePokemonCommand holds its animation at a frame until -1, which a script cannot do to the client's animations); opens the starter screen |
+| `crd dens <boss\|tier\|random>`, `crd spawnboss <boss>`, `crd resetclears`, `crd refresh`, `crd forceclear`, `crd cycleraids`, `crd leave` | Raid Dens (`/cobblemon:crd`, as the mod's `/crd`): puts a raid crystal holding that boss (or one of that tier, or any) where it runs, spawns a raid boss to look at, resets the clears of the crystal nearby or rolls it a new boss, wins the raid the player is in, rolls every known den again, or leaves a raid |
 | `hideparty` | hides or shows the party overlay, as Cobblemon's Hide Party key does (any player) |
 | `spawnpokemonfrompool [amount]` (`forcespawn`), `checkspawn <bucket>` | spawns from the spawn pool about the player; lists what may spawn there |
 | `dopokemonspawning`, `dopokemonloot`, `battleinvulnerability`, `doshinystarters`, `healershealpc`, `dopokemonpredation`, each `[true\|false]` | Cobblemon's game rules (CobblemonGameRules) as world settings: shows the rule, or sets it |
@@ -724,6 +777,7 @@ that entity (`/execute as @e[...] run scriptevent ...`). Most log to the server 
 | `cobblemon:pasture_test x y z [owner id] [name]` | as a Pokemon: marks it pastured at that block, defending |
 | `cobblemon:fof [provoke <player> \| target <type> \| move <move> \| status]` | as a Pokemon: logs Fight or Flight's view of it (aggression, attack mode, move, command, anger); `provoke` has that player provoke it as a failed capture does, `target` turns it on the nearest entity of that type within 16 blocks, `move` switches its move as the Poke Staff does, `status` uses its status move. As any other entity it logs its health |
 | `cobblemon:fof_config [list \| <key> [value] \| reset [key]]` | shows or changes Fight or Flight's settings (see Fight or Flight) |
+| `cobblemon:raid use\|battle\|state` | as a player: uses the nearest raid crystal, starts a battle with their raid's boss, or logs their raid (boss, pool, players, the arena slot) |
 | `cobblemon:pc_take_test <species> <ball>` | as a player: removes test catches of that species and ball from their PC |
 | `cobblemon:trade_test [species ...]` | as a player: puts a scripted trader in front of them that accepts any trade |
 | `cobblemon:starter [reset]` | opens the starter screen; `reset` lets the player choose again |

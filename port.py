@@ -8955,6 +8955,303 @@ def add_fof_health():
     print(f"Fight or Flight health: {count} species changed.")
 
 
+# Cobblemon Raid Dens (https://modrinth.com/mod/cobblemonraiddens) by necro50n3, MIT: raid crystals in the world, raid
+# battles against a boss whose health all its raiders share, and their rewards. scripts/raid_dens.js ports it at its
+# default settings, from its source cloned into the git-ignored java_raiddens/. A Bedrock pack cannot add a dimension,
+# so the raid dimension's arenas are a reserved area of the Overworld's sky (see scripts/raid_dens.js).
+RAID_DENS_REPO = "https://github.com/necro50n3/cobblemon-raiddens.git"
+RAID_DENS_COMMIT = "6d3a218e2988e13e1ed3a09dd9c2e1b0ac5f7c3c"   # 29 Nov 2026
+raidDensSource = f"{pwd}/java_raiddens"
+RD_MAIN = f"{raidDensSource}/common/src/main"
+RD_JAVA = f"{RD_MAIN}/java/com/necro/raid/dens/common"
+RD_DATA = f"{RD_MAIN}/resources/data/cobblemonraiddens"
+RD_GENERATED = f"{RD_MAIN}/generated/data/cobblemonraiddens"
+RD_ASSETS = f"{RD_MAIN}/resources/assets/cobblemonraiddens"
+RD_TIERS = ["One", "Two", "Three", "Four", "Five", "Six", "Seven"]
+# the mod's items: name, stack size, (Bedrock's) menu category
+RD_ITEMS = [("raid_pouch", 1), ("cheer_attack", 64), ("cheer_defense", 64), ("cheer_heal", 64), ("raid_shard", 1),
+            ("catching_charm", 64), ("raidite", 64)]
+# the Wishing Piece's recipes give it a tier range (its min_tier and max_tier components); a Bedrock recipe cannot set
+# an item's data, so each range is an item of its own
+RD_WISHING = {"wishing_piece": (1, 7), "wishing_piece_1_2": (1, 2), "wishing_piece_1_4": (1, 4), "wishing_piece_3_7": (3, 7),
+              "wishing_piece_5_7": (5, 7)}
+
+
+def rd_config(path):
+    """A Cloth Config model's fields at their defaults, as fof_config, also reading enums, strings, maps of a dimension
+    to a number or a double[] and empty maps."""
+    with open(path, encoding="utf-8") as file: text = re.sub(r"//[^\n]*", "", file.read())
+    out = {}
+    for kind, name, value in re.findall(r"public\s+([\w<>\[\], ]+?)\s+(\w+)\s*=\s*(.*?);\s*(?=@|public|\})", text, re.S):
+        value = value.strip()
+        if kind == "boolean": out[name] = value == "true"
+        elif kind == "String": out[name] = value.strip('"')
+        elif kind == "String[]": out[name] = re.findall(r'"([^"]*)"', value)
+        elif kind in ("int", "float", "double"): out[name] = float(value.rstrip("fFdD")) if "." in value else int(value.rstrip("fFdD"))
+        elif kind.startswith("Map"):
+            pairs = re.findall(r'"([^"]+)"\s*,\s*(new double\[\]\{[^}]*\}|-?[\d.]+)', value)
+            out[name] = {k: ([float(x) for x in re.findall(r"-?[\d.]+", v)] if v.startswith("new") else int(v)) for k, v in pairs}
+        elif "." in value: out[name] = value.split(".")[-1]   # an enum constant
+    return out
+
+
+def create_raid_dens():
+    """scripts/raid_dens_data.js (the settings, the 942 bosses, their tags and buckets, the den, the pouches' loot, the
+    support moves, the moveset builders, the type colours and the English text), the crystal and ore blocks, the items,
+    their recipes, the den as a structure, the sparkle and RAID_DENS_LICENSE.txt."""
+    print("Creating Raid Dens...")
+    if not os.path.exists(f"{RD_JAVA}/config/RaidConfig.java"):
+        subprocess.run(["git", "clone", "-q", RAID_DENS_REPO, raidDensSource], check=True)
+        subprocess.run(["git", "-C", raidDensSource, "checkout", "-q", RAID_DENS_COMMIT], check=True)
+    common = rd_config(f"{RD_JAVA}/config/RaidConfig.java")
+    tiers = [rd_config(f"{RD_JAVA}/config/Tier{t}Config.java") for t in RD_TIERS]
+    blacklist = rd_config(f"{RD_JAVA}/config/BlacklistConfig.java")
+    tier_index = {f"TIER_{t.upper()}": i + 1 for i, t in enumerate(RD_TIERS)}
+    bosses = {}
+    for path in sorted(glob.glob(f"{RD_DATA}/raid/boss/*.json")):
+        with open(path, encoding="utf-8") as file: data = json.load(file)
+        data["raid_tier"] = tier_index[data["raid_tier"]]
+        data["raid_type"] = data["raid_type"].lower()
+        bosses[os.path.basename(path)[:-5]] = data
+    tags = {}
+    for path in sorted(glob.glob(f"{RD_DATA}/tags/raid/boss/*.json")):
+        name = os.path.basename(path)[:-5]
+        with open(path, encoding="utf-8") as file: values = json.load(file)["values"]
+        ids = [(v["id"] if isinstance(v, dict) else v).split(":")[-1] for v in values]
+        if ids != [name]: tags[name] = ids   # a species' own tag of itself adds nothing
+    buckets = {}
+    for path in sorted(glob.glob(f"{RD_DATA}/raid/bucket/*.json")):
+        with open(path, encoding="utf-8") as file: buckets[os.path.basename(path)[:-5]] = json.load(file)
+    support = {}
+    for path in sorted(glob.glob(f"{RD_DATA}/raid/support/*.json")):
+        with open(path, encoding="utf-8") as file: data = json.load(file)
+        support[data.pop("move")] = data
+    builders = {}
+    for path in sorted(glob.glob(f"{RD_DATA}/moveset_builders/*.json")):
+        with open(path, encoding="utf-8") as file: data = json.load(file)
+        builders[os.path.basename(path)[:-5]] = [data[f"slot{i}"] for i in range(1, 5)]
+    with open(f"{RD_JAVA}/raids/moves/RaidMovesetBuilder.java", encoding="utf-8") as file: text = file.read()
+    never = re.findall(r'"(\w+)"', re.search(r"NEVER_MOVES = Set\.of\((.*?)\);", text, re.S).group(1))
+    bad = re.findall(r'"(\w+)"', re.search(r"BAD_MOVES = Set\.of\((.*?)\);", text, re.S).group(1))
+    with open(f"{RD_JAVA}/data/raid/RaidType.java", encoding="utf-8") as file:
+        colours = {n.lower(): int(c) for n, c in re.findall(r'([A-Z]+)\("\w+", (\d+)\)', file.read())}
+    loot = {}
+    for path in sorted(glob.glob(f"{RD_GENERATED}/loot_table/raid/tier/*.json")):
+        with open(path, encoding="utf-8") as file: loot[os.path.basename(path)[:-5]] = json.load(file)["pools"]
+    # the den (RaidDenPoolRegistry): its structure, and where its origin, the raiders and the boss go (raid_pois)
+    sys.path.insert(0, f"{pwd}/tools")
+    import gzip, nbt_to_mcstructure
+    dens = {}
+    for path in sorted(glob.glob(f"{RD_DATA}/structure/raid_den/*.nbt")):
+        name = os.path.basename(path)[:-4]
+        with open(path, "rb") as file: raw = file.read()
+        try: raw = gzip.decompress(raw)
+        except OSError: pass
+        root = nbt_to_mcstructure.read_nbt(raw)
+        pois = root["raid_pois"]
+        dens[name] = {"size": list(root["size"]), "offset": [pois["offset_x"], pois["offset_y"], pois["offset_z"]],
+                      "player": [pois["player_x"], pois["player_y"], pois["player_z"]], "boss": [pois["boss_x"], pois["boss_y"], pois["boss_z"]],
+                      "scale": pois.get("scale_modifier", 1.0)}
+        nbt_to_mcstructure.convert(path, f"{structuresBedrock}/raid_den_{name}.mcstructure", nbt_to_mcstructure.load_invalid(), {})
+    with open(f"{RD_DATA}/raid/den_pool/default.json", encoding="utf-8") as file:
+        den_pool = [v.split("/")[-1] for v in json.load(file)["values"]]
+    with open(f"{RD_ASSETS}/lang/en_us.json", encoding="utf-8") as file: lang = json.load(file)
+    text_out = {k: v for k, v in lang.items() if not k.startswith(("text.autoconfig", "cobblemonraiddens.config", "key.", "config."))}
+    data = {"common": common, "tiers": tiers, "blacklist": blacklist, "bosses": bosses, "tags": tags, "buckets": buckets,
+            "support": support, "builders": builders, "never": never, "bad": bad, "colours": colours, "loot": loot, "dens": dens,
+            "den_pool": den_pool, "wishing": RD_WISHING, "lang": text_out}
+    with open(f"{behaviorPack}/scripts/raid_dens_data.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// Generated by port.py (create_raid_dens) from Cobblemon Raid Dens; do not edit.\n")
+        for key, value in data.items():
+            file.write(f"export const RD_{key.upper()} = {json.dumps(value, separators=(',', ':'))};\n")
+    create_raid_dens_blocks()
+    create_raid_dens_items()
+    with open(f"{raidDensSource}/LICENSE", encoding="utf-8") as file: licence = file.read()
+    with open(f"{behaviorPack}/RAID_DENS_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+        file.write("scripts/raid_dens.js and scripts/raid_dens_data.js in this behavior pack, with the raid crystal, raidite ores,\n"
+                   "raid items and the raid den structure, are a modified version of Cobblemon Raid Dens by necro50n3, ported\n"
+                   "from Java to Bedrock's scripting API at the mod's default settings. Bedrock has no custom dimensions, so the\n"
+                   "raid dimension is a reserved area of the Overworld. Official source: https://modrinth.com/mod/cobblemonraiddens\n"
+                   f"(code at commit {RAID_DENS_COMMIT} of https://github.com/necro50n3/cobblemon-raiddens). It is not\n"
+                   "the official mod, and that part of this add-on is published under the licence below.\n\n" + licence)
+    print(f"Raid Dens: {len(bosses)} bosses, {len(tags)} tags, {len(dens)} den.")
+
+
+def rd_terrain(keys):
+    """Adds these terrain textures to terrain_texture.json as it stands (port.py's own run writes it again later)."""
+    path = f"{resourcePack}/textures/terrain_texture.json"
+    with open(path, encoding="utf-8") as file: terrain = json.load(file)
+    for key in keys: terrain["texture_data"][key] = terrain_textures[key]
+    with open(path, "w") as file: file.write(json.dumps(terrain, indent=2))
+
+
+# blocks with a sturdy top that the overworld's surface is made of, for the den's may_attach_to
+RD_STURDY = ["minecraft:grass_block", "minecraft:dirt", "minecraft:coarse_dirt", "minecraft:podzol", "minecraft:mycelium", "minecraft:rooted_dirt",
+             "minecraft:sand", "minecraft:red_sand", "minecraft:gravel", "minecraft:stone", "minecraft:andesite", "minecraft:diorite",
+             "minecraft:granite", "minecraft:deepslate", "minecraft:tuff", "minecraft:calcite", "minecraft:snow", "minecraft:packed_ice",
+             "minecraft:ice", "minecraft:mud", "minecraft:moss_block", "minecraft:clay", "minecraft:sandstone", "minecraft:red_sandstone",
+             "minecraft:terracotta", "minecraft:white_terracotta", "minecraft:orange_terracotta", "minecraft:yellow_terracotta",
+             "minecraft:brown_terracotta", "minecraft:red_terracotta", "minecraft:light_gray_terracotta", "minecraft:dirt_with_roots",
+             "minecraft:blue_ice", "minecraft:dripstone_block", "minecraft:pale_moss_block"]
+
+
+def create_raid_dens_blocks():
+    """The Raid Den Crystal (its GeckoLib model as block geometry, a texture per raid type and the plain one when
+    inactive, chosen by two states: Bedrock allows 16 values a state), its sparkle particle, and the raidite ores, which
+    a feature rule places as RaiditeOre's placed feature does."""
+    ASSET_ROOTS["cobblemonraiddens"] = RD_ASSETS
+    with open(f"{RD_ASSETS}/geo/raid_crystal_block.geo.json", encoding="utf-8") as file: geo = json.load(file)
+    g = geo["minecraft:geometry"][0]
+    g["description"] = {"identifier": "geometry.cobblemonraiddens.raid_crystal", "texture_width": g["description"]["texture_width"],
+                        "texture_height": g["description"]["texture_height"]}
+    os.makedirs(blockModelsBedrock, exist_ok=True)
+    with open(f"{blockModelsBedrock}/raid_crystal.geo.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.12.0", "minecraft:geometry": [g]}, indent=2))
+    with open(f"{RD_JAVA}/data/raid/RaidType.java", encoding="utf-8") as file:
+        types = [n.lower() for n, _ in re.findall(r'([A-Z]+)\("\w+", (\d+)\)', file.read())]
+    looks = [t for t in types if t != "none"]   # 19 types and stellar; look 0 is the plain crystal (none, inactive)
+    keys = [java_texture("cobblemonraiddens:block/raid_crystal_block")] + [java_texture(f"cobblemonraiddens:block/raid_crystal_block_{t}") for t in looks]
+    permutations = []
+    for i, key in enumerate(keys):
+        cond = f"q.block_state('cobblemonraiddens:look') == {i % 16} && q.block_state('cobblemonraiddens:look_high') == {'true' if i >= 16 else 'false'}"
+        permutations.append({"condition": cond, "components": {"minecraft:material_instances": {"*": {"texture": key, "render_method": "blend"}}}})
+    with open(f"{blocksBedrock}/raid_crystal.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.26.40", "minecraft:block": {
+            "description": {"identifier": "cobblemonraiddens:raid_crystal", "menu_category": {"category": "items"},
+                            "states": {"cobblemonraiddens:look": list(range(16)), "cobblemonraiddens:look_high": [False, True]}},
+            "components": {"minecraft:geometry": "geometry.cobblemonraiddens.raid_crystal",
+                           "minecraft:material_instances": {"*": {"texture": keys[0], "render_method": "blend"}},
+                           # RaidCrystalBlock's SHAPE: the full block but 15 high
+                           "minecraft:collision_box": {"origin": [-8, 0, -8], "size": [16, 15, 16]},
+                           "minecraft:selection_box": {"origin": [-8, 0, -8], "size": [16, 15, 16]},
+                           "minecraft:light_emission": 10, "minecraft:light_dampening": 0,
+                           "minecraft:destructible_by_mining": {"seconds_to_destroy": 3.0},
+                           "minecraft:destructible_by_explosion": False,
+                           "minecraft:loot": "loot_tables/empty.json",
+                           "minecraft:tick": {"interval_range": [20, 20], "looping": True},
+                           "cobblemonraiddens:crystal": {}},
+            "permutations": permutations}}, indent=2))
+    # the sparkle (RaidCrystalBlockEntity's GeckoLib sparkle event, each second), as the mod's own Bedrock particle
+    with open(f"{RD_ASSETS}/bedrock/particles/raid_den_sparkle.particle.json", encoding="utf-8") as file: particle = json.load(file)
+    params = particle["particle_effect"]["description"]["basic_render_parameters"]
+    os.makedirs(f"{resourcePack}/textures/particle/cobblemonraiddens", exist_ok=True)
+    shutil.copyfile(f"{RD_ASSETS}/textures/particle/sparkle.png", f"{resourcePack}/textures/particle/cobblemonraiddens/sparkle.png")
+    params["texture"] = "textures/particle/cobblemonraiddens/sparkle"
+    os.makedirs(particlesBedrock, exist_ok=True)
+    with open(f"{particlesBedrock}/raid_den_sparkle.json", "w", encoding="utf-8") as file: file.write(json.dumps(particle, indent=2))
+    # the beam (RaidCrystalBeamRenderer): a quad half a block wide and as tall as the beam, turned about Y to face the
+    # camera, the type's colour at the tier's alpha, with a glow quad a block wide and five high at its foot; Bedrock's
+    # lookat_y billboard is that quad, and the script sets variable.height and variable.color as it spawns one a second
+    for name, tex, radius, height in (("raid_den_beam", "raid_den_beam", 0.5, "variable.height"), ("raid_den_glow", "raid_den_glow", 1.0, "5.0"),
+                                      ("raid_adventure_beam", "raid_adventure_beam", 0.5, "variable.height"), ("raid_adventure_glow", "raid_adventure_glow", 1.0, "5.0")):
+        shutil.copyfile(f"{RD_ASSETS}/textures/entity/{tex}.png", f"{resourcePack}/textures/particle/cobblemonraiddens/{tex}.png")
+        from PIL import Image
+        w, h = Image.open(f"{RD_ASSETS}/textures/entity/{tex}.png").size
+        beam = {"format_version": "1.10.0", "particle_effect": {
+            "description": {"identifier": f"cobblemonraiddens:{name}", "basic_render_parameters": {
+                "material": "particles_blend", "texture": f"textures/particle/cobblemonraiddens/{tex}"}},
+            "components": {
+                "minecraft:emitter_rate_instant": {"num_particles": 1}, "minecraft:emitter_lifetime_once": {"active_time": 0.05},
+                "minecraft:emitter_shape_point": {"offset": [0, f"({height}) / 2 + 0.15", 0]},
+                "minecraft:particle_lifetime_expression": {"max_lifetime": 1.05},
+                "minecraft:particle_appearance_billboard": {"size": [radius, f"({height}) / 2"], "facing_camera_mode": "lookat_y",
+                                                            "uv": {"texture_width": w, "texture_height": h, "uv": [0, 0], "uv_size": [w, h]}},
+                "minecraft:particle_appearance_tinting": {"color": ["variable.color.r", "variable.color.g", "variable.color.b", "variable.color.a"]}}}}
+        with open(f"{particlesBedrock}/{name}.json", "w", encoding="utf-8") as file: file.write(json.dumps(beam, indent=2))
+    # raidite: the ores (a raidite, or the ore with Silk Touch) and RaiditeOre's placed feature: 12 tries a chunk of 8
+    ores = []
+    loot_dir = f"{behaviorPack}/loot_tables/cobblemonraiddens/blocks"
+    os.makedirs(loot_dir, exist_ok=True)
+    for ore in ("raidite_ore", "deepslate_raidite_ore"):
+        with open(f"{loot_dir}/{ore}.json", "w", encoding="utf-8") as file:
+            file.write(json.dumps({"pools": [{"rolls": 1, "entries": [{"type": "item", "name": "cobblemonraiddens:raidite", "weight": 1}]}]}, indent=2))
+        full_block(f"cobblemonraiddens:{ore}", {"*": f"cobblemonraiddens:block/{ore}"}, loot=f"loot_tables/cobblemonraiddens/blocks/{ore}.json",
+                   extra={"minecraft:destructible_by_mining": {"seconds_to_destroy": 4.5 if ore.startswith("deepslate") else 3.0}})
+        ores.append(f"cobblemonraiddens_block_{ore}")
+    write_feature("ore_raidite", "minecraft:ore_feature", {"count": 8, "replace_rules": [
+        {"places_block": "cobblemonraiddens:raidite_ore", "may_replace": REPLACEABLE_TAGS.get("minecraft:stone_ore_replaceables", ["minecraft:stone"])},
+        {"places_block": "cobblemonraiddens:deepslate_raidite_ore", "may_replace": REPLACEABLE_TAGS.get("minecraft:deepslate_ore_replaceables", ["minecraft:deepslate"])}]})
+    feature_rule("ore_raidite", "cobblemon:ore_raidite", biome_filter_for(["#cobblemon:is_overworld"]), 12,
+                 height_distribution({"type": "minecraft:trapezoid", "min_inclusive": {"above_bottom": -80}, "max_inclusive": {"above_bottom": 80}}),
+                 placement="underground_pass")
+    # the raid_den placed feature: in_square on the WORLD_SURFACE_WG heightmap, one chunk in dimension_spawn_rate (256),
+    # on an empty spot over a block with a sturdy top (RaidCrystalFeature.place); the script rolls the boss on its first tick
+    rate = rd_config(f"{RD_JAVA}/config/RaidConfig.java")["dimension_spawn_rate"]["minecraft:overworld"]
+    write_feature("raid_den", "minecraft:single_block_feature", {
+        "places_block": "cobblemonraiddens:raid_crystal", "enforce_placement_rules": False, "enforce_survivability_rules": False,
+        "may_attach_to": {"min_sides_must_attach": 1, "auto_rotate": False, "bottom": RD_STURDY},
+        "may_replace": ["minecraft:air", "minecraft:short_grass", "minecraft:tall_grass", "minecraft:fern", "minecraft:snow_layer"]})
+    feature_rule("raid_den", "cobblemon:raid_den", biome_filter_for(["#cobblemon:is_overworld"]), 1,
+                 "query.heightmap(variable.worldx, variable.worldz)", chance=int(rate))
+    rd_terrain(keys + ores)
+    lang_add({"tile.cobblemonraiddens:raid_crystal.name": "Raid Den Crystal", "tile.cobblemonraiddens:raidite_ore.name": "Raidite Ore",
+              "tile.cobblemonraiddens:deepslate_raidite_ore.name": "Deepslate Raidite Ore"})
+
+
+def lang_add(entries):
+    """Sets these en_US.lang lines: a key it has already takes the new text in place, the rest are appended."""
+    path = f"{textsBedrock}/en_US.lang"
+    with open(path, encoding="utf-8") as file: lines = file.read().split(chr(10))
+    left = dict(entries)
+    for i, line in enumerate(lines):
+        key = line.split("=", 1)[0]
+        if key in left: lines[i] = f"{key}={left.pop(key)}"
+    if lines and lines[-1] == "": lines.pop()
+    lines += [f"{k}={v}" for k, v in left.items()]
+    with open(path, "w", encoding="utf-8") as file: file.write(chr(10).join(lines) + chr(10))
+
+
+def create_raid_dens_items():
+    """The mod's items (ModItems) with their icons and names, the Wishing Piece once per tier range, and the recipes:
+    raidite smelted or blasted from its ores, and the Wishing Pieces."""
+    with open(f"{RD_ASSETS}/lang/en_us.json", encoding="utf-8") as file: names = json.load(file)
+    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
+    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
+    os.makedirs(f"{itemsBedrock}/raid_dens", exist_ok=True)
+    entries = {}
+    items = [(name, stack, name, names[f"item.cobblemonraiddens.{name}"]) for name, stack in RD_ITEMS]
+    # a Wishing Piece per tier range (its min_tier and max_tier components), named with the range
+    items += [(name, 64, "wishing_piece", "Wishing Piece" if lo == 1 and hi == 7 else f"Wishing Piece (Tier {lo} to {hi})")
+              for name, (lo, hi) in RD_WISHING.items()]
+    # the Raid Shard's icon as it charges (ItemModels' energy override at 50 and 100): Bedrock's icon follows the item, so
+    # each look is an item of its own and the script swaps one for the next as the energy passes them
+    items += [(shard, 1, shard, names["item.cobblemonraiddens.raid_shard"]) for shard in ("raid_shard_50", "raid_shard_100")]
+    for name, stack, icon, title in items:
+        key = f"cobblemonraiddens_{icon}"
+        shutil.copyfile(f"{RD_ASSETS}/textures/item/{icon}.png", f"{texturesItemsBedrock}/{key}.png")
+        itemTextureData["texture_data"][key] = {"textures": [f"textures/items/{key}"]}
+        with open(f"{itemsBedrock}/raid_dens/{name}.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                "description": {"identifier": f"cobblemonraiddens:{name}", "menu_category": {"category": "items"}},
+                "components": {"minecraft:icon": key, "minecraft:display_name": {"value": f"item.cobblemonraiddens:{name}.name"},
+                               "minecraft:max_stack_size": stack,
+                               **({"minecraft:use_modifiers": {"use_duration": 0.05, "movement_modifier": 1.0}} if name == "raid_pouch" or name.startswith(("raid_shard", "cheer")) else {})}}}, indent=2) + "\n")
+        entries[f"item.cobblemonraiddens:{name}.name"] = title
+    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
+    lang_add(entries)
+    recipes = {}
+    for kind, tag, time in (("smelting", "furnace", 200), ("blasting", "blast_furnace", 100)):
+        for ore in ("raidite_ore", "deepslate_raidite_ore"):
+            recipes[f"raidite_{kind}_{ore}"] = {"format_version": "1.20.10", "minecraft:recipe_furnace": {
+                "description": {"identifier": f"cobblemonraiddens:raidite_{kind}_{ore}"}, "tags": [tag],
+                "input": f"cobblemonraiddens:{ore}", "output": "cobblemonraiddens:raidite"}}
+    for path in sorted(glob.glob(f"{RD_DATA}/recipe/wishing_piece/*.json")):
+        with open(path, encoding="utf-8") as file: recipe = json.load(file)
+        comps = recipe["result"].get("components", {})
+        # no components is the item's default range, the first tier to the seventh
+        lo, hi = [["ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN"].index(comps.get(f"cobblemonraiddens:{k}_tier", d).split("_")[1]) + 1
+                  for k, d in (("min", "TIER_ONE"), ("max", "TIER_SEVEN"))]
+        name = "wishing_piece" if (lo, hi) == (1, 7) else f"wishing_piece_{lo}_{hi}"
+        key = {s: ({"tag": v["tag"]} if "tag" in v else {"item": v["item"]}) for s, v in recipe["key"].items()}
+        recipes[os.path.basename(path)[:-5]] = {"format_version": "1.20.10", "minecraft:recipe_shaped": {
+            "description": {"identifier": f"cobblemonraiddens:{os.path.basename(path)[:-5]}"}, "tags": ["crafting_table"],
+            "pattern": recipe["pattern"], "key": key, "result": {"item": f"cobblemonraiddens:{name}", "count": recipe["result"].get("count", 1)},
+            "unlock": [{"item": "cobblemonraiddens:raidite"}]}}
+    for name, recipe in recipes.items():
+        with open(f"{behaviorPack}/recipes/cobblemonraiddens_{name}.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps(recipe, indent=2) + "\n")
+
+
 def create_cobbledollars():
     """CobbleDollars: the shops' data for scripts/cobbledollars.js, the Cobble Merchant entity and its spawn egg, and the
     textures the money box and the merchant use."""
@@ -19337,6 +19634,7 @@ def main():
     create_cobbledollars()   # after every item is written, and the entity folders
     create_pasture_loot_license()
     create_fight_or_flight()
+    create_raid_dens()
     create_battle_data()
     create_block_sounds()   # after the blocks and sounds, whose ids it pairs
     create_move_fx()   # after the client entities and particles, whose clips and ids it keeps

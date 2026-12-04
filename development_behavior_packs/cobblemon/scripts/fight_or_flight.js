@@ -164,7 +164,8 @@ function isAlive(e) {
     try { return (e.getComponent("minecraft:health")?.currentValue ?? 1) > 0; } catch (err) { return true; }
 }
 function dist(a, b) { return Math.hypot(a.location.x - b.location.x, a.location.y - b.location.y, a.location.z - b.location.z); }
-function busy(e) { try { return !!e.getProperty("cobblemon:battle"); } catch (err) { return false; } }
+// in a battle, or a raid boss (raid_dens.js), which stays where its den put it
+function busy(e) { try { return !!e.getProperty("cobblemon:battle") || !!e.hasTag?.("cobblemonraiddens:boss"); } catch (err) { return false; } }
 
 // --- FOFAggressionCalculator ----------------------------------------------------------------------------------------
 export const aggressiveValue = () => 100 + FOF.aggressive_threshold;
