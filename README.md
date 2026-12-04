@@ -251,25 +251,68 @@ version of that mod under its MIT licence, which ships as `FIGHT_OR_FLIGHT_LICEN
   four times, a tenth for no effect), held items (Life Orb, the Choice items, the type boosters) and abilities (Technician,
   Iron Fist, Tough Claw and the like), between 1 and 50 a hit (1.2 and 60 for a party Pokemon). A Pokemon's Defence or
   Special Defence takes up to 16 percent off what it is dealt (19.2 for a party Pokemon).
-- **Moves and range.** A party Pokemon fights with its first move: a physical one in melee, a special one as a shot of
-  its type's particles (a beam, sound or magic move lands at once), a status move not at all. Wild alphas use their first
-  move too, and shoot when their Special Attack is the higher; other wild Pokemon strike in melee. A move's effects come
-  with it: burns, poison, slowness, recoil, draining, a charge turn and the rest. Normalize, Liquid Voice and the -ate
-  abilities (Pixilate, Aerilate, Refrigerate, Galvanize) change a move's type, and the -ate ones add a fifth to its power.
-  A shot flies as a bolt of particles and hurts whatever it reaches first; before 1.0.582 it drew but did no damage.
+- **Moves.** A Pokemon fights with its chosen move (its first until another is chosen): a physical one in melee, a
+  special one at range after a two-thirds-of-a-second charge, a status move not at all unless the Poke Staff orders it.
+  Wild alphas use moves too, shoot when their Special Attack is the higher, and pick a damaging move at random every 5
+  seconds (a special one when their Special Attack beats their Attack by more than 30, a physical one the other way
+  round), which players within 8 blocks see over their hotbar; other wild Pokemon strike in melee with power 60. A
+  Choice item locks a Pokemon to its move unless it has Klutz. Each move keeps its own cooldown, longer for a charge or
+  recharge turn. A move's effects come with it: burns, poison, slowness, recoil, draining, stat drops (a Defence drop
+  makes the next hits land harder), healing, a switch move that sends the user back to its ball, and the rest.
+  Normalize, Liquid Voice and the -ate abilities change a move's type, and the -ate ones add a fifth to its power.
+- **How moves land.** The mod's move lists decide the shape:
+  - charge moves (Flare Blitz, Wild Charge and the like) dash at the target from up to 8 blocks and hit what they meet;
+  - Quick Attack and its kind close the gap in one bound;
+  - explosive moves (Explosion, Self-Destruct) blow up around the user;
+  - self-centred area moves (Earthquake, Surf) hit everything around the user, harder at the edge than up close, as the
+    mod's falloff has it;
+  - single bullets (Shadow Ball, Sludge Bomb) burst into an area where they land, tracing ones home in and speed up;
+  - arrows (most special moves) fly as a bolt of particles and hurt whatever they reach first;
+  - beam, sound and magic moves land at once (a sound move draws a sonic boom line);
+  - area moves at the target (Heat Wave, Whirlpool, Twister) leave a zone that hurts for a second and a half, a
+    whirlpool slowing what it catches;
+  - Spikes, Toxic Spikes, Stealth Rock and Sticky Web scatter 6 to 8 pieces in front of the user that hurt (or slow)
+    anything walking over them for 15 seconds.
+  A hit plays its type's impact sound and particles. Rocky Helmet, Rough Skin and Iron Barbs hurt a Pokemon that hits
+  in melee, Shell Bell heals its holder from the damage it deals, Life Orb costs a tenth, and Leftovers, Black Sludge
+  and Sticky Barb tick every 5 seconds. Emergency Exit and Wimp Out send a party Pokemon back to its ball below half health.
 - **Abilities that answer a hit.** The mod's nineteen defensive triggers: Flash Fire, Volt Absorb, Water Absorb, Sap
   Sipper, Levitate and the like take a tenth from a move of their type and gain Strength or health from it, Dry Skin takes
   a quarter more from Fire, and Justified, Rattled, Steam Engine and the rest react to the type or move that hit them.
   A magma cube and other mobs have their own by entity type. Mold Breaker, Turboblaze and Teravolt, and Sunsteel Strike,
   Moongeist Beam and Photon Geyser, get past the ones the mod marks so.
+- **Health.** A Pokemon's health as an entity is the mod's curve of its HP stat at its spawn level: an HP stat of 20 is
+  8 health, 160 is 40 and 500 is 100, so a wild Pikachu has 13 rather than 42. No Pokemon takes suffocation damage.
 - **Party Pokemon** go for what hurt them, what hurt their trainer, and what their trainer last hit, never a player,
-  another player's Pokemon, a villager or a wild shiny.
-- A fighting Pokemon does not walk off a ledge it could not climb back up, and a battle takes its anger away.
-- **Not carried:** the mod's settings file, items (the Poke Staff and the rest) and commands, wild alphas switching
-  moves, its health curve and area moves. For testing,
-  `/execute as <pokemon> run scriptevent cobblemon:fof` logs its aggression, attack mode and anger, and `cobblemon:fof
-  provoke <player>` provokes it first as a failed capture does. `node tools/battle_test/run.mjs fight_or_flight` checks
-  the terms, the damage, the type stages, the timing and the ledge check.
+  another player's Pokemon, a villager or a wild shiny. Hitting another player's Pokemon starts a battle with that player, and hitting a wild one starts a battle with it, as the mod's
+  force-battle settings have it.
+- **Experience from fights.** The party Pokemon that fought a wild one knocked out in the open share the mod's
+  experience for it (a Lucky Egg or Oran Lucky Egg adds half, as does being from another trainer; being ready to evolve
+  adds a fifth, as does friendship of 220 or more), and get its EVs, with a power item adding 8.
+- **The Poke Staff** (`fightorflight:pokestaff`; a stick between a white and a red apricorn) commands the party Pokemon
+  selected in the party overlay, once it is out. Using it while sneaking cycles its mode. In move mode a use picks the
+  next of the four move slots, in command mode the next command (move and attack, move, stay, attack, attack a position,
+  auto battle, no command, clear). In send mode a use hands that over: the Pokemon switches to the chosen move (picking
+  a status move it already has uses it), or takes the command, aimed at the block or the creature looked at within 16
+  blocks. Auto battle has it go for wild Pokemon within 16 blocks that it would fight. The staff's mode, slot and
+  command show over the hotbar while it is held.
+- **The Oran Lucky Egg** (`fightorflight:oran_lucky_egg`; an egg and an Oran Berry) is a held item that adds half to the
+  experience its holder gets from fights.
+- **Settings.** The mod's config file is a world setting here: `/scriptevent cobblemon:fof_config list` shows what has
+  been changed, `cobblemon:fof_config <key>` shows one setting and its default, `cobblemon:fof_config <key> <value>`
+  sets it (numbers, `true`/`false`, or a comma list for the move lists), and `cobblemon:fof_config reset [key]` puts one
+  or all back. The keys are the mod's own (`do_pokemon_attack_unprovoked`, `wild_alpha_switch_move_interval`,
+  `charge_moves` and the rest).
+- A fighting Pokemon does not walk off a ledge it could not climb back up, and a battle takes its anger away. With the
+  mod's off-by-default proactive settings on, a wild Pokemon may also go for an owned Pokemon that knows a taunting move,
+  or attack unprovoked in the dark.
+- **Not carried:** a Pokemon taunting a hostile mob into attacking it, since no script API sets a mob's target, and the
+  mod's scoreboard teams.
+
+For testing, `/execute as <pokemon> run scriptevent cobblemon:fof` logs its aggression, attack mode, move, command and
+anger (see Testing commands for the rest), and `node tools/battle_test/run.mjs fight_or_flight` checks the terms, the
+damage, the type stages, the timing, the ledge check, the move shapes, the staff, the yields, the health curve and the
+settings.
 
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
@@ -679,7 +722,8 @@ that entity (`/execute as @e[...] run scriptevent ...`). Most log to the server 
 | `cobblemon:fish_now` | makes a floating Poke Rod bobber bite at once |
 | `cobblemon:fossil_time <seconds>` | sets how long running fossil machines have left |
 | `cobblemon:pasture_test x y z [owner id] [name]` | as a Pokemon: marks it pastured at that block, defending |
-| `cobblemon:fof [provoke <player>]` | as a Pokemon: logs Fight or Flight's view of it (aggression, attack mode, move, anger); with `provoke`, that player provokes it first as a failed capture does |
+| `cobblemon:fof [provoke <player> \| target <type> \| move <move> \| status]` | as a Pokemon: logs Fight or Flight's view of it (aggression, attack mode, move, command, anger); `provoke` has that player provoke it as a failed capture does, `target` turns it on the nearest entity of that type within 16 blocks, `move` switches its move as the Poke Staff does, `status` uses its status move. As any other entity it logs its health |
+| `cobblemon:fof_config [list \| <key> [value] \| reset [key]]` | shows or changes Fight or Flight's settings (see Fight or Flight) |
 | `cobblemon:pc_take_test <species> <ball>` | as a player: removes test catches of that species and ball from their PC |
 | `cobblemon:trade_test [species ...]` | as a player: puts a scripted trader in front of them that accepts any trade |
 | `cobblemon:starter [reset]` | opens the starter screen; `reset` lets the player choose again |

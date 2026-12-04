@@ -543,8 +543,8 @@
                 "value": 1.3
             },
             "minecraft:health": {
-                "value": 77,
-                "max": 77
+                "value": 21,
+                "max": 21
             },
             "minecraft:attack": {
                 "damage": 6
@@ -646,13 +646,6 @@
                     },
                     {
                         "cause": "suffocation",
-                        "on_damage": {
-                            "filters": {
-                                "test": "is_family",
-                                "subject": "self",
-                                "value": "owned"
-                            }
-                        },
                         "deals_damage": false
                     },
                     {

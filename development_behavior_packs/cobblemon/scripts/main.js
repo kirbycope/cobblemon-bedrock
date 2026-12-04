@@ -4848,6 +4848,28 @@ function battleExperience(battle, f, foe, participation = 1) {
     try { if (readyEvolutions(f.entity, battle.player, true).some((e) => e.req.some((r) => r.t === "level"))) evo = 1.2; } catch (e) { }   // the server's queue, Everstone or not
     return Math.max(1, Math.round(term * nonOt * egg * evo * (friendshipOf(f.entity) >= 220 ? 1.2 : 1) * 2));
 }
+// Fight or Flight's experience and EVs for a wild Pokemon that died after this one hurt it (fight_or_flight.js payYield):
+// FOFExpCalculator over the count that hurt it, the EVs of its yield (a power item adding 8 to its stat), then the
+// levels, moves and evolutions as after a battle, said to the trainer
+function fofYield(entity, foe, count) {
+    const player = world.getPlayers().find((p) => p.id === prop(entity, OWNER));
+    if (!player || prop(entity, FAINTED) || battles.has(player.id)) return;
+    const f = fighter(entity);
+    if (!f) return;
+    const ot = prop(entity, OT), item = String(prop(entity, HELD) ?? "");
+    let evoReady = false;
+    try { evoReady = readyEvolutions(entity, player, true).some((e) => e.req.some((r) => r.t === "level")); } catch (e) { }
+    const amount = fof.fofExp({ baseExp: foe.info.baseExp || 50, foeLevel: foe.level, level: f.level, count, nonOt: !!ot && ot !== player.name,
+        luckyEgg: item === "cobblemon:lucky_egg" || item === "fightorflight:oran_lucky_egg", evoReady, friendship: friendshipOf(entity) });
+    if (fof.canGainEv()) {
+        const klutz = f.ability === "klutz";
+        for (const [stat, n] of Object.entries(foe.info.evYield ?? {})) addEvs(entity, stat, n);
+        const power = POWER_ITEMS[item.replace(/^cobblemon:/, "")];
+        if (power && !klutz && fof.heldItemsOn()) addEvs(entity, power, 8);
+    }
+    gainExperience({ player, log: [] }, f, null, amount);
+    offerLevelEvolutions(player);
+}
 function gainExperience(battle, f, foe, amount) {
     let gain = amount ?? battleExperience(battle, f, foe);
     if (foe) {
@@ -7344,10 +7366,24 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         // testing: "/execute as <pokemon> run scriptevent cobblemon:fof" logs Fight or Flight's view of it: its aggression,
         // attack mode and move, and whom it is angry at
         // with "provoke <player>" it is first provoked by that player, as a failed capture does
-        if (!POKEMON[source?.typeId]) return;
+        // "target <entity type>" provokes it by the nearest of that type within 16 blocks, "move <id>" switches its move,
+        // "status" uses its status move; on anything that is not a Pokemon it logs the health
         const [verb, name] = event.message.trim().split(/\s+/);
+        if (!POKEMON[source?.typeId]) {
+            let hp; try { const h = source.getComponent(EntityComponentTypes.Health); hp = `${h.currentValue}/${h.effectiveMax}`; } catch (e) { }
+            console.warn(`[cobblemon] fof ${source?.typeId} hp ${hp}`);
+            return;
+        }
         if (verb === "provoke") { const p = world.getPlayers({ name }).at(0); if (p) fof.provoke(source, p); }
+        if (verb === "target") { const t = source.dimension.getEntities({ type: name, location: source.location, maxDistance: 16, closest: 1 })[0]; if (t) fof.provoke(source, t); }
+        if (verb === "move") console.warn(`[cobblemon] fof switch ${fof.switchMove(source, name)}`);
+        if (verb === "status") console.warn(`[cobblemon] fof status ${fof.useStatusMove(source, undefined)}`);
         console.warn(`[cobblemon] fof ${fof.describe(source)}`);
+    } else if (event.id === "cobblemon:fof_config") {
+        // Fight or Flight's settings: "/scriptevent cobblemon:fof_config [setting [value] | reset [setting]]"
+        const said = fof.configure(event.message);
+        try { source?.sendMessage?.(said); } catch (e) { }
+        console.warn(`[cobblemon] ${said}`);
     } else if (event.id === "cobblemon:biome") {
         // testing: "/execute as <player> run scriptevent cobblemon:biome" logs the biome the wallpaper unlocks read there
         let id = "?";
@@ -9613,7 +9649,9 @@ system.runInterval(() => {
                 // mob that last hurt its trainer, or what its trainer last hurt
                 const hit = ownerAttacker.get(prop(e, OWNER));
                 if (hit && !isAlive(world.getEntity(hit.id))) ownerAttacker.delete(prop(e, OWNER));
-                foe = fof.ownedFoe(e, hit?.id);
+                // and the Poke Staff's orders (fof.ownedTick fights the foe itself)
+                fof.ownedTick(e, hit?.id);
+                continue;
             }
             if (foe) chaseAndStrike(e, foe);
         }
@@ -12210,7 +12248,7 @@ world.afterEvents.playerPlaceBlock.subscribe(({ block }) => { if (isSapling(bloc
 // that item to hold, handing back what it held. Its panel's Take Item button gives the held item back. In battle,
 // the Bag button uses medicine on the Pokemon fighting, which costs the turn. Medicine amounts are Cobblemon's
 // (mechanics/potions.json and remedies.json).
-const HELD = "cobblemon:held", HELD_SET = new Set(HELD_ITEMS);
+const HELD = "cobblemon:held", HELD_SET = new Set([...HELD_ITEMS, "fightorflight:oran_lucky_egg"]);   // Fight or Flight's Oran Lucky Egg too
 const ITEM_HIDDEN = "cobblemon:held_hidden";   // Pokemon.heldItemVisible off: the model shows nothing in place of its held item (showHeld reads it)
 
 function heldItem(entity) { return prop(entity, HELD) ?? null; }
@@ -16505,7 +16543,19 @@ system.runInterval(tickPastureLoot, 20);
 initMega({ say, itemName, changeForm, realBattle, memberKey, entryAbility, POKEMON });
 fof.initFightOrFlight({ POKEMON, MOVES, TYPES, prop, LEVEL, OWNER, FAINTED, MOVESET, statsOf, formInfo, movesAt, effectiveNature, isAlpha, isShiny, sizeCategory,
     aspectsOf: (e) => { const form = VARIANT_FORMS[e.typeId]?.[e.getComponent?.("minecraft:variant")?.value ?? 0]; return form ? [form] : []; },
-    inBattle: (player) => battles.has(player.id) });
+    inBattle: (player) => battles.has(player.id), friendshipOf, nameOf: memberName, fofYield,
+    // the selected party Pokemon, when it is out (the Poke Staff's orders go to it)
+    selectedOut: (player) => { const slot = partyOf(player.id)[selIndex(player)]; return slot ? memberEntity(slot) : undefined; },
+    recallEntity: (e) => { const player = world.getPlayers().find((p) => p.id === prop(e, OWNER)), slot = slotOf(player, e); if (player && slot) recallMember(player, slot); },
+    countMoveUse: (e, id) => countProgress({ entity: e }, (p) => { p.used ??= {}; p.used[id] = (p.used[id] ?? 0) + 1; }),
+    // the forced battles (off by default): a wild battle led by the Pokemon given, or a battle between two players
+    forceWildBattle: (player, wild, lead) => {
+        if (!player?.isValid || battles.has(player.id) || !wild?.isValid || prop(wild, OWNER)) return false;
+        if (lead?.isValid) { try { const i = partyOf(player.id).findIndex((s) => s.pid === memberKey(lead)); if (i >= 0) player.setDynamicProperty(PARTY_SEL, i); } catch (e) { } }
+        startBattle(player, wild, false);
+        return battles.has(player.id);
+    },
+    forcePvp: (a, b) => { if (!a?.isValid || !b?.isValid || a.id === b.id || battles.has(a.id) || battles.has(b.id)) return false; startPvp(a, b); return battles.has(a.id); } });
 fof.start();
 initDynamax({ say, itemName, changeForm, realBattle, POKEMON, MOVES, syncHealth, prop, setProp, boost, inflict, confuse, attract, setWeather, setTerrain,
     sideOf, hurt, opponentsOf, livingIn, trap, held, HAZARDS, nicknameOf });
