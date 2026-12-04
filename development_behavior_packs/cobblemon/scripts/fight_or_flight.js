@@ -31,7 +31,7 @@
 // taunting, the ability triggers, unprovoked aggression (off by default), the beam, AoE, spike, charge and tracing
 // projectiles (every shot here flies as one straight bolt), FoF's health curve, and forced battles (off by default).
 import { world, system, EntityDamageCause } from "@minecraft/server";
-import { FOF, FOF_MOVES, FOF_MOVE_EFFECTS, FOF_TYPE_DATA } from "./fight_or_flight_data.js";
+import { FOF, FOF_MOVES, FOF_MOVE_EFFECTS, FOF_TYPE_DATA, FOF_ABILITY_TRIGGERS } from "./fight_or_flight_data.js";
 
 let D = null;   // main.js's functions and data
 export function initFightOrFlight(deps) { D = deps; }
@@ -321,6 +321,61 @@ export function typeChangePower(e, move) {
     if (move.type !== "normal") return a === "normalize" ? 1.2 : 1;
     return ATE[a] ? 1.2 : 1;
 }
+// --- defensive ability triggers (fof_ability_trigger, AbilityTriggerManager) ------------------------------------------
+// The defender's reaction to a hit of a type or move: a Pokemon's by its ability, any other mob's by its entity type.
+// Flash Fire, Volt Absorb and the like are no-effect hits that strengthen or heal it; Dry Skin takes a quarter more
+// from Fire; Justified, Rattled and the rest only react. Mold Breaker, Turboblaze, Teravolt and three moves get past
+// the ones marked ignoredByMoldBreaker (all of the mod's own)
+const TRIGGERS_BY_ABILITY = new Map(), TRIGGERS_BY_ENTITY = new Map();
+for (const t of FOF_ABILITY_TRIGGERS) {
+    for (const a of t.abilities) { if (!TRIGGERS_BY_ABILITY.has(a)) TRIGGERS_BY_ABILITY.set(a, []); TRIGGERS_BY_ABILITY.get(a).push(t); }
+    for (const id of t.entities) { if (!TRIGGERS_BY_ENTITY.has(id)) TRIGGERS_BY_ENTITY.set(id, []); TRIGGERS_BY_ENTITY.get(id).push(t); }
+}
+const MOLD_BREAKERS = new Set(FOF.mold_breaker_like_ablilities ?? []), MOLD_BREAKER_MOVES = new Set(FOF_MOVES.mold_breaker_like_moves ?? []);
+const normName = (v) => String(v ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+export function triggersFor(e, victim, type, moveId) {
+    if (!FOF.activate_defensive_trigger || !victim) return [];
+    const list = D.POKEMON[victim.typeId] ? TRIGGERS_BY_ABILITY.get(normName(ability(victim))) : TRIGGERS_BY_ENTITY.get(victim.typeId);
+    if (!list) return [];
+    const mold = MOLD_BREAKERS.has(normName(ability(e))) || MOLD_BREAKER_MOVES.has(moveId);
+    const t = normName(type), m = normName(moveId);
+    return list.filter((x) => !(x.moldBreaker && mold) && (!x.types.length || x.types.includes(t)) && (!x.moves.length || x.moves.includes(m)));
+}
+function triggerMultiplier(x) {
+    switch (x.mode) {
+        case "super": return FOF.super_effective_multiplier;
+        case "notvery": return FOF.not_very_effective_multiplier;
+        case "none_effect": return FOF.no_effect_multiplier;
+        case "custom": return Math.max(0, x.value);
+        default: return 1;
+    }
+}
+// damageMultiplier: every matching trigger's multiplied together, a no-effect one alone deciding
+export function defensiveMultiplier(e, victim, type, moveId) {
+    let m = 1;
+    for (const x of triggersFor(e, victim, type, moveId)) {
+        const one = triggerMultiplier(x);
+        if (one === FOF.no_effect_multiplier) return one;
+        m *= one;
+    }
+    return m;
+}
+// onMoveHit: the matching triggers' effects, once per hit that landed (and an immunity's even when it did not)
+export function onMoveHit(e, victim, type, moveId, landed) {
+    const matched = triggersFor(e, victim, type, moveId);
+    if (!matched.length) return;
+    const negated = matched.some((x) => triggerMultiplier(x) <= 0);
+    if (!landed && !negated) return;
+    for (const x of matched) {
+        if (!landed && triggerMultiplier(x) > 0) continue;
+        for (const fx of x.effects) {
+            const who = fx.target === "attacker" ? e : victim;
+            if (!isAlive(who)) continue;
+            if (fx.kind === "effect") addEffect(who, fx.effect, fx.ticks, fx.amplifier);
+            else { try { const h = who.getComponent("minecraft:health"); h?.setCurrentValue(Math.min(h.effectiveMax, h.currentValue + (fx.fraction > 0 ? h.effectiveMax * fx.fraction : fx.amount))); } catch (err) { } }
+        }
+    }
+}
 export function damage(e, target, move, ranged) {
     const stats = statsFor(e), mine = owned(e);
     const special = move ? isSpecial(move) : ranged;   // a plain wild strike uses Attack, a plain wild shot Special Attack
@@ -332,7 +387,7 @@ export function damage(e, target, move, ranged) {
     const defAbility = D.POKEMON[target.typeId] && type === "fire" && ability(target) === "waterbubble" ? 0.6667 : 1;
     let multiplier = stab * entityFeature(e, target, attackType) * (FOF.can_use_held_item && FOF.can_use_held_item_damage_influencing ? heldMultiplier(held(e), move, type) : 1)
         * offensiveAbility(ability(e), move, power, type, !ranged, sheerForceActive(e, move)) * defAbility
-        * (mine ? (ranged ? FOF.ranged_attack_damage_player : FOF.attack_damage_player) : 1);
+        * (mine ? (ranged ? FOF.ranged_attack_damage_player : FOF.attack_damage_player) : 1) * defensiveMultiplier(e, target, attackType, move?.id ?? "");
     if (move && (MV.single_beam_moves.has(move.id) || MV.sound_based_moves.has(move.id) || MV.magic_attack_moves.has(move.id))) multiplier *= FOF_MOVES.indirect_attack_move_power_multiplier;
     return damageFormula({ attack: special ? stats.spa : stats.atk, special, power, multiplier, boost: mobEffectBoost(effectLevel(e, "strength"), effectLevel(e, "weakness")), ranged, ownedBy: mine });
 }
@@ -398,7 +453,8 @@ function postEffects(e, target, move, hurt, dealt) {
         const share = MV.recoil_moves_25damage.has(id) ? 4 : MV.recoil_moves_33damage.has(id) ? 3 : MV.recoil_moves_50damage.has(id) ? 2 : 0;
         if (share) hurtSelf(dealt / share * FOF_MOVES.recoil_damage_multiplier);
     }
-    if (canUseMove(e) && FOF.activate_move_effect && hurt && effectiveness(e, target, moveType(e, move)) > FOF.no_effect_multiplier) for (const x of effectsOf(move, "on_hit")) applyEffect(e, target, x);
+    if (canUseMove(e) && FOF.activate_move_effect && hurt && effectiveness(e, target, moveType(e, move)) > FOF.no_effect_multiplier
+        && defensiveMultiplier(e, target, moveType(e, move), id) > FOF.no_effect_multiplier) for (const x of effectsOf(move, "on_hit")) applyEffect(e, target, x);
     if (held(e).endsWith("shell_bell") && ability(e) !== "sheerforce") heal(Math.max(1, dealt / 8));
 }
 
@@ -424,7 +480,7 @@ function meleeHit(e, target, move) {
     puff(target.dimension, type, bodyCentre(target), move ? 10 : 6);
     let hurt = false;
     try { hurt = target.applyDamage(dealt, { cause: EntityDamageCause.entityAttack, damagingEntity: e }); } catch (err) { }
-    if (hurt) { knock(target, e); postEffects(e, target, move, true, dealt); }
+    if (hurt) { onMoveHit(e, target, type, move?.id ?? "", true); knock(target, e); postEffects(e, target, move, true, dealt); }
     try { e.playAnimation?.("animation.player.attack.rotations", { blendOutTime: 0.2 }); } catch (err) { }
     return hurt;
 }
@@ -442,10 +498,11 @@ function shoot(e, target, move) {
         const dealt = damage(e, target, move, true);
         let hurt = false;
         try { hurt = target.applyDamage(dealt, { cause: EntityDamageCause.magic, damagingEntity: e }); } catch (err) { }
+        onMoveHit(e, target, type, move.id, hurt);
         postEffects(e, target, move, hurt, dealt);
         return;
     }
-    bolts.push({ shooter: e, shooterId: e.id, ownerId: D.prop(e, D.OWNER), dim: e.dimension, at: from, dir, type, move, damage: damage(e, target, move, true), left: 40 });
+    bolts.push({ shooter: e, shooterId: e.id, ownerId: D.prop(e, D.OWNER), targetId: target.id, dim: e.dimension, at: from, dir, type, move, damage: damage(e, target, move, true), left: 40 });
 }
 function tickBolts() {
     for (let i = bolts.length - 1; i >= 0; i--) {
@@ -466,7 +523,13 @@ function tickBolts() {
             const shooter = b.shooter?.isValid ? b.shooter : undefined;
             puff(b.dim, b.type, bodyCentre(hit), 8);
             let hurt = false;
-            try { hurt = hit.applyDamage(b.damage, shooter ? { cause: EntityDamageCause.projectile, damagingEntity: shooter } : { cause: EntityDamageCause.projectile }); } catch (err) { }
+            // PokemonArrow.hurtTarget: the damage was rolled against the aim, so a shot that hits something else (and
+            // any shot of a player's Pokemon) is rolled again against what it hit
+            if (shooter && (hit.id !== b.targetId || b.ownerId !== undefined)) b.damage = damage(shooter, hit, b.move, true);
+            // as an attack by the shooter: applyDamage refuses the projectile cause without a projectile entity, which
+            // a bolt drawn in particles does not have
+            try { hurt = hit.applyDamage(b.damage, shooter ? { cause: EntityDamageCause.entityAttack, damagingEntity: shooter } : { cause: EntityDamageCause.entityAttack }); } catch (err) { }
+            if (shooter && hurt) onMoveHit(shooter, hit, b.type, b.move?.id ?? "", true);
             if (shooter) postEffects(shooter, hit, b.move, hurt, b.damage);
             bolts.splice(i, 1);
             continue;
@@ -601,7 +664,8 @@ export function describe(e) {
     let hp; try { const h = e.getComponent("minecraft:health"); hp = `${h.currentValue}/${h.effectiveMax}`; } catch (err) { }
     return JSON.stringify({ type: e.typeId, level: levelOf(e), nature: D.effectiveNature(e), size: D.sizeCategory(e), alpha: D.isAlpha(e), owned: owned(e),
         coefficient: owned(e) ? null : Math.round(coefficient(e) * 10) / 10, light: lightAt(e), mode, move: move?.id ?? null, hp,
-        angryAt: a ? world.getEntity(a.target)?.typeId ?? a.target : null, selfDefence: selfDefence.get(e.id) ?? null });
+        angryAt: a ? world.getEntity(a.target)?.typeId ?? a.target : null, selfDefence: selfDefence.get(e.id) ?? null,
+        ability: ability(e), effects: (() => { try { return e.getEffects().map((x) => `${x.typeId} ${x.amplifier} ${x.duration}`); } catch (err) { return []; } })() });
 }
 
 // --- events ----------------------------------------------------------------------------------------------------------

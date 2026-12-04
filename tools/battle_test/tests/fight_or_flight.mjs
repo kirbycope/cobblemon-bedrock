@@ -103,3 +103,42 @@ const plainDamage = F.damage(withAbility("runaway"), { typeId: "minecraft:zombie
 const aerilate = F.damage(withAbility("aerilate"), { typeId: "minecraft:zombie", isValid: true, location: { x: 0, y: 64, z: 0 }, getComponent: () => undefined, matches: () => false, getEffects: () => [] }, mv("tackle"), false);
 check("Aerilate's Tackle loses Normal STAB but gains 1.2 times the power", aerilate < plainDamage && aerilate > 0, `${aerilate} vs ${plainDamage}`);
 store.delete("cobblemon:ability");
+
+// fof_ability_trigger: the defender's reaction to a hit
+const { FOF_ABILITY_TRIGGERS } = await mod("fight_or_flight_data.js");
+check("the mod's 19 ability triggers came through", FOF_ABILITY_TRIGGERS.length === 19, FOF_ABILITY_TRIGGERS.length);
+const defender = (a, typeId = "cobblemon:p0019_rattata") => {
+    const props = new Map([["cobblemon:ability", a]]);
+    let hp = 5;
+    const effects = [];
+    return { typeId, id: "d" + a, isValid: true, location: { x: 0, y: 64, z: 0 }, getDynamicProperty: (k) => props.get(k), getProperty: () => false,
+        getComponent: (c) => c === "minecraft:health" ? { currentValue: hp, effectiveMax: 20, setCurrentValue: (v) => { hp = v; } } : undefined,
+        addEffect: (id, ticks, o) => effects.push([id, ticks, o.amplifier]), effects, hp: () => hp, dimension: rattata.dimension };
+};
+store.set("cobblemon:ability", "runaway");
+check("Flash Fire takes a Fire hit as no effect, a Water hit as normal", F.defensiveMultiplier(rattata, defender("flashfire"), "fire", "ember") === 0.1 && F.defensiveMultiplier(rattata, defender("flashfire"), "water", "watergun") === 1);
+check("Dry Skin takes a quarter more from Fire", F.defensiveMultiplier(rattata, defender("dryskin"), "fire", "ember") === 1.25);
+check("Levitate is immune to Ground, Justified takes Dark as normal", F.defensiveMultiplier(rattata, defender("levitate"), "ground", "") === 0.1 && F.defensiveMultiplier(rattata, defender("justified"), "dark", "bite") === 1);
+const fireMon = defender("flashfire");
+F.onMoveHit(rattata, fireMon, "fire", "ember", true);
+check("Flash Fire's hit gives it Strength for 600 ticks", fireMon.effects.some(([id, t, a]) => id === "strength" && t === 600 && a === 0), JSON.stringify(fireMon.effects));
+const voltMon = defender("voltabsorb");
+F.onMoveHit(rattata, voltMon, "electric", "thundershock", true);
+check("Volt Absorb heals a quarter of its health from an Electric hit", voltMon.hp() === 10, voltMon.hp());
+const missed = defender("voltabsorb");
+F.onMoveHit(rattata, missed, "electric", "thundershock", false);
+check("a hit that did not land fires nothing (no trigger here is a zero multiplier)", missed.hp() === 5);
+store.set("cobblemon:ability", "moldbreaker");
+check("Mold Breaker gets past Levitate", F.defensiveMultiplier(rattata, defender("levitate"), "ground", "") === 1);
+store.set("cobblemon:ability", "runaway");
+check("Sunsteel Strike gets past it too", F.defensiveMultiplier(rattata, defender("levitate"), "ground", "sunsteelstrike") === 1);
+const cube = defender("", "minecraft:magma_cube");
+F.onMoveHit(rattata, cube, "water", "watergun", true);
+check("a magma cube hit by Water gains Resistance, by its entity type", cube.effects.some(([id]) => id === "resistance") && F.defensiveMultiplier(rattata, cube, "water", "watergun") === 1);
+store.delete("cobblemon:ability");
+
+// a bolt's hit: Entity.applyDamage throws on the projectile cause unless a projectile entity is given, and the throw was
+// swallowed, so no ranged shot did any damage until 1.0.582
+const { readFileSync } = await import("node:fs");
+const fofJs = readFileSync(new URL("../../../development_behavior_packs/cobblemon/scripts/fight_or_flight.js", import.meta.url), "utf-8");
+check("no damage is applied with the projectile cause, which applyDamage refuses without a projectile entity", !/EntityDamageCause\.projectile|cause:\s*"projectile"/.test(fofJs));
