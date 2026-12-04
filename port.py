@@ -779,10 +779,11 @@ def add_wild_behaviours():
         # it back to a Pokemon still wild (despawn is the wild group's)
         # in battle it follows nobody and looks at no player (the battling activity: look_at_targeted_battle_pokemon);
         # the script turns both sides to face each other, and gives the following back to a Pokemon not told to stay
-        events["cobblemon:battle_start"] = {"add": {"component_groups": ["cobblemon:in_battle"]},
-                                            "remove": {"component_groups": ["cobblemon:following", "cobblemon:fof_fleeing"]}}
+        events["cobblemon:battle_start"] = battle_start_event(("cobblemon:following", "cobblemon:fof_fleeing"))
         looks = ((species.get("behaviour") or {}).get("moving") or {}).get("canLook", True)
-        events["cobblemon:battle_end"] = {"sequence": [{"remove": {"component_groups": ["cobblemon:in_battle"]}}]
+        groups["cobblemon:movable"] = movable_group(components)
+        events["cobblemon:battle_end"] = {"sequence": [{"remove": {"component_groups": ["cobblemon:in_battle"]}},
+                                                       {"add": {"component_groups": ["cobblemon:movable"]}}]
                                           + ([{"add": {"component_groups": ["cobblemon:looks_around"]}}] if looks else []) + ([{
             "filters": {"all_of": [{"test": "has_component", "subject": "self", "value": "minecraft:despawn"},
                                    {"test": "is_family", "subject": "self", "operator": "!=", "value": "owned"}]},
@@ -7803,14 +7804,30 @@ def ensure_script_module():
     with open(f"{behaviorPack}/manifest.json", "w", encoding="utf-8") as file: file.write(json.dumps(bp, indent="\t"))
 
 
+def movable_group(components):
+    """The species' own movement, as a group the end of a battle adds back. Bedrock does not restore a base component
+    when a group that replaced it goes: cobblemon:in_battle's movement 0, removed, left a Pokemon with no movement at all,
+    so one run from or broken out of a ball stood where it was until its chunk reloaded (found 4 Dec 2026)."""
+    return {k: components[k] for k in ("minecraft:movement", "minecraft:underwater_movement") if k in components}
+
+
+def battle_start_event(also_remove=()):
+    """In battle: cobblemon:movable goes first, then cobblemon:in_battle's freeze comes in (a sequence, so the removal
+    cannot take the freeze's movement with it)."""
+    second = {"add": {"component_groups": ["cobblemon:in_battle"]}}
+    if also_remove: second["remove"] = {"component_groups": list(also_remove)}
+    return {"sequence": [{"remove": {"component_groups": ["cobblemon:movable"]}}, second]}
+
+
 def add_battle_states(entity):
     """Frozen in place while a turn-based battle runs; captured outright from the battle's ball throw."""
     groups = entity["minecraft:entity"].setdefault("component_groups", {})
     events = entity["minecraft:entity"].setdefault("events", {})
     groups["cobblemon:in_battle"] = {"minecraft:movement": {"value": 0.0}, "minecraft:underwater_movement": {"value": 0.0}, "minecraft:body_rotation_blocked": {},
                                      "minecraft:behavior.look_at_entity": {"priority": 6, "look_distance": 0.1, "probability": 0.0}}   # over look_around's
-    events["cobblemon:battle_start"] = {"add": {"component_groups": ["cobblemon:in_battle"]}}
-    events["cobblemon:battle_end"] = {"remove": {"component_groups": ["cobblemon:in_battle"]}}
+    groups["cobblemon:movable"] = movable_group(entity["minecraft:entity"].get("components", {}))
+    events["cobblemon:battle_start"] = battle_start_event()
+    events["cobblemon:battle_end"] = {"sequence": [{"remove": {"component_groups": ["cobblemon:in_battle"]}}, {"add": {"component_groups": ["cobblemon:movable"]}}]}
     events["cobblemon:capture"] = {"remove": {"component_groups": ["cobblemon:wild", "cobblemon:in_battle"]}, "add": {"component_groups": ["cobblemon:captured"]}}
 
 

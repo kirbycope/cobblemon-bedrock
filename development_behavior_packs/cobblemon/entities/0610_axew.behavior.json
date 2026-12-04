@@ -481,6 +481,14 @@
                         "target": "self"
                     }
                 }
+            },
+            "cobblemon:movable": {
+                "minecraft:movement": {
+                    "value": 0.0735
+                },
+                "minecraft:underwater_movement": {
+                    "value": 0.2007
+                }
             }
         },
         "components": {
@@ -811,17 +819,28 @@
                 }
             },
             "cobblemon:battle_start": {
-                "add": {
-                    "component_groups": [
-                        "cobblemon:in_battle"
-                    ]
-                },
-                "remove": {
-                    "component_groups": [
-                        "cobblemon:following",
-                        "cobblemon:fof_fleeing"
-                    ]
-                }
+                "sequence": [
+                    {
+                        "remove": {
+                            "component_groups": [
+                                "cobblemon:movable"
+                            ]
+                        }
+                    },
+                    {
+                        "add": {
+                            "component_groups": [
+                                "cobblemon:in_battle"
+                            ]
+                        },
+                        "remove": {
+                            "component_groups": [
+                                "cobblemon:following",
+                                "cobblemon:fof_fleeing"
+                            ]
+                        }
+                    }
+                ]
             },
             "cobblemon:battle_end": {
                 "sequence": [
@@ -829,6 +848,13 @@
                         "remove": {
                             "component_groups": [
                                 "cobblemon:in_battle"
+                            ]
+                        }
+                    },
+                    {
+                        "add": {
+                            "component_groups": [
+                                "cobblemon:movable"
                             ]
                         }
                     },
