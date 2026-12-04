@@ -40,6 +40,7 @@ import { DEFENDERS, PREDATORS } from "./defenders.js";
 import * as fof from "./fight_or_flight.js";
 import * as raid from "./raid_dens.js";
 import * as captureXp from "./capture_xp.js";
+import { startSafePastures } from "./safe_pastures.js";
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -16620,7 +16621,8 @@ fof.initFightOrFlight({ POKEMON, MOVES, TYPES, prop, LEVEL, OWNER, FAINTED, MOVE
     },
     forcePvp: (a, b) => { if (!a?.isValid || !b?.isValid || a.id === b.id || battles.has(a.id) || battles.has(b.id)) return false; startPvp(a, b); return battles.has(a.id); } });
 fof.start();
-system.run(() => { try { captureXp.loadSettings(); } catch (err) { } });   // Capture XP's saved settings
+system.run(() => { try { captureXp.loadSettings(); } catch (err) { } });
+startSafePastures();   // SafePastures: a pastured Pokemon takes no damage (safe_pastures.js)   // Capture XP's saved settings
 // scripts/raid_dens.js: Cobblemon Raid Dens, its crystals, raids in the reserved arena, rewards, pouches, cheers and shards
 raid.initRaidDens({ POKEMON, MOVES, BALLS, TMS, TM_SPECIES, MOVESET, prop, setProp, speciesNamed, formInfo, fighter, applyProps, recordFor, addRecord, register,
     consumeHand, findParty, realBattle, syncHealth, say, endBattle, foeTurn, startBattle, restoreBattle: restore, battles, earn: (p, n) => cobbleDollars.earn(p, n),

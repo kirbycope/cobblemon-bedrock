@@ -592,6 +592,18 @@
             "minecraft:damage_sensor": {
                 "triggers": [
                     {
+                        "on_damage": {
+                            "filters": {
+                                "test": "has_component",
+                                "subject": "self",
+                                "value": "minecraft:home"
+                            },
+                            "event": "cobblemon:pasture_safe",
+                            "target": "self"
+                        },
+                        "deals_damage": false
+                    },
+                    {
                         "cause": "lightning",
                         "deals_damage": false,
                         "on_damage": {
@@ -965,7 +977,8 @@
                         "cobblemon:herd_follower"
                     ]
                 }
-            }
+            },
+            "cobblemon:pasture_safe": {}
         }
     }
 }

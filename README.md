@@ -386,6 +386,24 @@ licence, which ships as `CAPTURE_XP_LICENSE.txt` in the behavior pack).
 `node tools/battle_test/run.mjs capture_xp` checks who is paid in and out of battle, the amount against the mod's
 formula, a catch end to end, the settings and the hooks.
 
+## SafePastures
+A pastured Pokemon takes no damage at all, from a port of
+[Cobblemon: SafePastures](https://modrinth.com/mod/cobblemon-safepastures) by chadlymasterson (`scripts/safe_pastures.js`
+and a damage sensor `port.py` writes on every species; a modified version of that mod under its MIT licence, which ships
+as `SAFE_PASTURES_LICENSE.txt` in the behavior pack).
+
+- **No damage in a pasture.** Lava, fire, cactus, drowning, mobs, poison: while a Pokemon is out of a pasture block every
+  hit is blocked, as the mod's mixin cancels it.
+- **The hit's effects go with it.** A blocked hit puts out the Pokemon's fire and clears its status effects, as the mod
+  does. Its air and frozen ticks, which the mod also resets, are not open to scripts; the drowning and freezing they lead
+  to are blocked like any other hit.
+- **Not carried:** the config. Its damage type blacklist is off by default and would have to change the damage sensor at
+  run time; and with `preventPokemonDamageInPasture` off the mod still cancels the hit, only without clearing the
+  effects, so the port's behaviour is the mod's either way.
+
+`node tools/battle_test/run.mjs safe_pastures` checks every species' damage sensor, that only a pastured Pokemon carries
+the component it keys on, the clean-up and the hook.
+
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
 (it is over GitHub's 100 MB limit for a file in the repository, so it is git-ignored). Pushing a
@@ -456,6 +474,8 @@ python tools/check_block_permutations.py            # the total and the heaviest
     - Cobblemon Raid Dens by necro50n3, MIT: raid dens, raids, their items, loot, den structure and particles, ported in `scripts/raid_dens.js` from the source in the git-ignored `java_raiddens/` (github.com/necro50n3/cobblemon-raiddens), with its textures. Its MIT notice ships as the behavior pack's `RAID_DENS_LICENSE.txt`.
 - https://modrinth.com/mod/cobblemon-capture-xp
     - Cobblemon Capture XP by timinc (Timothy Metcalfe), MIT: experience for catches, ported in `scripts/capture_xp.js` from the source in the git-ignored `java_capturexp/` (github.com/timinc-cobble/cobblemon-capture-xp). Its MIT notice ships as the behavior pack's `CAPTURE_XP_LICENSE.txt`.
+- https://modrinth.com/mod/cobblemon-safepastures
+    - Cobblemon: SafePastures by chadlymasterson, MIT: no damage to pastured Pokemon, ported in `scripts/safe_pastures.js` and `port.py`'s `add_safe_pastures` from the source in the git-ignored `java_safepastures/` (github.com/chudders1231/SafePastures). Its repository has no LICENSE file; the MIT notice ships as the behavior pack's `SAFE_PASTURES_LICENSE.txt`.
 - https://pokemondb.net/sprites/
     - [Spawn Egg] Item textures
 - https://learn.microsoft.com/en-us/minecraft/creator/documents/gettingstarted?view=minecraft-bedrock-stable&tabs=Windows10#installing-extensions

@@ -9098,6 +9098,62 @@ def create_capture_xp():
                    "It is not the official mod, and that part of this add-on is published under the licence below.\n\n" + licence)
 
 
+# Cobblemon: SafePastures by chadlymasterson (https://modrinth.com/mod/cobblemon-safepastures): a pastured Pokemon takes
+# no damage. Read from its source cloned into the git-ignored java_safepastures/. The mod is published as MIT (Modrinth,
+# fabric.mod.json); the repository has no LICENSE file, so SAFE_PASTURES_LICENSE.txt carries the MIT text.
+SAFE_PASTURES_REPO = "https://github.com/chudders1231/SafePastures"
+SAFE_PASTURES_COMMIT = "ed6be5e"   # 1.21.1-fabric, Cobblemon 1.8.0
+safePasturesSource = f"{pwd}/java_safepastures"
+
+
+def add_safe_pastures():
+    """PokemonEntityMixin.onDamage: a tethered (pastured) Pokemon cancels every hit. Here a damage_sensor trigger ahead of
+    the rest: a Pokemon with minecraft:home, which only the cobblemon:pastured group gives it, takes no damage, and the
+    blocked hit fires cobblemon:pasture_safe, on which scripts/safe_pastures.js puts out its fire and clears its effects
+    (handleDamageEffects)."""
+    pastured = {"test": "has_component", "subject": "self", "value": "minecraft:home"}
+    count = 0
+    for path in glob.glob(f"{entitiesBedrock}/*.behavior.json"):
+        if not re.match(r"\d{4}_", os.path.basename(path)): continue
+        with open(path, encoding="utf-8") as file: text = file.read()
+        data = json.loads(text); entity = data["minecraft:entity"]
+        sensor = entity["components"].setdefault("minecraft:damage_sensor", {"triggers": []})
+        if isinstance(sensor.get("triggers"), dict): sensor["triggers"] = [sensor["triggers"]]
+        word = str(data.get("format_version", "")).startswith("1.26")   # the newer format takes deals_damage as a word
+        sensor["triggers"] = [t for t in sensor["triggers"] if t.get("on_damage", {}).get("event") != "cobblemon:pasture_safe"]
+        sensor["triggers"].insert(0, {"on_damage": {"filters": pastured, "event": "cobblemon:pasture_safe", "target": "self"},
+                                      "deals_damage": "no" if word else False})
+        entity.setdefault("events", {})["cobblemon:pasture_safe"] = {}
+        second = text.split(chr(10))[1]
+        with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(data, indent=len(second) - len(second.lstrip())))
+        count += 1
+    print(f"SafePastures: {count} species.")
+
+
+def create_safe_pastures_license():
+    if not os.path.exists(f"{safePasturesSource}/README.md"):
+        subprocess.run(["git", "clone", "-q", SAFE_PASTURES_REPO, safePasturesSource], check=True)
+        subprocess.run(["git", "-C", safePasturesSource, "checkout", "-q", SAFE_PASTURES_COMMIT], check=True)
+    with open(f"{behaviorPack}/SAFE_PASTURES_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+        file.write("scripts/safe_pastures.js in this behavior pack, with the pastured Pokemon's damage sensor port.py writes, is a\n"
+                   "modified version of Cobblemon: SafePastures by chadlymasterson, ported from Java to Bedrock at the mod's\n"
+                   "default settings. Official source: https://modrinth.com/mod/cobblemon-safepastures (code at commit\n"
+                   f"{SAFE_PASTURES_COMMIT} of {SAFE_PASTURES_REPO}). It is not the official mod. The mod is published\n"
+                   "under the MIT License:\n\n"
+                   "MIT License\n\nCopyright (c) chadlymasterson\n\n"
+                   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated\n"
+                   "documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation\n"
+                   "the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to\n"
+                   "permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\n"
+                   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of\n"
+                   "the Software.\n\n"
+                   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO\n"
+                   "THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n"
+                   "AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,\n"
+                   "TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n"
+                   "SOFTWARE.\n")
+
+
 def rd_terrain(keys):
     """Adds these terrain textures to terrain_texture.json as it stands (port.py's own run writes it again later)."""
     path = f"{resourcePack}/textures/terrain_texture.json"
@@ -19613,6 +19669,7 @@ def main():
     separate_model_layers()   # after the bone renames, on the files as written
     hide_scaled_out_parts()
     add_owned_protection()
+    add_safe_pastures()   # after add_owned_protection, so its trigger comes first
     add_fof_health()
     add_pasture_conflict()
     add_wild_behaviours()
@@ -19657,6 +19714,7 @@ def main():
     create_fight_or_flight()
     create_raid_dens()
     create_capture_xp()
+    create_safe_pastures_license()
     create_battle_data()
     create_block_sounds()   # after the blocks and sounds, whose ids it pairs
     create_move_fx()   # after the client entities and particles, whose clips and ids it keeps
