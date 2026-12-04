@@ -404,6 +404,30 @@ as `SAFE_PASTURES_LICENSE.txt` in the behavior pack).
 `node tools/battle_test/run.mjs safe_pastures` checks every species' damage sensor, that only a pastured Pokemon carries
 the component it keys on, the clean-up and the hook.
 
+## PlayerXP
+The player earns experience alongside their Pokemon, from a port of
+[Cobblemon: PlayerXP](https://modrinth.com/mod/cobblemon-playerxp) by chadlymasterson at its default settings
+(`scripts/player_xp.js` and its hooks in `scripts/main.js`; a modified version of that mod under its MIT licence, which
+ships as `PLAYER_XP_LICENSE.txt` in the behavior pack).
+
+- **Catches.** Catching a Pokemon gives 5 experience points per level of the Pokemon caught (60 for a level 12).
+- **Wins.** Winning a battle gives the same for the levels of every Pokemon on the losing side added up: a wild battle,
+  a trainer's and a battle against another player alike. A wild Pokemon caught in battle counts as a win as well as a
+  catch, as Cobblemon has it.
+- **Lucky Egg.** A Lucky Egg anywhere in the inventory gives half as much again.
+- **Exp. Share.** Using an Exp. Share on another player binds them to it, and using it on them again unbinds them; one
+  player per share, named in its lore. While carrying an Exp. Share, the experience is split evenly between the player
+  and the bound players within 35 blocks.
+- **Settings.** The mod's config is a world setting here: `/scriptevent cobblemon:player_xp_config list` shows what has
+  been changed, `cobblemon:player_xp_config <key> [value]` shows or sets one, and `cobblemon:player_xp_config reset
+  [key]` puts one or all back. The keys are the mod's (`baseXP`, `shouldGiveLevels`, `baseLevels`, `xpFromPlayerBattles`,
+  `luckyEggXpMultiplier`, `expShareSize`, `expShareRadius` and the rest).
+- The mod drops an experience orb of the amount at the player's feet; a Bedrock orb's value cannot be set, so the points
+  go straight to the player with the orb's sound.
+
+`node tools/battle_test/run.mjs player_xp` checks the amounts, the Lucky Egg, the levels mode, the Exp. Share's binding,
+the victories and the hooks.
+
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
 (it is over GitHub's 100 MB limit for a file in the repository, so it is git-ignored). Pushing a
@@ -476,6 +500,8 @@ python tools/check_block_permutations.py            # the total and the heaviest
     - Cobblemon Capture XP by timinc (Timothy Metcalfe), MIT: experience for catches, ported in `scripts/capture_xp.js` from the source in the git-ignored `java_capturexp/` (github.com/timinc-cobble/cobblemon-capture-xp). Its MIT notice ships as the behavior pack's `CAPTURE_XP_LICENSE.txt`.
 - https://modrinth.com/mod/cobblemon-safepastures
     - Cobblemon: SafePastures by chadlymasterson, MIT: no damage to pastured Pokemon, ported in `scripts/safe_pastures.js` and `port.py`'s `add_safe_pastures` from the source in the git-ignored `java_safepastures/` (github.com/chudders1231/SafePastures). Its repository has no LICENSE file; the MIT notice ships as the behavior pack's `SAFE_PASTURES_LICENSE.txt`.
+- https://modrinth.com/mod/cobblemon-playerxp
+    - Cobblemon: PlayerXP by chadlymasterson, MIT: player experience from battles and catches, ported in `scripts/player_xp.js` from the source in the git-ignored `java_playerxp/` (github.com/chudders1231/PlayerXP). Its repository has no LICENSE file; the MIT notice ships as the behavior pack's `PLAYER_XP_LICENSE.txt`.
 - https://pokemondb.net/sprites/
     - [Spawn Egg] Item textures
 - https://learn.microsoft.com/en-us/minecraft/creator/documents/gettingstarted?view=minecraft-bedrock-stable&tabs=Windows10#installing-extensions
@@ -823,6 +849,7 @@ that entity (`/execute as @e[...] run scriptevent ...`). Most log to the server 
 | `cobblemon:fof_config [list \| <key> [value] \| reset [key]]` | shows or changes Fight or Flight's settings (see Fight or Flight) |
 | `cobblemon:raid use\|battle\|state` | as a player: uses the nearest raid crystal, starts a battle with their raid's boss, or logs their raid (boss, pool, players, the arena slot) |
 | `cobblemon:capture_xp_config [list \| <key> [value] \| reset [key]]` | shows or changes Capture XP's settings (see Capture XP) |
+| `cobblemon:player_xp_config [list \| <key> [value] \| reset [key]]` | shows or changes PlayerXP's settings (see PlayerXP) |
 | `cobblemon:pc_take_test <species> <ball>` | as a player: removes test catches of that species and ball from their PC |
 | `cobblemon:trade_test [species ...]` | as a player: puts a scripted trader in front of them that accepts any trade |
 | `cobblemon:starter [reset]` | opens the starter screen; `reset` lets the player choose again |

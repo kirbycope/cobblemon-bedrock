@@ -9130,17 +9130,12 @@ def add_safe_pastures():
     print(f"SafePastures: {count} species.")
 
 
-def create_safe_pastures_license():
-    if not os.path.exists(f"{safePasturesSource}/README.md"):
-        subprocess.run(["git", "clone", "-q", SAFE_PASTURES_REPO, safePasturesSource], check=True)
-        subprocess.run(["git", "-C", safePasturesSource, "checkout", "-q", SAFE_PASTURES_COMMIT], check=True)
-    with open(f"{behaviorPack}/SAFE_PASTURES_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
-        file.write("scripts/safe_pastures.js in this behavior pack, with the pastured Pokemon's damage sensor port.py writes, is a\n"
-                   "modified version of Cobblemon: SafePastures by chadlymasterson, ported from Java to Bedrock at the mod's\n"
-                   "default settings. Official source: https://modrinth.com/mod/cobblemon-safepastures (code at commit\n"
-                   f"{SAFE_PASTURES_COMMIT} of {SAFE_PASTURES_REPO}). It is not the official mod. The mod is published\n"
-                   "under the MIT License:\n\n"
-                   "MIT License\n\nCopyright (c) chadlymasterson\n\n"
+def write_mit_notice(name, preamble, holder):
+    """A ported mod's notice in the behavior pack, for a mod published as MIT whose repository carries no LICENSE file:
+    what was ported and from where, then the MIT text with its author as the copyright holder."""
+    with open(f"{behaviorPack}/{name}", "w", encoding="utf-8", newline="\n") as file:
+        file.write(preamble + "\nIt is not the official mod. The mod is published under the MIT License:\n\n"
+                   f"MIT License\n\nCopyright (c) {holder}\n\n"
                    "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated\n"
                    "documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation\n"
                    "the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to\n"
@@ -9152,6 +9147,36 @@ def create_safe_pastures_license():
                    "AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,\n"
                    "TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n"
                    "SOFTWARE.\n")
+
+
+def create_safe_pastures_license():
+    if not os.path.exists(f"{safePasturesSource}/README.md"):
+        subprocess.run(["git", "clone", "-q", SAFE_PASTURES_REPO, safePasturesSource], check=True)
+        subprocess.run(["git", "-C", safePasturesSource, "checkout", "-q", SAFE_PASTURES_COMMIT], check=True)
+    write_mit_notice("SAFE_PASTURES_LICENSE.txt",
+                     "scripts/safe_pastures.js in this behavior pack, with the pastured Pokemon's damage sensor port.py writes, is a\n"
+                     "modified version of Cobblemon: SafePastures by chadlymasterson, ported from Java to Bedrock at the mod's\n"
+                     "default settings. Official source: https://modrinth.com/mod/cobblemon-safepastures (code at commit\n"
+                     f"{SAFE_PASTURES_COMMIT} of {SAFE_PASTURES_REPO}).", "chadlymasterson")
+
+
+# Cobblemon: PlayerXP by chadlymasterson (https://modrinth.com/mod/cobblemon-playerxp): the player earns vanilla
+# experience from battles and catches, all script (scripts/player_xp.js). Read from its source cloned into the
+# git-ignored java_playerxp/. Published as MIT (Modrinth); the repository has no LICENSE file.
+PLAYER_XP_REPO = "https://github.com/chudders1231/PlayerXP"
+PLAYER_XP_COMMIT = "a4f8132"   # 1.21.1, Cobblemon 1.8.0
+playerXpSource = f"{pwd}/java_playerxp"
+
+
+def create_player_xp_license():
+    if not os.path.exists(f"{playerXpSource}/README.md"):
+        subprocess.run(["git", "clone", "-q", PLAYER_XP_REPO, playerXpSource], check=True)
+        subprocess.run(["git", "-C", playerXpSource, "checkout", "-q", PLAYER_XP_COMMIT], check=True)
+    write_mit_notice("PLAYER_XP_LICENSE.txt",
+                     "scripts/player_xp.js in this behavior pack, with its hooks in scripts/main.js, is a modified version of\n"
+                     "Cobblemon: PlayerXP by chadlymasterson, ported from Java to Bedrock's scripting API at the mod's default\n"
+                     "settings. Official source: https://modrinth.com/mod/cobblemon-playerxp (code at commit\n"
+                     f"{PLAYER_XP_COMMIT} of {PLAYER_XP_REPO}).", "chadlymasterson")
 
 
 def rd_terrain(keys):
@@ -19715,6 +19740,7 @@ def main():
     create_raid_dens()
     create_capture_xp()
     create_safe_pastures_license()
+    create_player_xp_license()
     create_battle_data()
     create_block_sounds()   # after the blocks and sounds, whose ids it pairs
     create_move_fx()   # after the client entities and particles, whose clips and ids it keeps

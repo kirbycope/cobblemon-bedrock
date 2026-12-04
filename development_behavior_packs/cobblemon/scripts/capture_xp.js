@@ -15,11 +15,11 @@
 // The settings are the mod's config (and Tim Core's forceExpAll), kept as a world property of the changes:
 // "/scriptevent cobblemon:capture_xp_config" lists what was changed, "<setting>" shows one, "<setting> <value>" sets it,
 // "reset [setting]" puts one or all back.
-import { world } from "@minecraft/server";
+import { makeSettings } from "./settings.js";
 
 export const EXPERIENCE_SHARE_MULTIPLIER = 0.5;   // Cobblemon's config.experienceShareMultiplier
 
-export const SETTINGS = {
+const config = makeSettings("Capture XP", "cobblemon:capture_xp_config", {
     inBattleExpAll: false,
     inBattleExpMultiplier: 1.0,
     inBattleGrantEvs: false,
@@ -29,9 +29,9 @@ export const SETTINGS = {
     outOfBattleGrantEvs: false,
     outOfBattleAwardExperienceToFaintedPokemon: false,
     forceExpAll: false,   // Tim Core's
-};
-const DEFAULTS = { ...SETTINGS };
-const CONFIG = "cobblemon:capture_xp_config";
+});
+export const SETTINGS = config.values;
+export const { parse: parseSetting, apply: applySettings, load: loadSettings, configure } = config;
 
 // Who is paid for a catch, and at what share. `members` is the catcher's party in order (the caught Pokemon left out),
 // each { key, alive, faced, expShare }; `faced` only matters in battle. Returns [{ key, share, scale, evs }]: `share` is
@@ -50,40 +50,4 @@ export function recipients(members, inBattle, s = SETTINGS) {
     if (!first) return [];
     return able.filter((m) => expAll || m === first || m.expShare)
         .map((m) => ({ key: m.key, share: m === first ? 1 : EXPERIENCE_SHARE_MULTIPLIER, scale: s.outOfBattleExpMultiplier, evs }));
-}
-
-export function parseSetting(key, text) {
-    if (!Object.prototype.hasOwnProperty.call(DEFAULTS, key)) throw new Error(`there is no setting "${key}"`);
-    const def = DEFAULTS[key], t = String(text ?? "").trim();
-    if (typeof def === "boolean") { if (!/^(true|false)$/i.test(t)) throw new Error(`${key} takes true or false`); return /^true$/i.test(t); }
-    const n = Number(t);
-    if (t === "" || !Number.isFinite(n)) throw new Error(`${key} takes a number`);
-    return n;
-}
-export function applySettings(changes) {
-    Object.assign(SETTINGS, DEFAULTS);
-    for (const [k, v] of Object.entries(changes ?? {})) if (Object.prototype.hasOwnProperty.call(DEFAULTS, k)) SETTINGS[k] = v;
-}
-function savedChanges() { try { return JSON.parse(world.getDynamicProperty(CONFIG) ?? "{}"); } catch (err) { return {}; } }
-export function loadSettings() { applySettings(savedChanges()); }
-export function configure(message, changes = savedChanges(), save = (c) => world.setDynamicProperty(CONFIG, JSON.stringify(c))) {
-    const [key, ...rest] = String(message ?? "").trim().split(/\s+/).filter(Boolean);
-    const has = (k) => Object.prototype.hasOwnProperty.call(DEFAULTS, k);
-    if (!key || key === "list") {
-        const keys = Object.keys(changes);
-        return keys.length ? `Capture XP settings changed: ${keys.map((k) => `${k}=${changes[k]}`).join(", ")}` : "Capture XP: every setting is at its default.";
-    }
-    if (key === "reset") {
-        if (rest[0]) { if (!has(rest[0])) return `Capture XP: there is no setting "${rest[0]}".`; delete changes[rest[0]]; }
-        else for (const k of Object.keys(changes)) delete changes[k];
-        save(changes); applySettings(changes);
-        return rest[0] ? `Capture XP: ${rest[0]} is back to ${DEFAULTS[rest[0]]}.` : "Capture XP: every setting is back to its default.";
-    }
-    if (!has(key)) return `Capture XP: there is no setting "${key}".`;
-    if (!rest.length) return `Capture XP: ${key} is ${SETTINGS[key]} (default ${DEFAULTS[key]}).`;
-    let value;
-    try { value = parseSetting(key, rest.join(" ")); } catch (err) { return `Capture XP: ${err.message}.`; }
-    if (value === DEFAULTS[key]) delete changes[key]; else changes[key] = value;
-    save(changes); applySettings(changes);
-    return `Capture XP: ${key} is now ${value}.`;
 }

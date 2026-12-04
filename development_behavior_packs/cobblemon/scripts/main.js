@@ -41,6 +41,7 @@ import * as fof from "./fight_or_flight.js";
 import * as raid from "./raid_dens.js";
 import * as captureXp from "./capture_xp.js";
 import { startSafePastures } from "./safe_pastures.js";
+import * as playerXp from "./player_xp.js";
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -2550,6 +2551,7 @@ function endBattle(battle, text) {
     if (battle.side === 1) battle = battle.mirror;   // a battle between players, ended from the second player's side
     raid.raidBattleEnded(battle);   // a raider out of the battle loses a life (raid_dens.js)
     payCobbleDollars(battle);   // before the experience, which empties the list of foes knocked out
+    payPlayerXp(battle);   // the same
     payBattleExperience(battle);   // PokemonBattle.end: the experience and EVs for the foes knocked out, now that it is over
     battles.delete(battle.player.id);
     battleRules.endSpectating(battle);
@@ -4968,6 +4970,26 @@ function payCobbleDollars(battle) {
     if (!levels.length) return;
     real.cobbleDollarsPaid = true;
     cobbleDollars.payForBattle(real.player, levels, npc);
+}
+// PlayerXP's BATTLE_VICTORY (player_xp.js): each winning player is paid for the levels of the losing side's Pokemon added
+// up, the foes knocked out once their team is wiped. A wild battle or a trainer's is won by its one player; a battle
+// between players by the side the other's wipe names, and nobody when both are out. A wild Pokemon caught in battle is
+// a victory too (WinInstruction's wasWildCapture)
+function payPlayerXp(battle) {
+    const real = realBattle(battle);
+    if (real.playerXpPaid) return;
+    const npc = !!(real.trainer || real.gym), pvp = !!real.pvp, wins = new Map();
+    for (const p of real.pendingExp ?? []) {
+        if (!real.wipedSides?.has(p.loser) || (pvp && real.wipedSides.has(p.winners))) continue;
+        const w = (pvp ? p.winners : real)?.player;
+        if (!w?.isValid) continue;
+        (wins.get(w) ?? wins.set(w, []).get(w)).push(p.foe?.level ?? 0);
+    }
+    if (!wins.size && real.captured && !npc && !pvp && real.player?.isValid) wins.set(real.player, [real.foe?.level ?? 0]);
+    if (!wins.size) return;
+    real.playerXpPaid = true;
+    if (!playerXp.paysVictory(npc || pvp)) return;
+    for (const [w, levels] of wins) playerXp.handleXP(w, playerXp.victoryLevels(levels));
 }
 function payBattleExperience(battle) {
     creditDefeats(battle);   // before the experience, which empties the list of foes knocked out
@@ -7393,6 +7415,11 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         if (verb === "move") console.warn(`[cobblemon] fof switch ${fof.switchMove(source, name)}`);
         if (verb === "status") console.warn(`[cobblemon] fof status ${fof.useStatusMove(source, undefined)}`);
         console.warn(`[cobblemon] fof ${fof.describe(source)}`);
+    } else if (event.id === "cobblemon:player_xp_config") {
+        // PlayerXP's settings: "/scriptevent cobblemon:player_xp_config [setting [value] | reset [setting]]"
+        const said = playerXp.configure(event.message);
+        try { source?.sendMessage?.(said); } catch (e) { }
+        console.warn(`[cobblemon] ${said}`);
     } else if (event.id === "cobblemon:capture_xp_config") {
         // Capture XP's settings: "/scriptevent cobblemon:capture_xp_config [setting [value] | reset [setting]]"
         const said = captureXp.configure(event.message);
@@ -15348,9 +15375,11 @@ function caught(ball, pos, player, pokemon, ballId, gone) {
             const battle = captureBattles.get(pokemon.id);
             captureBattles.delete(pokemon.id);
             const paying = captureXpFor(player, pokemon, battle);   // what it was and who faced it, before it is the player's
+            const level = prop(pokemon, LEVEL) ?? fighter(pokemon)?.level ?? 1;   // the same: one sent to the PC leaves the world
             keepCaught(player, pokemon, ballId, battle?.foe);   // first, so the battle's end does not heal it as a wild one
             if (battle) battle.captured = true;   // a win for CobbleDollars (payCobbleDollars)
             payCaptureXp(player, pokemon, battle, paying);
+            playerXp.handleXP(player, level);   // PlayerXP's POKEMON_CAPTURED
             if (battle && battles.has(battle.player.id)) endBattle(battle);
         }
         gone();
@@ -16622,7 +16651,8 @@ fof.initFightOrFlight({ POKEMON, MOVES, TYPES, prop, LEVEL, OWNER, FAINTED, MOVE
     forcePvp: (a, b) => { if (!a?.isValid || !b?.isValid || a.id === b.id || battles.has(a.id) || battles.has(b.id)) return false; startPvp(a, b); return battles.has(a.id); } });
 fof.start();
 system.run(() => { try { captureXp.loadSettings(); } catch (err) { } });
-startSafePastures();   // SafePastures: a pastured Pokemon takes no damage (safe_pastures.js)   // Capture XP's saved settings
+startSafePastures();   // SafePastures: a pastured Pokemon takes no damage (safe_pastures.js)
+playerXp.startPlayerXp();   // PlayerXP: the player earns experience from battles and catches (player_xp.js)   // Capture XP's saved settings
 // scripts/raid_dens.js: Cobblemon Raid Dens, its crystals, raids in the reserved arena, rewards, pouches, cheers and shards
 raid.initRaidDens({ POKEMON, MOVES, BALLS, TMS, TM_SPECIES, MOVESET, prop, setProp, speciesNamed, formInfo, fighter, applyProps, recordFor, addRecord, register,
     consumeHand, findParty, realBattle, syncHealth, say, endBattle, foeTurn, startBattle, restoreBattle: restore, battles, earn: (p, n) => cobbleDollars.earn(p, n),
