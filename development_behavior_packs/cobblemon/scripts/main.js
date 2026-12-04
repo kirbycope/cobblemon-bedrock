@@ -39,6 +39,7 @@ import * as riding from "./riding.js";
 import { DEFENDERS, PREDATORS } from "./defenders.js";
 import * as fof from "./fight_or_flight.js";
 import * as raid from "./raid_dens.js";
+import * as captureXp from "./capture_xp.js";
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -4849,13 +4850,13 @@ function offerLevelEvolutions(player) {
 // StandardExperienceCalculator: (base x foe level / 5) x participation x ((2 foe level + 10) / (foe level + level + 10))^2.5
 // + 1, then 1.5 for a Pokemon from another trainer, the Lucky Egg's 1.5, 1.2 with a level evolution ready, 1.2 at 220
 // friendship or more, and experienceMultiplier's 2. Participation is 1 for a Pokemon that faced the foe and the Exp.
-// Share's 0.5 for one that did not
-function battleExperience(battle, f, foe, participation = 1) {
+// Share's 0.5 for one that did not. `scale` multiplies the result (Capture XP's outOfBattleExpMultiplier)
+function battleExperience(battle, f, foe, participation = 1, scale = 1) {
     const L = foe.level, term = ((foe.info.baseExp || 50) * L) / 5 * participation * Math.pow((2 * L + 10) / (L + f.level + 10), 2.5) + 1;
     const ot = prop(f.entity, OT), nonOt = ot && ot !== battle.player.name ? 1.5 : 1, egg = held(f) === "lucky_egg" ? 1.5 : 1;
     let evo = 1;
     try { if (readyEvolutions(f.entity, battle.player, true).some((e) => e.req.some((r) => r.t === "level"))) evo = 1.2; } catch (e) { }   // the server's queue, Everstone or not
-    return Math.max(1, Math.round(term * nonOt * egg * evo * (friendshipOf(f.entity) >= 220 ? 1.2 : 1) * 2));
+    return Math.max(1, Math.round(term * nonOt * egg * evo * (friendshipOf(f.entity) >= 220 ? 1.2 : 1) * 2 * scale));
 }
 // Fight or Flight's experience and EVs for a wild Pokemon that died after this one hurt it (fight_or_flight.js payYield):
 // FOFExpCalculator over the count that hurt it, the EVs of its yield (a power item adding 8 to its stat), then the
@@ -7391,6 +7392,11 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         if (verb === "move") console.warn(`[cobblemon] fof switch ${fof.switchMove(source, name)}`);
         if (verb === "status") console.warn(`[cobblemon] fof status ${fof.useStatusMove(source, undefined)}`);
         console.warn(`[cobblemon] fof ${fof.describe(source)}`);
+    } else if (event.id === "cobblemon:capture_xp_config") {
+        // Capture XP's settings: "/scriptevent cobblemon:capture_xp_config [setting [value] | reset [setting]]"
+        const said = captureXp.configure(event.message);
+        try { source?.sendMessage?.(said); } catch (e) { }
+        console.warn(`[cobblemon] ${said}`);
     } else if (event.id === "cobblemon:fof_config") {
         // Fight or Flight's settings: "/scriptevent cobblemon:fof_config [setting [value] | reset [setting]]"
         const said = fof.configure(event.message);
@@ -15340,12 +15346,52 @@ function caught(ball, pos, player, pokemon, ballId, gone) {
             setProp(pokemon, "cobblemon:honey_drenched", undefined); setProp(pokemon, SNACK_CRUMBED, undefined);
             const battle = captureBattles.get(pokemon.id);
             captureBattles.delete(pokemon.id);
+            const paying = captureXpFor(player, pokemon, battle);   // what it was and who faced it, before it is the player's
             keepCaught(player, pokemon, ballId, battle?.foe);   // first, so the battle's end does not heal it as a wild one
             if (battle) battle.captured = true;   // a win for CobbleDollars (payCobbleDollars)
+            payCaptureXp(player, pokemon, battle, paying);
             if (battle && battles.has(battle.player.id)) endBattle(battle);
         }
         gone();
     }, BALLS[ballId]?.ancient ? 36 : 20);
+}
+
+// Capture XP (capture_xp.js): a catch pays the party experience as a defeat would. In battle (CaptureInBattleHandler) it is
+// the battle's own foe and those that faced it are paid; a player in a battle who catches something else gets nothing,
+// as the in-battle handler finds no such Pokemon in the battle. Out of battle (CaptureOutOfBattleHandler) the lead is
+// paid. Worked out before the caught Pokemon becomes the player's, since that changes who it is
+function captureXpFor(player, pokemon, battle) {
+    const inBattle = !!battle || battles.has(player.id);
+    if (inBattle && (!battle || realBattle(battle).foe?.entity?.id !== pokemon.id)) return null;
+    const foe = inBattle ? realBattle(battle).foe : fighter(pokemon);
+    if (!foe) return null;
+    return { inBattle, foe, faced: inBattle ? new Set(facedBy(battle, foe)) : new Set() };
+}
+function payCaptureXp(player, pokemon, battle, paying) {
+    if (!paying || !player.isValid) return;
+    const view = paying.inBattle ? battle : { player, log: [] };
+    const members = [];
+    for (const e of summaryParty(player)) {
+        if (!e?.isValid || e.id === pokemon.id) continue;
+        const live = paying.inBattle ? allActives(realBattle(battle)).find((f) => f?.entity?.id === e.id) : undefined;
+        const f = live ?? fighter(e);
+        if (!f || f.clone) continue;
+        members.push({ key: e.id, f, alive: !prop(e, FAINTED) && f.hp > 0, faced: paying.faced.has(memberKey(e)), expShare: held(f) === "exp_share" });
+    }
+    const byKey = new Map(members.map((m) => [m.key, m]));
+    for (const r of captureXp.recipients(members, paying.inBattle)) {
+        const f = byKey.get(r.key).f;
+        try {
+            if (r.evs) {
+                // Cobblemon's evYieldCalculator: the caught Pokemon's EV yield, a power item adding 8 to its own stat
+                for (const [stat, n] of Object.entries(paying.foe.info.evYield ?? {})) addEvs(f.entity, stat, n);
+                if (POWER_ITEMS[held(f)]) addEvs(f.entity, POWER_ITEMS[held(f)], 8);
+            }
+            if (!(r.share > 0) || !(r.scale > 0)) continue;   // a multiplier of 0 pays nothing (experience > 0)
+            gainExperience(view, f, null, battleExperience(view, f, paying.foe, r.share, r.scale));
+        } catch (err) { console.warn(`[cobblemon] capture experience not paid: ${err}`); }
+    }
+    if (!paying.inBattle) offerLevelEvolutions(player);
 }
 
 // A caught Pokemon becomes the player's, as Cobblemon's party.add does, and joins the party in its ball; with six
@@ -16574,6 +16620,7 @@ fof.initFightOrFlight({ POKEMON, MOVES, TYPES, prop, LEVEL, OWNER, FAINTED, MOVE
     },
     forcePvp: (a, b) => { if (!a?.isValid || !b?.isValid || a.id === b.id || battles.has(a.id) || battles.has(b.id)) return false; startPvp(a, b); return battles.has(a.id); } });
 fof.start();
+system.run(() => { try { captureXp.loadSettings(); } catch (err) { } });   // Capture XP's saved settings
 // scripts/raid_dens.js: Cobblemon Raid Dens, its crystals, raids in the reserved arena, rewards, pouches, cheers and shards
 raid.initRaidDens({ POKEMON, MOVES, BALLS, TMS, TM_SPECIES, MOVESET, prop, setProp, speciesNamed, formInfo, fighter, applyProps, recordFor, addRecord, register,
     consumeHand, findParty, realBattle, syncHealth, say, endBattle, foeTurn, startBattle, restoreBattle: restore, battles, earn: (p, n) => cobbleDollars.earn(p, n),

@@ -9077,6 +9077,27 @@ def create_raid_dens():
     print(f"Raid Dens: {len(bosses)} bosses, {len(tags)} tags, {len(dens)} den.")
 
 
+CAPTURE_XP_REPO = "https://github.com/timinc-cobble/cobblemon-capture-xp"
+CAPTURE_XP_COMMIT = "879af888f6859558800190a2fac7c6f4cec9a08f"   # 1.3.0 for Cobblemon 1.8.4, 27 Oct 2026
+captureXpSource = f"{pwd}/java_capturexp"
+
+
+def create_capture_xp():
+    """CAPTURE_XP_LICENSE.txt: Capture XP is all script (scripts/capture_xp.js and its hooks in main.js), with its config
+    as world settings, so the mod's source is read for the notice and nothing is generated from it."""
+    print("Creating Capture XP...")
+    if not os.path.exists(f"{captureXpSource}/LICENSE"):
+        subprocess.run(["git", "clone", "-q", CAPTURE_XP_REPO, captureXpSource], check=True)
+        subprocess.run(["git", "-C", captureXpSource, "checkout", "-q", CAPTURE_XP_COMMIT], check=True)
+    with open(f"{captureXpSource}/LICENSE", encoding="utf-8") as file: licence = file.read()
+    with open(f"{behaviorPack}/CAPTURE_XP_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+        file.write("scripts/capture_xp.js in this behavior pack, with its hooks in scripts/main.js, is a modified version of\n"
+                   "Cobblemon Capture XP by timinc (Timothy Metcalfe), ported from Java to Bedrock's scripting API at the mod's\n"
+                   "default settings. Official source: https://modrinth.com/mod/cobblemon-capture-xp (code at commit\n"
+                   f"{CAPTURE_XP_COMMIT} of {CAPTURE_XP_REPO}).\n"
+                   "It is not the official mod, and that part of this add-on is published under the licence below.\n\n" + licence)
+
+
 def rd_terrain(keys):
     """Adds these terrain textures to terrain_texture.json as it stands (port.py's own run writes it again later)."""
     path = f"{resourcePack}/textures/terrain_texture.json"
@@ -19635,6 +19656,7 @@ def main():
     create_pasture_loot_license()
     create_fight_or_flight()
     create_raid_dens()
+    create_capture_xp()
     create_battle_data()
     create_block_sounds()   # after the blocks and sounds, whose ids it pairs
     create_move_fx()   # after the client entities and particles, whose clips and ids it keeps

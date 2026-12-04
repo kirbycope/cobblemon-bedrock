@@ -364,6 +364,28 @@ the raid (see Testing commands), and `node tools/battle_test/run.mjs raid_dens` 
 rolls, the boss moves, the shared pool across two battles, lives, the win, the pouch loot, the shards, the charm and the
 generated blocks, items, recipes and particles.
 
+## Capture XP
+Catching a Pokemon pays the party experience as defeating it would, from a port of
+[Cobblemon Capture XP](https://modrinth.com/mod/cobblemon-capture-xp) by timinc (Timothy Metcalfe) at its default
+settings (`scripts/capture_xp.js` and its hooks in `scripts/main.js`; a modified version of that mod under its MIT
+licence, which ships as `CAPTURE_XP_LICENSE.txt` in the behavior pack).
+
+- **In battle**, the Pokemon that faced the one caught get the experience a win against it would give, and any Pokemon
+  holding an Exp. Share half of it. A player in a battle who catches some other Pokemon gets nothing for it, as in the
+  mod.
+- **Out of battle**, the lead (the first party Pokemon able to battle) gets it, and any Exp. Share holder half.
+- The amount is Cobblemon's own experience formula, with its bonuses (another trainer's Pokemon, the Lucky Egg, a level
+  evolution ready, high friendship), its level-ups, new moves and evolutions, and the gym challenge's level cap.
+- **Settings.** The mod's config is a world setting here: `/scriptevent cobblemon:capture_xp_config list` shows what has
+  been changed, `cobblemon:capture_xp_config <key>` shows one setting and its default, `cobblemon:capture_xp_config
+  <key> <value>` sets it, and `cobblemon:capture_xp_config reset [key]` puts one or all back. The keys are the mod's
+  (`inBattleExpMultiplier`, `outOfBattleGrantEvs`, `inBattleAwardExperienceToFaintedPokemon` and the rest), with Tim
+  Core's `forceExpAll`: the Exp. All settings only take effect with it on, since Tim Core's Exp. All item tag is empty
+  and the port has no such item. EVs from catches and experience for fainted Pokemon are off by default, as in the mod.
+
+`node tools/battle_test/run.mjs capture_xp` checks who is paid in and out of battle, the amount against the mod's
+formula, a catch end to end, the settings and the hooks.
+
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
 (it is over GitHub's 100 MB limit for a file in the repository, so it is git-ignored). Pushing a
@@ -432,6 +454,8 @@ python tools/check_block_permutations.py            # the total and the heaviest
     - CobbleDollars by Harmex, version 2.0.0 Beta-6.1 (All Rights Reserved): the money, the Cobble Merchant, its shop, bank and commands, re-implemented in `scripts/cobbledollars.js` from the mod's decompiled source; its default shop and bank, the merchant's profession texture and the money box texture are read from its jar in the git-ignored `java_cobbledollars/`. Credited in the behavior pack's `COBBLEDOLLARS_CREDITS.txt`.
 - https://modrinth.com/mod/cobblemonraiddens
     - Cobblemon Raid Dens by necro50n3, MIT: raid dens, raids, their items, loot, den structure and particles, ported in `scripts/raid_dens.js` from the source in the git-ignored `java_raiddens/` (github.com/necro50n3/cobblemon-raiddens), with its textures. Its MIT notice ships as the behavior pack's `RAID_DENS_LICENSE.txt`.
+- https://modrinth.com/mod/cobblemon-capture-xp
+    - Cobblemon Capture XP by timinc (Timothy Metcalfe), MIT: experience for catches, ported in `scripts/capture_xp.js` from the source in the git-ignored `java_capturexp/` (github.com/timinc-cobble/cobblemon-capture-xp). Its MIT notice ships as the behavior pack's `CAPTURE_XP_LICENSE.txt`.
 - https://pokemondb.net/sprites/
     - [Spawn Egg] Item textures
 - https://learn.microsoft.com/en-us/minecraft/creator/documents/gettingstarted?view=minecraft-bedrock-stable&tabs=Windows10#installing-extensions
@@ -778,6 +802,7 @@ that entity (`/execute as @e[...] run scriptevent ...`). Most log to the server 
 | `cobblemon:fof [provoke <player> \| target <type> \| move <move> \| status]` | as a Pokemon: logs Fight or Flight's view of it (aggression, attack mode, move, command, anger); `provoke` has that player provoke it as a failed capture does, `target` turns it on the nearest entity of that type within 16 blocks, `move` switches its move as the Poke Staff does, `status` uses its status move. As any other entity it logs its health |
 | `cobblemon:fof_config [list \| <key> [value] \| reset [key]]` | shows or changes Fight or Flight's settings (see Fight or Flight) |
 | `cobblemon:raid use\|battle\|state` | as a player: uses the nearest raid crystal, starts a battle with their raid's boss, or logs their raid (boss, pool, players, the arena slot) |
+| `cobblemon:capture_xp_config [list \| <key> [value] \| reset [key]]` | shows or changes Capture XP's settings (see Capture XP) |
 | `cobblemon:pc_take_test <species> <ball>` | as a player: removes test catches of that species and ball from their PC |
 | `cobblemon:trade_test [species ...]` | as a player: puts a scripted trader in front of them that accepts any trade |
 | `cobblemon:starter [reset]` | opens the starter screen; `reset` lets the player choose again |
