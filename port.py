@@ -582,7 +582,7 @@ BEDROCK_FOODS = ["minecraft:apple", "minecraft:appleEnchanted", "minecraft:baked
                  "minecraft:potato", "minecraft:pufferfish", "minecraft:pumpkin_pie", "minecraft:rabbit", "minecraft:rabbit_stew", "minecraft:rotten_flesh",
                  "minecraft:salmon", "minecraft:spider_eye", "minecraft:suspicious_stew"]
 WILD_AI_GROUPS = ["cobblemon:panics", "cobblemon:fleeing", "cobblemon:retaliates", "cobblemon:herd_follower", "cobblemon:picks_up_items",
-                  "cobblemon:alpha_retaliates", "cobblemon:wary"]
+                  "cobblemon:alpha_retaliates", "cobblemon:wary", "cobblemon:fof_fleeing"]
 
 
 def combat_flags(species):
@@ -703,7 +703,7 @@ def mirror_wild(node, groups):
     for verb in ("add", "remove"):
         names = node.get(verb, {}).get("component_groups", [])
         if "cobblemon:wild" not in names: continue
-        mine = [g for g in WILD_AI_GROUPS if g in groups and (verb == "remove" or g not in ("cobblemon:herd_follower", "cobblemon:fleeing", "cobblemon:alpha_retaliates", "cobblemon:wary"))]
+        mine = [g for g in WILD_AI_GROUPS if g in groups and (verb == "remove" or g not in ("cobblemon:herd_follower", "cobblemon:fleeing", "cobblemon:alpha_retaliates", "cobblemon:wary", "cobblemon:fof_fleeing"))]
         node[verb]["component_groups"] = [n for n in names if n not in WILD_AI_GROUPS] + mine
     for key in ("sequence", "randomize"):
         if key in node: mirror_wild(node[key], groups)
@@ -739,20 +739,15 @@ def add_wild_behaviours():
         # the species family, which a herd's followers find their leader by
         family = components.setdefault("minecraft:type_family", {"family": ["mob", "pokemon"]})["family"]
         family[:] = [f for f in family if not f.startswith("species_")] + [f"species_{species_key(species)}"]
-        panics, retaliates = combat_flags(species)
-        if panics:
-            groups.update(panic_groups())
-            # hurt by an entity while wild (the panics group is there): flee it
-            sensor["triggers"].append({"on_damage": {"filters": {"all_of": [
-                {"test": "has_component", "subject": "self", "value": "minecraft:behavior.panic"},
-                {"any_of": [{"test": "is_family", "subject": "damager", "value": "player"}, {"test": "is_family", "subject": "damager", "value": "mob"}]}]},
-                "event": "cobblemon:flee", "target": "self"}, "deals_damage": "yes" if word else True})
-            events["cobblemon:flee"] = {"add": {"component_groups": ["cobblemon:fleeing"]}}
-            events["cobblemon:calm"] = {"remove": {"component_groups": ["cobblemon:fleeing"]}}
-            counts["panics"] += 1
-        if retaliates:
-            groups.update(retaliate_group())
-            counts["retaliates"] += 1
+        # Fight or Flight (scripts/fight_or_flight.js) decides each wild Pokemon's fight or flight itself, in place of the
+        # species' willFlee and willDefendSelf (force_enable_defend_self, force_enable_flee): the script drives a fight,
+        # and a Pokemon that runs takes cobblemon:fof_fleeing, so neither panics nor retaliates is written any more
+        retaliates = False
+        events.pop("cobblemon:alpha_retaliate", None)
+        groups.update(fof_flee_group())
+        events["cobblemon:fof_flee"] = {"add": {"component_groups": ["cobblemon:fof_fleeing"]}}
+        events["cobblemon:fof_calm"] = {"remove": {"component_groups": ["cobblemon:fof_fleeing"]}}
+        counts["flees by Fight or Flight"] += 1
         leaders = herd_leaders(species, keys)
         if leaders:
             groups.update(herd_group(leaders, keys))
@@ -761,10 +756,9 @@ def add_wild_behaviours():
         if pickup:
             groups.update(pickup)
             counts["picks up items"] += 1
-        # an alpha retaliates whatever its species does (pokemon_non_party.json: will_defend_self || is_alpha), in a group
-        # of its own that scripts/main.js's makeAlpha turns on, taking the panic away
-        groups.update(alpha_retaliate_group())
-        events["cobblemon:alpha_retaliate"] = {"add": {"component_groups": ["cobblemon:alpha_retaliates"]}, "remove": {"component_groups": ["cobblemon:panics", "cobblemon:fleeing"]}}
+        # an alpha is always aggressive under Fight or Flight (alpha_always_aggressive), which the script plays out; makeAlpha's
+        # cobblemon:alpha_retaliate only takes a run away
+        events["cobblemon:alpha_retaliate"] = {"remove": {"component_groups": ["cobblemon:fof_fleeing"]}}
         # PokemonBrain.onCaptureFailed: one that breaks out of a ball out of battle avoids its thrower for 5 to 20 seconds
         groups.update(wary_group())
         events["cobblemon:wary"] = {"add": {"component_groups": ["cobblemon:wary"]}}
@@ -786,13 +780,13 @@ def add_wild_behaviours():
         # in battle it follows nobody and looks at no player (the battling activity: look_at_targeted_battle_pokemon);
         # the script turns both sides to face each other, and gives the following back to a Pokemon not told to stay
         events["cobblemon:battle_start"] = {"add": {"component_groups": ["cobblemon:in_battle"]},
-                                            "remove": {"component_groups": ["cobblemon:following", "cobblemon:alpha_retaliates"] + (["cobblemon:retaliates"] if retaliates else [])}}
+                                            "remove": {"component_groups": ["cobblemon:following", "cobblemon:fof_fleeing"]}}
         looks = ((species.get("behaviour") or {}).get("moving") or {}).get("canLook", True)
         events["cobblemon:battle_end"] = {"sequence": [{"remove": {"component_groups": ["cobblemon:in_battle"]}}]
                                           + ([{"add": {"component_groups": ["cobblemon:looks_around"]}}] if looks else []) + ([{
             "filters": {"all_of": [{"test": "has_component", "subject": "self", "value": "minecraft:despawn"},
                                    {"test": "is_family", "subject": "self", "operator": "!=", "value": "owned"}]},
-            "add": {"component_groups": ["cobblemon:retaliates"]}}] if retaliates else []) + [ALPHA_BATTLE_END]}
+            "add": {"component_groups": ["cobblemon:retaliates"]}}] if retaliates else [])}
         # looks_around (pokemon_core.json, for moving.canLook, true unless said): look_at_entities at see_distance 15, at any
         # living entity, held by look_at_target for 80 to 160 ticks, every time nothing else is being looked at (look_around)
         components.pop("minecraft:behavior.look_at_player", None)
@@ -817,6 +811,19 @@ def alpha_retaliate_group():
 ALPHA_BATTLE_END = {"filters": {"all_of": [{"test": "has_component", "subject": "self", "value": "minecraft:despawn"},
                                            {"test": "bool_property", "subject": "self", "domain": "cobblemon:alpha", "value": True}]},
                     "add": {"component_groups": ["cobblemon:alpha_retaliates"]}}
+
+
+def fof_flee_group():
+    """cobblemon:fof_fleeing (Fight or Flight's panic activity, BehaviourConfigurationContextMixin.addPanicActivity): a wild
+    Pokemon that runs (scripts/fight_or_flight.js) walks away from players to 9 blocks (SetWalkTargetAwayFrom at 0.7 times
+    calculateExtraSpeed, here its least, 1.3) for avoidDurationTicks 600 (FOFFleeFromAttackerTask), any player standing for
+    the one it runs from, as avoid_mob_type knows no single entity."""
+    speed = round(0.7 * 1.3 / WANDER_SPEED, 2)
+    return {"cobblemon:fof_fleeing": {
+        "minecraft:behavior.avoid_mob_type": {"priority": 1, "max_dist": 9, "max_flee": 9, "entity_types": [
+            {"filters": {"test": "is_family", "subject": "other", "value": "player"}, "max_dist": 9, "max_flee": 9,
+             "walk_speed_multiplier": speed, "sprint_speed_multiplier": speed}]},
+        "minecraft:timer": {"time": 30, "looping": False, "time_down_event": {"event": "cobblemon:fof_calm", "target": "self"}}}}
 
 
 def wary_group():
@@ -8738,6 +8745,97 @@ def create_pasture_loot_license():
                    f"overrides or commands. Official source: https://modrinth.com/mod/cobblemon-pasture-loot (code at commit\n"
                    f"{PASTURE_LOOT_COMMIT} of https://github.com/dremixam/CobblemonPastureLoot). It is not the official mod, and\n"
                    "that part of this add-on is published under the licence below.\n\n" + licence)
+
+
+# Cobblemon Fight or Flight Reborn (https://modrinth.com/mod/cobblemon-fight-or-flight-reborn), LyquidQrystal's
+# continuation of rufia's Cobblemon Fight or Flight: scripts/fight_or_flight.js ports its wild Pokemon fighting back or
+# fleeing and its out-of-battle attacks, at the mod's default settings, read from its source cloned into the git-ignored
+# java_fightorflight/. The mod is published as MIT (Modrinth, fabric.mod.json, neoforge.mods.toml); the repository's
+# LICENSE file still holds Architectury's template notice, so FIGHT_OR_FLIGHT_LICENSE.txt carries the MIT text.
+FIGHT_OR_FLIGHT_REPO = "https://github.com/LyquidQrystal/fightorflight.git"
+FIGHT_OR_FLIGHT_COMMIT = "2517894"   # 0.11.4, 4 Dec 2026
+fightOrFlightSource = f"{pwd}/java_fightorflight"
+FOF_JAVA = f"{fightOrFlightSource}/common/src/main/java/me/rufia/fightorflight"
+FOF_DATA = f"{fightOrFlightSource}/common/src/main/resources/data/fightorflight"
+
+
+def fof_config(path):
+    """A Cloth Config model's fields at their defaults: `public <type> name = value;`, booleans, numbers and string arrays."""
+    with open(path, encoding="utf-8") as file: text = re.sub(r"//[^\n]*", "", file.read())
+    out = {}
+    for kind, name, value in re.findall(r"public\s+(boolean|int|float|double|String\[\])\s+(\w+)\s*=\s*(.*?);", text, re.S):
+        if kind == "boolean": out[name] = value.strip() == "true"
+        elif kind == "String[]": out[name] = re.findall(r'"([^"]*)"', value)
+        else: out[name] = float(value.strip().rstrip("fFdD"))
+    return out
+
+
+def create_fight_or_flight():
+    """scripts/fight_or_flight_data.js: the mod's common and move settings at their defaults (FightOrFlightCommonConfigModel,
+    FightOrFlightMoveConfigModel), the move effects of data/fightorflight/fof_move_data (each move's status, stat and misc
+    effects, by trigger) and the non-Pokemon types of fof_type_data; and FIGHT_OR_FLIGHT_LICENSE.txt."""
+    if not os.path.exists(f"{FOF_JAVA}/config/FightOrFlightCommonConfigModel.java"):
+        subprocess.run(["git", "clone", "-q", FIGHT_OR_FLIGHT_REPO, fightOrFlightSource], check=True)
+        subprocess.run(["git", "-C", fightOrFlightSource, "checkout", "-q", FIGHT_OR_FLIGHT_COMMIT], check=True)
+    common = fof_config(f"{FOF_JAVA}/config/FightOrFlightCommonConfigModel.java")
+    moves = fof_config(f"{FOF_JAVA}/config/FightOrFlightMoveConfigModel.java")
+    effects = collections.defaultdict(list)
+    for path in sorted(glob.glob(f"{FOF_DATA}/fof_move_data/*/*.json")):
+        with open(path, encoding="utf-8") as file: data = json.load(file)
+        effect = {"kind": data["type"], "target": data["target"], "trigger": data["triggerEvent"], "chance": data["chance"],
+                  "sheer": data.get("canActivateSheerForce", False), "name": data["name"]}
+        if "stage" in data: effect["stage"] = data["stage"]
+        for move in data.get("move_list", []): effects[move].append(effect)
+    types = []
+    for path in sorted(glob.glob(f"{FOF_DATA}/fof_type_data/*.json")):
+        with open(path, encoding="utf-8") as file: data = json.load(file)
+        types.append({"ids": data.get("id", []), "tags": data.get("entityTypeTag", []), "types": [t.lower() for t in data.get("attachedElementalType", [])],
+                      "weak": [t.lower() for t in data.get("weakness", [])], "resist": [t.lower() for t in data.get("resistance", [])],
+                      "immune": [t.lower() for t in data.get("immune", [])]})
+    with open(f"{scriptsBedrock}/fight_or_flight_data.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// generated by port.py (create_fight_or_flight) from Cobblemon Fight or Flight Reborn " + FIGHT_OR_FLIGHT_COMMIT + "\n")
+        file.write("export const FOF = " + json.dumps(common, separators=(",", ":")) + ";\n")
+        file.write("export const FOF_MOVES = " + json.dumps(moves, separators=(",", ":")) + ";\n")
+        file.write("export const FOF_MOVE_EFFECTS = " + json.dumps(effects, separators=(",", ":"), sort_keys=True) + ";\n")
+        file.write("export const FOF_TYPE_DATA = " + json.dumps(types, separators=(",", ":")) + ";\n")
+    # Psychic's particle: Java's PORTAL is the generic sprite tinted purple; Bedrock's portal particles fly off along a
+    # direction of their own, which drew a Psychic beam as a streak going somewhere else, so the port draws its own
+    os.makedirs(f"{resourcePack}/particles/fight_or_flight", exist_ok=True)
+    portal = {"format_version": "1.10.0", "particle_effect": {
+        "description": {"identifier": "cobblemon:fof_psychic", "basic_render_parameters": {"material": "particles_alpha", "texture": "textures/particle/particles"}},
+        "components": {
+            "minecraft:emitter_rate_instant": {"num_particles": 1},
+            "minecraft:emitter_lifetime_once": {"active_time": 0.05},
+            "minecraft:emitter_shape_point": {},
+            "minecraft:particle_lifetime_expression": {"max_lifetime": "0.4 + math.random(0, 0.3)"},
+            "minecraft:particle_initial_speed": 0,
+            "minecraft:particle_motion_dynamic": {"linear_acceleration": [0, 0.4, 0]},
+            "minecraft:particle_appearance_billboard": {"size": [0.09, 0.09], "facing_camera_mode": "rotate_xyz",
+                "uv": {"texture_width": 128, "texture_height": 128, "flipbook": {"base_UV": [56, 0], "size_UV": [8, 8], "step_UV": [-8, 0],
+                       "frames_per_second": 12, "max_frame": 8, "stretch_to_lifetime": True}}},
+            "minecraft:particle_appearance_tinting": {"color": [0.8, 0.35, 0.95, 1]}}}}
+    with open(f"{resourcePack}/particles/fight_or_flight/psychic.particle.json", "w", encoding="utf-8", newline="\n") as file:
+        file.write(json.dumps(portal, indent=2) + "\n")
+    with open(f"{behaviorPack}/FIGHT_OR_FLIGHT_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+        file.write("scripts/fight_or_flight.js in this behavior pack is a modified version of Cobblemon Fight or Flight Reborn by\n"
+                   "LyquidQrystal, itself a continuation of Cobblemon Fight or Flight by rufia, ported from Java to Bedrock's\n"
+                   "scripting API at the mod's default settings, without its settings file, items or commands. Official source:\n"
+                   "https://modrinth.com/mod/cobblemon-fight-or-flight-reborn (code at commit " + FIGHT_OR_FLIGHT_COMMIT + " of\n"
+                   "https://github.com/LyquidQrystal/fightorflight). It is not the official mod. The mod is published under the\n"
+                   "MIT License:\n\n"
+                   "MIT License\n\nCopyright (c) 2023 rufia\nCopyright (c) LyquidQrystal\n\n"
+                   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated\n"
+                   "documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation\n"
+                   "the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to\n"
+                   "permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\n"
+                   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of\n"
+                   "the Software.\n\n"
+                   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO\n"
+                   "THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n"
+                   "AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,\n"
+                   "TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n"
+                   "SOFTWARE.\n")
+    print(f"Fight or Flight: {len(common)} settings, {len(moves)} move settings, effects for {len(effects)} moves, {len(types)} entity types.")
 
 
 def create_cobbledollars():
@@ -19120,6 +19218,7 @@ def main():
     create_gyms()   # after the furniture and the structures' folders
     create_cobbledollars()   # after every item is written, and the entity folders
     create_pasture_loot_license()
+    create_fight_or_flight()
     create_battle_data()
     create_block_sounds()   # after the blocks and sounds, whose ids it pairs
     create_move_fx()   # after the client entities and particles, whose clips and ids it keeps

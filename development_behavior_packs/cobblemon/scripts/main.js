@@ -37,6 +37,7 @@ import { FEATURE_BARS } from "./features.js";
 import { RIDES } from "./rides.js";
 import * as riding from "./riding.js";
 import { DEFENDERS, PREDATORS } from "./defenders.js";
+import * as fof from "./fight_or_flight.js";
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -7339,6 +7340,14 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         try { for (const id of source.getDynamicPropertyIds()) props[id] = source.getDynamicProperty(id); } catch (e) { }
         let shown; try { shown = source.getProperty("cobblemon:intrinsic"); } catch (e) { }
         console.warn(`[cobblemon] ${source.typeId} variant ${variantOf(source)} intrinsic ${shown} ${JSON.stringify(props).slice(0, 600)}`);
+    } else if (event.id === "cobblemon:fof") {
+        // testing: "/execute as <pokemon> run scriptevent cobblemon:fof" logs Fight or Flight's view of it: its aggression,
+        // attack mode and move, and whom it is angry at
+        // with "provoke <player>" it is first provoked by that player, as a failed capture does
+        if (!POKEMON[source?.typeId]) return;
+        const [verb, name] = event.message.trim().split(/\s+/);
+        if (verb === "provoke") { const p = world.getPlayers({ name }).at(0); if (p) fof.provoke(source, p); }
+        console.warn(`[cobblemon] fof ${fof.describe(source)}`);
     } else if (event.id === "cobblemon:biome") {
         // testing: "/execute as <player> run scriptevent cobblemon:biome" logs the biome the wallpaper unlocks read there
         let id = "?";
@@ -9590,24 +9599,21 @@ system.runInterval(() => {
         let owned = [];
         try { owned = world.getDimension(dim).getEntities({ families: ["owned"] }); } catch (e) { continue; }
         for (const e of owned) {
-            if (prop(e, FAINTED) || !DEFENDERS_SET.has(e.typeId)) continue;
+            if (prop(e, FAINTED)) continue;
             let foe;
             if (prop(e, PASTURE_AT)) {
-                if (!prop(e, CONFLICT)) continue;
+                if (!prop(e, CONFLICT) || !DEFENDERS_SET.has(e.typeId)) continue;
                 const [, pos] = String(prop(e, PASTURE_AT)).split("|"), home = (pos ?? "").split(",").map(Number);
                 let foes = [];
                 try { foes = e.dimension.getEntities({ families: ["monster"], excludeTypes: NOT_ATTACKED, location: e.location, maxDistance: 16 }); } catch (err) { continue; }
                 const near = (a) => (home.length === 3 ? Math.hypot(a.location.x - home[0], a.location.z - home[2]) <= 32 : true);
                 foe = foes.filter(near).sort((a, b) => dist(a, e) - dist(b, e))[0];
             } else {
-                // with its trainer, out of battle: the mob that last hurt them
-                let inBattle = false;
-                try { inBattle = !!e.getProperty("cobblemon:battle"); } catch (err) { }
+                // with its trainer, out of battle (Fight or Flight, which has every species defend): what hurt it, the
+                // mob that last hurt its trainer, or what its trainer last hurt
                 const hit = ownerAttacker.get(prop(e, OWNER));
-                if (inBattle || !hit) continue;
-                const attacker = world.getEntity(hit.id);
-                if (!isAlive(attacker)) { ownerAttacker.delete(prop(e, OWNER)); continue; }
-                if (defendsAgainst(e, attacker)) foe = attacker;
+                if (hit && !isAlive(world.getEntity(hit.id))) ownerAttacker.delete(prop(e, OWNER));
+                foe = fof.ownedFoe(e, hit?.id);
             }
             if (foe) chaseAndStrike(e, foe);
         }
@@ -9631,18 +9637,9 @@ function meleeDamage(e) {
     const info = { ...species, ...(species.variants?.[variant] ?? {}) };
     return attackDamage(statsOf(e, info, prop(e, LEVEL) ?? info.level).atk);
 }
-// a step toward the foe, turned to face it, and within reach a strike once a second for its attack damage
-function chaseAndStrike(e, foe) {
-    const d = dist(foe, e);
-    if (d > 1.8) {
-        const k = Math.min(0.45, d - 1.5) / d;
-        try { e.tryTeleport({ x: e.location.x + (foe.location.x - e.location.x) * k, y: e.location.y, z: e.location.z + (foe.location.z - e.location.z) * k },
-                            { facingLocation: foe.location, checkForBlocks: true, keepVelocity: true }); } catch (err) { }
-    } else if (system.currentTick - (lastStrike.get(e.id) ?? -99) >= 20) {
-        lastStrike.set(e.id, system.currentTick);
-        try { foe.applyDamage(meleeDamage(e), { cause: EntityDamageCause.entityAttack, damagingEntity: e }); } catch (err) { }
-    }
-}
+// a Pokemon fighting out of battle (defending, pastured, hunting) moves and strikes as Fight or Flight has it
+// (scripts/fight_or_flight.js engage): melee or a shot by its first move, Fight or Flight's damage and timing
+function chaseAndStrike(e, foe) { fof.engage(e, foe); }
 // HateEntityTaskConfig (Cobblemon 1.8.3, Zangoose against Seviper and Seviper against Zangoose): out of battle, a
 // Pokemon takes the nearest Pokemon it hates within its range as its attack target, always at chance 1 and otherwise on
 // that chance each check, and goes for it (move_to_attack_target, melee_attack) until the target is gone, out of range
@@ -15182,6 +15179,8 @@ function startCapture(player, projectileId, pokemon, hit, velocity, battle) {
     const refusal = battleRules.captureRefusal({ name: POKEMON[pokemon.typeId]?.name ?? "Pokemon", wild: !!wild, inBattle, capturing: capturing.has(pokemon.id), asked: !!battle,
         mine: mine ? { foe: mine.foe?.entity?.id === pokemon.id, minimised: !!mine.minimised, trainer: !!mine.trainer, doubles: !!mine.doubles } : null });
     if (refusal) { try { player.sendMessage(`§c${refusal}`); } catch (e) { } dropBall(dim, ballId, hit, player); if (battle) system.runTimeout(() => foeTurn(battle), 20); return; }
+    // Fight or Flight: a wild Pokemon fighting someone out of battle cannot be caught; the ball drops
+    if (!battle && !inBattle && fof.refusesBall(pokemon)) { dropBall(dim, ballId, hit, player); return; }
     if (!battle && mine?.foe?.entity?.id === pokemon.id) { restore(mine); battle = mine; }
     capturing.add(pokemon.id);
     if (battle) captureBattles.set(pokemon.id, battle);
@@ -15258,7 +15257,7 @@ function land(ball, pos, player, pokemon, ballId, gone) {
         system.runTimeout(() => {
             if (!ball.isValid || !pokemon.isValid) { gone(); return; }
             if (roll.caught) caught(ball, pos, player, pokemon, ballId, gone);
-            else brokeFree(ball, pos, pokemon, ballId, gone);
+            else brokeFree(ball, pos, pokemon, ballId, gone, player);
         }, (hops ? 45 : 20) + first * 25);
         return;
     }
@@ -15269,7 +15268,7 @@ function land(ball, pos, player, pokemon, ballId, gone) {
             if (i < first) { ballState(ball, "shake"); return; }
             if (i - first < roll.shakes) { shake++; try { ball.setProperty("cobblemon:shake", shake); } catch (e) { } return; }
             if (roll.caught) caught(ball, pos, player, pokemon, ballId, gone);
-            else brokeFree(ball, pos, pokemon, ballId, gone);
+            else brokeFree(ball, pos, pokemon, ballId, gone, player);
         }, 20 + i * 25);
     }
 }
@@ -15433,7 +15432,7 @@ system.runInterval(() => {
     }
 }, 20);
 function breakFreeWakes(pokemon) { if (prop(pokemon, OWNER) === undefined && statusOf(pokemon) === "slp") setProp(pokemon, STATUS, undefined); }
-function brokeFree(ball, pos, pokemon, ballId, gone) {
+function brokeFree(ball, pos, pokemon, ballId, gone, player) {
     ballState(ball, "break");
     const dim = ball.dimension;
     try { pokemon.teleport(pos); } catch (e) { }
@@ -15452,8 +15451,12 @@ function brokeFree(ball, pos, pokemon, ballId, gone) {
             freeze(pokemon, false);
             // EmptyPokeBallEntity.breakFree: out of battle it loses the Sleep status (its drowsiness and nap stay, as
             // WakeUpTask only runs once POKEMON_DROWSY is gone). PokemonBrain.onCaptureFailed's avoid_target does
-            // nothing in 1.8.4 (no behaviour moves a Pokemon into the avoid activity), so cobblemon:wary is not sent
+            // nothing in 1.8.4 (no behaviour moves a Pokemon into the avoid activity), so cobblemon:wary is not sent;
+            // Fight or Flight counts the failed capture as provocation instead (EmptyPokeBallEntityMixin.breakFree)
             breakFreeWakes(pokemon);
+            // a tick on: freeze's cobblemon:battle = false only reads back once the tick ends, and provoke skips a
+            // Pokemon still marked as battling
+            system.runTimeout(() => { if (player?.isValid && pokemon.isValid) fof.provoke(pokemon, player); }, 1);
         }
     }, 2);
     system.runTimeout(() => { try { if (ball.isValid) ball.remove(); } catch (e) { } }, 24);
@@ -16500,6 +16503,10 @@ initPastureLoot({ prop, friendshipOf, formInfo, variantOf, getDrops, filterPasse
 system.runInterval(tickPastureLoot, 20);
 // scripts/mega.js: Mega Showdown's Mega Evolution in battle
 initMega({ say, itemName, changeForm, realBattle, memberKey, entryAbility, POKEMON });
+fof.initFightOrFlight({ POKEMON, MOVES, TYPES, prop, LEVEL, OWNER, FAINTED, MOVESET, statsOf, formInfo, movesAt, effectiveNature, isAlpha, isShiny, sizeCategory,
+    aspectsOf: (e) => { const form = VARIANT_FORMS[e.typeId]?.[e.getComponent?.("minecraft:variant")?.value ?? 0]; return form ? [form] : []; },
+    inBattle: (player) => battles.has(player.id) });
+fof.start();
 initDynamax({ say, itemName, changeForm, realBattle, POKEMON, MOVES, syncHealth, prop, setProp, boost, inflict, confuse, attract, setWeather, setTerrain,
     sideOf, hurt, opponentsOf, livingIn, trap, held, HAZARDS, nicknameOf });
 // the item behaviours module's hold on this file's helpers (item_behaviours.js: regional foods, Aprijuice party select)
