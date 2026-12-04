@@ -91,3 +91,15 @@ const column = (solidAt) => ({ getBlock: ({ y }) => ({ isAir: y !== solidAt }) }
 check("it steps where the ground is one to three blocks down, or onto water", F.groundBelow(column(63), { x: 0, y: 64, z: 0 }) && F.groundBelow(column(60), { x: 0, y: 64, z: 0 }));
 check("it does not step over a drop deeper than that", !F.groundBelow(column(50), { x: 0, y: 64, z: 0 }));
 check("an unloaded chunk does not stop it", F.groundBelow({ getBlock: () => undefined }, { x: 0, y: 64, z: 0 }));
+
+// modifyElementalTypeByAbility and multiplierFromTypeChangingAbility
+const withAbility = (a) => { store.set("cobblemon:ability", a); return rattata; };
+check("Pixilate makes a Normal move Fairy at 1.2 times the power", F.moveType(withAbility("pixilate"), mv("tackle")) === "fairy" && F.typeChangePower(rattata, mv("tackle")) === 1.2, D.MOVES.tackle.type);
+check("an -ate ability leaves a move of another type alone", F.moveType(withAbility("galvanize"), mv("flamethrower")) === "fire" && F.typeChangePower(rattata, mv("flamethrower")) === 1);
+check("Liquid Voice makes a sound move Water, Normalize every move Normal (1.2 on one that was not)",
+    F.moveType(withAbility("liquidvoice"), mv("hypervoice")) === "water" && F.moveType(withAbility("normalize"), mv("flamethrower")) === "normal" && F.typeChangePower(rattata, mv("flamethrower")) === 1.2);
+check("with no move it is the Pokemon's own first type", F.moveType(withAbility("pixilate"), null) === "normal");
+const plainDamage = F.damage(withAbility("runaway"), { typeId: "minecraft:zombie", isValid: true, location: { x: 0, y: 64, z: 0 }, getComponent: () => undefined, matches: () => false, getEffects: () => [] }, mv("tackle"), false);
+const aerilate = F.damage(withAbility("aerilate"), { typeId: "minecraft:zombie", isValid: true, location: { x: 0, y: 64, z: 0 }, getComponent: () => undefined, matches: () => false, getEffects: () => [] }, mv("tackle"), false);
+check("Aerilate's Tackle loses Normal STAB but gains 1.2 times the power", aerilate < plainDamage && aerilate > 0, `${aerilate} vs ${plainDamage}`);
+store.delete("cobblemon:ability");

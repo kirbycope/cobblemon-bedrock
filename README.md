@@ -254,12 +254,13 @@ version of that mod under its MIT licence, which ships as `FIGHT_OR_FLIGHT_LICEN
 - **Moves and range.** A party Pokemon fights with its first move: a physical one in melee, a special one as a shot of
   its type's particles (a beam, sound or magic move lands at once), a status move not at all. Wild alphas use their first
   move too, and shoot when their Special Attack is the higher; other wild Pokemon strike in melee. A move's effects come
-  with it: burns, poison, slowness, recoil, draining, a charge turn and the rest.
+  with it: burns, poison, slowness, recoil, draining, a charge turn and the rest. Normalize, Liquid Voice and the -ate
+  abilities (Pixilate, Aerilate, Refrigerate, Galvanize) change a move's type, and the -ate ones add a fifth to its power.
 - **Party Pokemon** go for what hurt them, what hurt their trainer, and what their trainer last hit, never a player,
   another player's Pokemon, a villager or a wild shiny.
 - A fighting Pokemon does not walk off a ledge it could not climb back up, and a battle takes its anger away.
 - **Not carried:** the mod's settings file, items (the Poke Staff and the rest) and commands, wild alphas switching
-  moves, its health curve, ability triggers, area moves, and the -ate abilities changing a move's type. For testing,
+  moves, its health curve, ability triggers and area moves. For testing,
   `/execute as <pokemon> run scriptevent cobblemon:fof` logs its aggression, attack mode and anger, and `cobblemon:fof
   provoke <player>` provokes it first as a failed capture does. `node tools/battle_test/run.mjs fight_or_flight` checks
   the terms, the damage, the type stages, the timing and the ledge check.

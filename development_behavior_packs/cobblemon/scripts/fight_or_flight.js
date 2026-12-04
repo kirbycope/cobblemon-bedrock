@@ -301,11 +301,31 @@ export function damageFormula({ attack, special, power, multiplier, boost, range
     const max = (ranged ? FOF.maximum_ranged_attack_damage : FOF.maximum_attack_damage) * own[1];
     return Math.min(max, Math.max(min, multiplier * (moveModifier * attackModifier + boost)));
 }
+// PokemonAttackEffect.modifyElementalTypeByAbility: the type a move is treated as everywhere (damage, STAB, type
+// effectiveness, particles, effects). Normalize makes every move Normal, Liquid Voice a sound move Water, and the -ate
+// abilities a Normal move their type
+const ATE = { refrigerate: "ice", galvanize: "electric", pixilate: "fairy", aerilate: "flying", dragonize: "dragon" };
+export function moveType(e, move) {
+    if (!move) return types(e)[0];
+    const a = ability(e);
+    if (a === "normalize") return "normal";
+    if (a === "liquidvoice" && MV.sound_based_moves.has(move.id)) return "water";
+    if (move.type === "normal" && ATE[a]) return ATE[a];
+    return move.type;
+}
+// multiplierFromTypeChangingAbility: 1.2 times the power for an -ate ability's Normal move, and, as the mod has it, for
+// Normalize on a move that was not Normal already
+export function typeChangePower(e, move) {
+    if (!move) return 1;
+    const a = ability(e);
+    if (move.type !== "normal") return a === "normalize" ? 1.2 : 1;
+    return ATE[a] ? 1.2 : 1;
+}
 export function damage(e, target, move, ranged) {
     const stats = statsFor(e), mine = owned(e);
     const special = move ? isSpecial(move) : ranged;   // a plain wild strike uses Attack, a plain wild shot Special Attack
-    const power = move ? move.power ?? 0 : FOF_MOVES.base_power;
-    const type = move ? move.type : null;
+    const power = move ? (move.power ?? 0) * typeChangePower(e, move) : FOF_MOVES.base_power;
+    const type = move ? moveType(e, move) : null;
     if (move && move.category === "Status") return 0;
     const attackType = type ?? types(e)[0];
     const stab = type && types(e).includes(type) ? (ability(e) === "adaptability" ? 2 : 1.5) : 1;
@@ -378,7 +398,7 @@ function postEffects(e, target, move, hurt, dealt) {
         const share = MV.recoil_moves_25damage.has(id) ? 4 : MV.recoil_moves_33damage.has(id) ? 3 : MV.recoil_moves_50damage.has(id) ? 2 : 0;
         if (share) hurtSelf(dealt / share * FOF_MOVES.recoil_damage_multiplier);
     }
-    if (canUseMove(e) && FOF.activate_move_effect && hurt && effectiveness(e, target, move.type) > FOF.no_effect_multiplier) for (const x of effectsOf(move, "on_hit")) applyEffect(e, target, x);
+    if (canUseMove(e) && FOF.activate_move_effect && hurt && effectiveness(e, target, moveType(e, move)) > FOF.no_effect_multiplier) for (const x of effectsOf(move, "on_hit")) applyEffect(e, target, x);
     if (held(e).endsWith("shell_bell") && ability(e) !== "sheerforce") heal(Math.max(1, dealt / 8));
 }
 
@@ -399,7 +419,7 @@ function knock(target, from) {
     catch (err) { try { target.applyKnockback(dx / len, dz / len, 0.5, 0.2); } catch (err2) { } }
 }
 function meleeHit(e, target, move) {
-    const type = move?.type ?? types(e)[0];
+    const type = moveType(e, move);
     const dealt = damage(e, target, move, false);
     puff(target.dimension, type, bodyCentre(target), move ? 10 : 6);
     let hurt = false;
@@ -415,7 +435,7 @@ function shoot(e, target, move) {
     const from = bodyCentre(e), to = bodyCentre(target);
     const len = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) || 1;
     const dir = { x: (to.x - from.x) / len, y: (to.y - from.y) / len, z: (to.z - from.z) / len };
-    const type = move?.type ?? types(e)[0];
+    const type = moveType(e, move);
     if (move && (MV.single_beam_moves.has(move.id) || MV.sound_based_moves.has(move.id) || MV.magic_attack_moves.has(move.id))) {
         // a beam, a sound or a magic attack lands at once (pokemonPerformRangedAttack's b5, b7, b8), drawn as a line
         for (let d = 0; d < len; d += 0.5) puff(e.dimension, type, { x: from.x + dir.x * d, y: from.y + dir.y * d, z: from.z + dir.z * d }, 1, 0.1);
@@ -502,7 +522,7 @@ export function engage(e, foe) {
     }
     // range: closer than ATTACK_RADIUS * 0.6 it stays put (move_to_attack_target's closeEnoughDistance), within 5 it backs off
     if (s.charging) {
-        if (now - s.charging.at < 13) { if (now - s.charging.at >= 7) puff(e.dimension, move?.type ?? types(e)[0], bodyCentre(e), 2); return; }
+        if (now - s.charging.at < 13) { if (now - s.charging.at >= 7) puff(e.dimension, moveType(e, move), bodyCentre(e), 2); return; }
         s.charging = null;
         if (isAlive(foe) && canSee(e, foe) && dist(e, foe) <= ATTACK_RADIUS) shoot(e, foe, move);
         return;
