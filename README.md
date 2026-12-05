@@ -603,6 +603,54 @@ size and the alpha moves are Cobblemon 1.8's, so the mod's own eyes, size and "w
 `node tools/battle_test/run.mjs alpha_project` checks the alpha list, the levels, the biome choice, the spawn roll and
 spot, the boosts, the herd, the despawn rule, the settings, the spawning of an alpha and its herd, and the pack.
 
+## Unchained and Counter
+Chains and streaks raise the odds of shinies, perfect IVs and hidden abilities, from a port of
+[Cobblemon Unchained](https://modrinth.com/mod/cobblemon-unchained) by timinc at its default settings, with the
+[Cobblemon Counter](https://modrinth.com/mod/cobblemon-counter) it builds on, in full, and the parts of timinc's Tim Core
+that Unchained uses (`scripts/unchained.js`, `scripts/counter.js` and their hooks in `scripts/main.js`; modified versions
+of those MIT mods, whose licences ship as `UNCHAINED_LICENSE.txt`, `COUNTER_LICENSE.txt` and `TIM_CORE_LICENSE.txt` in
+the behavior pack).
+
+- **Records.** Each player's count of the Pokemon they have captured, knocked out (a wild one fainting in their battle,
+  not a trainer's or a raid's), resurrected (a revived fossil handed over), fished up, hatched and drawn with a Poke
+  Snack, by species and form, and their streak of each: the species and form they have done that to that many times in
+  a row. Anything else starts the streak again at 1. The mod's form overrides count every Unown letter, Blade Aegislash
+  and the like as the species' Normal form.
+- **Chat.** Each record is told as "Knocked out a Pikachu (Count 12/Streak 5)".
+- **The Counter.** Crafted from a stone button, four stone and a redstone, as the mod's. Its lore shows its owner's
+  streaks (Streak Mode), as the mod's tooltip does; used on a Pokemon it shows that species and form's counts instead
+  (Count Mode), and used in the air it goes back.
+- **Boosters.** When one of the player's Pokemon would come to them (a wild spawn near them, an egg, a revived fossil, a
+  bite, a snack's draw, a capture), each of Unchained's 18 boosters for that context adds up the player's points for the
+  species and form and unlocks a boost at its thresholds, as the mod's defaults have them:
+  - hidden ability: a KO streak of the species (any one KO, then 99 points each) or a hatch or revival count gives a
+    boost of 1 out of 5 marbles, one time in five;
+  - perfect IVs: a capture streak of 5, 10, 20 and 30 (hatch and revival streaks for eggs and fossils) makes 1 to 4 of
+    its IVs 31;
+  - shiny: a KO streak of 100, 300 and 500 (75, 150, 300 for fishing; hatch and revival streaks for eggs and fossils)
+    adds 1 to 3 in 8,192 to the shiny odds.
+
+  A boost that lands is told ("Your hunt draws out a shiny Normal Pikachu!"). A Pokemon that already has its hidden
+  ability is given a common one when the hidden roll lands, as Cobblemon's changer does in Java. Activated habitats
+  boost the nearest player who is not in creative or spectator, unless `boostActivatedHabitatSpawns` is off.
+- **Reservations.** A booster with `lockToPlayer` on reserves what it boosted: another player's Poke Balls bounce off
+  it and their attacks do it no harm, and they are told "That Pikachu is reserved for someone else.".
+- **Command.** `/cobblemon:cobbled_counter <get|get_species|get_form|add|reduce|set> <player> <counter type> <count|streak>
+  [species] [form] [score]`, as the mod's `/cobbled_counter`. Anyone may get a score; operators may change one.
+- **Settings.** `/scriptevent cobblemon:counter_config` sets Counter's `ignoreFormFor`, `noBroadcastFor` (lists as JSON),
+  `minimumStreakForBroadcast` and `broadcastLocation` (`CHAT` or `ACTION_BAR`). `/scriptevent cobblemon:unchained_config`
+  sets `boostActivatedHabitatSpawns` and each booster, whole as JSON or one field at a time
+  (`shinySpawnBooster.thresholds {"50":1}`); a booster whose config is not valid is skipped and its reasons are logged.
+- **Not ported, or not the same.** A natural wild spawn boosts the nearest player within 128 blocks (Java knows which
+  player's spawner made it). Raid foes are not counted as KOs. The Counter's lore stands in for its tooltip. A hatch
+  is counted even when the hatched Pokemon cannot be added. The mod's overrides for Unown's "!" and "?" name forms
+  Cobblemon calls Exclamation and Question, so, as in Java, they do not match. The matcher's labels are only
+  legendary, mythical and ultra beast.
+
+`node tools/battle_test/run.mjs unchained` checks the records, streaks, overrides and scores, the chat line, the
+Counter's lines and commands, every booster kind with its points, rolls and messages, the matcher, the reservations,
+the object settings, the hooks and the pack.
+
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
 (it is over GitHub's 100 MB limit for a file in the repository, so it is git-ignored). Pushing a
@@ -687,6 +735,11 @@ python tools/check_block_permutations.py            # the total and the heaviest
     - Cobbreeding by Ludichat and Fuzuki, under their own licence (MIT with no use for training machine learning and no unmodified re-upload to monetized platforms): pasture breeding, eggs and hatching, the Mirror Herb, the neuter and breeding buttons, the egg texture and the pasture's egg model (by EikoBiko), ported in `scripts/cobbreeding.js` from the source in the git-ignored `java_cobbreeding/` (gitlab.com/ludichat/Cobbreeding). Its licence, whole, with a notice, ships as the behavior pack's `COBBREEDING_LICENSE.txt`.
 - https://modrinth.com/mod/cobblemon-alpha-project
     - Cobblemon Alpha Project by Cudzer, MIT on its Modrinth page: the alpha list, the timed spawner, the herds, the two alpha dens and the Alpha Spawner with its texture, ported in `scripts/alpha_project.js` from the source in the git-ignored `java_alphas/` (github.com/Cudzer/cobblemonalphas). The repository's own LICENSE.txt says "All rights reserved"; the notice, which carries the MIT text and says so, ships as the behavior pack's `ALPHA_PROJECT_LICENSE.txt`.
+- https://modrinth.com/mod/cobblemon-unchained
+    - Cobblemon Unchained by timinc (Timothy Metcalfe), MIT: the hidden ability, perfect IV and shiny boosters, ported in `scripts/unchained.js` from the source in the git-ignored `java_unchained/` (github.com/timinc-cobble/cobblemon-unchained). Its MIT licence, with a notice, ships as the behavior pack's `UNCHAINED_LICENSE.txt`.
+- https://modrinth.com/mod/cobblemon-counter
+    - Cobblemon Counter by timinc (Timothy Metcalfe), MIT: the records and streaks, the form overrides, the commands and the Counter with its texture, ported in `scripts/counter.js` from the source in the git-ignored `java_counter/` (github.com/timinc-cobble/cobblemon-counter). Its MIT licence, with a notice, ships as the behavior pack's `COUNTER_LICENSE.txt`.
+    - Tim Core by timinc, MIT: the Pokemon matcher and the reservations Unchained uses, from the git-ignored `java_timcore/` (github.com/timinc-cobble/cobblemon-tim-core). Its MIT licence ships as `TIM_CORE_LICENSE.txt`.
 - https://pokemondb.net/sprites/
     - [Spawn Egg] Item textures
 - https://learn.microsoft.com/en-us/minecraft/creator/documents/gettingstarted?view=minecraft-bedrock-stable&tabs=Windows10#installing-extensions
@@ -979,6 +1032,7 @@ aliases are commands of their own here: `pokegive`, `pokegiveother`, `pokespawn`
 | `pokesizer <player\|self> [Pokemon or Slot1 to Slot6] [size]`, `pokesizercheck <player\|self> <Pokemon or Slot1 to Slot6>` | Size Variations (`/cobblemon:pokesizer`, as the mod's `/pokesizer`): randomizes a party's sizes, or one member's, or sets one to a size; `pokesizercheck` is its `check`, telling the size |
 | `crd dens <boss\|tier\|random>`, `crd spawnboss <boss>`, `crd resetclears`, `crd refresh`, `crd forceclear`, `crd cycleraids`, `crd leave` | Raid Dens (`/cobblemon:crd`, as the mod's `/crd`): puts a raid crystal holding that boss (or one of that tier, or any) where it runs, spawns a raid boss to look at, resets the clears of the crystal nearby or rolls it a new boss, wins the raid the player is in, rolls every known den again, or leaves a raid |
 | `alphaspawn <pokemon\|random> <spawnHerd>` | Alpha Project (`/cobblemon:alphaspawn`, as the mod's `/alphaspawn`): an alpha of that species, or a random one, where you stand, with its herd or without |
+| `cobbled_counter <get\|get_species\|get_form\|add\|reduce\|set> <player> <counter type> <count\|streak> [species] [form] [score]` | Counter (`/cobblemon:cobbled_counter`, as the mod's `/cobbled_counter`): a player's capture, ko, resurrection, fish, hatch or snack count or streak, overall, for a species or a form; operators may add to, reduce or set one |
 | `hideparty` | hides or shows the party overlay, as Cobblemon's Hide Party key does (any player) |
 | `catchrate [toggle\|compare\|info]` | Catch Rate Display (any player): turns the catch rate panel off and on, prints the ranked ball comparison on the Pokemon looked at or battled, or prints the settings |
 | `spawnpokemonfrompool [amount]` (`forcespawn`), `checkspawn <bucket>` | spawns from the spawn pool about the player; lists what may spawn there |
@@ -1018,6 +1072,7 @@ that entity (`/execute as @e[...] run scriptevent ...`). Most log to the server 
 | `cobblemon:set_moves <move ...>` | as a Pokemon: sets its moves |
 | `cobblemon:set_status <status> [seconds]` | as a Pokemon: gives it psn, tox, par, brn, frz or slp |
 | `cobblemon:set_props {json}` | as a Pokemon: sets its dynamic properties from the object, for repairs |
+| `cobblemon:party_rec <slot> [json]` | as a player: logs the record of that party slot (from 0) while it is in its ball, or merges the JSON into it (`{"lv":13,"k":{"cobblemon:friendship":62}}`; a property set to null is removed), for repairs |
 | `cobblemon:add_mark <mark> [active]` | as a Pokemon: gives it a mark |
 | `cobblemon:inspect` | logs an entity's variant and dynamic properties |
 | `cobblemon:hp <type>` | logs the health of that entity type within 16 blocks |
@@ -1041,6 +1096,8 @@ that entity (`/execute as @e[...] run scriptevent ...`). Most log to the server 
 | `cobblemon:size_variations_config [list \| <key> [value] \| reset [key]]` | shows or changes Size Variations' settings (see Size Variations) |
 | `cobblemon:alpha_project_config [list \| <key> [value] \| reset [key]]` | shows or changes Alpha Project's settings (see Alpha Project) |
 | `cobblemon:alpha_project_spawn` | runs one of Alpha Project's timed spawn rounds now, its chance and spot as they fall |
+| `cobblemon:counter_config [list \| <key> [value] \| reset [key]]` | shows or changes Counter's settings (see Unchained and Counter) |
+| `cobblemon:unchained_config [list \| <key>[.<field>] [value] \| reset [key]]` | shows or changes Unchained's settings and boosters (see Unchained and Counter) |
 | `cobblemon:catch_rate_config [list \| <key> [value] \| reset [key]]` | shows or changes Catch Rate Display's settings (see Catch Rate Display) |
 | `cobblemon:pc_take_test <species> <ball>` | as a player: removes test catches of that species and ball from their PC |
 | `cobblemon:trade_test [species ...]` | as a player: puts a scripted trader in front of them that accepts any trade |
