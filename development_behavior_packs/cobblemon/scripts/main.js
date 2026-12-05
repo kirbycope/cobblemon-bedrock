@@ -46,6 +46,7 @@ import { startSafePastures } from "./safe_pastures.js";
 import * as playerXp from "./player_xp.js";
 import * as sizeVar from "./size_variations.js";
 import * as catchRate from "./catch_rate_display.js";
+import * as alphaProject from "./alpha_project.js";
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -7469,6 +7470,14 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         if (verb === "move") console.warn(`[cobblemon] fof switch ${fof.switchMove(source, name)}`);
         if (verb === "status") console.warn(`[cobblemon] fof status ${fof.useStatusMove(source, undefined)}`);
         console.warn(`[cobblemon] fof ${fof.describe(source)}`);
+    } else if (event.id === "cobblemon:alpha_project_config") {
+        // Alpha Project's settings: "/scriptevent cobblemon:alpha_project_config [setting [value] | reset [setting]]"
+        const said = alphaProject.configure(event.message);
+        try { source?.sendMessage?.(said); } catch (e) { }
+        console.warn(`[cobblemon] ${said}`);
+    } else if (event.id === "cobblemon:alpha_project_spawn") {
+        // a test hook: one timed spawn round now, as if the countdown had run out (the chance and the spot as they fall)
+        console.warn(`[cobblemon] Alpha Project spawn round: ${apAttemptSpawn() ? "spawned" : "nothing"}`);
     } else if (event.id === "cobblemon:size_variations_config") {
         // Size Variations' settings: "/scriptevent cobblemon:size_variations_config [setting [value] | reset [setting]]"
         const said = sizeVar.configure(event.message);
@@ -8787,7 +8796,8 @@ system.runInterval(() => {
         let near = [];
         try { near = player.dimension.getEntities({ families: ["pokemon"], location: player.location, maxDistance: 32 }); } catch (e) { continue; }
         for (const e of near) {
-            if (seen.has(e.id) || !isAlpha(e) || prop(e, OWNER) !== undefined || battleOf(e) || nearest(e)?.id !== player.id) continue;
+            // an Alpha Project alpha keeps the level its file gives it, and its tutor move with it
+            if (seen.has(e.id) || !isAlpha(e) || prop(e, OWNER) !== undefined || e.hasTag(alphaProject.TAG) || battleOf(e) || nearest(e)?.id !== player.id) continue;
             seen.add(e.id);
             if (alphaMatched.get(e.id) !== player.id) {
                 alphaMatched.set(e.id, player.id);
@@ -14693,6 +14703,16 @@ function registerCommands(registry) {
     // Size Variations' ChangeSizeCommand: /pokesizer <player|self> [Pokemon or Slot1 to Slot6] [size|check] (game
     // directors for both forms, as the mod's permissions default to level 2). A Bedrock parameter is a number or a word,
     // never either, so the size is a number here and its "check" is a command of its own, pokesizercheck
+    // Alpha Project's SpawnAlphaCommand: an alpha by its species, or "random" (a surface one), where the player stands
+    add("alphaspawn", "Alpha Project: spawns an alpha, with its herd or without, where you stand", [{ type: P.String, name: "pokemon" }, { type: P.Boolean, name: "spawnHerd" }], [], (origin, name, herd) => {
+        const player = commandPlayer(origin);
+        if (!player) return bad("Source player not found!");
+        const key = String(name).toLowerCase() === "random" ? alphaProject.randomAlpha() : alphaProject.alphaNamed(name);
+        if (!key) return bad("Alpha not found!");
+        const at = { x: Math.trunc(player.location.x), y: Math.trunc(player.location.y), z: Math.trunc(player.location.z) };
+        later(() => apSpawnAlpha(key, player.dimension, at, herd));
+        return ok();
+    });
     add("pokesizer", "Size Variations: randomizes a party's sizes, or one member's, or sets one to a size",
         [{ type: P.String, name: "player" }], [{ type: P.String, name: "member" }, { type: P.Float, name: "size" }],
         (origin, who, member, size) => pokesizer(origin, who, member, size === undefined ? undefined : String(size)));
@@ -14874,6 +14894,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRe
     // the Monitor on its own, the Disc Shelf's slots, the fossil machine's redstone and hoppers, the gilded chests'
     // hoppers and the healing machine's recall (block_logic.js), lent what they need of this file
     initBlockLogic({ findMachine, stateFor, machines, loadMachines, saveMachines, show, resultFor, FOSSILS, MOVES, TM_INDEX, learnTms, rollAlpha, variantOf, VARIANT_LOOKS, hopperAt, HOPPER_INTO, partyOf, recallMember, setProp, LEVEL, resizeVariation });
+    blockComponentRegistry.registerCustomComponent("cobblemon:alpha_spawner", { onTick({ block }) { apSpawnerTick(block); } });   // Alpha Project
     blockComponentRegistry.registerCustomComponent("cobblemon:jigsaw_start", { onTick({ block }) { growJigsaw(block); }, onRandomTick({ block }) { growJigsaw(block); } });
     blockComponentRegistry.registerCustomComponent("cobblemon:display_case", { onPlayerInteract({ block, player, face }) { if (player) useDisplayCase(block, player, face); } });
     // SaccharineSaplingBlock, a SaplingBlock: two steps to the tree, each one random tick in seven (three in seven
@@ -15214,6 +15235,12 @@ system.runInterval(() => {
             alive.add(e.id);
             if (!firstSeen.has(e.id)) firstSeen.set(e.id, now);
             const age = now - firstSeen.get(e.id);
+            if (e.hasTag(alphaProject.TAG) && prop(e, OWNER) === undefined) {   // Alpha Project's AlphaDespawner
+                let near = Infinity;
+                for (const p of players) near = Math.min(near, Math.hypot(p.location.x - e.location.x, p.location.y - e.location.y, p.location.z - e.location.z));
+                if (alphaProject.shouldDespawn(age, busy.has(e.id), near)) { try { e.remove(); } catch (err) { } }
+                continue;
+            }
             if (age < DESPAWN_MIN_AGE || busy.has(e.id) || prop(e, OWNER) !== undefined || e.hasTag("trainer_pokemon")) continue;
             try { if (e.getComponent("minecraft:rideable")?.getRiders().length) continue; } catch (err) { }
             let d = Infinity;
@@ -15675,6 +15702,8 @@ function caught(ball, pos, player, pokemon, ballId, gone) {
             try { pokemon.teleport(pos); } catch (e) { }
             player.sendMessage(`§aGotcha! ${name} was caught!`);
             if (isAlpha(pokemon)) unlockWallpaper(player, "pokemon_alpha");
+            // Alpha Project's retainAlphaStatus off: its alpha is one no more once caught, and keeps the Alpha Mark
+            if (!alphaProject.SETTINGS.retainAlphaStatus && pokemon.hasTag(alphaProject.TAG) && isAlpha(pokemon)) { setProp(pokemon, ALPHA, undefined); showScale(pokemon); }
             // callbacks/pokemon_captured/remove_aspects
             setProp(pokemon, "cobblemon:honey_drenched", undefined); setProp(pokemon, SNACK_CRUMBED, undefined);
             const battle = captureBattles.get(pokemon.id);
@@ -17161,6 +17190,7 @@ function cbToggleBreeding(block, player) {
 startSafePastures();   // SafePastures: a pastured Pokemon takes no damage (safe_pastures.js)
 playerXp.startPlayerXp();   // PlayerXP: the player earns experience from battles and catches (player_xp.js)
 system.run(() => { try { sizeVar.loadSettings(); } catch (err) { } });   // Size Variations' saved settings
+system.run(() => { try { alphaProject.loadSettings(); } catch (err) { } });   // Alpha Project's saved settings
 system.run(() => { try { catchRate.loadSettings(); } catch (err) { } });   // Catch Rate Display's saved settings
 // scripts/raid_dens.js: Cobblemon Raid Dens, its crystals, raids in the reserved arena, rewards, pouches, cheers and shards
 raid.initRaidDens({ POKEMON, MOVES, BALLS, TMS, TM_SPECIES, MOVESET, prop, setProp, speciesNamed, formInfo, fighter, applyProps, recordFor, addRecord, register,
@@ -17172,3 +17202,115 @@ initDynamax({ say, itemName, changeForm, realBattle, POKEMON, MOVES, syncHealth,
 // the item behaviours module's hold on this file's helpers (item_behaviours.js: regional foods, Aprijuice party select)
 registerItemBehaviours({ consumeHand, giveOrDrop, prop, setProp, statusOf, STATUS, OWNER, FAINTED, nicknameOf, partyOf, partyMember, stackSlot, useAprijuiceOn, RIDES,
     inBattle: (playerId) => battles.has(playerId) });
+
+// Alpha Project (alpha_project.js): its alphas, their herds, the timed spawner and the Alpha Spawner block
+// AlphaSpawner.spawnAlphaEntity: the alpha (AlphaGenerator.generate) at the spot, made one of Cobblemon's alphas, with
+// its boosts, then its herd there too. Both are tagged for the AlphaDespawner, and kept as a command's are (not a spawner's
+// spawn, so no spawn marks or size roll, and staying with doPokemonSpawning off). The alpha, or null for a species the port lacks
+function apSpawnAlpha(key, dim, at, withHerd) {
+    const a = alphaProject.ALPHAS[key];
+    if (!a?.t || !POKEMON[a.t]) { console.warn(`[cobblemon] Alpha Project: attempted to spawn an alpha with invalid species '${a?.s ?? key}'`); return null; }
+    const pos = { x: at.x + 0.5, y: at.y, z: at.z + 0.5 };
+    let alpha;
+    try { alpha = dim.spawnEntity(a.t, pos); alpha.addTag(alphaProject.TAG); alpha.addTag("cobblemon:commanded"); } catch (e) { return null; }
+    const draws = withHerd ? alphaProject.herdDraws(key) : [];
+    const herd = draws.map(([t]) => { try { const m = dim.spawnEntity(t, pos); m.addTag(alphaProject.TAG); m.addTag("cobblemon:commanded"); return m; } catch (e) { return null; } });
+    system.run(() => {
+        try {
+            if (!alpha.isValid) return;
+            applyProps(alpha, { level: alphaProject.alphaLevel(a.lv), shiny: alphaProject.shinyRoll() });
+            makeAlpha(alpha, true);
+            setProp(alpha, "cobblemon:ivs", JSON.stringify(alphaProject.maximizeIvs(ivsOf(alpha), alphaProject.SETTINGS.maximumBestIVs)));
+            let moves = [];
+            try { moves = JSON.parse(prop(alpha, MOVESET) ?? "[]"); } catch (e) { }
+            setProp(alpha, MOVESET, JSON.stringify(alphaProject.withTutorMove(moves, alpha.typeId)));
+            const hidden = alphaProject.hiddenAbility(formInfo(alpha.typeId, variantOf(alpha)).hidden);
+            if (hidden) setProp(alpha, "cobblemon:ability", hidden);
+        } catch (e) { console.warn(`[cobblemon] Alpha Project alpha: ${e}`); }
+        herd.forEach((m, n) => {
+            try {
+                if (!m?.isValid) return;
+                applyProps(m, { level: draws[n][1], shiny: alphaProject.shinyRoll() });
+                setProp(m, alphaProject.ALPHA_ID, alpha.id);
+                try { m.triggerEvent("cobblemon:herd_lead"); } catch (e) { }   // its own herd's following, Cobblemon's, off
+                m.triggerEvent("cobblemon:ap_herd_follow");
+            } catch (e) { }
+        });
+    });
+    return alpha;
+}
+// AlphaSpawner.doSpawnAttempt for one player: true once an alpha is spawned
+function apTrySpawn(player, playerCount) {
+    if (Math.random() > alphaProject.spawnChance(playerCount)) return false;
+    const dim = player.dimension, col = alphaProject.spawnColumn(player.location);
+    const { min, max } = dim.heightRange;
+    const isAir = (y) => { const b = dim.getBlock({ x: col.x, y, z: col.z }); if (!b) throw new Error("unloaded"); return b.isAir; };
+    let y, ground;
+    try {
+        y = alphaProject.settle(col.y, isAir, min, max - 1);
+        if (y === null) return false;
+        let g = y;
+        while (g >= min && isAir(g)) g--;
+        ground = dim.getBlock({ x: col.x, y: g, z: col.z })?.typeId;
+    } catch (e) { return false; }   // a chunk Bedrock has not loaded, which Java would have loaded to look
+    const at = { x: col.x, y, z: col.z };
+    if (!alphaProject.safeSpot(y, ground)) return false;
+    let biome, underground;
+    try { biome = dim.getBiome(at).id; } catch (e) { return false; }
+    try { underground = (dim.getTopmostBlock({ x: col.x, z: col.z })?.location.y ?? -Infinity) >= y; } catch (e) { underground = false; }   // !canSeeSky
+    const key = alphaProject.pickAlpha(biome, underground);
+    if (!key) return false;
+    apSpawnAlpha(key, dim, at, alphaProject.SETTINGS.doHerdSpawning);
+    if (alphaProject.SETTINGS.doSpawnAnnouncementMessage) world.sendMessage(alphaProject.announcement(at));
+    return true;
+}
+// AlphaSpawner.attemptSpawn: up to spawnAttempts tries
+function apAttemptSpawn() {
+    const players = world.getPlayers();
+    for (const player of alphaProject.attemptOrder(players)) { try { if (apTrySpawn(player, players.length)) return true; } catch (e) { } }
+    if (players.length) console.warn("[cobblemon] Alpha Project: Maximum spawn attempts reached. Skipping this alpha spawn");
+    return false;
+}
+// AlphaSpawner.tick: the countdown from secondsBetweenSpawns, from the server's start
+let apCountdown = null;
+system.runInterval(() => {
+    const ticks = alphaProject.SETTINGS.secondsBetweenSpawns * 20;
+    if (apCountdown === null) apCountdown = ticks;
+    if ((apCountdown -= 20) > 0) return;
+    apCountdown = ticks;
+    if (alphaProject.SETTINGS.doAlphaSpawning) apAttemptSpawn();
+}, 20);
+// HerdMemberFleeBehavior: a herd member runs while its alpha battles and stops once it does not; one in a battle itself,
+// or caught, does neither
+const apFleeing = new Set();
+system.runInterval(() => {
+    for (const id of ["overworld", "nether", "the_end"]) {
+        let members = [];
+        try { members = world.getDimension(id).getEntities({ tags: [alphaProject.TAG], families: ["pokemon"] }); } catch (e) { continue; }
+        for (const m of members) {
+            const alphaId = prop(m, alphaProject.ALPHA_ID);
+            if (!alphaId) continue;
+            let alpha;
+            try { alpha = world.getEntity(alphaId); } catch (e) { }
+            const flee = !!alpha?.isValid && !!battleOf(alpha) && prop(m, OWNER) === undefined && !battleOf(m);
+            if (flee === apFleeing.has(m.id)) continue;
+            try { m.triggerEvent(flee ? "cobblemon:ap_herd_flee" : "cobblemon:ap_herd_calm"); } catch (e) { }
+            if (flee) apFleeing.add(m.id); else apFleeing.delete(m.id);
+        }
+    }
+}, 20);
+// AlphaSpawnBlockEntity.tick (every 40 ticks, the block's minecraft:tick): a player within 8 blocks, not in creative or
+// spectator, turns the spawner into an alpha of its biome (a surface one) and the alpha's herd
+function apSpawnerTick(block) {
+    const dim = block.dimension, centre = { x: block.location.x + 0.5, y: block.location.y + 0.5, z: block.location.z + 0.5 };
+    let near = [];
+    try { near = dim.getPlayers({ location: centre, maxDistance: alphaProject.SPAWNER_REACH }); } catch (e) { return; }
+    if (!near.some((p) => { try { return !["creative", "spectator"].includes(String(p.getGameMode()).toLowerCase()); } catch (e) { return false; } })) return;
+    let biome;
+    try { biome = dim.getBiome(block.location).id; } catch (e) { return; }
+    const key = alphaProject.pickAlpha(biome, false);
+    if (!key) return;
+    const at = { ...block.location };
+    try { block.setType("minecraft:air"); } catch (e) { return; }
+    apSpawnAlpha(key, dim, at, alphaProject.SETTINGS.doHerdSpawning);
+}

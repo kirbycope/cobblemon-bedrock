@@ -486,6 +486,51 @@
                 "minecraft:underwater_movement": {
                     "value": 0.2007
                 }
+            },
+            "cobblemon:ap_herd_follower": {
+                "minecraft:behavior.follow_mob": {
+                    "priority": 6,
+                    "search_range": 24,
+                    "stop_distance": 3,
+                    "speed_multiplier": 3.43,
+                    "filters": {
+                        "all_of": [
+                            {
+                                "any_of": [
+                                    {
+                                        "all_of": [
+                                            {
+                                                "test": "is_family",
+                                                "subject": "other",
+                                                "value": "species_kommoo"
+                                            },
+                                            {
+                                                "test": "bool_property",
+                                                "subject": "other",
+                                                "domain": "cobblemon:alpha",
+                                                "value": true
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "test": "is_family",
+                                "subject": "other",
+                                "operator": "!=",
+                                "value": "owned"
+                            }
+                        ]
+                    }
+                }
+            },
+            "cobblemon:ap_herd_fleeing": {
+                "minecraft:behavior.move_to_random_block": {
+                    "priority": 1,
+                    "block_distance": 12,
+                    "within_radius": 1,
+                    "speed_multiplier": 5.71
+                }
             }
         },
         "components": {
@@ -751,7 +796,9 @@
                         "cobblemon:wild",
                         "cobblemon:herd_follower",
                         "cobblemon:wary",
-                        "cobblemon:fof_fleeing"
+                        "cobblemon:fof_fleeing",
+                        "cobblemon:ap_herd_follower",
+                        "cobblemon:ap_herd_fleeing"
                     ]
                 },
                 "add": {
@@ -767,7 +814,9 @@
                         "cobblemon:released",
                         "cobblemon:herd_follower",
                         "cobblemon:wary",
-                        "cobblemon:fof_fleeing"
+                        "cobblemon:fof_fleeing",
+                        "cobblemon:ap_herd_follower",
+                        "cobblemon:ap_herd_fleeing"
                     ]
                 },
                 "add": {
@@ -811,7 +860,9 @@
                         "cobblemon:wild",
                         "cobblemon:herd_follower",
                         "cobblemon:wary",
-                        "cobblemon:fof_fleeing"
+                        "cobblemon:fof_fleeing",
+                        "cobblemon:ap_herd_follower",
+                        "cobblemon:ap_herd_fleeing"
                     ]
                 },
                 "add": {
@@ -876,7 +927,9 @@
                         "cobblemon:in_battle",
                         "cobblemon:herd_follower",
                         "cobblemon:wary",
-                        "cobblemon:fof_fleeing"
+                        "cobblemon:fof_fleeing",
+                        "cobblemon:ap_herd_follower",
+                        "cobblemon:ap_herd_fleeing"
                     ]
                 },
                 "add": {
@@ -973,7 +1026,28 @@
                     ]
                 }
             },
-            "cobblemon:pasture_safe": {}
+            "cobblemon:pasture_safe": {},
+            "cobblemon:ap_herd_follow": {
+                "add": {
+                    "component_groups": [
+                        "cobblemon:ap_herd_follower"
+                    ]
+                }
+            },
+            "cobblemon:ap_herd_flee": {
+                "add": {
+                    "component_groups": [
+                        "cobblemon:ap_herd_fleeing"
+                    ]
+                }
+            },
+            "cobblemon:ap_herd_calm": {
+                "remove": {
+                    "component_groups": [
+                        "cobblemon:ap_herd_fleeing"
+                    ]
+                }
+            }
         }
     }
 }

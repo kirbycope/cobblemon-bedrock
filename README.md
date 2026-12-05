@@ -563,6 +563,46 @@ pack).
 `node tools/battle_test/run.mjs cobbreeding` checks the pairs and babies, what an egg inherits, laying, hatching, the
 Mirror Herb, the settings and the hooks.
 
+## Alpha Project
+Alphas come with their herds, from a port of [Cobblemon Alpha Project](https://modrinth.com/mod/cobblemon-alpha-project)
+by Cudzer at its default settings (`scripts/alpha_project.js` and its hooks in `scripts/main.js`, with the mod's alpha
+list, dens and Alpha Spawner; a modified version of that mod under the MIT licence its Modrinth page gives, which ships as
+`ALPHA_PROJECT_LICENSE.txt` in the behavior pack). Its alphas are Cobblemon's own: the Alpha Mark, the glowing eyes, the
+size and the alpha moves are Cobblemon 1.8's, so the mod's own eyes, size and "wild might" boost are not ported.
+
+- **Timed spawns.** Every 5 minutes the spawner makes up to 10 tries near a random player. Each passes 1 time in 100 (2
+  in 100 more for each player past the first), picks a spot 30 to 60 blocks away at the player's height, on the ground
+  there, not over lava, fire or a cactus and between y -50 and 200, and brings one of the mod's 361 alphas listed for
+  that biome (one of the 24 underground ones where the sky cannot be seen), or any of them when none is. Then the
+  server is told "An Alpha Pokemon has spawned near somebody!".
+- **The alpha.** It is its species at the level its file gives (Absol 50 to 59), with three random IVs at 31, a tutor
+  move of its species in a random slot, its hidden ability 2 times in 5 and shiny 1 time in 4,096. Unlike Cobblemon's
+  other alphas, it keeps that level rather than matching the nearest player's team.
+- **The herd.** Most alphas bring four herd members, drawn from the alpha's list at their own levels (shiny 1 in 4,096
+  too). They follow their alpha, and run while it battles. A follower follows the nearest wild alpha of the species it
+  herds with, since Bedrock's follow cannot name one entity.
+- **Staying.** The alphas and their herds stay for 5 minutes, then go once no player is within 30 blocks and they are
+  out of battle.
+- **Dens.** Plains and meadows hold the plains den, and anywhere in the Overworld at y 10 holds the underground den,
+  each about once in every 35 by 35 chunks, with a gilded chest of the ruins' loot. The Alpha Spawner in a den turns into
+  an alpha of its biome and its herd when a player who is not in creative or spectator comes within 8 blocks. The
+  Alpha Spawner is in the creative inventory too, and drops nothing when broken.
+- **Command.** `/cobblemon:alphaspawn <pokemon|random> <spawnHerd>`, as the mod's `/alphaspawn`, spawns an alpha of that
+  species (or a random one) where you stand, with its herd or without.
+- **Settings.** `/scriptevent cobblemon:alpha_project_config` lists, shows, sets and resets the mod's config:
+  `doAlphaSpawning`, `retainAlphaStatus` (off, a caught alpha is an alpha no more and keeps the Alpha Mark),
+  `alphaSpawnChance`, `maximumBestIVs`, `doHerdSpawning`, `secondsBetweenSpawns`, `spawnAttempts`,
+  `requiredPlayerAmount`, `shinyOdds`, `minimumSpawnDistance`, `maximumSpawnDistance`, `doSpawnAnnouncementMessage`,
+  `spawnAnnouncementMessage`, `showCoordinatesInAnnouncement`, `spawnBehavior` (`world` or `player`) and
+  `perPlayerSpawnChanceBoost`. The mod reads `doAlphaSpawning` but never uses it; here it switches the timed spawns off.
+- **Not ported.** A spawn try in a chunk Bedrock has not loaded fails (Java loads it to look); the den's bats; an Alpha
+  Spawner item set to one alpha (`AlphaId`, which only a command could give in Java); the mod's own eyes, size and wild
+  might, which Cobblemon's alphas replace. Two alphas (`elektross`, `politoad`) and a few herd members are misspelt in
+  the mod's files, so, as in Java, they never spawn and a herd stops at a misspelt member.
+
+`node tools/battle_test/run.mjs alpha_project` checks the alpha list, the levels, the biome choice, the spawn roll and
+spot, the boosts, the herd, the despawn rule, the settings, the spawning of an alpha and its herd, and the pack.
+
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
 (it is over GitHub's 100 MB limit for a file in the repository, so it is git-ignored). Pushing a
@@ -645,6 +685,8 @@ python tools/check_block_permutations.py            # the total and the heaviest
     - Pokerus by timinc (Timothy Metcalfe), MIT: the infection, its spread and cure, the EV boost and the two marks with their textures, ported in `scripts/pokerus.js` from the source in the git-ignored `java_pokerus/` (github.com/timinc-cobble/cobblemon-pokerus). Its MIT licence, with a notice, ships as the behavior pack's `POKERUS_LICENSE.txt`.
 - https://modrinth.com/mod/cobbreeding
     - Cobbreeding by Ludichat and Fuzuki, under their own licence (MIT with no use for training machine learning and no unmodified re-upload to monetized platforms): pasture breeding, eggs and hatching, the Mirror Herb, the neuter and breeding buttons, the egg texture and the pasture's egg model (by EikoBiko), ported in `scripts/cobbreeding.js` from the source in the git-ignored `java_cobbreeding/` (gitlab.com/ludichat/Cobbreeding). Its licence, whole, with a notice, ships as the behavior pack's `COBBREEDING_LICENSE.txt`.
+- https://modrinth.com/mod/cobblemon-alpha-project
+    - Cobblemon Alpha Project by Cudzer, MIT on its Modrinth page: the alpha list, the timed spawner, the herds, the two alpha dens and the Alpha Spawner with its texture, ported in `scripts/alpha_project.js` from the source in the git-ignored `java_alphas/` (github.com/Cudzer/cobblemonalphas). The repository's own LICENSE.txt says "All rights reserved"; the notice, which carries the MIT text and says so, ships as the behavior pack's `ALPHA_PROJECT_LICENSE.txt`.
 - https://pokemondb.net/sprites/
     - [Spawn Egg] Item textures
 - https://learn.microsoft.com/en-us/minecraft/creator/documents/gettingstarted?view=minecraft-bedrock-stable&tabs=Windows10#installing-extensions
@@ -936,6 +978,7 @@ aliases are commands of their own here: `pokegive`, `pokegiveother`, `pokespawn`
 | `freezepokemon <seconds>`, `openstarterscreen [player]` | freezes the Pokemon looked at for that long (Cobblemon's FreezePokemonCommand holds its animation at a frame until -1, which a script cannot do to the client's animations); opens the starter screen |
 | `pokesizer <player\|self> [Pokemon or Slot1 to Slot6] [size]`, `pokesizercheck <player\|self> <Pokemon or Slot1 to Slot6>` | Size Variations (`/cobblemon:pokesizer`, as the mod's `/pokesizer`): randomizes a party's sizes, or one member's, or sets one to a size; `pokesizercheck` is its `check`, telling the size |
 | `crd dens <boss\|tier\|random>`, `crd spawnboss <boss>`, `crd resetclears`, `crd refresh`, `crd forceclear`, `crd cycleraids`, `crd leave` | Raid Dens (`/cobblemon:crd`, as the mod's `/crd`): puts a raid crystal holding that boss (or one of that tier, or any) where it runs, spawns a raid boss to look at, resets the clears of the crystal nearby or rolls it a new boss, wins the raid the player is in, rolls every known den again, or leaves a raid |
+| `alphaspawn <pokemon\|random> <spawnHerd>` | Alpha Project (`/cobblemon:alphaspawn`, as the mod's `/alphaspawn`): an alpha of that species, or a random one, where you stand, with its herd or without |
 | `hideparty` | hides or shows the party overlay, as Cobblemon's Hide Party key does (any player) |
 | `catchrate [toggle\|compare\|info]` | Catch Rate Display (any player): turns the catch rate panel off and on, prints the ranked ball comparison on the Pokemon looked at or battled, or prints the settings |
 | `spawnpokemonfrompool [amount]` (`forcespawn`), `checkspawn <bucket>` | spawns from the spawn pool about the player; lists what may spawn there |
@@ -996,6 +1039,8 @@ that entity (`/execute as @e[...] run scriptevent ...`). Most log to the server 
 | `cobblemon:capture_xp_config [list \| <key> [value] \| reset [key]]` | shows or changes Capture XP's settings (see Capture XP) |
 | `cobblemon:player_xp_config [list \| <key> [value] \| reset [key]]` | shows or changes PlayerXP's settings (see PlayerXP) |
 | `cobblemon:size_variations_config [list \| <key> [value] \| reset [key]]` | shows or changes Size Variations' settings (see Size Variations) |
+| `cobblemon:alpha_project_config [list \| <key> [value] \| reset [key]]` | shows or changes Alpha Project's settings (see Alpha Project) |
+| `cobblemon:alpha_project_spawn` | runs one of Alpha Project's timed spawn rounds now, its chance and spot as they fall |
 | `cobblemon:catch_rate_config [list \| <key> [value] \| reset [key]]` | shows or changes Catch Rate Display's settings (see Catch Rate Display) |
 | `cobblemon:pc_take_test <species> <ball>` | as a player: removes test catches of that species and ball from their PC |
 | `cobblemon:trade_test [species ...]` | as a player: puts a scripted trader in front of them that accepts any trade |

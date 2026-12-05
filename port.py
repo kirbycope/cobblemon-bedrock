@@ -585,8 +585,10 @@ BEDROCK_FOODS = ["minecraft:apple", "minecraft:appleEnchanted", "minecraft:baked
                  "minecraft:mushroom_stew", "minecraft:muttonCooked", "minecraft:muttonRaw", "minecraft:poisonous_potato", "minecraft:porkchop",
                  "minecraft:potato", "minecraft:pufferfish", "minecraft:pumpkin_pie", "minecraft:rabbit", "minecraft:rabbit_stew", "minecraft:rotten_flesh",
                  "minecraft:salmon", "minecraft:spider_eye", "minecraft:suspicious_stew"]
+# Alpha Project's herd members' groups (add_alpha_project_herds), which only its script adds
+AP_HERD_GROUPS = ["cobblemon:ap_herd_follower", "cobblemon:ap_herd_fleeing"]
 WILD_AI_GROUPS = ["cobblemon:panics", "cobblemon:fleeing", "cobblemon:retaliates", "cobblemon:herd_follower", "cobblemon:picks_up_items",
-                  "cobblemon:alpha_retaliates", "cobblemon:wary", "cobblemon:fof_fleeing"]
+                  "cobblemon:alpha_retaliates", "cobblemon:wary", "cobblemon:fof_fleeing"] + AP_HERD_GROUPS
 
 
 def combat_flags(species):
@@ -707,7 +709,7 @@ def mirror_wild(node, groups):
     for verb in ("add", "remove"):
         names = node.get(verb, {}).get("component_groups", [])
         if "cobblemon:wild" not in names: continue
-        mine = [g for g in WILD_AI_GROUPS if g in groups and (verb == "remove" or g not in ("cobblemon:herd_follower", "cobblemon:fleeing", "cobblemon:alpha_retaliates", "cobblemon:wary", "cobblemon:fof_fleeing"))]
+        mine = [g for g in WILD_AI_GROUPS if g in groups and (verb == "remove" or g not in ("cobblemon:herd_follower", "cobblemon:fleeing", "cobblemon:alpha_retaliates", "cobblemon:wary", "cobblemon:fof_fleeing", *AP_HERD_GROUPS))]
         node[verb]["component_groups"] = [n for n in names if n not in WILD_AI_GROUPS] + mine
     for key in ("sequence", "randomize"):
         if key in node: mirror_wild(node[key], groups)
@@ -9400,6 +9402,197 @@ def create_size_variations():
                      "The Modrinth listing gives the mod's licence as MIT. The repository's LICENSE.txt reads \"Copyright (c) 2025\n"
                      "Cudzer. All rights reserved.\" and its mod metadata says All Rights Reserved; this port follows the Modrinth\n"
                      "listing.", "2025 Cudzer")
+
+
+# Cobblemon Alpha Project by Cudzer (https://modrinth.com/mod/cobblemon-alpha-project): a timed spawner that brings an
+# alpha with its herd near a player every five minutes, alpha dens with an Alpha Spawner block, /alphaspawn, and the
+# alpha's boosts (three perfect IVs, a tutor move, a hidden ability two times in five). Its alphas are Cobblemon's own
+# here (makeAlpha: the Alpha Mark, the eyes, the size, the moves), so the mod's eye render, size and wild might are not
+# ported. All script (scripts/alpha_project.js and its hooks in main.js) but for alpha_project_data.js, the spawner
+# block, the two dens, the herd members' follow and flee groups and the notice. Read from its source cloned into the
+# git-ignored java_alphas/. Modrinth lists it as MIT, which the user follows (as for Size Variations, the same
+# author's); the repository's LICENSE.txt says "All rights reserved", and the notice says so.
+ALPHA_PROJECT_REPO = "https://github.com/Cudzer/cobblemonalphas"
+ALPHA_PROJECT_COMMIT = "ed37cd2"   # 1.4.1, Cobblemon 1.7 on Minecraft 1.21.1
+alphaProjectSource = f"{pwd}/java_alphas"
+AP_RESOURCES = f"{alphaProjectSource}/common/src/main/resources"
+# Minecraft 1.21.1's biomes: an id in an alpha's list that is not one of them (basalt_delta, eroded_savanna, ice_plains,
+# ice_spike_plains, mushroom_field, old_growth_birth_forest, old_growth_pine_forest, pale_garden, bamboo_forest) never
+# matches in Java, so it is left out here too
+JAVA_1_21_1_BIOMES = {
+    "plains", "sunflower_plains", "snowy_plains", "ice_spikes", "desert", "swamp", "mangrove_swamp", "forest", "flower_forest",
+    "birch_forest", "dark_forest", "old_growth_birch_forest", "old_growth_pine_taiga", "old_growth_spruce_taiga", "taiga", "snowy_taiga",
+    "savanna", "savanna_plateau", "windswept_hills", "windswept_gravelly_hills", "windswept_forest", "windswept_savanna", "jungle",
+    "sparse_jungle", "bamboo_jungle", "badlands", "eroded_badlands", "wooded_badlands", "meadow", "cherry_grove", "grove", "snowy_slopes",
+    "frozen_peaks", "jagged_peaks", "stony_peaks", "river", "frozen_river", "beach", "snowy_beach", "stony_shore", "warm_ocean",
+    "lukewarm_ocean", "deep_lukewarm_ocean", "ocean", "deep_ocean", "cold_ocean", "deep_cold_ocean", "frozen_ocean", "deep_frozen_ocean",
+    "mushroom_fields", "dripstone_caves", "lush_caves", "deep_dark", "nether_wastes", "warped_forest", "crimson_forest", "soul_sand_valley",
+    "basalt_deltas", "the_end", "end_highlands", "end_midlands", "small_end_islands", "end_barrens"}
+# the dens' structure_set (random_spread, spacing 35): one try in each 35 by 35 chunk cell
+AP_DEN_SPACING = 35
+# the herd behaviours: PokemonFollowAlphaBehavior walks at 1.1 to an alpha 3 to 16 blocks off, and
+# HerdMemberRegroupBehavior at 1.2 to one more than about 4.5 blocks off as far as findAlpha looks, 24; one follow_mob
+# reaches 24 at 1.2, the regroup's, which does most of the walking. HerdMemberFleeBehavior runs at 2.0 to a spot 12
+# blocks round while the alpha battles
+AP_FOLLOW_RANGE, AP_FOLLOW_SPEED, AP_FLEE_SPEED = 24, 1.2, 2.0
+
+
+def alpha_project_source():
+    if not os.path.exists(f"{alphaProjectSource}/README.md"):
+        subprocess.run(["git", "clone", "-q", ALPHA_PROJECT_REPO, alphaProjectSource], check=True)
+        subprocess.run(["git", "-C", alphaProjectSource, "checkout", "-q", ALPHA_PROJECT_COMMIT], check=True)
+    ASSET_ROOTS["cobblemonalphas"] = f"{AP_RESOURCES}/assets/cobblemonalphas"
+    return f"{AP_RESOURCES}/data/cobblemonalphas"
+
+
+def create_alpha_project():
+    """scripts/alpha_project_data.js (the 361 alphas: species, level range, underground, herd and biomes; the alphas'
+    tutor moves), the Alpha Spawner block, the plains and underground dens with their feature rules, the herd members'
+    follow and flee groups and ALPHA_PROJECT_LICENSE.txt."""
+    print("Creating Alpha Project...")
+    data_root = alpha_project_source()
+    folder_of = {}
+    for pokemon in pokemons:
+        species = species_for(pokemon)
+        if species: folder_of[species_key(species)] = pokemon
+    by_key = {species_key(s): s for s in species_by_number.values()}
+    biome_tags = json.load(open(f"{pwd}/tools/bedrock_biome_tags.json", encoding="utf-8"))
+    def bedrock_biome(java_id):
+        name = java_id.split(":")[-1]
+        if name not in JAVA_1_21_1_BIOMES: return None
+        name = {**JAVA_BIOMES, "snowy_taiga": "cold_taiga"}.get(name, name)   # the one 1.21.1 biome JAVA_BIOMES has no name for
+        return f"minecraft:{name}" if name in biome_tags else None
+    def type_of(name):
+        key = re.sub(r"[^a-z0-9]", "", name.lower())
+        return entity_id(folder_of[key]) if key in folder_of else None
+    alphas, tutors, missing, dropped = {}, {}, set(), set()
+    for path in sorted(glob.glob(f"{data_root}/alphas/*.json")):
+        with open(path, encoding="utf-8") as file: a = json.load(file)
+        t = type_of(a["species"])
+        if not t: missing.add(a["species"])
+        herd = []
+        for h in a.get("herdMembers", []):
+            ht = type_of(h["species"])
+            if not ht: missing.add(h["species"])
+            herd.append([ht, h["level"]])   # an unknown member is null: spawnHerdPokemon stops the herd at it
+        biomes = []
+        for b in a.get("biome", []):
+            if b.startswith("#"): continue   # no alpha uses a tag
+            bb = bedrock_biome(b)
+            if bb and bb not in biomes: biomes.append(bb)
+            elif not bb: dropped.add(b)
+        alphas[os.path.basename(path)[:-5]] = {"s": a["species"], "t": t, "lv": a["level"], "u": bool(a.get("spawnUnderground")), "h": herd, "b": biomes}
+        species = by_key.get(re.sub(r"[^a-z0-9]", "", a["species"].lower()))
+        if t and species:
+            # Species.standardForm.moves.tutorMoves: the species' own "tutor:" entries
+            moves = [m.split(":", 1)[1] for m in species.get("moves", []) if m.startswith("tutor:")]
+            if moves: tutors[t] = moves
+    with open(f"{scriptsBedrock}/alpha_project_data.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// generated by port.py (create_alpha_project) from Cobblemon Alpha Project's alphas/*.json and Cobblemon's species\n"
+                   "// files: each alpha by its file name, with its species (s), entity (t, null for a species the port lacks), level\n"
+                   "// range as written (lv), whether it spawns underground (u), its herd [entity, level range] (h) and its Bedrock\n"
+                   "// biomes (b); then each alpha species' tutor moves (Species.standardForm.moves.tutorMoves)\n")
+        file.write("export const AP_ALPHAS = " + json.dumps(alphas, separators=(",", ":")) + ";\n")
+        file.write("export const AP_TUTOR_MOVES = " + json.dumps(tutors, separators=(",", ":")) + ";\n")
+    with open(f"{AP_RESOURCES}/assets/cobblemonalphas/lang/en_us.json", encoding="utf-8") as file: words = json.load(file)
+    # the Alpha Spawner (AlphaSpawnBlock: strength 5, noOcclusion, no loot table, so it drops nothing), whose block
+    # entity ticks every 40 ticks (scripts/alpha_project.js)
+    key = java_texture("cobblemonalphas:block/alpha_spawner")
+    full_block("cobblemon:alpha_spawner", {"*": "cobblemonalphas:block/alpha_spawner"}, render="alpha_test", category="items", extra={
+        "minecraft:destructible_by_mining": {"seconds_to_destroy": 7.5}, "minecraft:destructible_by_explosion": {"explosion_resistance": 5},
+        "minecraft:light_dampening": 0, "cobblemon:alpha_spawner": {}, "minecraft:tick": {"interval_range": [40, 40], "looping": True}})
+    rd_terrain([key])
+    lang_add({"tile.cobblemon:alpha_spawner.name": words["block.cobblemonalphas.alpha_spawner"]})
+    # the dens: their spawner (by position, as the palette names a block Bedrock lacks), and the structure block at the
+    # plains den's corner, which Java's SinglePoolElement leaves out, dropped
+    sys.path.insert(0, f"{pwd}/tools")
+    from nbt_to_mcstructure import convert, load_invalid, CHEST_LOOT, PACK_BLOCKS
+    PACK_BLOCKS.update(os.path.basename(f)[:-len(".json")] for f in glob.glob(f"{blocksBedrock}/*.json"))
+    CHEST_LOOT[:] = gilded_chest_loot_tables()
+    invalid, unmapped = load_invalid(), {}
+    void = ("minecraft:structure_void", {}, None)
+    # and the Energy Root, whose block the pack names energy_root_block (its item is energy_root)
+    drop_structure_block = [{"rules": [("minecraft:structure_block", None, 1.0, void),
+                                       ("cobblemon:energy_root", None, 1.0, ("cobblemon:energy_root_block", {}, None))], "limit": None, "used": 0}]
+    loot_path = lambda name: f"loot_tables/{name.split(':', 1)[-1]}.json"
+    dens = {"plains_den": [16, 1, 14], "alpha_den_underground": [7, 1, 7]}
+    for name, spawner in dens.items():
+        convert(f"{data_root}/structure/{name}.nbt", f"{structuresBedrock}/alpha_project_{name}.mcstructure", invalid, unmapped,
+                drop_structure_block, loot_path=loot_path, overrides={tuple(spawner): ("cobblemon:alpha_spawner", {})})
+        with open(f"{featuresBedrock}/alpha_project_{name}_piece.json", "w", encoding="utf-8") as file:
+            file.write(json.dumps({"format_version": "1.13.0", "minecraft:structure_template_feature": {
+                "description": {"identifier": f"cobblemon:alpha_project_{name}_piece"}, "structure_name": f"cobblemon:alpha_project_{name}",
+                # a jigsaw piece is placed whatever it replaces
+                "adjustment_radius": 0, "facing_direction": "random", "constraints": {}}}, indent=2))
+    # plains_den: biomes #has_structure/village_plains (plains and meadow), its floor on WORLD_SURFACE_WG, the first air
+    # over the ground, which Bedrock's floor snap gives
+    with open(f"{featuresBedrock}/alpha_project_plains_den.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.13.0", "minecraft:snap_to_surface_feature": {
+            "description": {"identifier": "cobblemon:alpha_project_plains_den"}, "feature_to_snap": "cobblemon:alpha_project_plains_den_piece",
+            "vertical_search_range": 32, "surface": "floor"}}, indent=2))
+    cell = {"numerator": 1, "denominator": AP_DEN_SPACING ** 2}
+    for name, feature, placement, biomes, y in (
+            ("plains_den", "alpha_project_plains_den", "surface_pass", biome_filter_for(["minecraft:plains", "minecraft:meadow"]), "q.heightmap(v.worldx, v.worldz)"),
+            # alpha_den_underground: anywhere in the Overworld, at y 10 (start_height absolute 10)
+            ("alpha_den_underground", "alpha_project_alpha_den_underground_piece", "underground_pass", {"test": "has_biome_tag", "operator": "==", "value": "overworld"}, 10)):
+        with open(f"{featureRulesBedrock}/alpha_project_{name}_rule.json", "w", encoding="utf-8") as file:
+            file.write(json.dumps({"format_version": "1.13.0", "minecraft:feature_rules": {
+                "description": {"identifier": f"cobblemon:alpha_project_{name}_rule", "places_feature": f"cobblemon:{feature}"},
+                "conditions": {"placement_pass": placement, "minecraft:biome_filter": biomes},
+                "distribution": {"iterations": 1, "scatter_chance": cell, "x": {"distribution": "uniform", "extent": [0, 15]}, "y": y,
+                                 "z": {"distribution": "uniform", "extent": [0, 15]}}}}, indent=2))
+    if unmapped: print(f"  unmapped: {unmapped}")
+    herds = add_alpha_project_herds(alphas)
+    write_mit_notice("ALPHA_PROJECT_LICENSE.txt",
+                     "scripts/alpha_project.js and scripts/alpha_project_data.js in this behavior pack, with their hooks in\n"
+                     "scripts/main.js, the Alpha Spawner block, the two alpha dens (structures/cobblemon/alpha_project_*) and the\n"
+                     "herd members' follow and flee behaviours, with the Alpha Spawner's texture in the resource pack, are a modified\n"
+                     "version of Cobblemon Alpha Project by Cudzer, ported from Java to Bedrock at the mod's default settings, on\n"
+                     "Cobblemon's own alphas. Official source: https://modrinth.com/mod/cobblemon-alpha-project (code at commit\n"
+                     f"{ALPHA_PROJECT_COMMIT} of {ALPHA_PROJECT_REPO}).\n"
+                     "The Modrinth listing gives the mod's licence as MIT. The repository's LICENSE.txt reads \"Copyright (c) 2025\n"
+                     "Cudzer. All rights reserved.\"; this port follows the Modrinth listing.", "2025 Cudzer")
+    print(f"  {len(alphas)} alphas ({sum(1 for a in alphas.values() if a['u'])} underground), {len(tutors)} with tutor moves, "
+          f"{herds} herd member species; species the port lacks: {sorted(missing)}; biomes left out: {sorted(dropped)}")
+
+
+def add_alpha_project_herds(alphas):
+    """A herd member Alpha Project spawns (spawnHerdPokemon) follows its alpha (PokemonFollowAlphaBehavior from 3 to 16
+    blocks, HerdMemberRegroupBehavior past 4.5 to 24) and runs while the alpha battles (HerdMemberFleeBehavior). Bedrock's
+    follow_mob cannot follow one entity by its id, so cobblemon:ap_herd_follower follows the nearest alpha of a
+    species that member serves under, not owned; cobblemon:ap_herd_fleeing walks to a random block 12 round at 2.0.
+    The script adds them (cobblemon:ap_herd_follow, ap_herd_flee, ap_herd_calm) and both go with cobblemon:wild."""
+    serves = collections.defaultdict(set)
+    for a in alphas.values():
+        if not a["t"]: continue
+        for t, _ in a["h"]:
+            if t: serves[t].add(a["t"])
+    count = 0
+    for path in glob.glob(f"{entitiesBedrock}/*.behavior.json"):
+        if not re.match(r"\d{4}_", os.path.basename(path)): continue
+        with open(path, encoding="utf-8") as file: text = file.read()
+        data = json.loads(text); entity = data["minecraft:entity"]
+        identifier = entity["description"]["identifier"]
+        groups, events = entity.setdefault("component_groups", {}), entity.setdefault("events", {})
+        for g in AP_HERD_GROUPS: groups.pop(g, None)
+        for e in ("cobblemon:ap_herd_follow", "cobblemon:ap_herd_flee", "cobblemon:ap_herd_calm"): events.pop(e, None)
+        if identifier in serves:
+            leaders = [{"all_of": [{"test": "is_family", "subject": "other", "value": f"species_{species_key(species_for(t.split(':', 1)[1][1:]))}"},
+                                   {"test": "bool_property", "subject": "other", "domain": "cobblemon:alpha", "value": True}]}
+                       for t in sorted(serves[identifier]) if species_for(t.split(":", 1)[1][1:])]
+            groups["cobblemon:ap_herd_follower"] = {"minecraft:behavior.follow_mob": {
+                "priority": 6, "search_range": AP_FOLLOW_RANGE, "stop_distance": 3, "speed_multiplier": round(AP_FOLLOW_SPEED / WANDER_SPEED, 2),
+                "filters": {"all_of": [{"any_of": leaders}, {"test": "is_family", "subject": "other", "operator": "!=", "value": "owned"}]}}}
+            groups["cobblemon:ap_herd_fleeing"] = {"minecraft:behavior.move_to_random_block": {
+                "priority": 1, "block_distance": 12, "within_radius": 1, "speed_multiplier": round(AP_FLEE_SPEED / WANDER_SPEED, 2)}}
+            events["cobblemon:ap_herd_follow"] = {"add": {"component_groups": ["cobblemon:ap_herd_follower"]}}
+            events["cobblemon:ap_herd_flee"] = {"add": {"component_groups": ["cobblemon:ap_herd_fleeing"]}}
+            events["cobblemon:ap_herd_calm"] = {"remove": {"component_groups": ["cobblemon:ap_herd_fleeing"]}}
+            count += 1
+        mirror_wild(events, list(groups))   # every event that takes cobblemon:wild away takes these too
+        second = text.split(chr(10))[1]
+        with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(data, indent=len(second) - len(second.lstrip())))
+    return count
 
 
 def rd_terrain(keys):
@@ -20042,6 +20235,7 @@ def main():
     create_catch_rate_display_license()
     create_pokerus_license()
     create_cobbreeding()   # after every item is written, before add_focus_frames frames its buttons
+    create_alpha_project()   # after the blocks and the wild behaviours, before create_block_sounds pairs its block
     create_battle_data()
     create_block_sounds()   # after the blocks and sounds, whose ids it pairs
     create_move_fx()   # after the client entities and particles, whose clips and ids it keeps
