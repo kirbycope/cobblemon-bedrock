@@ -9818,6 +9818,143 @@ def create_unchained():
     print(f"Unchained and Counter: {sum(len(v) for v in forms.values())} looks of {len(forms)} species with a form name, {len(overrides)} form overrides.")
 
 
+# Cobblemon Research Tasks 2.0 by JorgaoMC (scripts/research_tasks.js and its hooks in main.js): read from the mod's jar,
+# downloaded from Modrinth into the git-ignored java_researchtasks/, and decompiled there. Modrinth lists the mod as MIT;
+# the jar's own fabric.mod.json says MPL-2.0, which the notice records.
+RT_JAR_URL = "https://cdn.modrinth.com/data/zoP5qy7S/versions/BMbNXB3F/cobblemonresearchtasks-2.0.jar"
+RT_FOLDER = f"{pwd}/java_researchtasks"
+# TaskType, in the mod's order
+RT_TYPES = ["CAPTURE_THIS", "EVOLVE_THIS", "DEFEAT_ANY_COUNT", "DEFEAT_SPECIES", "DEFEAT_TYPE_COUNT", "FRIENDSHIP_AT_LEAST",
+            "LEVEL_UP_COUNT", "FISH_THIS", "RIDE_DISTANCE_BLOCKS"]
+
+
+def rt_jar():
+    """The mod's jar, downloaded once."""
+    jar = f"{RT_FOLDER}/cobblemonresearchtasks-2.0.jar"
+    if not os.path.exists(jar):
+        os.makedirs(RT_FOLDER, exist_ok=True)
+        urllib.request.urlretrieve(RT_JAR_URL, jar)
+    return jar
+
+
+def rt_title_name(path):
+    """A species as the mod's titles write it: its key's words with a capital each ("tapu koko" is Tapu Koko)."""
+    return " ".join(w[:1].upper() + w[1:] for w in path.split(" "))
+
+
+def create_research_tasks():
+    """scripts/research_tasks_data.js (the default master_config.json: every species' tasks, species rewards and global
+    tiers, packed into tables), the Research Book with its icon, recipe and name, the book's checkmark and gift icons, and
+    the licence notice."""
+    print("Creating Research Tasks...")
+    import zipfile
+    jar = zipfile.ZipFile(rt_jar())
+    master = json.loads(jar.read("data/cobblemonresearchtasks/default_config/master_config.json").decode("utf-8"))
+    # a species is its key's path with anything but letters and digits left out, as the Bedrock identifiers write it
+    # ("cobblemon:mr mime" is mrmime); the mod's keys with spaces match no Cobblemon identifier, a fault of the mod's
+    norm = lambda key: re.sub(r"[^a-z0-9]", "", key.split(":")[-1].lower())
+    # a title with the species' name in it keeps @ in its place, so the many alike share one entry of the table
+    def templated(key, t):
+        title, name = t.get("title"), rt_title_name(key.split(":")[-1])
+        assert title is None or "@" not in title, title
+        return title.replace(name, "@") if title and name in title else title
+    ids, titles, items = collections.Counter(), collections.Counter(), []
+    for key, spec in master["tasks"].items():
+        for t in spec["tasks"]:
+            ids[t["id"]] += 1
+            if t.get("title") is not None: titles[templated(key, t)] += 1
+    id_table = [i for i, _ in ids.most_common()]
+    title_table = [t for t, _ in titles.most_common()]
+    id_at, title_at = {i: n for n, i in enumerate(id_table)}, {t: n for n, t in enumerate(title_table)}
+    item_index = {}
+    def item(i):
+        if i not in item_index: item_index[i] = len(items); items.append(i)
+        return item_index[i]
+    known = set()
+    for path in glob.glob(f"{itemsBedrock}/**/*.json", recursive=True) + glob.glob(f"{behaviorPack}/blocks/**/*.json", recursive=True):
+        try:
+            with open(path, encoding="utf-8") as file: d = json.load(file)
+        except (ValueError, OSError): continue
+        for kind in ("minecraft:item", "minecraft:block"):
+            ident = d.get(kind, {}).get("description", {}).get("identifier")
+            if ident: known.add(ident)
+    # the book's dex number is the species' own (getNationalPokedexNumber), which five of the config's entries leave out
+    dex = {}
+    for path in glob.glob(f"{cobblemonData}/species/**/*.json", recursive=True):
+        with open(path, encoding="utf-8") as file: dex[norm(os.path.basename(path)[:-len(".json")])] = json.load(file).get("nationalPokedexNumber", 0)
+    tasks, rewards = {}, {}
+    for key, spec in master["tasks"].items():
+        path = key.split(":")[-1]
+        rows = []
+        for t in spec["tasks"]:
+            title = templated(key, t)
+            row = [id_at[t["id"]], RT_TYPES.index(t["type"]), title_at[title] if title is not None else -1,
+                   t.get("amount"), t.get("targetSpecies") or t.get("targetType"), t.get("friendship"), t.get("move"), t.get("baitId")]
+            while len(row) > 3 and row[-1] is None: row.pop()
+            rows.append(row)
+        tasks[norm(key)] = [dex.get(norm(key)) or spec.get("dex") or 0, path, rows]
+    for key, stacks in master["rewards"]["species"].items():
+        rewards[norm(key)] = [[item(s["id"]), s.get("count", 1)] for s in stacks]
+    tiers = {int(n): [[item(s["id"]), s.get("count", 1)] for s in stacks] for n, stacks in master["rewards"]["global"]["tiers"].items()}
+    missing = [i for i in items if i not in known and not i.startswith("minecraft:")]
+    assert not missing, f"reward items the port lacks: {missing}"
+    with open(f"{scriptsBedrock}/research_tasks_data.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// generated by port.py from Cobblemon Research Tasks 2.0's default master_config.json: each species' tasks as\n"
+                   "// [id, type, title, amount, target, friendship, move, bait], the id an index into RT_IDS, the type into RT_TYPES and\n"
+                   "// the title into RT_TITLES (-1 none), where @ stands for the species' name; the rewards as [item, count]\n")
+        for name, value in (("RT_TYPES", RT_TYPES), ("RT_IDS", id_table), ("RT_TITLES", title_table), ("RT_ITEMS", items),
+                            ("RT_TASKS", tasks), ("RT_SPECIES_REWARDS", rewards), ("RT_TIERS", tiers)):
+            file.write(f"export const {name} = " + json.dumps(value, separators=(",", ":"), ensure_ascii=False) + ";\n")
+    # the Research Book (ResearchBookItem, one to a stack) and its recipe: three paper and a Blue Apricorn, shapeless
+    with open(f"{texturesItemsBedrock}/cobblemonresearchtasks_research_book.png", "wb") as file:
+        file.write(jar.read("assets/cobblemonresearchtasks/textures/item/research_book.png"))
+    os.makedirs(f"{resourcePack}/textures/gui/research_tasks", exist_ok=True)
+    for icon in ("checkmark", "gift"):
+        with open(f"{resourcePack}/textures/gui/research_tasks/{icon}.png", "wb") as file:
+            file.write(jar.read(f"assets/cobblemonresearchtasks/textures/gui/{icon}.png"))
+    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
+    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
+    itemTextureData["texture_data"]["cobblemonresearchtasks_research_book"] = {"textures": ["textures/items/cobblemonresearchtasks_research_book"]}
+    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
+    os.makedirs(f"{itemsBedrock}/research_tasks", exist_ok=True)
+    with open(f"{itemsBedrock}/research_tasks/research_book.json", "w", encoding="utf-8", newline="\n") as file:
+        file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+            "description": {"identifier": "cobblemonresearchtasks:research_book", "menu_category": {"category": "items"}},
+            "components": {"minecraft:icon": "cobblemonresearchtasks_research_book",
+                           "minecraft:display_name": {"value": "item.cobblemonresearchtasks:research_book.name"},
+                           "minecraft:max_stack_size": 1, "minecraft:use_modifiers": {"use_duration": 0.05, "movement_modifier": 1.0},
+                           "minecraft:use_animation": "none"}}}, indent=2) + "\n")
+    recipe = json.loads(jar.read("data/cobblemonresearchtasks/recipe/research_book.json").decode("utf-8"))
+    with open(f"{behaviorPack}/recipes/cobblemonresearchtasks_research_book.json", "w", encoding="utf-8", newline="\n") as file:
+        file.write(json.dumps({"format_version": "1.20.10", "minecraft:recipe_shapeless": {
+            "description": {"identifier": "cobblemonresearchtasks:research_book"}, "tags": ["crafting_table"],
+            "ingredients": [{"item": i["item"]} for i in recipe["ingredients"]], "result": {"item": "cobblemonresearchtasks:research_book"},
+            "unlock": [{"item": "cobblemon:blue_apricorn"}]}}, indent=2) + "\n")
+    lang = json.loads(jar.read("assets/cobblemonresearchtasks/lang/en_us.json").decode("utf-8"))
+    lang_add({"item.cobblemonresearchtasks:research_book.name": lang["item.cobblemonresearchtasks.research_book"]})
+    with open(f"{behaviorPack}/RESEARCH_TASKS_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+        file.write("scripts/research_tasks.js and scripts/research_tasks_data.js in this behavior pack, with their hooks in\n"
+                   "scripts/main.js, the Research Book and its recipe, are a modified version of Cobblemon Research Tasks 2.0 by\n"
+                   "JorgaoMC, ported from Java to Bedrock's scripting API. Official download: https://modrinth.com/mod/zoP5qy7S\n"
+                   f"(the jar {RT_JAR_URL}).\nIt is not the official mod.\n\n"
+                   "The mod is listed on Modrinth under the MIT licence, which this port follows; the jar's own fabric.mod.json\n"
+                   "names MPL-2.0. The MIT licence:\n\n"
+                   "Copyright (c) JorgaoMC\n\n"
+                   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated\n"
+                   "documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation\n"
+                   "the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to\n"
+                   "permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\n"
+                   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of\n"
+                   "the Software.\n\n"
+                   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO\n"
+                   "THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n"
+                   "AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,\n"
+                   "TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n"
+                   "SOFTWARE.\n")
+    print(f"Research Tasks: {sum(len(r[2]) for r in tasks.values())} tasks of {len(tasks)} species, {len(id_table)} task ids, "
+          f"{len(title_table)} titles, {len(rewards)} species rewards, {len(tiers)} tiers of {len(items)} items.")
+
+
 def create_raid_dens_items():
     """The mod's items (ModItems) with their icons and names, the Wishing Piece once per tier range, and the recipes:
     raidite smelted or blasted from its ores, and the Wishing Pieces."""
@@ -20336,6 +20473,7 @@ def main():
     create_cobbreeding()   # after every item is written, before add_focus_frames frames its buttons
     create_alpha_project()   # after the blocks and the wild behaviours, before create_block_sounds pairs its block
     create_unchained()
+    create_research_tasks()   # after every item and block is written, whose ids its rewards are checked against
     create_battle_data()
     create_block_sounds()   # after the blocks and sounds, whose ids it pairs
     create_move_fx()   # after the client entities and particles, whose clips and ids it keeps

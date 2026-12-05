@@ -651,6 +651,40 @@ the behavior pack).
 Counter's lines and commands, every booster kind with its points, rolls and messages, the matcher, the reservations,
 the object settings, the hooks and the pack.
 
+## Research Tasks
+Tasks for every species, as Pokemon Legends: Arceus has them, from a port of
+[Cobblemon Research Tasks](https://modrinth.com/mod/zoP5qy7S) by JorgaoMC with its default task set
+(`scripts/research_tasks.js`, the generated `scripts/research_tasks_data.js` and their hooks in `scripts/main.js`; a
+modified version of that mod, MIT as Modrinth lists it, whose licence ships as `RESEARCH_TASKS_LICENSE.txt` in the
+behavior pack).
+
+- **Tasks.** 6,041 of them across all 1,025 species: catch it, evolve into it, knock out Pokemon with it (any, one
+  species or one type), reach a friendship with it, level it up, fish it up and ride it a distance. A knockout counts for
+  the player's Pokemon that dealt the blow, a level-up for each level gained, a friendship task keeps the highest
+  friendship seen on a party member, and riding counts whole blocks moved sideways.
+- **Completion.** Finishing a task says "Completed: Fish up Finneon" over the hotbar, in gold.
+- **The Research Book.** Given once when a player first joins, and crafted from three paper and a Blue Apricorn. It shows
+  the tasks done out of all of them, the ten milestones, every species (forty to a page, searchable by name or Pokedex
+  number) and the last species looked at. A species' page lists its tasks with their progress, and once all of them are
+  done, a button to claim its reward.
+- **Milestones.** Each tenth of all tasks done unlocks a tier of rewards (Ultra Balls, Beast Balls, Master Balls, Rare
+  Candies and more), claimed once each from the book.
+- **Editor.** An operator in creative gets an Edit Tasks button on each species' page: delete a task, add one of the
+  nine kinds, save, and save or load the whole set as a preset (`default_preset` is the mod's own). Presets are kept in
+  the world.
+- **Command.** `/cobblemon:cobblemonresearchtasks <player> <reset|complete> <tasks|rewards|all|species>`, as the mod's
+  command, for operators: `reset tasks` and `reset rewards` clear a player's progress or claims, `complete all` or
+  `complete <species>` finishes their tasks.
+- **Not ported, or not the same.** 37 of the mod's species keys have spaces in them (`cobblemon:mr mime`) and never
+  matched in Java; here every key is matched on its letters and digits, so Mr. Mime, Tapu Koko and the rest have their
+  tasks. The book shows friendship tasks with no amount the way the server counts them, where Java's book showed them
+  done at any friendship. Many of the mod's own titles name a different type than the task counts ("Defeat
+  Fighting-type Pokemon" on a task for another type); the titles are kept as the mod wrote them.
+
+`node tools/battle_test/run.mjs research_tasks` checks every task against the mod's `master_config.json`, the rewards
+and tiers, the key matching, each handler, the labels, the claims, the command, the editor and presets, the hooks and
+the pack.
+
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
 (it is over GitHub's 100 MB limit for a file in the repository, so it is git-ignored). Pushing a
@@ -740,6 +774,8 @@ python tools/check_block_permutations.py            # the total and the heaviest
 - https://modrinth.com/mod/cobblemon-counter
     - Cobblemon Counter by timinc (Timothy Metcalfe), MIT: the records and streaks, the form overrides, the commands and the Counter with its texture, ported in `scripts/counter.js` from the source in the git-ignored `java_counter/` (github.com/timinc-cobble/cobblemon-counter). Its MIT licence, with a notice, ships as the behavior pack's `COUNTER_LICENSE.txt`.
     - Tim Core by timinc, MIT: the Pokemon matcher and the reservations Unchained uses, from the git-ignored `java_timcore/` (github.com/timinc-cobble/cobblemon-tim-core). Its MIT licence ships as `TIM_CORE_LICENSE.txt`.
+- https://modrinth.com/mod/zoP5qy7S
+    - Cobblemon Research Tasks 2.0 by JorgaoMC, MIT on its Modrinth page: the task set, the rewards and milestones, the Research Book and its checkmark and gift icons, the task editor and the command, ported in `scripts/research_tasks.js` from the jar in the git-ignored `java_researchtasks/`. The jar's own fabric.mod.json says MPL-2.0; the notice, which carries the MIT text and says so, ships as the behavior pack's `RESEARCH_TASKS_LICENSE.txt`.
 - https://pokemondb.net/sprites/
     - [Spawn Egg] Item textures
 - https://learn.microsoft.com/en-us/minecraft/creator/documents/gettingstarted?view=minecraft-bedrock-stable&tabs=Windows10#installing-extensions
@@ -1033,6 +1069,7 @@ aliases are commands of their own here: `pokegive`, `pokegiveother`, `pokespawn`
 | `crd dens <boss\|tier\|random>`, `crd spawnboss <boss>`, `crd resetclears`, `crd refresh`, `crd forceclear`, `crd cycleraids`, `crd leave` | Raid Dens (`/cobblemon:crd`, as the mod's `/crd`): puts a raid crystal holding that boss (or one of that tier, or any) where it runs, spawns a raid boss to look at, resets the clears of the crystal nearby or rolls it a new boss, wins the raid the player is in, rolls every known den again, or leaves a raid |
 | `alphaspawn <pokemon\|random> <spawnHerd>` | Alpha Project (`/cobblemon:alphaspawn`, as the mod's `/alphaspawn`): an alpha of that species, or a random one, where you stand, with its herd or without |
 | `cobbled_counter <get\|get_species\|get_form\|add\|reduce\|set> <player> <counter type> <count\|streak> [species] [form] [score]` | Counter (`/cobblemon:cobbled_counter`, as the mod's `/cobbled_counter`): a player's capture, ko, resurrection, fish, hatch or snack count or streak, overall, for a species or a form; operators may add to, reduce or set one |
+| `cobblemonresearchtasks <player> <reset\|complete> <tasks\|rewards\|all\|species>` | Research Tasks (`/cobblemon:cobblemonresearchtasks`, as the mod's command; operators): resets a player's tasks or claimed rewards, or completes all their tasks or one species' |
 | `hideparty` | hides or shows the party overlay, as Cobblemon's Hide Party key does (any player) |
 | `catchrate [toggle\|compare\|info]` | Catch Rate Display (any player): turns the catch rate panel off and on, prints the ranked ball comparison on the Pokemon looked at or battled, or prints the settings |
 | `spawnpokemonfrompool [amount]` (`forcespawn`), `checkspawn <bucket>` | spawns from the spawn pool about the player; lists what may spawn there |
