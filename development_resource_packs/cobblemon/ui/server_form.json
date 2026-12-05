@@ -56822,6 +56822,7 @@
                 ],
                 "focus_identifier": "cobblemon_summary_1_button_24",
                 "focus_change_down": "cobblemon_summary_1_button_106",
+                "focus_change_left": "cobblemon_summary_1_button_107",
                 "focus_change_right": "cobblemon_summary_1_button_16"
               }
             },
@@ -73955,8 +73956,133 @@
                 "focus_identifier": "cobblemon_summary_1_button_106",
                 "focus_change_up": "cobblemon_summary_1_button_24",
                 "focus_change_down": "cobblemon_summary_1_button_29",
-                "focus_change_left": "cobblemon_summary_1_button_9",
+                "focus_change_left": "cobblemon_summary_1_button_107",
                 "focus_change_right": "cobblemon_summary_1_button_19"
+              }
+            },
+            {
+              "button_107": {
+                "type": "button",
+                "size": [
+                  19,
+                  19
+                ],
+                "offset": [
+                  -16,
+                  31
+                ],
+                "anchor_from": "top_left",
+                "anchor_to": "top_left",
+                "collection_index": 107,
+                "layer": 5,
+                "focus_enabled": true,
+                "focus_magnet_enabled": true,
+                "focus_wrap_enabled": true,
+                "default_control": "default",
+                "hover_control": "hover",
+                "pressed_control": "pressed",
+                "button_mappings": [
+                  {
+                    "from_button_id": "button.menu_select",
+                    "to_button_id": "button.form_button_click",
+                    "mapping_type": "pressed"
+                  },
+                  {
+                    "from_button_id": "button.menu_ok",
+                    "to_button_id": "button.form_button_click",
+                    "mapping_type": "focused"
+                  }
+                ],
+                "bindings": [
+                  {
+                    "binding_type": "collection_details",
+                    "binding_collection_name": "form_buttons"
+                  },
+                  {
+                    "binding_name": "#form_button_texture",
+                    "binding_type": "collection",
+                    "binding_collection_name": "form_buttons"
+                  },
+                  {
+                    "binding_type": "view",
+                    "source_property_name": "((#form_button_texture - 'none') = #form_button_texture)",
+                    "target_property_name": "#focus_enabled"
+                  }
+                ],
+                "controls": [
+                  {
+                    "default": {
+                      "type": "image",
+                      "size": [
+                        "100%",
+                        "100%"
+                      ],
+                      "layer": 2,
+                      "keep_ratio": false,
+                      "bindings": [
+                        {
+                          "binding_name": "#form_button_texture",
+                          "binding_type": "collection",
+                          "binding_collection_name": "form_buttons"
+                        },
+                        {
+                          "binding_type": "view",
+                          "source_property_name": "(#form_button_texture + '')",
+                          "target_property_name": "#texture"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "hover": {
+                      "type": "image",
+                      "size": [
+                        "100%",
+                        "100%"
+                      ],
+                      "layer": 2,
+                      "keep_ratio": false,
+                      "bindings": [
+                        {
+                          "binding_name": "#form_button_texture",
+                          "binding_type": "collection",
+                          "binding_collection_name": "form_buttons"
+                        },
+                        {
+                          "binding_type": "view",
+                          "source_property_name": "(#form_button_texture + '_hover')",
+                          "target_property_name": "#texture"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "pressed": {
+                      "type": "image",
+                      "size": [
+                        "100%",
+                        "100%"
+                      ],
+                      "layer": 2,
+                      "keep_ratio": false,
+                      "bindings": [
+                        {
+                          "binding_name": "#form_button_texture",
+                          "binding_type": "collection",
+                          "binding_collection_name": "form_buttons"
+                        },
+                        {
+                          "binding_type": "view",
+                          "source_property_name": "(#form_button_texture + '_hover')",
+                          "target_property_name": "#texture"
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "focus_identifier": "cobblemon_summary_1_button_107",
+                "focus_change_down": "cobblemon_summary_1_button_9",
+                "focus_change_right": "cobblemon_summary_1_button_24"
               }
             }
           ]
@@ -195981,7 +196107,7 @@
                 "focus_change_up": "cobblemon_pasture_0_button_31",
                 "focus_change_down": "cobblemon_pasture_0_button_11",
                 "focus_change_left": "cobblemon_pasture_0_button_4",
-                "focus_change_right": "cobblemon_pasture_0_button_32"
+                "focus_change_right": "cobblemon_pasture_0_button_66"
               }
             },
             {
@@ -199270,7 +199396,7 @@
                 "focus_identifier": "cobblemon_pasture_0_button_31",
                 "focus_change_down": "cobblemon_pasture_0_button_5",
                 "focus_change_left": "cobblemon_pasture_0_button_30",
-                "focus_change_right": "cobblemon_pasture_0_button_32"
+                "focus_change_right": "cobblemon_pasture_0_button_66"
               }
             },
             {
@@ -199523,6 +199649,131 @@
                 "focus_change_down": "cobblemon_pasture_0_button_32",
                 "focus_change_left": "cobblemon_pasture_0_button_29",
                 "focus_change_right": "cobblemon_pasture_0_button_32"
+              }
+            },
+            {
+              "button_66": {
+                "type": "button",
+                "size": [
+                  20,
+                  18
+                ],
+                "offset": [
+                  270,
+                  -10
+                ],
+                "anchor_from": "top_left",
+                "anchor_to": "top_left",
+                "collection_index": 66,
+                "layer": 6,
+                "focus_enabled": true,
+                "focus_magnet_enabled": true,
+                "focus_wrap_enabled": true,
+                "default_control": "default",
+                "hover_control": "hover",
+                "pressed_control": "pressed",
+                "button_mappings": [
+                  {
+                    "from_button_id": "button.menu_select",
+                    "to_button_id": "button.form_button_click",
+                    "mapping_type": "pressed"
+                  },
+                  {
+                    "from_button_id": "button.menu_ok",
+                    "to_button_id": "button.form_button_click",
+                    "mapping_type": "focused"
+                  }
+                ],
+                "bindings": [
+                  {
+                    "binding_type": "collection_details",
+                    "binding_collection_name": "form_buttons"
+                  },
+                  {
+                    "binding_name": "#form_button_texture",
+                    "binding_type": "collection",
+                    "binding_collection_name": "form_buttons"
+                  },
+                  {
+                    "binding_type": "view",
+                    "source_property_name": "((#form_button_texture - 'none') = #form_button_texture)",
+                    "target_property_name": "#focus_enabled"
+                  }
+                ],
+                "controls": [
+                  {
+                    "default": {
+                      "type": "image",
+                      "size": [
+                        "100%",
+                        "100%"
+                      ],
+                      "layer": 2,
+                      "keep_ratio": false,
+                      "bindings": [
+                        {
+                          "binding_name": "#form_button_texture",
+                          "binding_type": "collection",
+                          "binding_collection_name": "form_buttons"
+                        },
+                        {
+                          "binding_type": "view",
+                          "source_property_name": "(#form_button_texture + '')",
+                          "target_property_name": "#texture"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "hover": {
+                      "type": "image",
+                      "size": [
+                        "100%",
+                        "100%"
+                      ],
+                      "layer": 2,
+                      "keep_ratio": false,
+                      "bindings": [
+                        {
+                          "binding_name": "#form_button_texture",
+                          "binding_type": "collection",
+                          "binding_collection_name": "form_buttons"
+                        },
+                        {
+                          "binding_type": "view",
+                          "source_property_name": "(#form_button_texture + '_hover')",
+                          "target_property_name": "#texture"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "pressed": {
+                      "type": "image",
+                      "size": [
+                        "100%",
+                        "100%"
+                      ],
+                      "layer": 2,
+                      "keep_ratio": false,
+                      "bindings": [
+                        {
+                          "binding_name": "#form_button_texture",
+                          "binding_type": "collection",
+                          "binding_collection_name": "form_buttons"
+                        },
+                        {
+                          "binding_type": "view",
+                          "source_property_name": "(#form_button_texture + '_hover')",
+                          "target_property_name": "#texture"
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "focus_identifier": "cobblemon_pasture_0_button_66",
+                "focus_change_down": "cobblemon_pasture_0_button_5",
+                "focus_change_left": "cobblemon_pasture_0_button_31"
               }
             }
           ]

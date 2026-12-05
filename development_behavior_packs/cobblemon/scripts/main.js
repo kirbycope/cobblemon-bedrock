@@ -41,6 +41,7 @@ import * as fof from "./fight_or_flight.js";
 import * as raid from "./raid_dens.js";
 import * as captureXp from "./capture_xp.js";
 import * as pokerus from "./pokerus.js";
+import * as cobbreeding from "./cobbreeding.js";
 import { startSafePastures } from "./safe_pastures.js";
 import * as playerXp from "./player_xp.js";
 import * as sizeVar from "./size_variations.js";
@@ -7497,6 +7498,11 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
             saveParty(source.id);
             console.warn(`[cobblemon] pokerus cleared from ${source.name}'s party`);
         }
+    } else if (event.id === "cobblemon:cobbreeding_config") {
+        // Cobbreeding's settings: "/scriptevent cobblemon:cobbreeding_config [setting [value] | reset [setting]]"
+        const said = cobbreeding.configure(event.message);
+        try { source?.sendMessage?.(said); } catch (err) { }
+        console.warn(`[cobblemon] ${said}`);
     } else if (event.id === "cobblemon:pokerus_config") {
         // Pokerus's settings: "/scriptevent cobblemon:pokerus_config [setting [value] | reset [setting]]"
         const said = pokerus.configure(event.message);
@@ -8145,6 +8151,7 @@ world.afterEvents.playerBreakBlock.subscribe(({ block, brokenBlockPermutation })
     if (type === "cobblemon:pasture") {
         const bottom = brokenBlockPermutation.getState("cobblemon:part") === "bottom" ? block : block.below();
         emptyPasture(block.dimension, keyOf(block.dimension, bottom.location), bottom.location);
+        cbPastureBroken(keyOf(block.dimension, bottom.location));
     }
     if (type !== "cobblemon:restoration_tank") return;
     loadMachines();
@@ -9887,9 +9894,12 @@ function openPasture(block, player, state) {
         const e = shown[n], can = e && prop(e, OWNER) === player.id && DEFENDERS_SET.has(e.typeId);
         form.button(e ? "defend" : "", can ? `${PC_UI}/pc/def_${prop(e, CONFLICT) ? "y" : "n"}` : `${PC_UI}/pc/none`);   // empty text: no row
     }
+    // Cobbreeding's PastureBreedingButton, crossed out while breeding is off
+    form.button("Toggle breeding", `${PC_UI}/pc/breed_${cbBottom(block).permutation.getState("cobbreeding:breeding") ? "y" : "n"}`);
     form.show(player).then((r) => {
         if (r.canceled || r.selection === 32) { pastureViewers.delete(player.id); setPastureLamp(block, false); return; }
         const pick = r.selection, again = (delay = 0) => system.runTimeout(() => openPasture(block, player, state), delay);
+        if (pick === 66) { cbToggleBreeding(block, player); try { player.playSound("cobblemon.pc.click"); } catch (e) { } again(); return; }
         if (pick >= 50 && pick < 50 + PASTURE_LIMIT) {
             const e = shown[pick - 50];
             if (e?.isValid && prop(e, OWNER) === player.id && DEFENDERS_SET.has(e.typeId)) {
@@ -14079,12 +14089,23 @@ function showSummary(source, tab = "i", viewer, selected = 0, side = "p") {
     const hideable = mine && !!held && !showCosmetic.has(player.id);
     form.button("item visibility", `${SUMMARY_UI}/${hideable ? `itv_${prop(source, ITEM_HIDDEN) ? "h" : "v"}` : "none"}`);
     form.button("portrait", `${SUMMARY_UI}/none`);
+    // Cobbreeding's ToggleNeuterButton on your own Pokemon, crossed out while it is neutered
+    form.button("neuter", mine ? `${SUMMARY_UI}/neuter_${prop(source, cobbreeding.NEUTERED) ? "y" : "n"}` : `${SUMMARY_UI}/none`);
     form.show(player).then((r) => {
         if (r.canceled || r.selection === 10) return;
         const pick = r.selection;
         if (pick === 85 + SWAP_ROWS) {
             // SetItemHiddenPacket: the model shows nothing in place of its held item (Cobblemon shows the hand item, empty for a Pokemon)
             if (hideable) { setProp(source, ITEM_HIDDEN, prop(source, ITEM_HIDDEN) ? undefined : true); showHeld(source); try { player.playSound("cobblemon.gui.click"); } catch (e) { } }
+            showSummary(source, tab, player, selected, side); return;
+        }
+        if (pick === 87 + SWAP_ROWS) {
+            // ToggleNeuterPacket: only the original trainer may (the OT kept through trades, else the one who has it)
+            if (mine) {
+                const ot = prop(source, OT);
+                if (ot && ot !== player.name) player.sendMessage(cobbreeding.TEXT.notOt);
+                else { setProp(source, cobbreeding.NEUTERED, prop(source, cobbreeding.NEUTERED) ? undefined : true); try { player.playSound("random.click"); } catch (e) { } }
+            }
             showSummary(source, tab, player, selected, side); return;
         }
         if (pick === 86 + SWAP_ROWS) { const cry = POKEMON[source.typeId]?.cry; if (cry) try { player.playSound(cry); } catch (e) { } showSummary(source, tab, player, selected, side); return; }
@@ -14343,6 +14364,7 @@ function recordFor(typeId, props) {
     if (props.nature) k["cobblemon:nature"] = props.nature.toLowerCase();
     if (props.ability) k["cobblemon:ability"] = props.ability.toLowerCase().replace(/[^a-z]/g, "");
     if (props.held_item) k["cobblemon:held"] = props.held_item.includes(":") ? props.held_item : `cobblemon:${props.held_item}`;
+    if (/^(true|yes)$/i.test(String(props.neutered ?? ""))) k[cobbreeding.NEUTERED] = true;   // Cobbreeding's NeuterProperty
     return extraRecord({ t: typeId, v: variantFor(typeId, props), lv: level, xp: expFor(info.expGroup, level), mv: JSON.stringify(movesAt(formInfo(typeId, variantFor(typeId, props)), level)), f: false, hp: 1, n: props.nickname ?? null, k }, props, propApi());
 }
 // properties put on a Pokemon that exists (pokemonedit, spawnpokemon)
@@ -14355,6 +14377,7 @@ function applyProps(e, props) {
     if (props.held_item) setProp(e, "cobblemon:held", props.held_item.includes(":") ? props.held_item : `cobblemon:${props.held_item}`);
     if (props.nickname) setProp(e, "cobblemon:nickname", props.nickname);
     if (props.region_bias) setProp(e, REGION_BIAS, props.region_bias.toLowerCase());
+    if (props.neutered !== undefined) setProp(e, cobbreeding.NEUTERED, /^(true|yes)$/i.test(String(props.neutered)) || undefined);   // Cobbreeding's NeuterProperty
     extraEntity(e, props, propApi());
     if (props.shiny !== undefined || props.form) {
         // a form alone keeps the shininess it has (a spawned one's own roll)
@@ -14675,6 +14698,43 @@ function registerCommands(registry) {
         (origin, who, member, size) => pokesizer(origin, who, member, size === undefined ? undefined : String(size)));
     add("pokesizercheck", "Size Variations: tells a party member's size", [{ type: P.String, name: "player" }, { type: P.String, name: "member" }], [],
         (origin, who, member) => pokesizer(origin, who, member, "check"));
+    // Cobbreeding's commands (CobbreedingCommand): givepokemonegg (egg give), hatchpokemonegg (egg hatch) and cobbreeding
+    // info and decrypt; its reload is the cobblemon:cobbreeding_config script event here, which reads the settings at once
+    const cbHolding = (player) => {
+        const inv = player?.getComponent(EntityComponentTypes.Inventory)?.container, item = inv?.getItem(player.selectedSlotIndex);
+        return item?.typeId === cobbreeding.EGG ? { inv, item, slot: player.selectedSlotIndex } : null;
+    };
+    add("givepokemonegg", "Gives a player a Pokemon egg of these properties (Cobbreeding's egg give)", [{ type: P.PlayerSelector, name: "player" }, { type: P.String, name: "properties" }],
+        words(COMMAND_PROPS), (origin, players, ...w) => {
+            const player = commandPlayer(origin, players), props = parseProps(w);
+            if (!player) return bad("No player");
+            // getEggFromPokemonProperties: a species, or "random" for the egg two Ditto lay
+            const typeId = props.species === "random" ? null : speciesNamed(props.species);
+            if (!typeId && props.species !== "random") return bad(cobbreeding.TEXT.noSpecies);
+            if (typeId) props.species = cobbreeding.keyOfType(typeId);
+            const all = Object.keys(POKEMON);
+            later(() => {
+                const left = player.getComponent(EntityComponentTypes.Inventory)?.container?.addItem(cbEggItem({ p: props, m: cobbreeding.eggTimer(typeId ?? all[Math.floor(Math.random() * all.length)]) }));
+                if (left) player.dimension.spawnItem(left, player.location);
+            });
+            return ok(cobbreeding.TEXT.gave(player.name));
+        });
+    add("hatchpokemonegg", "Hatches the Pokemon egg a player holds (Cobbreeding's egg hatch)", [{ type: P.PlayerSelector, name: "player" }], [], (origin, players) => {
+        const player = commandPlayer(origin, players), held = cbHolding(player);
+        if (!held) return bad("No Pokemon egg in the main hand.");
+        later(() => { held.item.setDynamicProperty(cobbreeding.TIMER, 0); held.inv.setItem(held.slot, held.item); });
+        return ok(cobbreeding.TEXT.hatched(player.name));
+    });
+    registry.registerEnum("cobblemon:cobbreedingaction", ["info", "decrypt"]);
+    add("cobbreeding", "Cobbreeding: info, or decrypt to show the Pokemon in the egg a player holds", [{ type: P.Enum, name: "cobblemon:cobbreedingaction" }],
+        [{ type: P.PlayerSelector, name: "player" }], (origin, action, players) => {
+            if (action === "info") return ok(cobbreeding.TEXT.info());
+            const player = commandPlayer(origin, players), held = cbHolding(player);
+            if (!held) return bad("No Pokemon egg in the main hand.");
+            const egg = cbEggOf(held.item) ?? {};
+            return ok(`${cobbreeding.propertiesString(egg)}
+${cobbreeding.TEXT.decrypted(player.name)}`);
+        });
     // Catch Rate Display: its K key's toggle, its G key's comparison and its /catchrate info, for any player
     registry.registerEnum("cobblemon:catchrateaction", ["toggle", "compare", "info"]);
     add("catchrate", "Catch Rate Display: toggle the catch rate HUD, compare every ball on the Pokemon you look at, or info", [],
@@ -14964,7 +15024,8 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRe
         onPlayerInteract({ block, player }) { if (player) useMachine(block, player); }
     });
     blockComponentRegistry.registerCustomComponent("cobblemon:pasture", {
-        onPlayerInteract({ block, player }) { if (player) openPasture(block, player); }
+        // Cobbreeding: the bottom with eggs in it gives one instead (cbCollectEgg)
+        onPlayerInteract({ block, player }) { if (player && !cbCollectEgg(block, player)) openPasture(block, player); }
     });
     blockComponentRegistry.registerCustomComponent("cobblemon:pc", {
         onPlayerInteract({ block, player }) { if (player) openPc(block, player); }
@@ -16901,6 +16962,202 @@ system.run(() => { try { pokerus.loadSettings(); } catch (err) { } });   // Poke
 system.runInterval(() => {
     for (const p of world.getPlayers()) { try { p.setDynamicProperty(pokerus.PLAY_TICKS, Number(p.getDynamicProperty(pokerus.PLAY_TICKS) ?? 0) + 20); } catch (err) { } }
 }, 20);
+// scripts/cobbreeding.js: Cobbreeding. A pasture's breeding is kept as a world property by its key (its eggs and
+// timing, PastureBreedingData), the activated pastures as one map of key to the player who switched it on (the mod's
+// pastures file, for maxNumberOfActivatedPasturePerPlayer), and an egg's Pokemon on the egg item
+const CB_PASTURE = "cobbreeding:pasture|", CB_INDEX = "cobbreeding:pastures", CB_ACTIVE = "cobbreeding:activated", CB_CLOCK = "cobbreeding:game_time";
+system.run(() => { try { cobbreeding.loadSettings(); } catch (err) { } });   // Cobbreeding's saved settings
+const cbVariantFor = (t, aspects) => {
+    for (const a of aspects) { const n = (VARIANT_LOOKS[t] ?? []).findIndex((l) => l[0] === a && !l[1] && !l[2]); if (n >= 0) return n; }
+    return 0;
+};
+const cbIo = {
+    eggMoves: (t, aspects) => formInfo(t, cbVariantFor(t, aspects))?.egg ?? [],
+    abilities: (t, aspects) => { const i = formInfo(t, cbVariantFor(t, aspects)) ?? {}; return { n: i.abilities?.length ? i.abilities : i.ability ? [i.ability] : [], h: i.hidden ?? [] }; },
+    randomNature: () => { const all = Object.keys(NATURES); return all[Math.floor(Math.random() * all.length)]; },
+    shinyRate: SHINY_ODDS,
+};
+// a pastured (or party) Pokemon as cobbreeding.js reads it: its form's aspects (its look and its gender), what it
+// holds, its IVs, nature, ability, ball, shininess, original trainer (OT, else the one who has it), alpha, region bias,
+// and every move it knows or can relearn (Pokemon.allAccessibleMoves and its moveset)
+function cbParent(e) {
+    const look = VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null, gender = genderOf(e), level = prop(e, LEVEL) ?? POKEMON[e.typeId]?.level ?? 1;
+    let moves = [];
+    try { moves = JSON.parse(prop(e, MOVESET) ?? "[]"); } catch (err) { }
+    return { e, t: e.typeId, look, aspects: [...(look ? [look] : []), gender], gender, neutered: !!prop(e, cobbreeding.NEUTERED),
+             held: String(heldItem(e) ?? "").replace(/^cobblemon:/, ""), ivs: ivsOf(e), nature: natureOf(e),
+             ability: prop(e, "cobblemon:ability") ?? fighter(e)?.ability, ball: prop(e, "cobblemon:caught_ball") ?? "cobblemon:poke_ball",
+             shiny: isShiny(e), ot: prop(e, OT) ?? prop(e, OWNER_NAME) ?? prop(e, OWNER), alpha: isAlpha(e), bias: prop(e, REGION_BIAS),
+             known: [...accessibleMoves(e.typeId, level, moves, benchedOf(e))] };
+}
+function cbData(key) { try { return JSON.parse(world.getDynamicProperty(CB_PASTURE + key) ?? "null"); } catch (e) { return null; } }
+function cbSave(key, data) {
+    world.setDynamicProperty(CB_PASTURE + key, data ? JSON.stringify(data) : undefined);
+    const index = new Set(cbIndex());
+    if (data) index.add(key); else index.delete(key);
+    world.setDynamicProperty(CB_INDEX, JSON.stringify([...index]));
+}
+function cbIndex() { try { return JSON.parse(world.getDynamicProperty(CB_INDEX) ?? "[]"); } catch (e) { return []; } }
+function cbActivated() { try { return JSON.parse(world.getDynamicProperty(CB_ACTIVE) ?? "{}"); } catch (e) { return {}; } }
+function cbBottom(block) { return block.permutation.getState("cobblemon:part") === "top" ? block.below() : block; }
+// addEgg: the egg chosen, with its timer (calculateTimer, of a random species for a random egg)
+function cbMakeEgg(eggs) {
+    const p = cobbreeding.chooseEgg(eggs, cbIo);
+    if (!p) return null;
+    const sp = p.species === "random" ? null : cobbreeding.eggSpecies(p), all = Object.keys(POKEMON);
+    return { p, m: cobbreeding.eggTimer(sp?.t ?? all[Math.floor(Math.random() * all.length)]) };
+}
+// the egg as an item: its Pokemon's properties and timer on it, the species, form and time to hatch in its lore
+function cbEggItem(egg) {
+    const item = new ItemStack(cobbreeding.EGG, 1);
+    item.setDynamicProperty(cobbreeding.EGG_DATA, JSON.stringify(egg.p));
+    item.setDynamicProperty(cobbreeding.TIMER, egg.m);
+    cbLore(item, egg.p, egg.m);
+    return item;
+}
+function cbLore(item, props, timer) {
+    const lines = cobbreeding.eggName(props, (t) => POKEMON[t]?.name ?? t);
+    try { item.setLore([...lines, cobbreeding.ticksToTime(timer)].map((l) => `§r§f${l}`)); } catch (e) { }
+}
+function cbEggOf(item) { try { return JSON.parse(item.getDynamicProperty(cobbreeding.EGG_DATA) ?? "null"); } catch (e) { return null; } }
+// PokemonEgg.hatchEgg: the Pokemon its properties make, at friendship 120, rolled an alpha at alphaChances, its egg moves
+// laid into its first moveset, resized by Size Variations, a Wooloo or Mareep shorn, into the party or the PC and the
+// Pokedex. A random egg (two Ditto) picks its species now (randomEgg)
+const CB_SHORN = ["wooloo", "mareep"];
+function cbHatch(player, props) {
+    const sp = props?.species === "random" ? cobbreeding.randomEgg((t) => POKEMON[t]) : props && cobbreeding.eggSpecies(props);
+    if (!sp?.t || !POKEMON[sp.t]) { player.sendMessage(cobbreeding.TEXT.unresolved); return null; }
+    try {
+        const { looks, bias } = cobbreeding.resolveForm(sp.t, sp.form, props);
+        const look = looks.find((a) => (VARIANT_LOOKS[sp.t] ?? []).some((l) => l[0] === a)) ?? null;
+        const alpha = cobbreeding.rollAlpha(props);
+        const rec = recordFor(sp.t, { ...props, species: undefined, form: look ?? undefined, moves: undefined, look: undefined, region_bias: undefined, alpha: false });
+        if (props.moves?.length) {
+            let base = [];
+            try { base = JSON.parse(rec.mv ?? "[]"); } catch (e) { }
+            rec.mv = JSON.stringify(cobbreeding.applyEggMoves(base, props.moves.filter((m) => MOVES[m])));
+        }
+        rec.k["cobblemon:friendship"] = 120;
+        if (alpha) rec.k[ALPHA] = true;
+        if (bias) rec.k[REGION_BIAS] = bias;
+        if (props.neutered === true || props.neutered === "true") rec.k[cobbreeding.NEUTERED] = true;
+        const size = sizeVar.rollSize(speciesKey(sp.t));
+        if (size !== undefined) rec.k[SCALE] = size;
+        if (CB_SHORN.includes(cobbreeding.keyOfType(sp.t))) rec.k[SHEARED] = true;
+        const where = addRecord(player, rec);
+        if (!where) { player.sendMessage("§cThe party and the PC are full."); return null; }
+        register(player, sp.t, 2, rec.v);
+        return rec;
+    } catch (e) {
+        console.warn(`[cobblemon] egg hatching failed: ${e}`);
+        player.sendMessage(`§c${cobbreeding.TEXT.hatchFail}`);
+        return null;
+    }
+}
+// the eggs in each player's inventory, once a second
+system.runInterval(() => {
+    for (const player of world.getPlayers()) {
+        let inv;
+        try { inv = player.getComponent(EntityComponentTypes.Inventory)?.container; } catch (e) { continue; }
+        if (!inv) continue;
+        let incubating;
+        for (let i = 0; i < inv.size; i++) {
+            let item;
+            try { item = inv.getItem(i); } catch (e) { continue; }
+            if (item?.typeId !== cobbreeding.EGG) continue;
+            incubating ??= summaryParty(player).some((m) => cobbreeding.INCUBATORS.includes(prop(m, "cobblemon:ability")));
+            const step = cobbreeding.tickEgg(item.getDynamicProperty(cobbreeding.TIMER), incubating);
+            if (step.hatch) { inv.setItem(i, undefined); cbHatch(player, cbEggOf(item)); continue; }
+            item.setDynamicProperty(cobbreeding.TIMER, step.timer);
+            cbLore(item, cbEggOf(item) ?? {}, step.timer);
+            inv.setItem(i, item);
+        }
+    }
+}, 20);
+// the pastures, every pastureBlockUpdateTicks: each with Pokemon out in it, and each holding eggs or counting
+function cbTickPasture(key, entities, now, mirrorNow) {
+    const home = parsePastureKey(key);
+    if (!home) return;
+    let block;
+    try { block = world.getDimension(home.dim).getBlock(home); } catch (e) { return; }   // unloaded: it waits, as an unloaded block entity does
+    if (!block) return;
+    if (block.typeId !== "cobblemon:pasture") { if (cbData(key)) cbSave(key, null); return; }
+    const parents = entities.filter((e) => e.isValid && POKEMON[e.typeId]).map(cbParent);
+    if (mirrorNow) {
+        for (const holder of parents) {
+            if (holder.held !== "mirror_herb") continue;
+            const benched = benchedOf(holder.e), add = cobbreeding.mirrorHerbMoves(holder, parents, cbIo.eggMoves).filter((m) => !benched.includes(m));
+            if (add.length) setProp(holder.e, BENCHED, JSON.stringify([...benched, ...add]));
+        }
+    }
+    const eggs = cobbreeding.possibleEggs(parents), active = !!block.permutation.getState("cobbreeding:breeding");
+    let data = cbData(key), before = data && JSON.stringify(data);   // a new pasture's data is saved whatever its first pass does
+    if (!data) {
+        if (!active || !eggs.length) { if (block.permutation.getState("cobbreeding:has_egg")) setState(block, "cobbreeding:has_egg", false); return; }
+        data = cobbreeding.newPasture(now);
+    }
+    const laid = cobbreeding.tickPasture(data, now, active, eggs, cbMakeEgg);
+    if (laid) {
+        setState(block, "cobbreeding:has_egg", cobbreeding.hasEggs(data));
+        try { block.dimension.playSound("mob.chicken.plop", { x: block.location.x + 0.5, y: block.location.y + 0.5, z: block.location.z + 0.5 }); } catch (e) { }
+    }
+    if (block.permutation.getState("cobbreeding:has_egg") && !cobbreeding.hasEggs(data)) setState(block, "cobbreeding:has_egg", false);
+    if (JSON.stringify(data) !== before) cbSave(key, data);
+}
+// Java's world.getGameTime: ticks the world has run, which always advance. getAbsoluteTime is the time of day's count and
+// stands still with the daylight cycle off, so the pastures keep their own, saved as it goes, starting from that count
+function cbGameTime(step) {
+    const now = (Number(world.getDynamicProperty(CB_CLOCK) ?? world.getAbsoluteTime()) || 0) + step;
+    world.setDynamicProperty(CB_CLOCK, now);
+    return now;
+}
+system.runInterval(() => {
+    const now = cbGameTime(cobbreeding.PASTURE_TICKS), { mirror } = cobbreeding.timing();
+    // the TICKER runs when the game time is a multiple of 40, and the Mirror Herb when it is one of mirrorHerbTimeInTicks
+    const mirrorNow = Math.floor(now / mirror) !== Math.floor((now - cobbreeding.PASTURE_TICKS) / mirror);
+    const groups = new Map();
+    for (const dim of ["overworld", "nether", "the_end"]) {
+        let owned = [];
+        try { owned = world.getDimension(dim).getEntities({ families: ["owned"] }); } catch (e) { continue; }
+        for (const e of owned) { const key = prop(e, PASTURE_AT); if (key) { if (!groups.has(key)) groups.set(key, []); groups.get(key).push(e); } }
+    }
+    for (const key of new Set([...groups.keys(), ...cbIndex()])) {
+        try { cbTickPasture(key, groups.get(key) ?? [], now, mirrorNow); } catch (e) { console.warn(`[cobblemon] cobbreeding pasture ${key}: ${e}`); }
+    }
+}, cobbreeding.PASTURE_TICKS);
+// PastureBlockMixin.onUse: the bottom with eggs in it gives one, in place of the pasture screen
+function cbCollectEgg(block, player) {
+    if (block.permutation.getState("cobblemon:part") !== "bottom") return false;
+    const key = pastureKey(block), data = cbData(key);
+    if (!cobbreeding.hasEggs(data)) return false;
+    const egg = cobbreeding.takeEgg(data);
+    cbSave(key, data);
+    const inv = player.getComponent(EntityComponentTypes.Inventory)?.container, left = inv?.addItem(cbEggItem(egg));
+    if (left) player.dimension.spawnItem(left, player.location);
+    setState(block, "cobbreeding:has_egg", cobbreeding.hasEggs(data));
+    return true;
+}
+// PastureBlockMixin.onBroken: its breeding goes, eggs and all, and it is no longer activated
+function cbPastureBroken(key) {
+    if (cbData(key)) cbSave(key, null);
+    const active = cbActivated();
+    if (active[key] !== undefined) { delete active[key]; world.setDynamicProperty(CB_ACTIVE, JSON.stringify(active)); }
+}
+// ToggleBreedingPacket: off for anyone; on for a player under the activation limit
+function cbToggleBreeding(block, player) {
+    const bottom = cbBottom(block), key = pastureKey(block), active = cbActivated();
+    if (bottom.permutation.getState("cobbreeding:breeding")) {
+        delete active[key];
+        world.setDynamicProperty(CB_ACTIVE, JSON.stringify(active));
+        setState(bottom, "cobbreeding:breeding", false);
+        return;
+    }
+    const mine = Object.values(active).filter((id) => id === player.id).length;
+    if (!cobbreeding.canActivate(mine)) { player.sendMessage(cobbreeding.TEXT.tooMany); return; }
+    active[key] = player.id;
+    world.setDynamicProperty(CB_ACTIVE, JSON.stringify(active));
+    setState(bottom, "cobbreeding:breeding", true);
+}
 startSafePastures();   // SafePastures: a pastured Pokemon takes no damage (safe_pastures.js)
 playerXp.startPlayerXp();   // PlayerXP: the player earns experience from battles and catches (player_xp.js)
 system.run(() => { try { sizeVar.loadSettings(); } catch (err) { } });   // Size Variations' saved settings

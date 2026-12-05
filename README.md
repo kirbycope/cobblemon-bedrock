@@ -517,6 +517,52 @@ ships as `POKERUS_LICENSE.txt` in the behavior pack).
 `node tools/battle_test/run.mjs pokerus` checks the infection, the spread, the days and the cure, the marks, the EV
 boost, the settings and the hooks.
 
+## Cobbreeding
+Pokemon breed in pastures, from a port of [Cobbreeding](https://modrinth.com/mod/cobbreeding) by Ludichat and Fuzuki at
+its default settings (`scripts/cobbreeding.js` and `scripts/cobbreeding_data.js`, with hooks in `scripts/main.js`; a
+modified version of that mod under its authors' licence, which ships whole as `COBBREEDING_LICENSE.txt` in the behavior
+pack).
+
+- **Switching it on.** The pasture screen has the mod's breeding button above its pasture panel, crossed out while
+  breeding is off, as it is for a pasture just placed. Press it to switch breeding on or off.
+- **Pairs.** Every 2 seconds the pasture looks at its Pokemon. Two that share an egg group, a female and a male, can lay
+  an egg, and so can a Ditto with almost anything; Pokemon in the Undiscovered group (babies, most legendaries) never
+  breed, and two Ditto do not by default. The egg is the first stage of the mother's line (the father's beside a Ditto),
+  in her regional form: a Raichu lays Pichu, a Galarian Meowth a Galarian Meowth, a Sirfetch'd Galarian Farfetch'd. A
+  Ditto and Manaphy lay Phione; Nidoran and Volbeat and Illumise lay either of the pair.
+- **Eggs.** Once a pair is in it, the pasture lays an egg every 8,000 to 14,000 ticks (about 7 to 12 minutes) and holds
+  5. The time counts while the world runs, with the daylight cycle on or off. Its bottom block shows an egg in a nest
+  while it has any; use the bottom to take one. Breaking the pasture loses its eggs, as in
+  the mod.
+- **What an egg carries.** The egg moves either parent knows or can relearn (Volt Tackle for a Pichu when a parent
+  holds a Light Ball), the mother's ability slot (kept 8 times in 10, 6 for a hidden ability, otherwise another of the
+  baby's, hidden ones included), three IVs from the parents (five with a Destiny Knot, the first from a parent's Power
+  item), an Everstone holder's nature, the mother's Poke Ball (a Master or Cherish Ball becomes a Poke Ball), and the
+  mother's species features such as Burmy's cloak, Wooloo's colour and region bias. It is shiny 1 time in 8,192, or 1 in
+  2,048 when the parents' original trainers differ (the Masuda method).
+- **Hatching.** An egg hatches in your inventory after its species' egg cycles times 600 ticks (Pichu's 10 cycles are 5
+  minutes), twice as fast with a Pokemon with Magma Armor, Flame Body or Steam Engine in your party. Its lore shows the
+  species and the time left. It hatches at level 1 with friendship 120, into your party or the PC, about 1 time in 16 as
+  an alpha, sized by Size Variations, and a Wooloo or Mareep already shorn.
+- **Mirror Herb.** A pastured Pokemon holding one learns, every 30 seconds, the egg moves of its own line that the other
+  Pokemon in the pasture know, to relearn from its Summary.
+- **Neutering.** The Summary has the mod's neuter button beside the portrait, crossed out while the Pokemon is kept from
+  breeding. Only its original trainer can press it. `neutered=true` does the same as a property in the give commands.
+- **Commands.** `/cobblemon:givepokemonegg <player> <properties>` gives an egg of those properties (`random` for a two
+  Ditto egg), `/cobblemon:hatchpokemonegg <player>` hatches the egg in that player's hand within a second, and
+  `/cobblemon:cobbreeding info` and `/cobblemon:cobbreeding decrypt [player]` show the mod's version and what is in a held
+  egg.
+- **Settings.** `/scriptevent cobblemon:cobbreeding_config` lists, shows, sets and resets the mod's config:
+  `minBreedingTimeInTicks`, `maxBreedingTimeInTicks`, `mirrorHerbTimeInTicks`, `eggHatchMultiplier`, the shiny methods
+  `masuda`, `crystal` and `always`, `hiddenAbilitiesEnabled`, the `dittoAndDitto...` switches, `pastureInventorySize`,
+  `maxNumberOfActivatedPasturePerPlayer`, `alphaChances` and `inheritAlpha`.
+- **Not ported.** The optional Colored Eggs resource pack (every egg looks the same, as with it off), hoppers pulling eggs
+  from a pasture (a Bedrock custom block has no inventory), the egg encryption (an egg's contents are a dynamic property
+  no player can read, so there is nothing to encrypt) and the config screen.
+
+`node tools/battle_test/run.mjs cobbreeding` checks the pairs and babies, what an egg inherits, laying, hatching, the
+Mirror Herb, the settings and the hooks.
+
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
 (it is over GitHub's 100 MB limit for a file in the repository, so it is git-ignored). Pushing a
@@ -597,6 +643,8 @@ python tools/check_block_permutations.py            # the total and the heaviest
     - Catch Rate Display by Akkiruk, MIT: the catch rate panel and ball comparison, ported in `scripts/catch_rate_display.js` from the source in the git-ignored `java_catchrate/` (github.com/Akkiruk/catchrate-display). Its MIT licence, with a notice, ships as the behavior pack's `CATCH_RATE_DISPLAY_LICENSE.txt`.
 - https://modrinth.com/mod/pokerus
     - Pokerus by timinc (Timothy Metcalfe), MIT: the infection, its spread and cure, the EV boost and the two marks with their textures, ported in `scripts/pokerus.js` from the source in the git-ignored `java_pokerus/` (github.com/timinc-cobble/cobblemon-pokerus). Its MIT licence, with a notice, ships as the behavior pack's `POKERUS_LICENSE.txt`.
+- https://modrinth.com/mod/cobbreeding
+    - Cobbreeding by Ludichat and Fuzuki, under their own licence (MIT with no use for training machine learning and no unmodified re-upload to monetized platforms): pasture breeding, eggs and hatching, the Mirror Herb, the neuter and breeding buttons, the egg texture and the pasture's egg model (by EikoBiko), ported in `scripts/cobbreeding.js` from the source in the git-ignored `java_cobbreeding/` (gitlab.com/ludichat/Cobbreeding). Its licence, whole, with a notice, ships as the behavior pack's `COBBREEDING_LICENSE.txt`.
 - https://pokemondb.net/sprites/
     - [Spawn Egg] Item textures
 - https://learn.microsoft.com/en-us/minecraft/creator/documents/gettingstarted?view=minecraft-bedrock-stable&tabs=Windows10#installing-extensions

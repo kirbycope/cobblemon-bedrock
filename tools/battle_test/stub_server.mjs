@@ -44,7 +44,12 @@ export const world = new Proxy({
     beforeEvents: anything(),
 }, handler);
 
-export class ItemStack { constructor(typeId, amount = 1) { this.typeId = typeId; this.amount = amount; } getLore() { return []; } setLore() { } }
+// an item stack, its lore and dynamic properties (a non-stacking item's) kept for a test to read back
+export class ItemStack {
+    constructor(typeId, amount = 1) { this.typeId = typeId; this.amount = amount; this.props = {}; this.lore = []; }
+    getLore() { return [...this.lore]; } setLore(lines) { this.lore = [...(lines ?? [])]; }
+    getDynamicProperty(k) { return this.props[k]; } setDynamicProperty(k, v) { checkProperty(k, v); if (v === undefined) delete this.props[k]; else this.props[k] = v; }
+}
 // a permutation that remembers its block and states, for a test's stand-in blocks to read back
 export const BlockPermutation = { resolve: (id, states = {}) => ({ type: { id }, states, getState: (k) => states[k], withState: (k, v) => BlockPermutation.resolve(id, { ...states, [k]: v }) }) };
 // keeps what is set on it, for a test to read back what a particle was given
