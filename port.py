@@ -310,8 +310,11 @@ def add_intrinsic_scale():
         if not re.match(r"\d{4}_", os.path.basename(path)): continue
         with open(path, encoding="utf-8") as file: text = file.read()
         data = json.loads(text); props = data["minecraft:entity"]["description"].setdefault("properties", {})
-        if "cobblemon:size" not in props or "cobblemon:intrinsic" in props: continue
-        props["cobblemon:intrinsic"] = {"type": "float", "range": [0.5, 2.0], "default": 1.0, "client_sync": True}
+        # 0.05 to 10: Size Variations' sizes (0.2 to 2.0, a baby a share of that) and its essences (0.1 to 10); main.js's
+        # INTRINSIC_MIN and INTRINSIC_MAX keep to it
+        want = {"type": "float", "range": [0.05, 10.0], "default": 1.0, "client_sync": True}
+        if "cobblemon:size" not in props or props.get("cobblemon:intrinsic") == want: continue
+        props["cobblemon:intrinsic"] = want
         second = text.split(chr(10))[1]
         with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(data, indent=len(second) - len(second.lstrip())))
         added += 1
@@ -9177,6 +9180,63 @@ def create_player_xp_license():
                      "Cobblemon: PlayerXP by chadlymasterson, ported from Java to Bedrock's scripting API at the mod's default\n"
                      "settings. Official source: https://modrinth.com/mod/cobblemon-playerxp (code at commit\n"
                      f"{PLAYER_XP_COMMIT} of {PLAYER_XP_REPO}).", "chadlymasterson")
+
+
+
+# Cobblemon Size Variations by Cudzer (https://modrinth.com/mod/cobblemon-size-variations): Pokemon spawn in sizes from
+# tiny to huge, with essences that change a Pokemon's size, all script (scripts/size_variations.js and its hooks in
+# main.js) but for the essences, their sound and the notice. Read from its source cloned into the git-ignored
+# java_sizevariations/. Modrinth lists it as MIT, which the user follows; the repository's LICENSE.txt and mod metadata
+# say "All rights reserved", and the notice says so.
+SIZE_VARIATIONS_REPO = "https://github.com/Cudzer/cobblemonsizevariation"
+SIZE_VARIATIONS_COMMIT = "b00dd4c"   # 1.4.0, Cobblemon 1.7
+sizeVariationsSource = f"{pwd}/java_sizevariations"
+SV_ASSETS = f"{sizeVariationsSource}/common/src/main/resources/assets/cobblemonsizevariation"
+SV_ESSENCES = ["tiny_essence", "normal_essence", "huge_essence", "shrink_essence", "growth_essence"]
+
+
+def create_size_variations():
+    """The mod's five essences (ModItems; SizeEssenceItem stacks to 64, an Item's default) with their icons and names, its
+    size_changed sound (SizeItemInteractions plays it at volume 2 and pitch 1) and SIZE_VARIATIONS_LICENSE.txt. Its recipes
+    are blocked unless enableEssenceRecipes is on (RecipeBlockerMixin), which it is not by default, so none are written."""
+    print("Creating Size Variations...")
+    if not os.path.exists(f"{sizeVariationsSource}/README.md"):
+        subprocess.run(["git", "clone", "-q", SIZE_VARIATIONS_REPO, sizeVariationsSource], check=True)
+        subprocess.run(["git", "-C", sizeVariationsSource, "checkout", "-q", SIZE_VARIATIONS_COMMIT], check=True)
+    with open(f"{SV_ASSETS}/lang/en_us.json", encoding="utf-8") as file: names = json.load(file)
+    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
+    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
+    os.makedirs(f"{itemsBedrock}/size_variations", exist_ok=True)
+    entries = {}
+    for name in SV_ESSENCES:
+        key = f"cobblemonsizevariation_{name}"
+        shutil.copyfile(f"{SV_ASSETS}/textures/item/{name.replace('_', '-')}.png", f"{texturesItemsBedrock}/{key}.png")
+        itemTextureData["texture_data"][key] = {"textures": [f"textures/items/{key}"]}
+        with open(f"{itemsBedrock}/size_variations/{name}.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                "description": {"identifier": f"cobblemonsizevariation:{name}", "menu_category": {"category": "items"}},
+                "components": {"minecraft:icon": key, "minecraft:display_name": {"value": f"item.cobblemonsizevariation:{name}.name"},
+                               "minecraft:max_stack_size": 64}}}, indent=2) + "\n")
+        entries[f"item.cobblemonsizevariation:{name}.name"] = names[f"item.cobblemonsizevariation.{name}"]
+    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
+    lang_add(entries)
+    os.makedirs(f"{soundsBedrock}/size_variations", exist_ok=True)
+    shutil.copyfile(f"{SV_ASSETS}/sounds/change_size.ogg", f"{soundsBedrock}/size_variations/change_size.ogg")
+    with open(f"{soundsBedrock}/sound_definitions.json", encoding="utf-8") as file: sounds = json.load(file)
+    # SoundEvent.createFixedRangeEvent(.., 64): heard to 64 blocks
+    sounds["sound_definitions"]["cobblemonsizevariation.size_changed"] = {"category": "neutral", "max_distance": 64.0,
+                                                                          "sounds": [{"name": "sounds/size_variations/change_size"}]}
+    with open(f"{soundsBedrock}/sound_definitions.json", "w") as file: file.write(json.dumps(sounds, indent=4))
+    write_mit_notice("SIZE_VARIATIONS_LICENSE.txt",
+                     "scripts/size_variations.js in this behavior pack, with its hooks in scripts/main.js, and the five essences\n"
+                     "(items/size_variations, their textures cobblemonsizevariation_*.png and the sound\n"
+                     "sounds/size_variations/change_size.ogg in the resource pack) are a modified version of Cobblemon Size\n"
+                     "Variations by Cudzer, ported from Java to Bedrock at the mod's default settings. Official source:\n"
+                     "https://modrinth.com/mod/cobblemon-size-variations (code at commit\n"
+                     f"{SIZE_VARIATIONS_COMMIT} of {SIZE_VARIATIONS_REPO}).\n"
+                     "The Modrinth listing gives the mod's licence as MIT. The repository's LICENSE.txt reads \"Copyright (c) 2025\n"
+                     "Cudzer. All rights reserved.\" and its mod metadata says All Rights Reserved; this port follows the Modrinth\n"
+                     "listing.", "2025 Cudzer")
 
 
 def rd_terrain(keys):
@@ -19741,6 +19801,7 @@ def main():
     create_capture_xp()
     create_safe_pastures_license()
     create_player_xp_license()
+    create_size_variations()   # after every item is written, and the sounds
     create_battle_data()
     create_block_sounds()   # after the blocks and sounds, whose ids it pairs
     create_move_fx()   # after the client entities and particles, whose clips and ids it keeps

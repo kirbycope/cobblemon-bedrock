@@ -428,6 +428,39 @@ ships as `PLAYER_XP_LICENSE.txt` in the behavior pack).
 `node tools/battle_test/run.mjs player_xp` checks the amounts, the Lucky Egg, the levels mode, the Exp. Share's binding,
 the victories and the hooks.
 
+## Size Variations
+Pokemon come in sizes from tiny to huge, from a port of
+[Cobblemon Size Variations](https://modrinth.com/mod/cobblemon-size-variations) by Cudzer at its default settings
+(`scripts/size_variations.js` and its hooks in `scripts/main.js`, with the mod's essences; a modified version of that mod
+under the MIT licence its Modrinth page gives, which ships as `SIZE_VARIATIONS_LICENSE.txt` in the behavior pack).
+
+- **Sizes.** Half the Pokemon that spawn, that a Poke Snack draws, that are chosen as a starter or that the fossil
+  machine revives are resized: to a random size between 0.2 and 2.0 times their usual size, kept as the Pokemon's own
+  size through the PC and evolution. Bulbasaur has a size file of its own, at the same range.
+- **Size category.** The Summary's size icon names the category after Cobblemon's own: Tiny, Small, Average, Big, Large
+  or Huge, in the mod's colours (XXXS to XXXL with the gen9 sizer). A resized Pokemon falls at either end of Cobblemon's
+  own XS to XL, and is resized before its marks are given, so a small one can carry the Mini Mark and a big one the
+  Jumbo Mark.
+- **Shoulders and riding.** A Pokemon bigger than 1.5 will not sit on a shoulder ("This Cobblemon is too chonky to sit
+  on your shoulder!"), and one bigger than 1.8 or smaller than 0.3 cannot be ridden.
+- **Essences.** Used on one of your own Pokemon, the Tiny, Normal and Huge Essences set its size to 0.2, 1 and 2.0, and
+  the Shrink and Growth Essences take 0.1 off or add 0.1, each with the mod's sound; an essence is spent unless you are in
+  creative. The mod ships their recipes switched off (`enableEssenceRecipes`), so they come from the creative inventory
+  or `/give @s cobblemonsizevariation:huge_essence`.
+- **Commands.** `/cobblemon:pokesizer <player|self> [Pokemon or Slot1 to Slot6] [size]`, as the mod's `/pokesizer`:
+  randomizes a party's sizes, or one member's, or sets one to a size between 0.2 and 2.0.
+  `/cobblemon:pokesizercheck <player|self> <Pokemon or Slot1 to Slot6>` tells its size, the mod's `/pokesizer ... check`
+  (a Bedrock command's parameter takes a number or a word, not either).
+- **Settings.** `/scriptevent cobblemon:size_variations_config` lists, shows, sets and resets the mod's config, as for
+  PlayerXP: `sizeModificationChance`, `preventShoulderMountSize`, `preventRidingMinSize`, `preventRidingMaxSize`,
+  `sizingAlgorithm` (`basic` or `gen9`), `biasSizeTowardAverage`, and the sizer's `minSizeModifier` and `maxSizeModifier`.
+- A Pokemon's size changes how it is drawn; its hitbox and its name tag's height stay its species' own, as the port's
+  other size changes (babies, alphas) leave them, since Bedrock's scripts cannot set an entity's scale. The Party and PC screens do not show the
+  category.
+
+`node tools/battle_test/run.mjs size_variations` checks the sizers, the categories, the limits, the essences, the
+command, the settings and the hooks.
+
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
 (it is over GitHub's 100 MB limit for a file in the repository, so it is git-ignored). Pushing a
@@ -502,6 +535,8 @@ python tools/check_block_permutations.py            # the total and the heaviest
     - Cobblemon: SafePastures by chadlymasterson, MIT: no damage to pastured Pokemon, ported in `scripts/safe_pastures.js` and `port.py`'s `add_safe_pastures` from the source in the git-ignored `java_safepastures/` (github.com/chudders1231/SafePastures). Its repository has no LICENSE file; the MIT notice ships as the behavior pack's `SAFE_PASTURES_LICENSE.txt`.
 - https://modrinth.com/mod/cobblemon-playerxp
     - Cobblemon: PlayerXP by chadlymasterson, MIT: player experience from battles and catches, ported in `scripts/player_xp.js` from the source in the git-ignored `java_playerxp/` (github.com/chudders1231/PlayerXP). Its repository has no LICENSE file; the MIT notice ships as the behavior pack's `PLAYER_XP_LICENSE.txt`.
+- https://modrinth.com/mod/cobblemon-size-variations
+    - Cobblemon Size Variations by Cudzer, MIT on its Modrinth page: Pokemon sizes, the size essences, their textures and sound, ported in `scripts/size_variations.js` from the source in the git-ignored `java_sizevariations/` (github.com/Cudzer/cobblemonsizevariation). The repository's own LICENSE.txt says "All rights reserved"; the notice, which carries the MIT text and says so, ships as the behavior pack's `SIZE_VARIATIONS_LICENSE.txt`.
 - https://pokemondb.net/sprites/
     - [Spawn Egg] Item textures
 - https://learn.microsoft.com/en-us/minecraft/creator/documents/gettingstarted?view=minecraft-bedrock-stable&tabs=Windows10#installing-extensions
@@ -791,6 +826,7 @@ aliases are commands of their own here: `pokegive`, `pokegiveother`, `pokespawn`
 | `givetm <move> [quantity] [player]`, `technicalmachine unlock\|lock <player> <move\|all>`, `technicalmachine check <player>` | TMs, up to 2304 in stacks of 64 (the rest dropped at the player when the inventory is full), and the TM Machine's list; `check` unlocks every TM a Pokemon of the player's party or PC can learn (TmCommand.executeCheck) |
 | `stopbattle [player]`, `spectatebattle <player>` | ends a battle, or follows one in chat |
 | `freezepokemon <seconds>`, `openstarterscreen [player]` | freezes the Pokemon looked at for that long (Cobblemon's FreezePokemonCommand holds its animation at a frame until -1, which a script cannot do to the client's animations); opens the starter screen |
+| `pokesizer <player\|self> [Pokemon or Slot1 to Slot6] [size]`, `pokesizercheck <player\|self> <Pokemon or Slot1 to Slot6>` | Size Variations (`/cobblemon:pokesizer`, as the mod's `/pokesizer`): randomizes a party's sizes, or one member's, or sets one to a size; `pokesizercheck` is its `check`, telling the size |
 | `crd dens <boss\|tier\|random>`, `crd spawnboss <boss>`, `crd resetclears`, `crd refresh`, `crd forceclear`, `crd cycleraids`, `crd leave` | Raid Dens (`/cobblemon:crd`, as the mod's `/crd`): puts a raid crystal holding that boss (or one of that tier, or any) where it runs, spawns a raid boss to look at, resets the clears of the crystal nearby or rolls it a new boss, wins the raid the player is in, rolls every known den again, or leaves a raid |
 | `hideparty` | hides or shows the party overlay, as Cobblemon's Hide Party key does (any player) |
 | `spawnpokemonfrompool [amount]` (`forcespawn`), `checkspawn <bucket>` | spawns from the spawn pool about the player; lists what may spawn there |
@@ -850,6 +886,7 @@ that entity (`/execute as @e[...] run scriptevent ...`). Most log to the server 
 | `cobblemon:raid use\|battle\|state` | as a player: uses the nearest raid crystal, starts a battle with their raid's boss, or logs their raid (boss, pool, players, the arena slot) |
 | `cobblemon:capture_xp_config [list \| <key> [value] \| reset [key]]` | shows or changes Capture XP's settings (see Capture XP) |
 | `cobblemon:player_xp_config [list \| <key> [value] \| reset [key]]` | shows or changes PlayerXP's settings (see PlayerXP) |
+| `cobblemon:size_variations_config [list \| <key> [value] \| reset [key]]` | shows or changes Size Variations' settings (see Size Variations) |
 | `cobblemon:pc_take_test <species> <ball>` | as a player: removes test catches of that species and ball from their PC |
 | `cobblemon:trade_test [species ...]` | as a player: puts a scripted trader in front of them that accepts any trade |
 | `cobblemon:starter [reset]` | opens the starter screen; `reset` lets the player choose again |

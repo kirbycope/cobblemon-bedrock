@@ -331,10 +331,12 @@ function releaseWild(tank, st) {
     let e;
     try { e = tank.dimension.spawnEntity(st.result, at); } catch (err) { return false; }
     D.setProp?.(e, D.LEVEL, REVIVED_LEVEL);
+    try { e.addTag("cobblemon:revived"); } catch (err) { }   // a revival, not a spawn, for Size Variations' hooks
     system.run(() => {
         if (!e.isValid) return;
         D.rollAlpha(e, 20);
         rollShiny(e, 100);
+        D.resizeVariation?.(e);   // Size Variations' onFossilRevived
     });
     playSound(tank, "cobblemon.block.fossil_machine.retrieve_pokemon");
     return true;

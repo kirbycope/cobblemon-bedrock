@@ -1,6 +1,7 @@
 // A ported mod's config file as a world setting: the defaults, with the changes kept as one world dynamic property.
-// "/scriptevent <event>" lists what was changed, "<setting>" shows one, "<setting> <value>" sets it (true or false, or a
-// number), "reset [setting]" puts one or all back. Used by capture_xp.js and player_xp.js.
+// "/scriptevent <event>" lists what was changed, "<setting>" shows one, "<setting> <value>" sets it (true or false, a
+// number, or a word for a setting whose default is one), "reset [setting]" puts one or all back. Used by capture_xp.js,
+// player_xp.js and size_variations.js.
 import { world } from "@minecraft/server";
 
 export function makeSettings(label, property, defaults) {
@@ -10,6 +11,7 @@ export function makeSettings(label, property, defaults) {
         if (!has(key)) throw new Error(`there is no setting "${key}"`);
         const def = defaults[key], t = String(text ?? "").trim();
         if (typeof def === "boolean") { if (!/^(true|false)$/i.test(t)) throw new Error(`${key} takes true or false`); return /^true$/i.test(t); }
+        if (typeof def === "string") { if (!t) throw new Error(`${key} takes a word`); return t; }
         const n = Number(t);
         if (t === "" || !Number.isFinite(n)) throw new Error(`${key} takes a number`);
         return n;
