@@ -40,6 +40,7 @@ import { DEFENDERS, PREDATORS } from "./defenders.js";
 import * as fof from "./fight_or_flight.js";
 import * as raid from "./raid_dens.js";
 import * as captureXp from "./capture_xp.js";
+import * as pokerus from "./pokerus.js";
 import { startSafePastures } from "./safe_pastures.js";
 import * as playerXp from "./player_xp.js";
 import * as sizeVar from "./size_variations.js";
@@ -229,8 +230,10 @@ function statsOf(entity, info, level) {
     for (const k of STAT_KEYS) out[k] = k === "hp" ? hpAt(info.stats.hp, level, ivs.hp, evs.hp) : statAt(info.stats[k], level, ivs[k], evs[k], natureMultiplier(nature, k));
     return out;
 }
-// adds (or with a negative amount removes) EVs within the caps; returns how many changed
-function addEvs(entity, stat, amount) {
+// adds (or with a negative amount removes) EVs within the caps; returns how many changed. Pokerus multiplies what one that
+// has ever had it gains (from battle only, by default: Cobblemon's EvSource.isBattle)
+function addEvs(entity, stat, amount, fromBattle = false) {
+    amount = pokerus.evAmount(pokerusIo, entity, amount, fromBattle);
     const evs = evsOf(entity), total = STAT_KEYS.reduce((t, k) => t + (evs[k] ?? 0), 0);
     const change = amount > 0 ? Math.min(amount, EV_STAT_MAX - evs[stat], EV_TOTAL_MAX - total) : Math.max(amount, -evs[stat]);
     if (!change) return 0;
@@ -2554,6 +2557,7 @@ function endBattle(battle, text) {
     raid.raidBattleEnded(battle);   // a raider out of the battle loses a life (raid_dens.js)
     payCobbleDollars(battle);   // before the experience, which empties the list of foes knocked out
     payPlayerXp(battle);   // the same
+    pokerusAfterBattle(battle);   // Pokerus: the infection, its spread and the day's tick after a wild battle won or lost (pokerus.js)
     payBattleExperience(battle);   // PokemonBattle.end: the experience and EVs for the foes knocked out, now that it is over
     battles.delete(battle.player.id);
     battleRules.endSpectating(battle);
@@ -4912,8 +4916,8 @@ function gainExperience(battle, f, foe, amount) {
     let gain = amount ?? battleExperience(battle, f, foe);
     if (foe) {
         // the foe's EV yield (Generation8EvCalculator); a power item adds 8 to its own stat
-        for (const [stat, n] of Object.entries(foe.info.evYield ?? {})) addEvs(f.entity, stat, n);
-        if (POWER_ITEMS[held(f)]) addEvs(f.entity, POWER_ITEMS[held(f)], 8);
+        for (const [stat, n] of Object.entries(foe.info.evYield ?? {})) addEvs(f.entity, stat, n, true);
+        if (POWER_ITEMS[held(f)]) addEvs(f.entity, POWER_ITEMS[held(f)], 8, true);
     }
     const group = f.info.expGroup;
     // from the level it has already reached in this battle (the fighter's own is the one it entered with)
@@ -5016,9 +5020,33 @@ function payPlayerXp(battle) {
     if (!playerXp.paysVictory(npc || pvp)) return;
     for (const [w, levels] of wins) playerXp.handleXP(w, playerXp.victoryLevels(levels));
 }
+// Pokerus's BattleVictoryEvent handlers (isPvW): a wild battle that ended with the foe or the player's team wiped, or the
+// wild Pokemon caught; a battle fled or stopped, and a trainer's or another player's, has no such event for it
+const pokerusIo = {
+    marks: (e) => marksOf(e),
+    setMarks: (e, ids) => setProp(e, MARK_LIST, JSON.stringify(ids)),
+    setActive: (e, id) => { setProp(e, ACTIVE_MARK, id); try { showScale(e); } catch (err) { } },
+    get: (e, key) => prop(e, key),
+    set: (e, key, value) => setProp(e, key, value),
+    tell: (e, text) => { const owner = world.getPlayers().find((p) => p.id === prop(e, OWNER)); try { owner?.sendMessage(text(memberName(e))); } catch (err) { } },
+};
+function pokerusAfterBattle(battle) {
+    const real = realBattle(battle);
+    if (real.pokerusDone || real.trainer || real.gym || real.pvp) return;
+    if (!(real.wipedSides?.size > 0) && !real.captured && !real.playerWiped) return;   // the wild side won: losers are named too
+    real.pokerusDone = true;
+    const player = real.player;
+    if (!player?.isValid) return;
+    try {
+        const party = summaryParty(player).filter((e) => e && (e.isValid ?? true));
+        pokerus.affectTeamPostBattle(pokerusIo, party);
+        pokerus.tickDay(pokerusIo, party, Number(player.getDynamicProperty(pokerus.PLAY_TICKS) ?? 0));
+        saveParty(player.id);
+    } catch (err) { console.warn(`[cobblemon] pokerus: ${err}`); }
+}
 function payBattleExperience(battle) {
     creditDefeats(battle);   // before the experience, which empties the list of foes knocked out
-    battleRules.payExperience(realBattle(battle), { partyOf: (view) => findParty(view.player), prop, FAINTED, allActives, fighter, memberKey, held, addEvs, POWER_ITEMS, battleExperience, gainExperience });
+    battleRules.payExperience(realBattle(battle), { partyOf: (view) => findParty(view.player), prop, FAINTED, allActives, fighter, memberKey, held, addEvs: (e, stat, n) => addEvs(e, stat, n, true), POWER_ITEMS, battleExperience, gainExperience });
 }
 
 function faint(battle, fainted) {
@@ -5049,7 +5077,7 @@ function faint(battle, fainted) {
     if (raid.raidNoSwitch(battle)) { endBattle(battle, `§c${battle.ally.info.name} can't fight any more.`); return; }
     chooseSwitch(battle, true).then((entity) => {
         if (!battles.has(battle.player.id)) return;
-        if (!entity) { endBattle(battle, "§cYou have no more Pokemon that can fight!"); return; }
+        if (!entity) { realBattle(battle).playerWiped = true; endBattle(battle, "§cYou have no more Pokemon that can fight!"); return; }
         switchTo(battle, entity);
         system.runTimeout(() => turn(battle), 20);
     }).catch((e) => battleFailed(battle, e));
@@ -6707,7 +6735,7 @@ function doubleAfterTurn(battle) {
         return;
     }
     battle.picks = [];
-    if (!battle.slots.a.some(alive) && !benchFor(battle).length) { endBattle(battle, "§cYou have no more Pokemon that can fight!"); return; }
+    if (!battle.slots.a.some(alive) && !benchFor(battle).length) { realBattle(battle).playerWiped = true; endBattle(battle, "§cYou have no more Pokemon that can fight!"); return; }
     const foeSlots = battle.slots.b.map((f, i) => i).filter((i) => battle.slots.b[i]?.gone);
     const mineSlots = battle.slots.a.map((f, i) => i).filter((i) => battle.slots.a[i]?.gone);
     const foeNext = (k) => {
@@ -7351,7 +7379,7 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         }, 5);
     } else if (event.id === "cobblemon:add_mark") {
         // testing: "/execute as <pokemon> run scriptevent cobblemon:add_mark <mark id> [active]" gives it that mark
-        const [name, active] = event.message.trim().split(/\s+/), id = `cobblemon:${name.replace(/^cobblemon:/, "")}`;
+        const [name, active] = event.message.trim().split(/\s+/), id = name.includes(":") ? name : `cobblemon:${name}`;
         if (MARKS[id] && !marksOf(source).includes(id)) setProp(source, MARK_LIST, JSON.stringify([...marksOf(source), id]));
         if (MARKS[id] && active === "active") setProp(source, ACTIVE_MARK, id);
     } else if (event.id === "cobblemon:gym_sites") {
@@ -7454,6 +7482,25 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         // PlayerXP's settings: "/scriptevent cobblemon:player_xp_config [setting [value] | reset [setting]]"
         const said = playerXp.configure(event.message);
         try { source?.sendMessage?.(said); } catch (e) { }
+        console.warn(`[cobblemon] ${said}`);
+    } else if (event.id === "cobblemon:pokerus_clear") {
+        // testing: "/execute as <player> run scriptevent cobblemon:pokerus_clear" takes Pokerus, its marks and its
+        // numbers off the player's party, as if they never had it
+        if (source?.typeId === "minecraft:player") {
+            for (const e of summaryParty(source)) {
+                if (!e) continue;
+                const left = marksOf(e).filter((m) => m !== pokerus.INFECTED && m !== pokerus.CURED);
+                setProp(e, MARK_LIST, JSON.stringify(left));
+                if ([pokerus.INFECTED, pokerus.CURED].includes(prop(e, ACTIVE_MARK))) { setProp(e, ACTIVE_MARK, undefined); try { showScale(e); } catch (err) { } }
+                for (const k of [pokerus.X, pokerus.Y, pokerus.LAST_CHECKED_DAY]) setProp(e, k, undefined);
+            }
+            saveParty(source.id);
+            console.warn(`[cobblemon] pokerus cleared from ${source.name}'s party`);
+        }
+    } else if (event.id === "cobblemon:pokerus_config") {
+        // Pokerus's settings: "/scriptevent cobblemon:pokerus_config [setting [value] | reset [setting]]"
+        const said = pokerus.configure(event.message);
+        try { source?.sendMessage?.(said); } catch (err) { }
         console.warn(`[cobblemon] ${said}`);
     } else if (event.id === "cobblemon:capture_xp_config") {
         // Capture XP's settings: "/scriptevent cobblemon:capture_xp_config [setting [value] | reset [setting]]"
@@ -14652,7 +14699,7 @@ function registerCommands(registry) {
         return ok("Edited");
     });
     // MarkGiveCommand, MarkTakeCommand, MarkGiveAllCommand
-    const markId = (name) => `cobblemon:${name.replace(/^cobblemon:/, "")}`;
+    const markId = (name) => (name.includes(":") ? name : `cobblemon:${name}`);   // Pokerus's marks are pokerus:
     add("givemark", "Gives a party Pokemon a mark", [{ type: P.PlayerSelector, name: "player" }, { type: P.Integer, name: "slot" }, { type: P.String, name: "mark" }], [], (origin, players, slot, mark) => {
         const player = commandPlayer(origin, players), m = player && memberAt(player, slot), id = markId(mark);
         if (!m || !MARKS[id]) return bad("No such Pokemon or mark");
@@ -16849,6 +16896,11 @@ fof.initFightOrFlight({ POKEMON, MOVES, TYPES, prop, LEVEL, OWNER, FAINTED, MOVE
     forcePvp: (a, b) => { if (!a?.isValid || !b?.isValid || a.id === b.id || battles.has(a.id) || battles.has(b.id)) return false; startPvp(a, b); return battles.has(a.id); } });
 fof.start();
 system.run(() => { try { captureXp.loadSettings(); } catch (err) { } });   // Capture XP's saved settings
+system.run(() => { try { pokerus.loadSettings(); } catch (err) { } });   // Pokerus's saved settings
+// Pokerus's days are the owner's PLAY_TIME; Bedrock keeps no such statistic, so count each player's ticks in the world
+system.runInterval(() => {
+    for (const p of world.getPlayers()) { try { p.setDynamicProperty(pokerus.PLAY_TICKS, Number(p.getDynamicProperty(pokerus.PLAY_TICKS) ?? 0) + 20); } catch (err) { } }
+}, 20);
 startSafePastures();   // SafePastures: a pastured Pokemon takes no damage (safe_pastures.js)
 playerXp.startPlayerXp();   // PlayerXP: the player earns experience from battles and catches (player_xp.js)
 system.run(() => { try { sizeVar.loadSettings(); } catch (err) { } });   // Size Variations' saved settings

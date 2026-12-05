@@ -9207,6 +9207,48 @@ def create_catch_rate_display_license():
                    + licence + "\n")
 
 
+# Pokerus by timinc (https://modrinth.com/mod/pokerus): a rare infection caught after a wild battle that spreads to the
+# party members beside it, doubles the EVs gained in battle and cures itself after some days of play, all script
+# (scripts/pokerus.js and its hooks in main.js) but for its two marks (pokerus_marks) and the notice. Read from its
+# source cloned into the git-ignored java_pokerus/. MIT, Timothy Metcalfe.
+POKERUS_REPO = "https://github.com/timinc-cobble/cobblemon-pokerus"
+POKERUS_COMMIT = "a02f2e8"   # 1.8.4, Cobblemon 1.7 on Minecraft 1.21.1
+pokerusSource = f"{pwd}/java_pokerus"
+
+
+def pokerus_source():
+    if not os.path.exists(f"{pokerusSource}/LICENSE"):
+        subprocess.run(["git", "clone", "-q", POKERUS_REPO, pokerusSource], check=True)
+        subprocess.run(["git", "-C", pokerusSource, "checkout", "-q", POKERUS_COMMIT], check=True)
+    return f"{pokerusSource}/common/src/main/resources"
+
+
+def create_pokerus_license():
+    pokerus_source()
+    with open(f"{pokerusSource}/LICENSE", encoding="utf-8") as file: licence = file.read().strip()
+    with open(f"{behaviorPack}/POKERUS_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+        file.write("scripts/pokerus.js in this behavior pack, with its hooks in scripts/main.js, and the two Pokerus marks in the\n"
+                   "resource pack are a modified version of Pokerus by timinc (Timothy Metcalfe), ported from Java to Bedrock's\n"
+                   "scripting API at the mod's default settings. Official source: https://modrinth.com/mod/pokerus (code at commit\n"
+                   f"{POKERUS_COMMIT} of {POKERUS_REPO}).\n"
+                   "It is not the official mod. The mod's licence, as its repository gives it:\n\n" + licence + "\n")
+
+
+def pokerus_marks():
+    """Pokerus's two marks (data/pokerus/marks), in the shape cobblemon_marks gives, with the texture's own path."""
+    res = pokerus_source()
+    with open(f"{res}/assets/pokerus/lang/en_us.json", encoding="utf-8") as file: words = json.load(file)
+    out = []
+    for path in sorted(glob.glob(f"{res}/data/pokerus/marks/*.json")):
+        with open(path, encoding="utf-8") as file: mark = json.load(file)
+        key = os.path.basename(path)[:-5]
+        out.append({"id": f"pokerus:{key}", "index": int(mark.get("indexNumber", 999)), "name": words[mark["name"]],
+                    "title": words[mark["title"]].replace("%1$s", "{}"), "colour": mark.get("titleColor", "FFFFFF"),
+                    "desc": words[mark["description"]], "group": None, "chance": 0,
+                    "texture": f"{res}/assets/pokerus/textures/gui/mark/{key}.png"})
+    return out
+
+
 # Cobblemon Size Variations by Cudzer (https://modrinth.com/mod/cobblemon-size-variations): Pokemon spawn in sizes from
 # tiny to huge, with essences that change a Pokemon's size, all script (scripts/size_variations.js and its hooks in
 # main.js) but for the essences, their sound and the notice. Read from its source cloned into the git-ignored
@@ -14772,6 +14814,10 @@ def cobblemon_marks():
                     "name": lang.get(mark["name"], key), "title": title.replace("%1$s", "{}"), "colour": mark.get("titleColor", "FFFFFF"),
                     "desc": lang.get(mark.get("description", ""), ""), "group": mark.get("group"), "chance": mark.get("chance", 0),
                     "texture": mark.get("texture", "")})
+    # Pokerus's marks after Cobblemon's, so every code before them stays the same
+    for mark in pokerus_marks():
+        k = len(out)
+        out.append({**mark, "code": "k" + digits[k // 36] + digits[k % 36]})
     return out
 
 
@@ -15042,7 +15088,7 @@ def create_summary_ui():
     slot = Image.open(f"{src}/summary_mark_slot.png").convert("RGBA")
     slot.crop((0, 0, 16, 16)).save(f"{S}/mkslot.png"); slot.crop((0, 16, 16, 32)).save(f"{S}/mkslot_hover.png")
     for mark in cobblemon_marks():
-        path = f"{cobblemon}/textures/gui/mark/{mark['texture'].split('/')[-1]}"
+        path = mark["texture"] if os.path.isabs(mark["texture"]) else f"{cobblemon}/textures/gui/mark/{mark['texture'].split('/')[-1]}"
         if os.path.exists(path): shutil.copyfile(path, f"{S}/mk_{mark['code']}.png")
     blank.save(f"{S}/mk_kzz.png")   # codes carry a letter first, so "12" is never read as a number
     def two(image):   # a texture with a normal frame over a hover frame
@@ -19888,6 +19934,7 @@ def main():
     create_player_xp_license()
     create_size_variations()   # after every item is written, and the sounds
     create_catch_rate_display_license()
+    create_pokerus_license()
     create_battle_data()
     create_block_sounds()   # after the blocks and sounds, whose ids it pairs
     create_move_fx()   # after the client entities and particles, whose clips and ids it keeps

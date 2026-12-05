@@ -489,6 +489,34 @@ licence, which ships as `CATCH_RATE_DISPLAY_LICENSE.txt` in the behavior pack).
 `node tools/battle_test/run.mjs catch_rate_display` checks the formula against the capture roll, each ball's reason,
 the panel, the comparison, the toggle, the settings and the hooks.
 
+## Pokerus
+Pokemon can catch Pokerus, from a port of [Pokerus](https://modrinth.com/mod/pokerus) by timinc at its default settings
+(`scripts/pokerus.js` and its hooks in `scripts/main.js`; a modified version of that mod under its MIT licence, which
+ships as `POKERUS_LICENSE.txt` in the behavior pack).
+
+- **Catching it.** After a wild battle ends with a winner (the wild Pokemon fainted or caught, or your team beaten), there
+  is a 3 in 65,536 chance that one of your party who has never had it is infected. A fled or stopped battle, and a
+  trainer's or another player's, does not count.
+- **Spreading.** After each such battle, a party member that has it passes it, one time in 3, to the member in the slot
+  either side of it that has never had it. You are told in chat when a Pokemon is infected or cured.
+- **The cure.** The strain lasts from 1 to 4 days of your play time (a day is 24,000 ticks, 20 minutes, counted while you
+  are in the world, since Bedrock keeps no play-time statistic). The days are checked after each such battle, and once
+  they run out the Pokemon is cured and can never catch it again.
+- **Marks.** An infected Pokemon carries the mod's "Infected with Pokerus" mark, titled "the Infected", and a cured one
+  "Recovered from Pokerus", titled "the Cured"; each replaces the other and is made the active mark. Both show on the
+  Summary's marks page.
+- **Growth.** A Pokemon that has ever had it, infected or cured, gains twice the EVs from battle. EVs from items and from
+  other ported mods (Capture XP, Fight or Flight) are not doubled, as in the mod.
+- **Settings.** `/scriptevent cobblemon:pokerus_config` lists, shows, sets and resets the mod's config, as for PlayerXP:
+  `wildInfectionChangeNumerator` (the mod's own spelling) and `wildInfectionChanceDenominator`, `chanceToSpread`,
+  `onlyInfectNewIfNobodyOnTeamHas`, `evMultiplier` and `onlyInBattle`. To infect a party Pokemon by hand,
+  `/cobblemon:givemark <player> <slot> pokerus:pokerus` gives it the mark, as Cobblemon's mark command does for the mod, and
+  `/execute as <player> run scriptevent cobblemon:pokerus_clear` takes Pokerus, its marks and its numbers off that
+  player's party again.
+
+`node tools/battle_test/run.mjs pokerus` checks the infection, the spread, the days and the cure, the marks, the EV
+boost, the settings and the hooks.
+
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
 (it is over GitHub's 100 MB limit for a file in the repository, so it is git-ignored). Pushing a
@@ -567,6 +595,8 @@ python tools/check_block_permutations.py            # the total and the heaviest
     - Cobblemon Size Variations by Cudzer, MIT on its Modrinth page: Pokemon sizes, the size essences, their textures and sound, ported in `scripts/size_variations.js` from the source in the git-ignored `java_sizevariations/` (github.com/Cudzer/cobblemonsizevariation). The repository's own LICENSE.txt says "All rights reserved"; the notice, which carries the MIT text and says so, ships as the behavior pack's `SIZE_VARIATIONS_LICENSE.txt`.
 - https://modrinth.com/mod/catch-rate-display
     - Catch Rate Display by Akkiruk, MIT: the catch rate panel and ball comparison, ported in `scripts/catch_rate_display.js` from the source in the git-ignored `java_catchrate/` (github.com/Akkiruk/catchrate-display). Its MIT licence, with a notice, ships as the behavior pack's `CATCH_RATE_DISPLAY_LICENSE.txt`.
+- https://modrinth.com/mod/pokerus
+    - Pokerus by timinc (Timothy Metcalfe), MIT: the infection, its spread and cure, the EV boost and the two marks with their textures, ported in `scripts/pokerus.js` from the source in the git-ignored `java_pokerus/` (github.com/timinc-cobble/cobblemon-pokerus). Its MIT licence, with a notice, ships as the behavior pack's `POKERUS_LICENSE.txt`.
 - https://pokemondb.net/sprites/
     - [Spawn Egg] Item textures
 - https://learn.microsoft.com/en-us/minecraft/creator/documents/gettingstarted?view=minecraft-bedrock-stable&tabs=Windows10#installing-extensions
