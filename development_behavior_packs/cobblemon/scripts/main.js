@@ -43,6 +43,7 @@ import * as captureXp from "./capture_xp.js";
 import { startSafePastures } from "./safe_pastures.js";
 import * as playerXp from "./player_xp.js";
 import * as sizeVar from "./size_variations.js";
+import * as catchRate from "./catch_rate_display.js";
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -7444,6 +7445,11 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         const said = sizeVar.configure(event.message);
         try { source?.sendMessage?.(said); } catch (e) { }
         console.warn(`[cobblemon] ${said}`);
+    } else if (event.id === "cobblemon:catch_rate_config") {
+        // Catch Rate Display's settings: "/scriptevent cobblemon:catch_rate_config [setting [value] | reset [setting]]"
+        const said = catchRate.configure(event.message);
+        try { source?.sendMessage?.(said); } catch (e) { }
+        console.warn(`[cobblemon] ${said}`);
     } else if (event.id === "cobblemon:player_xp_config") {
         // PlayerXP's settings: "/scriptevent cobblemon:player_xp_config [setting [value] | reset [setting]]"
         const said = playerXp.configure(event.message);
@@ -14622,6 +14628,23 @@ function registerCommands(registry) {
         (origin, who, member, size) => pokesizer(origin, who, member, size === undefined ? undefined : String(size)));
     add("pokesizercheck", "Size Variations: tells a party member's size", [{ type: P.String, name: "player" }, { type: P.String, name: "member" }], [],
         (origin, who, member) => pokesizer(origin, who, member, "check"));
+    // Catch Rate Display: its K key's toggle, its G key's comparison and its /catchrate info, for any player
+    registry.registerEnum("cobblemon:catchrateaction", ["toggle", "compare", "info"]);
+    add("catchrate", "Catch Rate Display: toggle the catch rate HUD, compare every ball on the Pokemon you look at, or info", [],
+        [{ type: P.Enum, name: "cobblemon:catchrateaction" }], (origin, action) => {
+            const player = commandPlayer(origin);
+            if (!player) return bad("Only a player can use this");
+            later(() => {
+                // chat reads "%" as the start of a format and drops it, so each is doubled
+                const say = (line) => player.sendMessage(line.replace(/%/g, "%%"));
+                if (action === "compare") { catchComparison(player).forEach(say); return; }
+                const on = catchRate.hudOn(player.getDynamicProperty(catchRate.HUD_PROPERTY));
+                if (action === "info") { catchRate.infoLines(on).forEach(say); return; }
+                player.setDynamicProperty(catchRate.HUD_PROPERTY, !on);
+                player.sendMessage(`Catch Rate: ${!on ? "§aEnabled" : "§cDisabled"}`);
+            });
+            return ok("");
+        }, CommandPermissionLevel.Any);
     add(["pokemonedit", "pokeedit"], "Changes a party Pokemon's properties: level=, shiny, gender=, nature=, ability=, form=, nickname=", [{ type: P.Integer, name: "slot" }, { type: P.String, name: "properties" }], words(COMMAND_PROPS), (origin, slot, ...w) => {
         const player = commandPlayer(origin), m = player && memberAt(player, slot);
         if (!m) return bad("No Pokemon in that slot");
@@ -15313,10 +15336,9 @@ function captureRoll(player, pokemon, ballId, battle) {
     let owned = false;
     try { owned = dexStatus(player, pokemon.typeId) >= 2; } catch (e) { }
     if (mult === Infinity) return owned ? { shakes: 1, caught: true, critical: true } : { shakes: 3, caught: true };
-    const levelBonus = f.level < 13 ? Math.max(Math.trunc((36 - 2 * f.level) / 10), 1) : 1;
-    const statusBonus = f.status === "slp" || f.status === "frz" ? 2.5 : f.status ? 1.5 : 1;
-    let rate = (((3 * f.stats.hp - 2 * f.hp) * f.info.catchRate * (battle ? 1 : 0.5) * mult) / (3 * f.stats.hp)) * levelBonus * statusBonus;
-    const chance = Math.round(65536 / Math.pow(255 / Math.max(rate, 0.0001), 0.1875));
+    // the low-level bonus below level 13 and the status bonus; shared with Catch Rate Display, so it shows what is rolled
+    const rate = catchRate.modifiedRate({ maxHp: f.stats.hp, hp: f.hp, catchRate: f.info.catchRate, inBattle: !!battle, mult, level: f.level, status: f.status });
+    const chance = catchRate.shakeProbability(rate);
     // CriticalCaptureProvider: more likely the more the player has caught; a critical capture is one check, one shake
     if (criticalCapture(player, rate)) return { shakes: 1, caught: Math.floor(Math.random() * 65537) < chance, critical: true };
     let shakes = 0;
@@ -15324,9 +15346,14 @@ function captureRoll(player, pokemon, ballId, battle) {
     if (shakes === 4 && owned) return { shakes: 1, caught: true, critical: true };
     return { shakes: Math.min(shakes, 3), caught: shakes === 4 };
 }
+function caughtSpecies(player) {
+    let caught = 0;
+    for (const c of dexString(player)) if (c === "2") caught++;
+    return caught;
+}
 function criticalCapture(player, rate) {
     let caught = 0;
-    try { for (const c of dexString(player)) if (c === "2") caught++; } catch (e) { return false; }
+    try { caught = caughtSpecies(player); } catch (e) { return false; }
     const mult = caught <= 30 ? 0 : caught <= 150 ? 0.5 : caught <= 300 ? 1 : caught <= 450 ? 1.5 : caught <= 600 ? 2 : 2.5;
     return Math.floor(Math.random() * 256) < Math.round((rate * mult) / 6);
 }
@@ -15342,6 +15369,88 @@ function worldBallMultiplier(player, f, ballId) {
         case "safari": return 1.5;
         default: return ballMultiplier({ foe: f, ally: f, player, turn: 1 }, ballId);
     }
+}
+
+// Catch Rate Display (catch_rate_display.js): the odds a ball has on a Pokemon, as captureRoll would roll them, with the
+// mod's reason for the ball's multiplier
+function catchOdds(player, pokemon, ballId, battle) {
+    const f = battle ? battle.foe : fighter(pokemon);
+    if (!f) return undefined;
+    const ball = BALLS[ballId], mult = battle ? ballMultiplier(battle, ballId) : worldBallMultiplier(player, f, ballId);
+    const rate = mult === Infinity ? Infinity : catchRate.modifiedRate({ maxHp: f.stats.hp, hp: f.hp, catchRate: f.info.catchRate, inBattle: !!battle, mult, level: f.level, status: f.status });
+    const { percent, guaranteed } = catchRate.catchPercent(rate);
+    let caught = 0;
+    try { caught = caughtSpecies(player); } catch (e) { }
+    const ctx = { inBattle: !!battle, turn: battle?.turn ?? 0, level: f.level, speed: f.info.stats.spe, weight: f.info.weight };
+    if (ball?.rule === "dusk") ctx.light = maxLocalRawBrightness(f.entity);
+    if (ball?.rule === "moon") { ctx.moonPhase = 0; try { ctx.moonPhase = world.getMoonPhase(); } catch (e) { } }
+    if (ball?.rule === "love" && battle?.ally?.entity?.isValid) ctx.love = { wild: genderOf(f.entity), battler: genderOf(battle.ally.entity) };
+    const { met, reason } = catchRate.ballCondition({ ...ball, id: ballId }, mult, ctx);
+    return { name: f.info.name, level: f.level, wild: !battle, percent, guaranteed, crit: guaranteed ? 0 : catchRate.critChance(rate, caught),
+        hpFactor: (3 - (2 * f.hp) / f.stats.hp) / 3, status: f.status, ballName: ball?.name ?? ballId, mult, met, reason,
+        turn: battle?.turn ?? 0, timed: ball?.rule === "timer" || ball?.rule === "quick" };
+}
+// the Pokemon the panel is for: in a wild battle its foe; outside one, the nearest wild Pokemon within 8 blocks that the
+// player looks straight at (BallComparisonCalculator's look-up), one a throw could catch
+function catchTarget(player) {
+    const battle = battles.get(player.id);
+    if (battle) return battle.trainer || battle.pvp || battle.raid || !battle.foe?.entity?.isValid ? undefined : { pokemon: battle.foe.entity, battle };
+    if (!catchRate.SETTINGS.showOutOfCombat) return undefined;
+    let eye, look, near = [];
+    try { eye = player.getHeadLocation(); look = player.getViewDirection(); near = player.dimension.getEntities({ location: eye, maxDistance: catchRate.LOOK_DISTANCE + 2 }); } catch (e) { return undefined; }
+    let best, bestD = catchRate.LOOK_DISTANCE;
+    for (const e of near) {
+        if (!POKEMON[e.typeId] || prop(e, OWNER) || capturing.has(e.id)) continue;
+        try { if (e.hasComponent(EntityComponentTypes.IsTamed) || e.hasTag("trainer_pokemon") || prop(e, TRAINER_MEMBER) || e.getProperty("cobblemon:battle")) continue; } catch (err) { continue; }
+        if (prop(e, "cobblemon:uncatchable") || fof.refusesBall(e) || raid.refusesBall(e)) continue;
+        const c = bodyCentre(e), v = { x: c.x - eye.x, y: c.y - eye.y, z: c.z - eye.z }, d = Math.hypot(v.x, v.y, v.z);
+        if (!d || d > bestD) continue;
+        if ((v.x * look.x + v.y * look.y + v.z * look.z) / d > catchRate.LOOK_DOT) { best = e; bestD = d; }
+    }
+    return best ? { pokemon: best } : undefined;
+}
+function catchEncountered(player, pokemon) {
+    if (!catchRate.SETTINGS.hideUnencounteredInfo) return true;
+    try { return dexStatus(player, pokemon.typeId) >= 1; } catch (e) { return true; }
+}
+function heldBall(player) {
+    try { const id = player.getComponent(EntityComponentTypes.Inventory)?.container?.getItem(player.selectedSlotIndex)?.typeId; return BALLS[id] ? id : undefined; } catch (e) { return undefined; }
+}
+// the panel's lines for a player now, or none: a Poke Ball held, the HUD on, a Pokemon to catch
+function catchPanel(player) {
+    const ballId = heldBall(player);
+    if (!ballId || !catchRate.hudOn(player.getDynamicProperty(catchRate.HUD_PROPERTY))) return undefined;
+    const target = catchTarget(player);
+    if (!target) return undefined;
+    if (!catchEncountered(player, target.pokemon)) return catchRate.panelLines({ encountered: false, wild: !target.battle });
+    const odds = catchOdds(player, target.pokemon, ballId, target.battle);
+    if (!odds) return undefined;
+    return catchRate.panelLines({ ...odds, encountered: true });
+}
+// the panel goes to the resource pack's HUD as a title when it changes (port.py create_catch_hud keeps the last one up
+// until another hides it), and again every two seconds while it shows, since one sent while the client is still
+// loading its HUD (just after joining) is lost; the HUD ignores a title the same as the one it holds
+const catchHud = new Map();   // player id: { title, at } last sent
+system.runInterval(() => {
+    const now = system.currentTick;
+    for (const player of world.getAllPlayers()) {
+        let lines;
+        try { lines = catchPanel(player); } catch (e) { lines = undefined; }
+        const title = catchRate.hudTitle(lines), was = catchHud.get(player.id);
+        if (!lines && (!was || was.title === title)) continue;
+        if (was?.title === title && now - was.at < 40) continue;
+        catchHud.set(player.id, { title, at: now });
+        try { player.onScreenDisplay.setTitle(title, { fadeInDuration: 0, stayDuration: 1, fadeOutDuration: 0 }); } catch (e) { }
+    }
+}, 5);
+world.afterEvents.playerLeave.subscribe(({ playerId }) => catchHud.delete(playerId));
+// the G key's comparison: every ball the mod compares on this Pokemon, best first
+function catchComparison(player) {
+    const target = catchTarget(player);
+    if (!target) return ["§7Look at a wild Pokemon, or be in a wild battle, to compare balls."];
+    if (!catchEncountered(player, target.pokemon)) return ["§6Not yet encountered"];
+    const list = catchRate.COMPARABLE_BALLS.filter((id) => BALLS[id]).map((id) => catchOdds(player, target.pokemon, id, target.battle)).filter(Boolean);
+    return catchRate.comparisonLines(list, { wild: !target.battle, turn: target.battle?.turn ?? 0 });
 }
 
 const captureBattles = new Map();   // the battle a capture belongs to, by the Pokemon's id
@@ -16743,6 +16852,7 @@ system.run(() => { try { captureXp.loadSettings(); } catch (err) { } });   // Ca
 startSafePastures();   // SafePastures: a pastured Pokemon takes no damage (safe_pastures.js)
 playerXp.startPlayerXp();   // PlayerXP: the player earns experience from battles and catches (player_xp.js)
 system.run(() => { try { sizeVar.loadSettings(); } catch (err) { } });   // Size Variations' saved settings
+system.run(() => { try { catchRate.loadSettings(); } catch (err) { } });   // Catch Rate Display's saved settings
 // scripts/raid_dens.js: Cobblemon Raid Dens, its crystals, raids in the reserved arena, rewards, pouches, cheers and shards
 raid.initRaidDens({ POKEMON, MOVES, BALLS, TMS, TM_SPECIES, MOVESET, prop, setProp, speciesNamed, formInfo, fighter, applyProps, recordFor, addRecord, register,
     consumeHand, findParty, realBattle, syncHealth, say, endBattle, foeTurn, startBattle, restoreBattle: restore, battles, earn: (p, n) => cobbleDollars.earn(p, n),

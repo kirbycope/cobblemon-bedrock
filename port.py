@@ -9183,6 +9183,30 @@ def create_player_xp_license():
 
 
 
+# Catch Rate Display by Akkiruk (https://modrinth.com/mod/catch-rate-display): a panel of the chance a held Poke Ball
+# catches the Pokemon in battle or looked at, all script (scripts/catch_rate_display.js and its hooks in main.js) but for
+# the notice. Read from its source cloned into the git-ignored java_catchrate/. MIT; its LICENSE names no holder past the
+# year, so the notice copies it as it is and names the author beside it.
+CATCH_RATE_REPO = "https://github.com/Akkiruk/catchrate-display"
+CATCH_RATE_COMMIT = "4d077de"   # 2.12.11, Minecraft 1.21.1
+catchRateSource = f"{pwd}/java_catchrate"
+
+
+def create_catch_rate_display_license():
+    if not os.path.exists(f"{catchRateSource}/LICENSE"):
+        subprocess.run(["git", "clone", "-q", CATCH_RATE_REPO, catchRateSource], check=True)
+        subprocess.run(["git", "-C", catchRateSource, "checkout", "-q", CATCH_RATE_COMMIT], check=True)
+    with open(f"{catchRateSource}/LICENSE", encoding="utf-8") as file: licence = file.read().strip()
+    with open(f"{behaviorPack}/CATCH_RATE_DISPLAY_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+        file.write("scripts/catch_rate_display.js in this behavior pack, with its hooks in scripts/main.js, is a modified version of\n"
+                   "Catch Rate Display by Akkiruk, ported from Java to Bedrock's scripting API at the mod's default settings, its\n"
+                   "panel drawn by the resource pack's HUD (ui/hud_screen.json) and its keys the /cobblemon:catchrate command.\n"
+                   "Official source: "
+                   f"https://modrinth.com/mod/catch-rate-display (code at commit {CATCH_RATE_COMMIT} of {CATCH_RATE_REPO}).\n"
+                   "It is not the official mod. The mod's licence, as its repository gives it (the author is Akkiruk):\n\n"
+                   + licence + "\n")
+
+
 # Cobblemon Size Variations by Cudzer (https://modrinth.com/mod/cobblemon-size-variations): Pokemon spawn in sizes from
 # tiny to huge, with essences that change a Pokemon's size, all script (scripts/size_variations.js and its hooks in
 # main.js) but for the essences, their sound and the notice. Read from its source cloned into the git-ignored
@@ -18663,6 +18687,66 @@ def add_money_hud(hud):
     s = view["source_property_name"]   # "(" and the clauses joined by "and", then ")"
     if hidden not in s: view["source_property_name"] = "(" + hidden + s[1:]
 
+CATCH_MARKER = "cbm:catch"
+CATCH_WIDTHS = [100, 130, 160, 190]   # catch_rate_display.js's HUD_WIDTHS: the panel's width classes, a to d
+CATCH_LINES = 9                        # and its most lines
+
+
+def create_catch_hud():
+    """Catch Rate Display's panel (CatchRateHudRenderer) where the mod puts it by default, BOTTOM_CENTER 50 above the
+    10 from the screen's bottom: a dark box with the mod's orange border (Colors.PANEL_BACKGROUND, PANEL_BORDER_DEFAULT)
+    and its lines, bottom-anchored so a longer panel grows up as the mod's does. scripts/catch_rate_display.js sends a
+    title, "cbm:catch", "y" or "n" for shown or not, the width class (a to d), the number of lines as a letter (a for 1
+    to i for 9; a digit compared in a binding is read as a number and never equals the quoted one), then the lines. A label cannot size its box from inside it here (each part has to be a sibling of data_control for its view
+    binding to find the title), so there is a box for each width and height, and a label for each width."""
+    out = f"{uiTextures}/catch_rate"
+    os.makedirs(out, exist_ok=True)
+    box = Image.new("RGBA", (16, 16), (0xFF, 0xAA, 0x00, 255))
+    box.paste(Image.new("RGBA", (14, 14), (0x10, 0x18, 0x20, 0xE5)), (1, 1))
+    box.save(f"{out}/panel.png")
+    T = "textures/ui/cobblemon/catch_rate"
+    def from_data(source, target):
+        return {"binding_type": "view", "source_control_name": "data_control", "resolve_sibling_scope": True,
+                "source_property_name": source, "target_property_name": target}
+    start = len(CATCH_MARKER)
+    def char(n): return f"(('%.{start + n + 1}s' * #preserved_text) - ('%.{start + n}s' * #preserved_text))"
+    shown = f"({char(0)} = 'y')"
+    # the width class and the lines read as one two-letter string: a third term joined by "and" went unchecked in the
+    # client (every width's box showed at once)
+    pair = f"(('%.{start + 3}s' * #preserved_text) - ('%.{start + 1}s' * #preserved_text))"
+    place = {"anchor_from": "bottom_middle", "anchor_to": "bottom_middle"}
+    parts = []
+    for w, cls in zip(CATCH_WIDTHS, "abcd"):
+        for lines in range(1, CATCH_LINES + 1):
+            parts.append({f"box_{cls}{lines}": {"type": "image", "texture": f"{T}/panel", "nineslice_size": 1, "size": [w, lines * 10 + 8],
+                                                "offset": [0, -60], "layer": 70, **place,
+                                                "bindings": [from_data(f"({shown} and ({pair} = '{cls}{'abcdefghi'[lines - 1]}'))", "#visible")]}})
+        parts.append({f"text_{cls}": {"type": "label", "text": "#value", "size": [w - 12, "default"], "offset": [0, -64], "layer": 71, **place,
+                                      "shadow": True, "color": [1.0, 1.0, 1.0],
+                                      "bindings": [from_data(f"({shown} and ({char(1)} = '{cls}'))", "#visible"),
+                                                   from_data(f"(#preserved_text - ('%.{start + 3}s' * #preserved_text))", "#value")]}})
+    controls = [
+        {"data_control": {"type": "panel", "size": [0, 0], "property_bag": {"#preserved_text": ""}, "bindings": [
+            {"binding_name": "#hud_title_text_string"},
+            {"binding_name": "#hud_title_text_string", "binding_name_override": "#preserved_text", "binding_condition": "visibility_changed"},
+            {"binding_type": "view", "source_property_name":
+                f"(not (#hud_title_text_string = #preserved_text) and not ((#hud_title_text_string - '{CATCH_MARKER}') = #hud_title_text_string))",
+             "target_property_name": "#visible"}]}}] + parts
+    return {"cobblemon_catch": {"type": "panel", "size": ["100%", "100%"], "controls": controls}}
+
+
+def add_catch_hud(hud):
+    """The catch rate panel added to a hud_screen.json's definitions, and its title kept off the screen."""
+    hud.update(create_catch_hud())
+    mods = hud["root_panel"]["modifications"]
+    if not any("cobblemon_catch@hud.cobblemon_catch" in m.get("value", {}) for m in mods):
+        mods.append({"array_name": "controls", "operation": "insert_back", "value": {"cobblemon_catch@hud.cobblemon_catch": {}}})
+    view = hud["hud_title_text"]["modifications"][0]["value"][1]
+    hidden = f"((#hud_title_text_string - '{CATCH_MARKER}') = #hud_title_text_string) and "
+    s = view["source_property_name"]
+    if hidden not in s: view["source_property_name"] = "(" + hidden + s[1:]
+
+
 
 def create_ride_hud():
     """The ride bar (LocalPlayerMixin.modifyJumpRidingScale: a ride behaviour's setRideBar fills the vanilla jump bar,
@@ -18875,6 +18959,7 @@ def create_party_hud():
     hud.update(create_toast_hud())
     hud["root_panel"]["modifications"].append({"array_name": "controls", "operation": "insert_back", "value": {"cobblemon_toast@hud.cobblemon_toast": {}}})
     add_money_hud(hud)
+    add_catch_hud(hud)   # Catch Rate Display's panel
     with open(f"{resourcePack}/ui/hud_screen.json", "w", encoding="utf-8") as file: file.write(json.dumps(hud, indent=2))
     print("  party HUD: Cobblemon's party slots down the left edge")
 
@@ -19802,6 +19887,7 @@ def main():
     create_safe_pastures_license()
     create_player_xp_license()
     create_size_variations()   # after every item is written, and the sounds
+    create_catch_rate_display_license()
     create_battle_data()
     create_block_sounds()   # after the blocks and sounds, whose ids it pairs
     create_move_fx()   # after the client entities and particles, whose clips and ids it keeps

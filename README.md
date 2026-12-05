@@ -461,6 +461,34 @@ under the MIT licence its Modrinth page gives, which ships as `SIZE_VARIATIONS_L
 `node tools/battle_test/run.mjs size_variations` checks the sizers, the categories, the limits, the essences, the
 command, the settings and the hooks.
 
+## Catch Rate Display
+Holding a Poke Ball shows the chance it catches, from a port of
+[Catch Rate Display](https://modrinth.com/mod/catch-rate-display) by Akkiruk at its default settings
+(`scripts/catch_rate_display.js` and its hooks in `scripts/main.js`; a modified version of that mod under its MIT
+licence, which ships as `CATCH_RATE_DISPLAY_LICENSE.txt` in the behavior pack).
+
+- **The panel.** Hold a Poke Ball in a wild battle, or look at a wild Pokemon within 8 blocks with one in hand, and the
+  mod's catch panel shows above the hotbar, where the mod puts it by default: the Pokemon's name and level, a bar and the chance of a catch (or GUARANTEED),
+  the critical capture chance, the health factor, the status bonus, the ball's multiplier with a filled or empty dot for
+  whether its condition is met and why (Dark area, Bug/Water type, Turn 3 and the rest), and the turn for a Timer or
+  Quick Ball. Out of battle it carries the WILD tag and the out-of-combat 0.5x. The colours are the mod's: green from 75
+  percent, yellow from 50, gold from 25, red below. The resource pack's HUD draws it (`port.py`'s `create_catch_hud`)
+  from a title the script sends.
+- **The odds are the throw's.** The chance comes from the same calculation a thrown ball rolls (`captureRoll`), so what
+  is shown is what happens. As in the mod, the percentage is all four shake checks passing, and the critical capture
+  chance, which grows with the species your Pokedex has caught, is shown beside it.
+- **Unencountered species.** A species your Pokedex has not yet encountered shows only "??? Lv?" and "Not yet
+  encountered".
+- **Command.** The mod's keys are `/cobblemon:catchrate`, which any player can use: `compare` prints its ranked
+  comparison of 24 balls on the Pokemon (the top 12, as the mod's G key shows them), `toggle` turns the panel off and on
+  for you (its K key), and `info` prints the settings, as its `/catchrate info` does.
+- **Settings.** `/scriptevent cobblemon:catch_rate_config` lists, shows, sets and resets the mod's config, as for
+  PlayerXP: `hudEnabled` (the panel for a player who has not toggled it), `showOutOfCombat` and
+  `hideUnencounteredInfo`.
+
+`node tools/battle_test/run.mjs catch_rate_display` checks the formula against the capture roll, each ball's reason,
+the panel, the comparison, the toggle, the settings and the hooks.
+
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
 (it is over GitHub's 100 MB limit for a file in the repository, so it is git-ignored). Pushing a
@@ -537,6 +565,8 @@ python tools/check_block_permutations.py            # the total and the heaviest
     - Cobblemon: PlayerXP by chadlymasterson, MIT: player experience from battles and catches, ported in `scripts/player_xp.js` from the source in the git-ignored `java_playerxp/` (github.com/chudders1231/PlayerXP). Its repository has no LICENSE file; the MIT notice ships as the behavior pack's `PLAYER_XP_LICENSE.txt`.
 - https://modrinth.com/mod/cobblemon-size-variations
     - Cobblemon Size Variations by Cudzer, MIT on its Modrinth page: Pokemon sizes, the size essences, their textures and sound, ported in `scripts/size_variations.js` from the source in the git-ignored `java_sizevariations/` (github.com/Cudzer/cobblemonsizevariation). The repository's own LICENSE.txt says "All rights reserved"; the notice, which carries the MIT text and says so, ships as the behavior pack's `SIZE_VARIATIONS_LICENSE.txt`.
+- https://modrinth.com/mod/catch-rate-display
+    - Catch Rate Display by Akkiruk, MIT: the catch rate panel and ball comparison, ported in `scripts/catch_rate_display.js` from the source in the git-ignored `java_catchrate/` (github.com/Akkiruk/catchrate-display). Its MIT licence, with a notice, ships as the behavior pack's `CATCH_RATE_DISPLAY_LICENSE.txt`.
 - https://pokemondb.net/sprites/
     - [Spawn Egg] Item textures
 - https://learn.microsoft.com/en-us/minecraft/creator/documents/gettingstarted?view=minecraft-bedrock-stable&tabs=Windows10#installing-extensions
@@ -829,6 +859,7 @@ aliases are commands of their own here: `pokegive`, `pokegiveother`, `pokespawn`
 | `pokesizer <player\|self> [Pokemon or Slot1 to Slot6] [size]`, `pokesizercheck <player\|self> <Pokemon or Slot1 to Slot6>` | Size Variations (`/cobblemon:pokesizer`, as the mod's `/pokesizer`): randomizes a party's sizes, or one member's, or sets one to a size; `pokesizercheck` is its `check`, telling the size |
 | `crd dens <boss\|tier\|random>`, `crd spawnboss <boss>`, `crd resetclears`, `crd refresh`, `crd forceclear`, `crd cycleraids`, `crd leave` | Raid Dens (`/cobblemon:crd`, as the mod's `/crd`): puts a raid crystal holding that boss (or one of that tier, or any) where it runs, spawns a raid boss to look at, resets the clears of the crystal nearby or rolls it a new boss, wins the raid the player is in, rolls every known den again, or leaves a raid |
 | `hideparty` | hides or shows the party overlay, as Cobblemon's Hide Party key does (any player) |
+| `catchrate [toggle\|compare\|info]` | Catch Rate Display (any player): turns the catch rate panel off and on, prints the ranked ball comparison on the Pokemon looked at or battled, or prints the settings |
 | `spawnpokemonfrompool [amount]` (`forcespawn`), `checkspawn <bucket>` | spawns from the spawn pool about the player; lists what may spawn there |
 | `dopokemonspawning`, `dopokemonloot`, `battleinvulnerability`, `doshinystarters`, `healershealpc`, `dopokemonpredation`, each `[true\|false]` | Cobblemon's game rules (CobblemonGameRules) as world settings: shows the rule, or sets it |
 
@@ -887,6 +918,7 @@ that entity (`/execute as @e[...] run scriptevent ...`). Most log to the server 
 | `cobblemon:capture_xp_config [list \| <key> [value] \| reset [key]]` | shows or changes Capture XP's settings (see Capture XP) |
 | `cobblemon:player_xp_config [list \| <key> [value] \| reset [key]]` | shows or changes PlayerXP's settings (see PlayerXP) |
 | `cobblemon:size_variations_config [list \| <key> [value] \| reset [key]]` | shows or changes Size Variations' settings (see Size Variations) |
+| `cobblemon:catch_rate_config [list \| <key> [value] \| reset [key]]` | shows or changes Catch Rate Display's settings (see Catch Rate Display) |
 | `cobblemon:pc_take_test <species> <ball>` | as a player: removes test catches of that species and ball from their PC |
 | `cobblemon:trade_test [species ...]` | as a player: puts a scripted trader in front of them that accepts any trade |
 | `cobblemon:starter [reset]` | opens the starter screen; `reset` lets the player choose again |
