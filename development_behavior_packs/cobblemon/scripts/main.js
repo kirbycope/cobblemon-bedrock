@@ -20,6 +20,8 @@ import { NPC_SCENES, NPC_BATTLER } from "./npc_dialogue.js";
 import { initStorageNpc, tickStorageNpc, sceneNext, sceneAction, tellStarterSkipped, parsePastureKey } from "./storage_npc.js";
 import { initPastureLoot, tickPastureLoot, rollPastureLootNear } from "./pasture_loot.js";
 import { initMega, canMega, megaEvolve, restoreMega } from "./mega.js";
+import { initZMoves, canZMove, zMoveFor, zPower, zStatusEffect, zHealOnEntry, zMoveEffect, isZCrystal } from "./zmoves.js";
+import { PEDESTAL_STOCK } from "./zmove_data.js";
 import { initDynamax, canDynamax, dynamax, endDynamax, clearDynamaxLook, maxMoveFor, maxMoveEffect, dynamaxEndOfTurn, useDynamaxItem, DYNAMAX_ITEMS,
     canGigantamax, GMAX_FACTOR, DMAX_LEVEL } from "./dynamax.js";
 import { RCT_TRAINER_IDS, RCT_TRAINERS, RCT_INITIAL_CAP, RCT_SERIES_DATA, RCT_TEXT, RCT_LOOT, RCT_DIALOG, RCT_TYPES } from "./rct_trainers.js";
@@ -179,11 +181,12 @@ function forcedMove(f) {
     if (f.bide) return f.moves.find((m) => m.id === "bide") ?? null;
     return f.charging ? f.moves.find((m) => m.id === f.charging) ?? null : null;
 }
-// why a Pokemon cannot pick a move this turn: Disable, an Encore on another of its moves, a Taunt on a status move
+// why a Pokemon cannot pick a move this turn: Disable, an Encore on another of its moves, a Taunt on a status move (not
+// one used as a Z-Move, which Taunt lets through)
 function blockedWhy(f, m) {
     if (f.disabled?.id === m.id) return `${f.info.name}'s ${m.name} is disabled!`;
     if (f.encore && f.encore.id !== m.id) return `${f.info.name} can only use ${MOVES[f.encore.id]?.name ?? m.name} after the encore!`;
-    if (f.taunt > 0 && m.category === "Status") return `${f.info.name} can't use ${m.name} after the taunt!`;
+    if (f.taunt > 0 && m.category === "Status" && !m.zPowered) return `${f.info.name} can't use ${m.name} after the taunt!`;
     if (f.torment && f.lastMove === m.id && m.id !== "struggle") return `${f.info.name} can't use the same move twice in a row due to the torment!`;
     if (f.throatChop > 0 && m.flags?.includes("sound")) return `The effects of Throat Chop prevent ${f.info.name} from using ${m.name}!`;
     return null;
@@ -781,7 +784,7 @@ function fieldMove(battle, a, d, move) {
         // but for Recycle, which brings back an item used up
         case "trick": case "switcheroo": {
             used();
-            if ((!a.held && !d.held) || d.ability === "stickyhold") { fail(); return true; }
+            if ((!a.held && !d.held) || d.ability === "stickyhold" || isZCrystal(a.held) || isZCrystal(d.held)) { fail(); return true; }
             [a.held, d.held] = [d.held, a.held];
             say(battle, `§7${name} switched items with its target!`);
             if (a.held) say(battle, `§7${name} obtained one ${itemName(a.held)}.`);
@@ -791,7 +794,7 @@ function fieldMove(battle, a, d, move) {
         }
         case "bestow":
             used();
-            if (!a.held || d.held) { fail(); return true; }
+            if (!a.held || d.held || isZCrystal(a.held)) { fail(); return true; }
             d.held = a.held; a.held = null; say(battle, `§7${d.info.name} received ${itemName(d.held)} from ${name}!`);
             if (a.ability === "unburden") a.unburden = true;
             return true;
@@ -1215,7 +1218,7 @@ const BREAKERS = new Set(["moldbreaker", "teravolt", "turboblaze"]);
 function abilityName(id) { return ABILITY_NAMES[id] ?? cap(id); }
 function ability(f, other) { return other && BREAKERS.has(other.ability) ? null : f.ability; }   // a defender's ability, unless the attacker breaks it
 
-function boost(battle, target, boosts, source) {
+function boost(battle, target, boosts, source, zeffect = false) {
     const guard = source && source !== target ? STAT_GUARD[target.ability] : undefined;
     let lowered = false;
     for (const [stat, amount] of Object.entries(boosts ?? {})) {
@@ -1232,6 +1235,8 @@ function boost(battle, target, boosts, source) {
         target.stages[stat] = Math.max(-6, Math.min(6, before + (target.ability === "simple" ? amount * 2 : target.ability === "contrary" ? -amount : amount)));
         const name = STAT_NAMES[stat] ?? stat, change = target.stages[stat] - before;
         if (!change) say(battle, `§7${target.info.name}'s ${name} won't go any ${amount > 0 ? "higher" : "lower"}!`);
+        // a Z-Move's boost (BoostInstruction's zeffect lines): "boosted its Attack sharply using its Z-Power!"
+        else if (zeffect && change > 0) say(battle, `§7${target.info.name} boosted its ${name}${change >= 3 ? " drastically" : change === 2 ? " sharply" : ""} using its Z-Power!`);
         else say(battle, `§7${target.info.name}'s ${name} ${change > 0 ? "rose" : "fell"}${Math.abs(change) >= 2 ? " sharply" : ""}!`);
         if (change < 0) { lowered = true; target.loweredTurn = battle.turn; }
         if (change > 0) target.raisedTurn = battle.turn;
@@ -1389,7 +1394,7 @@ const FIELD_TEXT = { gravity: ["Gravity intensified!", "Gravity returned to norm
 // what a damaging move does to items once it has hit (Showdown's onAfterHit and onHit): Knock Off removes the target's,
 // Thief and Covet take it, Incinerate burns a berry, Bug Bite and Pluck eat it; Clear Smog clears the target's stages
 function itemMove(battle, a, d, move) {
-    const name = a.info.name, sticky = d.ability === "stickyhold" && d.hp > 0;
+    const name = a.info.name, sticky = (d.ability === "stickyhold" && d.hp > 0) || isZCrystal(d.held);   // a Z-Crystal stays put (zmoves.js)
     if (move.id === "knockoff" && d.held && !sticky) {
         say(battle, `§7${name} knocked off ${d.info.name}'s ${itemName(d.held)}!`); d.held = null;
         if (d.ability === "unburden") d.unburden = true;
@@ -1526,7 +1531,7 @@ function movePower(battle, a, d, move) {
         case "venoshock": case "barbbarrage": return d.status === "psn" || d.status === "tox" ? move.power * 2 : move.power;
         case "facade": return a.status ? move.power * 2 : move.power;
         case "brine": return d.hp * 2 <= d.stats.hp ? move.power * 2 : move.power;
-        case "knockoff": return held(d) ? move.power * 1.5 : move.power;
+        case "knockoff": return held(d) && !isZCrystal(d.held) ? move.power * 1.5 : move.power;
         case "acrobatics": return held(a) ? move.power : move.power * 2;
         case "payback": return battle.movedFirst === d ? move.power * 2 : move.power;
         case "boltbeak": case "fishiousrend": return battle.movedFirst !== d ? move.power * 2 : move.power;
@@ -1669,6 +1674,7 @@ function useMove(battle, attacker, defender, move, called = false) {
         else if (--attacker.locked.left <= 0) { attacker.locked = null; confuse(battle, attacker, true, true); }
     }
     if (worked && move.isMax && move.category !== "Status") maxMoveEffect(battle, attacker, defender, move);
+    if (worked && move.isZ) zMoveEffect(battle, attacker, defender, move);
     if (!worked || battle.pvp || battle.swap) return;
     if (move.selfSwitch && attacker.hp > 0 && defender.hp > 0) battle.swap = { side: attacker === battle.ally ? "ally" : "foe", pass: move.selfSwitch === "copyvolatile" };
     else if (move.forceSwitch && move.category !== "Status" && attacker.hp > 0 && defender.hp > 0 && !defender.dmax && ability(defender, attacker) !== "suctioncups") battle.swap = { side: defender === battle.ally ? "ally" : "foe", drag: true };
@@ -1768,7 +1774,8 @@ function runMove(battle, attacker, defender, move, called = false) {
     const name = attacker.info.name, atkAb = attacker.ability;
     const defAb = (atkAb === "myceliummight" && move.category === "Status") || move.ignoreAbility ? null : ability(defender, attacker);
     attacker.destinyBond = false;   // it holds only until the user moves again
-    if (attacker.taunt > 0 && move.category === "Status" && move.id) { say(battle, `§7${name} can't use ${move.name} after the taunt!`); return; }
+    // (a Z status move goes through Taunt: Showdown's taunt condition lets isZ moves by)
+    if (attacker.taunt > 0 && move.category === "Status" && move.id && !move.zPowered) { say(battle, `§7${name} can't use ${move.name} after the taunt!`); return; }
     if (!called && attacker.disabled?.id === move.id) { say(battle, `§7${name}'s ${move.name} is disabled!`); return; }
     if (!called && move.id && (blockedWhy(attacker, move) || (defender.imprison && defender.moves.some((m) => m.id === move.id)))) {
         say(battle, `§7${blockedWhy(attacker, move) ?? `${name} can't use its sealed ${move.name}!`}`); return;
@@ -1779,6 +1786,8 @@ function runMove(battle, attacker, defender, move, called = false) {
     const second = !!move.id && (attacker.charging === move.id || attacker.locked?.id === move.id || attacker.rolling?.id === move.id || (move.id === "bide" && !!attacker.bide));
     if (!called && !canAct(battle, attacker, move)) { attacker.charging = null; attacker.hiding = null; attacker.locked = null; attacker.rolling = null; attacker.bide = null; return; }
     if (battle.curFx) battle.curFx.used = true;
+    // runZPower: a Z status move's Z effect comes once the Pokemon can act, before the move itself (zmoves.js)
+    if (move.zStatus && !move.zDone) { move.zDone = true; zStatusEffect(battle, attacker, move); }
     const firstAction = !attacker.acted;
     attacker.acted = true;
     if (moveFails(battle, attacker, defender, move, firstAction)) return;
@@ -1847,10 +1856,10 @@ function runMove(battle, attacker, defender, move, called = false) {
         return;
     }
     if (move.breaksProtect && defender.protected?.turn === battle.turn) { defender.protected = null; say(battle, `§7${defender.info.name} fell for the feint!`); }
-    // Max Guard keeps out everything; a Max Move goes through any other protection for a quarter of its damage (Showdown's
-    // isZOrMaxPowered)
+    // Max Guard keeps out everything; a Max Move or a Z-Move goes through any other protection for a quarter of its damage
+    // (Showdown's isZOrMaxPowered)
     const maxGuard = defender.protected?.turn === battle.turn && defender.protected.kind === "maxguard";
-    if (!self && !maxGuard && move.isMax && defender.protected?.turn === battle.turn && move.category !== "Status") {
+    if (!self && !maxGuard && (move.isMax || move.zPowered) && defender.protected?.turn === battle.turn && move.category !== "Status") {
         move = { ...move, brokeProtect: true }; say(battle, `§7${defender.info.name} couldn't fully protect itself and got hurt!`);
     } else if (!self && defender.protected?.turn === battle.turn && (maxGuard || move.flags?.includes("protect")) && !(atkAb === "unseenfist" && move.contact && !maxGuard)
         && !(["kingsshield", "silktrap", "obstruct"].includes(defender.protected.kind) && move.category === "Status")) {
@@ -2624,6 +2633,7 @@ function enter(battle, f, other) {
         if (wish === "lunardance") for (const m of f.moves) m.left = m.pp;
         say(battle, `§a${f.info.name} became cloaked in ${wish === "lunardance" ? "mystical moonlight" : "a healing wish"}!`);
     }
+    zHealOnEntry(battle, f);   // a Z-Move's healreplacement (zmoves.js)
     entryHazards(battle, f);
     // Neutralizing Gas: while its holder is out, the other side's ability does nothing; it comes back once it has gone
     if (other.gassed !== undefined && f.ability !== "neutralizinggas") { other.ability = other.gassed; delete other.gassed; }
@@ -4398,7 +4408,7 @@ function turn(battle) {
     if (raid.raidTurn(battle)) return;   // the raid is ending; its other battles share the boss's stages, status, weather and terrain
     faceEachOther(battle);
     battle.turn++;
-    battle.megaArmed = false; battle.dmaxArmed = false;   // the Mega and Dynamax buttons start each turn off
+    battle.megaArmed = false; battle.dmaxArmed = false; battle.zArmed = false;   // the Mega, Dynamax and Z-Power buttons start each turn off
     recordTurnFaced(battle);   // PokemonBattle.turn: who faced whom, for the experience
     const usable = ally.moves.filter((m) => canPick(ally, m));
     const options = usable.length ? ally.moves.map((m) => ({ kind: "move", move: m, blocked: blockedWhy(ally, m) })) : [{ kind: "move", move: STRUGGLE }];
@@ -4444,7 +4454,7 @@ function turn(battle) {
             }).catch((e) => battleFailed(battle, e));
             return;
         }
-        if (choice.kind !== "move") { battle.megaArmed = false; battle.dmaxArmed = false; }
+        if (choice.kind !== "move") { battle.megaArmed = false; battle.dmaxArmed = false; battle.zArmed = false; }
         if (choice.locked) { say(battle, `§7${ally.info.name} can only use ${MOVES[battle.choiceLock]?.name}!`); battle.turn--; turn(battle); return; }
         if (choice.blocked) { say(battle, `§7${choice.blocked}`); battle.turn--; turn(battle); return; }
         const move = choice.move;
@@ -4463,6 +4473,8 @@ function turn(battle) {
         if (battle.megaArmed) { battle.megaArmed = false; if (canMega(battle, ally)) megaEvolve(battle, ally, foe); }
         // and Dynamax the same (dynamax.js), whose moves are then Max Moves
         if (battle.dmaxArmed) { battle.dmaxArmed = false; if (canDynamax(battle, ally, canMega(battle, ally))) dynamax(battle, ally); }
+        const useZ = battle.zArmed;   // the Z-Power button (zmoves.js), which turns the move when it comes
+        battle.zArmed = false;
         ally.chosenMove = move; foe.chosenMove = foeMove;
         const allyFirst = allyGoesFirst(battle, ally, foe, move, foeMove);
         battle.movedFirst = allyFirst ? ally : foe;
@@ -4478,6 +4490,7 @@ function turn(battle) {
             if (m === RECHARGE) { a.mustRecharge = false; say(battle, `§7${a.info.name} must recharge!`); step(i + 1); return; }
             if (a.encore && m.id !== a.encore.id && !a.charging && !a.locked && !a.rolling && !a.bide) m = a.moves.find((x) => x.id === a.encore.id && x.left > 0) ?? m;
             m = maxMoveFor(a, m);   // a Dynamaxed Pokemon's move becomes its Max Move
+            if (mine && useZ && a === ally && canZMove(battle, a)) { const z = zMoveFor(a, m); if (z) { zPower(battle, a); m = z; } }   // and a Z-Move (zmoves.js)
             useMove(battle, a, d, m);
             if (mine && battle.raid) raid.raidSupport(battle, m.id);   // a support move reaches every raider (raid/support)
             const swap = battle.swap;
@@ -4493,6 +4506,9 @@ function turn(battle) {
 // The battle screen, laid out by the resource pack's ui/server_form.json on Cobblemon's battle textures: the form's
 // title picks the layout and its body carries both Pokemon as fixed-width fields (see BATTLE_FIELDS in port.py).
 const UI = "textures/ui/cobblemon";
+// the gimmick buttons' places on the move screen, left to right (port.py's GIMMICK_PLACES), and the flag each one's toggle sets
+const GIMMICK_PLACES = ["gimmick", "gimmick2", "gimmick3"];
+const GIMMICK_ARMED = { mega: "megaArmed", zmove: "zArmed", max: "dmaxArmed" };
 // A transparent button that does something (a click area over text drawn by the layout, a search field), as against
 // "none", a button that is off: ui/server_form.json lets a controller focus a "hit" button and skips a "none" one.
 const HIT = "textures/ui/cobblemon/hit";
@@ -4589,15 +4605,24 @@ function pickAction(battle, options) {
         const form = new ActionFormData().title(battleTitle(battle, "moves")).body(battleBody(battle));
         // Mega Showdown's gimmick buttons (BattleGimmickButton), toggled on and off, for the Pokemon choosing: the one out in
         // a single battle, the one whose turn it is to choose in a double or triple battle, where no Pokemon picked before it
-        // this turn is set to use that gimmick already. Mega Evolution (mega.js) where it may; else Dynamax (dynamax.js)
+        // this turn is set to use that gimmick already: Mega Evolution (mega.js), Z-Power (zmoves.js), and Dynamax (dynamax.js)
+        // where Mega Evolution may not, each a place right of the last (ShowdownMoveset.getGimmicks, port.py's GIMMICK_PLACES)
         const cur = battle.doubles ? battle.slots?.[battle.side === 1 ? "b" : "a"]?.find((x) => x && String(x.slot) === battle.choosing) : battle.ally;
         const mega = !battle.pvp && !!cur && canMega(battle, cur) && !(battle.picks ?? []).some((p) => p.mega);
+        const zmove = !battle.pvp && !!cur && canZMove(battle, cur) && !(battle.picks ?? []).some((p) => p.z);
         const dmax = !battle.pvp && !mega && !!cur && canDynamax(battle, cur, !!cur && canMega(battle, cur)) && !(battle.picks ?? []).some((p) => p.dmax);
+        const gimmicks = [mega && "mega", zmove && "zmove", dmax && "max"].filter(Boolean);
+        if (!mega) battle.megaArmed = false;
+        if (!zmove) battle.zArmed = false;
+        if (!dmax) battle.dmaxArmed = false;
+        // with the Z-Power button on, each tile shows the Z-Move its move becomes, and one with none is off (ZPowerTile)
+        const zShown = zmove && battle.zArmed;
         // while Dynamaxed, or with the button on, each tile shows the Max Move its move becomes
         const preview = cur?.dmax ? cur : dmax && battle.dmaxArmed ? { ...cur, dmax: { gmax: !!prop(cur.entity, GMAX_FACTOR) && canGigantamax(cur.entity.typeId) } } : null;
         for (const o of moves) {
-            const base = o.move, off = o.locked || o.blocked || (base !== STRUGGLE && base.left <= 0);
-            const m = preview && base !== STRUGGLE ? maxMoveFor(preview, base) : base;
+            const base = o.move, z = zShown && base !== STRUGGLE ? zMoveFor(cur, base) : null;
+            const off = o.locked || (z ? blockedWhy(cur, { ...base, zPowered: true }) : o.blocked) || (base !== STRUGGLE && base.left <= 0) || (zShown && !z);
+            const m = z ?? (preview && base !== STRUGGLE ? maxMoveFor(preview, base) : base);
             const colour = m === STRUGGLE ? "§f" : m.left === 0 ? "§c" : m.left <= Math.floor(m.pp / 2) ? "§6" : "§f";
             // the category's code after the name (port.py's MOVE_CATEGORY_CODES), for MoveCategoryIcon
             const category = { Physical: "p", Special: "s", Status: "x" }[m.category ?? MOVES[m.id]?.category] ?? "p";
@@ -4607,18 +4632,17 @@ function pickAction(battle, options) {
         const shift = options.find((o) => o.kind === "shift");
         form.button("Back", `${UI}/battle/back`);
         if (shift) form.button("", `${UI}/battle/shift`);   // no text, so the move grid's tile for it stays hidden (shift_panel draws it)
-        if (mega) form.button("", `${UI}/battle/gimmick_mega${battle.megaArmed ? "_on" : ""}`);
-        else battle.megaArmed = false;
-        if (dmax) form.button("", `${UI}/battle/gimmick_max${battle.dmaxArmed ? "_on" : ""}`);
-        else battle.dmaxArmed = false;
-        const gimmick = mega || dmax;
+        gimmicks.forEach((g, n) => form.button("", `${UI}/battle/${GIMMICK_PLACES[n]}_${g}${battle[GIMMICK_ARMED[g]] ? "_on" : ""}`));
         form.button("", LOG_TOGGLE);
-        const megaAt = moves.length + 1 + (shift ? 1 : 0);
+        const gimmickAt = moves.length + 1 + (shift ? 1 : 0);
         return form.show(battle.player).then((m) => {
             if (m.canceled || !battles.has(battle.player.id)) return undefined;
-            if (m.selection === megaAt + (gimmick ? 1 : 0)) { toggleLog(battle); return showMoves(); }
-            if (gimmick && m.selection === megaAt) {
-                if (mega) battle.megaArmed = !battle.megaArmed; else battle.dmaxArmed = !battle.dmaxArmed;
+            if (m.selection === gimmickAt + gimmicks.length) { toggleLog(battle); return showMoves(); }
+            if (m.selection >= gimmickAt && m.selection < gimmickAt + gimmicks.length) {
+                // BattleMoveSelection: a gimmick toggled on turns the others off
+                const g = gimmicks[m.selection - gimmickAt], on = !battle[GIMMICK_ARMED[g]];
+                for (const k of Object.values(GIMMICK_ARMED)) battle[k] = false;
+                battle[GIMMICK_ARMED[g]] = on;
                 try { battle.player.playSound("random.anvil_land", { volume: 0.4 }); } catch (e) { }
                 return showMoves();
             }
@@ -4626,10 +4650,13 @@ function pickAction(battle, options) {
             if (m.selection >= moves.length) return pickAction(battle, options);
             // an unselectable tile (MoveTile.selectable: disabled, choice-locked or out of PP) takes no click
             const picked = moves[m.selection];
-            if (picked.locked || picked.blocked || (picked.move !== STRUGGLE && picked.move.left <= 0)) return showMoves();
+            const blocked = zShown && picked.move !== STRUGGLE ? blockedWhy(cur, { ...picked.move, zPowered: true }) : picked.blocked;
+            if (picked.locked || blocked || (picked.move !== STRUGGLE && picked.move.left <= 0)) return showMoves();
+            if (zShown && !zMoveFor(cur, picked.move)) return showMoves();
             picked.mega = mega && battle.megaArmed;   // a double battle's pick carries it (resolveMoves), a single battle's turn reads megaArmed
-            picked.dmax = dmax && battle.dmaxArmed;   // and dmaxArmed the same
-            if (battle.doubles) { battle.megaArmed = false; battle.dmaxArmed = false; }
+            picked.z = zmove && battle.zArmed;   // and zArmed the same
+            picked.dmax = dmax && battle.dmaxArmed;   // and dmaxArmed
+            if (battle.doubles) { battle.megaArmed = false; battle.dmaxArmed = false; battle.zArmed = false; }
             return picked;
         });
         };
@@ -6644,6 +6671,7 @@ function resolveMoves(battle) {
         if (m === RECHARGE) { a.mustRecharge = false; say(battle, `§7${a.info.name} must recharge!`); step(i + 1); return; }
         if (a.encore && m.id !== a.encore.id && !a.charging && !a.locked && !a.rolling && !a.bide) m = a.moves.find((x) => x.id === a.encore.id && x.left > 0) ?? m;
         m = maxMoveFor(a, m);   // a Dynamaxed Pokemon's move becomes its Max Move
+        if (moves[i].z && canZMove(battle, a)) { const z = zMoveFor(a, m); if (z) { zPower(battle, a); m = z; } }   // and a Z-Move (zmoves.js)
         const targets = moveTargets(battle, a, m, target, ally);
         if (!targets.length) { focus(battle, a); say(battle, `§e${a.info.name} used ${m.name}!§r §7But there was no target...`); step(i + 1); return; }
         battle.spread = SPREAD_TARGETS.has(m.target) && targets.length > 1;
@@ -12167,13 +12195,68 @@ system.runInterval(() => {
         for (const holder of holders) {
             let block;
             try { block = holder.dimension.getBlock(holder.location); } catch (e) { continue; }
-            if (!block || block.typeId === "cobblemon:display_case") continue;
+            if (!block || block.typeId === "cobblemon:display_case" || block.typeId === PEDESTAL) continue;
             const kept = holder.getComponent(EntityComponentTypes.Inventory)?.container?.getItem(0);
             if (kept) try { holder.dimension.spawnItem(kept, holder.location); } catch (e) { }
             holder.remove();
         }
     }
 }, 10);
+
+// Mega Showdown's Pedestal (PedestalBlock.useItemOn): one item set on top, which an empty hand takes back off; with an
+// item there, or none and nothing in hand, a click does nothing. PedestalBlockEntityRenderer draws it half size 1.15
+// blocks up, turned to the pedestal's facing, so it lives in the display case's holder entity that high (0.9 for the
+// bottom of its half-block icon). A pedestal a structure placed with an item (the observatory's Blank Z) has it as its
+// mega_showdown:stock state, which its first tick, or random tick, or click sets on top
+const PEDESTAL = "mega_showdown:pedestal", PEDESTAL_Y = 0.9;
+function pedestalHolder(block) {
+    const at = { x: block.location.x + 0.5, y: block.location.y + PEDESTAL_Y, z: block.location.z + 0.5 };
+    try { return block.dimension.getEntities({ type: DISPLAY_ITEM, location: at, maxDistance: 0.3 })[0]; } catch (e) { return undefined; }
+}
+function setPedestalItem(block, item) {
+    let dir = "north";
+    try { dir = block.permutation.getState("minecraft:cardinal_direction"); } catch (e) { }
+    const holder = block.dimension.spawnEntity(DISPLAY_ITEM, { x: block.location.x + 0.5, y: block.location.y + PEDESTAL_Y, z: block.location.z + 0.5 });
+    const one = item.clone(); one.amount = 1;
+    holder.getComponent(EntityComponentTypes.Inventory)?.container?.setItem(0, one);
+    const cube = DISPLAY_BLOCK[item.typeId] ?? 0;
+    try { holder.setProperty("cobblemon:display_block", cube); holder.setProperty("cobblemon:display_index", cube ? 0 : DISPLAY_INDEX[item.typeId] ?? 0); } catch (e) { }
+    holder.setRotation({ x: 0, y: PLACED_YAW[dir] ?? 0 });
+}
+function stockPedestal(block) {
+    let n = 0;
+    try { n = block.permutation.getState("mega_showdown:stock"); } catch (e) { return; }
+    if (!n) return;
+    block.setPermutation(block.permutation.withState("mega_showdown:stock", 0));
+    if (!pedestalHolder(block) && PEDESTAL_STOCK[n - 1]) try { setPedestalItem(block, new ItemStack(PEDESTAL_STOCK[n - 1], 1)); } catch (e) { }
+}
+function usePedestal(block, player) {
+    stockPedestal(block);
+    const inv = player.getComponent(EntityComponentTypes.Inventory)?.container, slot = player.selectedSlotIndex;
+    const hand = inv?.getItem(slot), holder = pedestalHolder(block), kept = holder?.getComponent(EntityComponentTypes.Inventory)?.container?.getItem(0);
+    if (!hand && kept) {
+        inv.setItem(slot, kept); holder.remove();
+        try { block.dimension.playSound("random.pop", block.location, { pitch: 1 }); } catch (e) { }
+    } else if (hand && !kept) {
+        setPedestalItem(block, hand);
+        if (hand.amount > 1) { hand.amount--; inv.setItem(slot, hand); } else inv.setItem(slot, undefined);
+        try { block.dimension.playSound("random.pop", block.location, { pitch: 2 }); } catch (e) { }
+    }
+}
+function registerPedestal(registry) {
+    registry.registerCustomComponent(PEDESTAL, {
+        onPlayerInteract({ block, player }) { if (player) usePedestal(block, player); },
+        onTick({ block }) { stockPedestal(block); },
+        onRandomTick({ block }) { stockPedestal(block); },
+        // PedestalBlockEntity.drops: a stocked pedestal broken before its item was set drops it (a set one's holder drops
+        // its own when the block is gone)
+        onBreak({ block, brokenBlockPermutation }) {
+            let n = 0;
+            try { n = brokenBlockPermutation.getState("mega_showdown:stock"); } catch (e) { }
+            if (n && PEDESTAL_STOCK[n - 1]) try { block.dimension.spawnItem(new ItemStack(PEDESTAL_STOCK[n - 1], 1), { x: block.location.x + 0.5, y: block.location.y + 0.5, z: block.location.z + 0.5 }); } catch (e) { }
+        }
+    });
+}
 
 // Model blocks: a stack of placed items grows when the same item is used on it (up to the blockstate's amounts),
 // a crop grows a stage on random ticks as Cobblemon's mints and grains do, and an open state toggles on a click
@@ -15102,6 +15185,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRe
     blockComponentRegistry.registerCustomComponent("cobblemon:alpha_spawner", { onTick({ block }) { apSpawnerTick(block); } });   // Alpha Project
     blockComponentRegistry.registerCustomComponent("cobblemon:jigsaw_start", { onTick({ block }) { growJigsaw(block); }, onRandomTick({ block }) { growJigsaw(block); } });
     blockComponentRegistry.registerCustomComponent("cobblemon:display_case", { onPlayerInteract({ block, player, face }) { if (player) useDisplayCase(block, player, face); } });
+    registerPedestal(blockComponentRegistry);   // Mega Showdown's Pedestal
     // SaccharineSaplingBlock, a SaplingBlock: two steps to the tree, each one random tick in seven (three in seven
     // here) where the light above is 9 or more, or 45 times in 100 from bone meal (advanceSapling)
     blockComponentRegistry.registerCustomComponent("cobblemon:saccharine_sapling", {
@@ -17433,6 +17517,8 @@ raid.initRaidDens({ POKEMON, MOVES, BALLS, TMS, TM_SPECIES, MOVESET, prop, setPr
 raid.start();
 initDynamax({ say, itemName, changeForm, realBattle, POKEMON, MOVES, syncHealth, prop, setProp, boost, inflict, confuse, attract, setWeather, setTerrain,
     sideOf, hurt, opponentsOf, livingIn, trap, held, HAZARDS, nicknameOf });
+initZMoves({ say, MOVES, syncHealth, sideOf, boost, setTerrain, terrainOf,
+    clearTerrain: (battle) => { say(battle, `§7${TERRAIN_TEXT[terrainOf(battle)][1]}`); realBattle(battle).terrain = null; } });
 // the item behaviours module's hold on this file's helpers (item_behaviours.js: regional foods, Aprijuice party select)
 registerItemBehaviours({ consumeHand, giveOrDrop, prop, setProp, statusOf, STATUS, OWNER, FAINTED, nicknameOf, partyOf, partyMember, stackSlot, useAprijuiceOn, RIDES,
     inBattle: (playerId) => battles.has(playerId) });

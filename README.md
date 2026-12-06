@@ -185,8 +185,8 @@ animations and textures are CC BY-NC-SA 4.0).
   (y -32 to -20, about one in 2,900 chunks) holds a Key Stone ore, which drops a Key Stone. A **Mega site** (y -19 to 5,
   about one in 2,000 chunks) holds a Mega Crystal, which glows and drops a raw Mega Stone, among elemental meteorite
   ores that drop Cobblemon's evolution stones (Fire, Water, Thunder, Leaf, Ice, Moon, Sun, Shiny, Dusk, Dawn). Not
-  carried: Silk Touch keeping an ore or the crystal as a block, Fortune on the ores, and Mega Showdown's other
-  structures (the observatory, the archaeological sites).
+  carried: Silk Touch keeping an ore or the crystal as a block, and Fortune on the ores. Mega Showdown's observatory
+  and archaeological sites are carried for the Z-Moves (below).
 - **Double and triple battles** too: the Mega button shows for each of your Pokemon in turn while none picked before it
   this turn is set to Mega Evolve, and the Mega Evolution comes before the turn's order is worked out.
 - **Not yet**: Mega Evolution between players, and Mega Evolving outside battle (Mega Showdown's default lets a party
@@ -236,6 +236,38 @@ Also from Mega Showdown: its Dynamax (`scripts/dynamax.js`), under the same lice
   Mega Showdown's red glow round a Dynamaxed Pokemon (Bedrock has no outline glow). The red clouds sit over the
   head where it rests, not following it as the Pokemon moves (a second model cannot hang from another's bone). `node tools/battle_test/run.mjs
   dynamax` checks who may Dynamax, what it does, the Max and G-Max Moves and the items.
+
+## Z-Moves
+Also from Mega Showdown: its Z-Moves (`scripts/zmoves.js`), under the same licence as its Mega Evolution, with Showdown's
+rules for what a Z-Move does.
+
+- **In battle**: carry a Z-Ring (anywhere in your inventory; Bedrock has no accessory slots) and give a Pokemon a
+  Z-Crystal to hold. The Z-Power button beside Back on the move screen, where the Mega and Dynamax buttons sit, toggles
+  it, and the move tiles then show the Z-Moves the Pokemon's moves become; a move with none is greyed out. One Z-Move a
+  battle for each side, and a Dynamaxed Pokemon cannot use one. The Pokemon says it surrounded itself with its Z-Power,
+  with Mega Showdown's particles and sound.
+- **What a Z-Move does**: a damaging move of the crystal's type becomes that type's Z-Move (Firium Z turns Flamethrower
+  into Inferno Overdrive) at the move's own Z power, 100 to 200 by its base power, keeping its category and priority and
+  spending its PP. A status move of the type becomes its Z version: the move itself, after a Z effect on the user
+  (Z-Swords Dance raises Attack a stage first, Z-Memento heals the Pokemon sent in next, Z-Haze restores HP,
+  Z-Agility clears lowered stats, Z-Curse heals a Ghost). Z-Moves hit through Protect for a quarter of the damage, and a
+  Taunted Pokemon may still use a status Z-Move. A Z-Crystal cannot be knocked off, stolen or swapped.
+- **Signature crystals** for the species the pack has: Pikanium Z (Pikachu's Catastropika), Aloraichium Z (Alolan
+  Raichu's Stoked Sparksurfer), Eevium Z, Snorlium Z, Mewnium Z (Genesis Supernova, which leaves Psychic Terrain),
+  Decidium Z, Incinium Z, Primarium Z, Lycanium Z (Lycanroc's Splintered Stormshards, which clears the terrain),
+  Mimikium Z, Kommonium Z and Pikashunium Z (Pikachu in a cap). Each turns its one move into its species' Z-Move.
+- **The items**: the 18 type crystals, each from Blank Z ringed by four of its type's gems; the signature crystals, each
+  from a type crystal with four gems; and the Z-Rings, from a Sparkling Stone with metal and an apricorn, in Mega
+  Showdown's colours and characters' designs. Each item says what it does in its tooltip.
+- **Where they come from**: Mega Showdown's two Z structures. The **archaeological sites**, half buried in deserts
+  (about one in 2,300 chunks there), hold suspicious sand that brushes into Sparkling Stones among other finds. The
+  **observatory**, in jungles (about one in 7,000 chunks there), holds **Pedestals**: one carries a Blank Z, another
+  an Ancient Poke Ball. Use a Pedestal with an empty hand to take what is on it, or with an item to set one down; it
+  is crafted too, and drops what it holds when broken.
+- **Not yet**: Z-Moves between players or for trainers' and wild Pokemon, Mega Showdown's Z glow round the Pokemon
+  (Bedrock has no outline glow), Arceus's Multitype crystals, Ultra Burst, and the crystals of species the pack has
+  no model for (Tapus, Solgaleo, Lunala, Marshadow, Necrozma). `node tools/battle_test/run.mjs zmoves` checks who may use
+  a Z-Move, what it does, the items and where they come from.
 
 ## Fight or Flight
 Wild Pokemon fight back or run, and party Pokemon fight beside their trainer, from a port of
