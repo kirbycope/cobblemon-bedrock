@@ -1,0 +1,49 @@
+{
+ "format_version": "1.21.90",
+ "minecraft:item": {
+  "description": {
+   "identifier": "simpletms:tm_magnitude",
+   "menu_category": {
+    "category": "items"
+   }
+  },
+  "components": {
+   "minecraft:icon": "simpletms_tm_ground",
+   "minecraft:display_name": {
+    "value": "item.simpletms:tm_magnitude.name"
+   },
+   "minecraft:max_stack_size": 1,
+   "minecraft:use_modifiers": {
+    "use_duration": 0.05,
+    "movement_modifier": 1.0
+   },
+   "minecraft:use_animation": "none",
+   "minecraft:durability": {
+    "max_durability": 32
+   },
+   "minecraft:repairable": {
+    "repair_items": [
+     {
+      "items": [
+       "minecraft:diamond_block"
+      ],
+      "repair_amount": "q.max_durability * 0.25"
+     },
+     {
+      "items": [
+       "simpletms:tm_magnitude"
+      ],
+      "repair_amount": "context.other->q.remaining_durability + 0.12 * context.other->q.max_durability"
+     }
+    ]
+   },
+   "minecraft:tags": {
+    "tags": [
+     "simpletms:category_physical_tm",
+     "simpletms:tm_items",
+     "simpletms:type_ground_tm"
+    ]
+   }
+  }
+ }
+}

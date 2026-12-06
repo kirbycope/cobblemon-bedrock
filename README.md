@@ -729,6 +729,50 @@ in `scripts/main.js`; a modified version of that mod, under the Mozilla Public L
 `node tools/battle_test/run.mjs pokenav` checks the catalogue and its command, the spawn weighing, the conditions, the
 Finder's rating, the PokeFinder's filters, the arrows, the hooks, and the items, recipes, loot and trade port.py writes.
 
+## SimpleTMs
+TMs and TRs for 630 moves, from a port of [SimpleTMs](https://modrinth.com/mod/simpletms-tms-and-trs-for-cobblemon) 2.3.3 by
+Dragomordor (`scripts/simpletms.js` and its hooks in `scripts/main.js`; a modified version of that mod, under the Mozilla
+Public License 2.0, whose text and notice ship as `SIMPLETMS_LICENSE.txt` in the behavior pack, and `scripts/simpletms.js`
+is under the same licence). Its items keep the mod's own `simpletms:` namespace, beside Cobblemon's own TMs and TM
+Machine, as the two sit side by side in Java.
+
+- **TMs and TRs.** `simpletms:tm_<move>` and `simpletms:tr_<move>`, named "TM: Thunderbolt" and "TR: Thunderbolt" on their
+  type's disc. Used on one of your own Pokemon, or in the air to pick one from the party, either teaches its move: not to
+  one that already knows it, and only where some form of the species learns it as a TM, tutor or egg move (the settings
+  can add level-up, legacy and special moves, the Pokemon's own types, or any move). It goes into the moveset when there
+  is room, else among the moves the Pokemon can relearn. A TM has 32 uses and is mended in an anvil with a Block of
+  Diamond (a quarter of its uses each) or another of the same TM; a TR stacks to 16 and is spent. Nothing is used up in
+  creative, and none of them work in battle. Sneaking passes the use on.
+- **Blank TM and TR.** Used the same way, a blank copies one of the Pokemon's moves into that move's TM or TR. A Blank TR
+  is crafted from quartz, iron and a diamond, or from four TRs; a Blank TM from four TMs, or from a Blank TR with an
+  Upgrade and an Echo Shard or a Block of Netherite.
+- **Drops.** A wild Pokemon knocked out in a player's battle against the wild, or killed by a player outside battle, leaves
+  a TR one time in ten and a TM one time in a hundred, of a move from its form's learnset (its level-up moves so far and
+  its TM, tutor and egg moves). After a battle the player picks one of four; outside battle the move is drawn.
+- **Chests.** TMs and TRs of the chest's types turn up in 34 loot tables: the vanilla structures' chests (igloo, temples,
+  strongholds, mansions, villages, bastions and the rest) and Cobblemon's ruins, shipwreck coves and Poke Centers.
+- **TM and TR Cases.** Crafted from chests, leather, diamonds (iron for the TR Case) and a TM or TR. Each holds one TM of
+  every move, its wear kept, or up to 16 TRs of each, for the player who carries it. Used, it lists every move with what
+  it holds, with Put in TMs and TRs (everything of its kind in the inventory), a search (words match the name, `#fire`
+  or `#physical` the type or category), Stored Only and Missing Only, and a Pokemon filter: sneak and use it, or use it
+  on one of your Pokemon, to list only what that Pokemon can learn. Choosing a stored move takes it out.
+- **TM Machine.** Crafted from both cases and a PC. Two blocks tall, it is the same list as a block, TMs and TRs together
+  (one TM and 16 TRs of each move), shared by everyone who uses it, with a TMs Only and TRs Only filter. Broken, it drops
+  what it holds and itself.
+- **Settings.** The mod's config, `/scriptevent cobblemon:simpletms_config` to list them, `<setting> <value>` to set one,
+  `reset` to put them back: `tmMovesLearnable`, `eggMovesLearnable`, `tutorMovesLearnable`, `levelMovesLearnable`,
+  `anyMovesLearnableTMs`, `tmsUsable`, `tmCoolDownTicks`, `dropRateInBattle`, `numberOfMovesToChooseFromInBattle`,
+  `dropFromLevelList` and the rest, with the mod's defaults.
+- **Not the same.** Bedrock has no custom screens or hover text, so the cases and the machine are forms, items go in with
+  one button rather than slot by slot, and each TM's move, type, category, power, accuracy and PP are its lore. The Blank TM
+  from a Blank TR is made in a crafting table, as Bedrock's smithing table takes only armour and tools. The move
+  choice after a battle waits for the battle to end. Three of the mod's moves (Hold Hands, Power Shift, Struggle) are not
+  in the battles, so their TMs and TRs exist but teach nothing. The shipwreck cove's big treasure, which Cobblemon 1.8
+  split into three, takes the mod's pools in each.
+
+`node tools/battle_test/run.mjs simpletms` checks who can learn what, teaching and copying, the drops, the cases' and the
+machine's storage and filters, the hooks, and the items, recipes, loot and block port.py writes.
+
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
 (it is over GitHub's 100 MB limit for a file in the repository, so it is git-ignored). Pushing a
@@ -822,6 +866,8 @@ python tools/check_block_permutations.py            # the total and the heaviest
     - Cobblemon Research Tasks 2.0 by JorgaoMC, MIT on its Modrinth page: the task set, the rewards and milestones, the Research Book and its checkmark and gift icons, the task editor and the command, ported in `scripts/research_tasks.js` from the jar in the git-ignored `java_researchtasks/`. The jar's own fabric.mod.json says MPL-2.0; the notice, which carries the MIT text and says so, ships as the behavior pack's `RESEARCH_TASKS_LICENSE.txt`.
 - https://modrinth.com/mod/cobblemon-pokenav
     - Cobblemon PokeNav 2.4.4 by gatekeep06, MPL-2.0: the PokeNav, PokeFinder and FishingNav items with their icons, recipes and names, the spawn catalogue, the Location, Finder and FishingNav screens, the radar and its filters, the tracking and the command, ported in `scripts/pokenav.js` (under the MPL-2.0 itself) from the source in the git-ignored `java_pokenav/` (github.com/gatekeep06/Cobblenav). The MPL's text, with a notice, ships as the behavior pack's `POKENAV_LICENSE.txt`.
+- https://modrinth.com/mod/simpletms-tms-and-trs-for-cobblemon
+    - SimpleTMs 2.3.3 by Dragomordor, MPL-2.0: the TM, TR, Blank TM and TR, TM and TR Case items and the TM Machine with their icons, model, recipes, loot and names, the learning rules, the drops and the storage, ported in `scripts/simpletms.js` (under the MPL-2.0 itself) from the source in the git-ignored `java_simpletms/` (github.com/Dragomordor/SimpleTMs). The MPL's text, with a notice, ships as the behavior pack's `SIMPLETMS_LICENSE.txt`.
 - https://pokemondb.net/sprites/
     - [Spawn Egg] Item textures
 - https://learn.microsoft.com/en-us/minecraft/creator/documents/gettingstarted?view=minecraft-bedrock-stable&tabs=Windows10#installing-extensions

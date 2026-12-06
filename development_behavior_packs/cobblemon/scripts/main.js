@@ -51,6 +51,7 @@ import * as counter from "./counter.js";
 import * as unchained from "./unchained.js";
 import * as research from "./research_tasks.js";
 import * as pokenav from "./pokenav.js";
+import * as simpletms from "./simpletms.js";
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -2841,7 +2842,7 @@ function nicknameOf(entity) {
 // yet lands in a slot of its own beside the stack it belongs to (a missed Poke Ball, issue 74): once it has its
 // lore it joins any stack of the same item with room, earlier slots first, and keeps its own slot only for the rest
 function withTooltip(item) {
-    const lines = item && (TOOLTIPS[item.typeId] ?? tmLore(item.typeId));
+    const lines = item && (TOOLTIPS[item.typeId] ?? tmLore(item.typeId) ?? simpletms.loreOf(item.typeId));
     if (lines && !item.getLore().length) try { item.setLore(lines.map((line) => `§7${line}`)); } catch (e) { }
     return item;
 }
@@ -2862,7 +2863,7 @@ system.runInterval(() => {
         const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
         if (!inv) continue;
         for (let i = 0; i < inv.size; i++) {
-            const item = inv.getItem(i), lines = item && (TOOLTIPS[item.typeId] ?? tmLore(item.typeId));
+            const item = inv.getItem(i), lines = item && (TOOLTIPS[item.typeId] ?? tmLore(item.typeId) ?? simpletms.loreOf(item.typeId));
             if (!lines || item.getLore().length) continue;
             try { mergeInto(inv, i, withTooltip(item)); } catch (e) { }
         }
@@ -4998,6 +4999,10 @@ function recordBattleFaint(battle, foe, loser, winners) {
     if (loser === "foe" && !battle.trainer && !battle.gym && foe?.entity && prop(foe.entity, OWNER) === undefined) ctrRecord(battle.player, foe.entity.typeId, variantOf(foe.entity), "ko");
     // Research Tasks' BATTLE_FAINTED: for the species of the player's Pokemon that dealt the knock-out
     rtDefeat(foe);
+    // SimpleTMs' onBattleFainted: a wild Pokemon knocked out in a battle of one player against the wild may leave a TM or TR
+    const real = realBattle(battle);
+    if (loser === "foe" && !real.trainer && !real.gym && !real.pvp && foe?.entity && prop(foe.entity, OWNER) === undefined && real.player?.isValid)
+        try { simpletms.onWildKnockedOut(real.player, foe.entity, true); } catch (e) { console.warn(`[cobblemon] SimpleTMs: ${e}`); }
 }
 // CobbleDollarsEvents.battleVictory, on Cobblemon's BattleVictoryEvent (WinInstruction): in a battle that is not between
 // players, the player who won is paid for the levels of the losing side's Pokemon, a wild Pokemon or an NPC trainer's
@@ -7525,6 +7530,11 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
             saveParty(source.id);
             console.warn(`[cobblemon] pokerus cleared from ${source.name}'s party`);
         }
+    } else if (event.id === "cobblemon:simpletms_config") {
+        // SimpleTMs' config: "/scriptevent cobblemon:simpletms_config [setting [value] | reset [setting]]"
+        const said = simpletms.configure(event.message);
+        try { source?.sendMessage?.(said); } catch (err) { }
+        console.warn(`[cobblemon] ${said}`);
     } else if (event.id === "cobblemon:pokenav_config") {
         // PokeNav's server config: "/scriptevent cobblemon:pokenav_config [setting [value] | reset [setting]]"
         const said = pokenav.configure(event.message);
@@ -18115,3 +18125,36 @@ world.afterEvents.entitySpawn.subscribe(({ entity }) => {
     system.runTimeout(() => { try { pokenav.onWildSpawn(entity); } catch (e) { } }, 10);
 });
 system.runInterval(() => pokenav.tickOverlays(), 5);
+
+// SimpleTMs (scripts/simpletms.js, MPL-2.0): what it reads of a Pokemon and the party, its items' uses in the air and on
+// a Pokemon, and the knock-outs outside battle (onEntityFainted: a wild Pokemon killed by a player)
+system.run(() => {
+    try {
+        simpletms.loadSettings();
+        simpletms.init({
+            MOVES, party: summaryParty, movesOf: (e) => (fighter(e)?.moves ?? []).map((m) => m.id), benchedOf,
+            setMoves: (e, ids) => setProp(e, MOVESET, JSON.stringify(ids)), setBenched: (e, ids) => setProp(e, BENCHED, JSON.stringify(ids)),
+            speciesName: (e) => POKEMON[e.typeId]?.name ?? "Pokemon", typesOf: (e) => formInfo(e.typeId, variantOf(e))?.types ?? [],
+            variantOf, levelOf: (e) => prop(e, LEVEL) ?? POKEMON[e.typeId]?.level ?? 1, nicknameOf,
+            inBattle: (player) => battles.has(player.id), isMine: (e, player) => prop(e, OWNER) === player.id,
+        });
+    } catch (e) { console.warn(`[cobblemon] SimpleTMs: ${e}`); }
+});
+world.afterEvents.itemUse.subscribe(({ source: player, itemStack }) => {
+    const id = itemStack?.typeId;
+    if (!player?.isValid || !simpletms.isSimpleTms(id)) return;
+    simpletms.useItem(player, id);
+});
+world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
+    const { player, target, itemStack } = event, id = itemStack?.typeId;
+    if (!simpletms.isSimpleTms(id) || !POKEMON[target?.typeId]) return;
+    // a TM, TR or blank used sneaking passes (to the interaction wheel on one's own); a case always looks
+    if (player.isSneaking && id !== simpletms.CASE_TM && id !== simpletms.CASE_TR) return;
+    event.cancel = true;
+    system.run(() => { if (target.isValid && player.isValid) simpletms.useOnPokemon(player, target, id); });
+});
+world.afterEvents.entityDie.subscribe(({ deadEntity: e, damageSource }) => {
+    const by = damageSource?.damagingEntity;
+    if (by?.typeId !== "minecraft:player" || !POKEMON[e?.typeId] || prop(e, OWNER) !== undefined) return;
+    try { simpletms.onWildKnockedOut(by, e, false); } catch (err) { console.warn(`[cobblemon] SimpleTMs: ${err}`); }
+});
