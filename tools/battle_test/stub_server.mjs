@@ -61,3 +61,4 @@ export const CommandPermissionLevel = anything(), CustomCommandParamType = anyth
 // BlockTypes.get: the block ids a test names, as a set it fills
 export const blockIds = new Set();
 export const BlockTypes = { get: (id) => (blockIds.has(id) ? { id } : undefined) };
+export const GameMode = { Adventure: "Adventure", Creative: "Creative", Spectator: "Spectator", Survival: "Survival" };

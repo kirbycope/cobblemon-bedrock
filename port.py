@@ -10335,6 +10335,338 @@ def create_simpletms():
     print(f"SimpleTMs: {len(moves)} moves ({2 * len(moves) + 4} items), {count} recipes, {injected} loot tables, {len(species_data)} species.")
 
 
+# Cobblemon Trainer Battle by KiwiFlavoredApollo (https://github.com/KiwiFlavoredApollo/cobblemon-trainer-battle,
+# GPL-3.0-only): trainers to battle (wandering ones a VS Seeker calls, ones a ticket summons, mannequins that stay), its
+# 3,559 trainer teams, the tokens and tickets, rental battles and the battle history. Its source is cloned into the
+# git-ignored java_trainerbattle/; scripts/trainerbattle.js is the port and is GPL-3.0, so the add-on as a whole is
+# offered under GPL-3.0 (TRAINER_BATTLE_LICENSE.txt), the MIT parts of the repository staying MIT
+TB_REPO = "https://github.com/KiwiFlavoredApollo/cobblemon-trainer-battle"
+TB_COMMIT = "8afc6d2a4d7cae1667f2e5798ba32252fb329b84"   # 1.11.13 for Cobblemon 1.5.2, 7 Sep 2026
+TB_FOLDER = f"{pwd}/java_trainerbattle"
+TB_NS = "cobblemontrainerbattle"
+# ShowdownPokemonParser.FORMS: a form name found in the species string, and the aspects it gives
+TB_FORMS = ["Alola", "Alola Bias", "Galar", "Galar Bias", "Hisui", "Hisui Bias", "Paldea", "Paldea Bias", "Paldea-Aqua",
+            "Paldea-Blaze", "Paldea-Combat", "Therian", "Zen", "Galar-Zen"]
+# ShowdownMoveParser.EXCEPTION
+TB_MOVE_EXCEPTIONS = {"Drain Kiss": "drainingkiss", "Bad Tantrum": "stompingtantrum", "Dark Hole": "darkvoid", "Para Charge": "paraboliccharge",
+    "HiHorsepower": "highhorsepower", "Expand Force": "expandingforce", "Teary Look": "tearfullook", "Mist Terrain": "mistyterrain",
+    "Draco Hammer": "dragonhammer", "Hi Jump Kick": "highjumpkick", "Dazzle Gleam": "dazzlinggleam", "King's Shield": "kingsshield",
+    "King’s Shield": "kingsshield", "Psychic Fang": "psychicfangs", "Disarm Cry": "disarmingvoice", "SurgeStrikes": "surgingstrikes",
+    "SmellingSalt": "smellingsalts", "Nature's Madness": "naturesmadness", "Clang Scales": "clangingscales", "Dark Lariat": "darkestlariat",
+    "TrickoTreat": "trickortreat", "Scorch Sands": "scorchingsands", "InfernoMarch": "infernalparade", "Vice Grip": "visegrip",
+    "Petal Storm": "petalblizzard", "Doll Eyes": "babydolleyes", "Dbl IronBash": "doubleironbash", "Trip Arrows": "triplearrows",
+    "Water Star": "watershuriken", "Freeze Glare": "freezingglare", "FirstImpress": "firstimpression", "Swords Dance //": "swordsdance",
+    "Effect Toxic": "toxic", "Cease Edge": "ceaselessedge", "Spirit Lock": "spiritshackle", "Steam Pump": "steameruption", "Tacke": "tackle",
+    "Aqua Fang": "aquajet", "DracoBarrage": "dragonrush", "HP Fighting": "hiddenpower"}
+# the VS Seekers (VsSeekerItem): the trainer group each calls, by its preset folder (None: every trainer)
+TB_SEEKERS = {"blue_vs_seeker": ("All Trainers", None), "red_vs_seeker": ("Radical Red Trainers", "radicalred/"),
+              "green_vs_seeker": ("Inclement Emerald Trainers", "inclementemerald/"), "purple_vs_seeker": ("Smogon Trainers", "smogon/"),
+              "pink_vs_seeker": ("XY Trainers", "xy/"), "yellow_vs_seeker": ("BDSP Trainers", "bdsp/")}
+TB_STATS = ["hp", "atk", "def", "spa", "spd", "spe"]
+
+
+def tb_source():
+    """The mod's source, cloned once and checked out at TB_COMMIT."""
+    if not os.path.exists(f"{TB_FOLDER}/.git"):
+        subprocess.run(["git", "clone", TB_REPO, TB_FOLDER], check=True)
+    subprocess.run(["git", "-C", TB_FOLDER, "checkout", "-q", TB_COMMIT], check=True)
+    return f"{TB_FOLDER}/src/main"
+
+
+def tb_move(move):
+    """ShowdownMoveParser.toCobblemonMove: the exceptions, any Hidden Power, else the name without spaces, hyphens and commas."""
+    if move in TB_MOVE_EXCEPTIONS: return TB_MOVE_EXCEPTIONS[move]
+    if re.fullmatch(r"Hidden Power .+", move): return "hiddenpower"
+    return move.replace(" ", "").replace("-", "").replace(",", "").lower()
+
+
+def tb_species(species, by_key):
+    """ShowdownPokemonParser.toSpecies and getFormName: the pack folder and the form name a Showdown species string names.
+    The form is the FORMS key the string contains (the longest, where Java's unordered map could take any), and the species
+    is the string with every key taken out (longest first, the order that leaves a name Java can find), lower-cased and
+    stripped to letters and digits. A name that is no species (Rotom-Wash, Urshifu-Rapid-Strike) is no Pokemon, as there."""
+    form = max((f for f in TB_FORMS if f in species), key=len, default=None)
+    name = species
+    for f in sorted(TB_FORMS, key=len, reverse=True): name = name.replace(f, "")
+    return by_key.get(re.sub(r"[^a-z0-9_:]", "", name.lower()).split(":")[-1]), form
+
+
+def tb_look(pokemon, form_name):
+    """setPokemonForm: the species' form of that name (Alola, Galar-Zen, Paldea-Aqua...), as the look that carries its
+    aspect; a species with no form of that name keeps its own."""
+    if not form_name or not pokemon: return None
+    species = species_for(pokemon)
+    form = next((f for f in species.get("forms", []) if f.get("name") == form_name), None)
+    if not form: return None
+    looks = {v["form"] for v in resolver_variations(pokemon) if v["form"]}
+    hits = [a for a in form.get("aspects", []) if a in looks]
+    return hits[-1] if hits else None
+
+
+def tb_member(m, by_key, items):
+    """A team member as the script reads it (ShowdownPokemonParser.toCobblemonPokemon): [entity or "random", level,
+    nature, ability, moves (None: the level-50 moves create(50) gives), IVs, EVs, held item, gender, shiny, form]. IVs and
+    EVs left out of the file are all 0 (ShowdownPokemon's defaults); a map given sets only the stats it names, None for
+    the rest keeping what create rolled. A species that is none, an item the pack lacks and an unknown gender drop out."""
+    species = m.get("species", "")
+    if species == f"{TB_NS}:random": entity, form = "random", None
+    else:
+        pokemon, form_name = tb_species(species, by_key)
+        if not pokemon: return None
+        entity, form = entity_id(pokemon), tb_look(pokemon, form_name or m.get("form"))
+    moves = [tb_move(x) for x in m.get("moves", []) if x not in ("None", "--", "")]
+    stats = lambda s: 0 if s is None else [s.get(k) for k in TB_STATS]
+    item = None
+    if m.get("item"):
+        raw = m["item"]
+        ident = raw if ":" in raw else "cobblemon:" + re.sub(r"[^a-z0-9_:]", "", raw.lower().replace(" ", "_"))
+        item = ident if ident in items else None
+    gender = m.get("gender") if m.get("gender") in ("M", "F", "N") else None
+    clean = lambda s: re.sub(r"[^a-z0-9_:]", "", s.lower()) if s else None
+    return [entity, m.get("level", 10), clean(m.get("nature")), clean(m.get("ability")), moves or None, stats(m.get("ivs")) if "ivs" in m else 0,
+            stats(m.get("evs")) if "evs" in m else 0, item, gender, 1 if m.get("shiny") else 0, form]
+
+
+def create_trainerbattle():
+    """Cobblemon Trainer Battle: scripts/trainerbattle_data.js (every trainer preset with its team, the skins, tickets,
+    seekers and advancements), the items (six VS Seekers, the Trainer Token, 60 trainer tokens and 60 tickets) with their
+    icons, names and the mod's 67 recipes, the trainer and mannequin entities (the slim player model in the preset's
+    skin, picked by a property) and their spawn eggs, the trainer's loot, and the GPL-3.0 licence."""
+    main = tb_source()
+    res, gen = f"{main}/resources", f"{main}/generated/data/{TB_NS}"
+    assets, data = f"{res}/assets/{TB_NS}", f"{res}/data/{TB_NS}"
+    with open(f"{assets}/lang/en_us.json", encoding="utf-8") as file: names = json.load(file)
+    items = defined_items()
+    by_key = {}
+    for pokemon in pokemons:
+        species = species_for(pokemon)
+        if species: by_key.setdefault(species_key(species), pokemon)
+    # the presets and their teams (TrainerTemplateStorage)
+    def load(kind):
+        out = {}
+        for path in sorted(glob.glob(f"{data}/{kind}/**/*.json", recursive=True)):
+            rel = os.path.relpath(path, f"{data}/{kind}").replace(os.sep, "/")[:-len(".json")]
+            with open(path, encoding="utf-8") as file: out[f"{TB_NS}:{rel}"] = json.load(file)
+        return out
+    presets, teams = load("trainer_preset"), load("trainer_team")
+    full = lambda s: s if ":" in s else f"{TB_NS}:{s}"
+    skins, trainers, dropped, members = [], {}, 0, 0
+    def skin(texture):
+        name = os.path.basename(full(texture).split(":", 1)[1])[:-len(".png")]
+        if name not in skins: skins.append(name)
+        return skins.index(name)
+    skin("textures/entity/trainer/slim/red_piikapiika.png"); skin("textures/entity/trainer/slim/leaf_piikapiika.png")   # TrainerTexture.RED, LEAF
+    for ident, p in presets.items():
+        team_id = full(p["team"]) if p.get("team") else None
+        if team_id not in teams: continue   # a preset whose team is missing is not loaded
+        team = []
+        for m in teams[team_id]:
+            member = tb_member(m, by_key, items)
+            members += 1
+            if member: team.append(member)
+            else: dropped += 1
+        entry = {"m": team, "x": skin(p.get("texture", "textures/entity/trainer/slim/red_piikapiika.png"))}
+        if p.get("display_name"): entry["n"] = names.get(p["display_name"], p["display_name"])
+        if p.get("level_mode", "normal") != "normal": entry["l"] = p["level_mode"]
+        if p.get("battle_format", "single") != "single": entry["f"] = p["battle_format"]
+        if p.get("battle_ai", "generation5") != "generation5": entry["ai"] = p["battle_ai"]
+        if p.get("is_spawn_allowed", p.get("is_spawning_allowed", False)): entry["s"] = 1
+        if p.get("is_rematch_allowed", True) is False: entry["nr"] = 1
+        if p.get("cooldown_in_seconds"): entry["cd"] = p["cooldown_in_seconds"]
+        for key, field in (("v", "on_victory_commands"), ("d", "on_defeat_commands")):
+            if p.get(field): entry[key] = p[field]
+        # the battle conditions, as the preset gives them (no preset the mod ships sets one; a datapack's can)
+        for field, default in (("maximum_party_size", 6), ("minimum_party_size", 1), ("maximum_party_level", 100), ("minimum_party_level", 1)):
+            if p.get(field, default) != default: entry.setdefault("c", {})[field] = p[field]
+        for kind in ("required", "forbidden", "allowed"):
+            for what in ("type", "label", "pokemon", "held_item", "ability", "move"):
+                if p.get(f"{kind}_{what}"): entry.setdefault("c", {})[f"{kind}_{what}"] = p[f"{kind}_{what}"]
+        trainers[ident.split(":", 1)[1] if ident.startswith(f"{TB_NS}:") else ident] = entry
+    # the skins the presets use, from the mod's slim trainer textures
+    os.makedirs(f"{texturesEntityBedrock}/trainerbattle", exist_ok=True)
+    for name in skins: shutil.copyfile(f"{assets}/textures/entity/trainer/slim/{name}.png", f"{texturesEntityBedrock}/trainerbattle/{name}.png")
+    # the items: their icons (the token and ticket tiers by their item models), names, the VS Seekers' tag
+    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
+    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
+    os.makedirs(f"{texturesItemsBedrock}/trainerbattle", exist_ok=True)
+    folder = f"{itemsBedrock}/trainerbattle"
+    fresh(folder)
+    texts, tickets, made = {}, {}, []
+    for path in sorted(glob.glob(f"{assets}/models/item/*.json")):
+        name = os.path.basename(path)[:-len(".json")]
+        if name in ("empty_poke_ball", "filled_poke_ball") or name.endswith("spawn_egg"): continue   # deprecated, and Bedrock's own eggs
+        with open(path, encoding="utf-8") as file: model = json.load(file)
+        icon = model.get("textures", {}).get("layer0", "").split("/")[-1]
+        if not icon: continue
+        if f"tb_{icon}" not in itemTextureData["texture_data"]:
+            shutil.copyfile(f"{assets}/textures/item/{icon}.png", f"{texturesItemsBedrock}/trainerbattle/{icon}.png")
+            itemTextureData["texture_data"][f"tb_{icon}"] = {"textures": [f"textures/items/trainerbattle/{icon}"]}
+        components = {"minecraft:icon": f"tb_{icon}", "minecraft:display_name": {"value": f"item.{TB_NS}:{name}.name"}, "minecraft:max_stack_size": 64}
+        if name in TB_SEEKERS:
+            components["minecraft:max_stack_size"] = 1
+            components["minecraft:tags"] = {"tags": [f"{TB_NS}:vs_seekers"]}
+        if name.endswith("_ticket"):
+            components["minecraft:use_modifiers"] = {"use_duration": 0.05, "movement_modifier": 1.0}
+            tickets[f"{TB_NS}:{name}"] = f"entity/{name[:-len('_ticket')]}"
+        with open(f"{folder}/{name}.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                "description": {"identifier": f"{TB_NS}:{name}", "menu_category": {"category": "items"}}, "components": components}}, indent=1) + "\n")
+        texts[f"item.{TB_NS}:{name}.name"] = names.get(f"item.{TB_NS}.{name}", name)
+        made.append(f"{TB_NS}:{name}")
+    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
+    texts.update({f"entity.{TB_NS}:trainer.name": names[f"entity.{TB_NS}.trainer"], f"entity.{TB_NS}:mannequin.name": names[f"entity.{TB_NS}.mannequin"],
+                  f"item.spawn_egg.entity.{TB_NS}:trainer.name": names[f"item.{TB_NS}.trainer_spawn_egg"],
+                  f"item.spawn_egg.entity.{TB_NS}:mannequin.name": names[f"item.{TB_NS}.mannequin_spawn_egg"]})
+    lang_add(texts)
+    # the recipes, from the mod's generated ones; one naming an item the pack lacks is left out
+    for stale in glob.glob(f"{behaviorPack}/recipes/{TB_NS}_*.json"): os.remove(stale)
+    known, recipes, skipped = items | set(made), 0, []
+    for path in sorted(glob.glob(f"{gen}/recipes/*.json")):
+        name = os.path.basename(path)[:-len(".json")]
+        with open(path, encoding="utf-8") as file: recipe = json.load(file)
+        ingredient = lambda i: {"tag": i["tag"]} if "tag" in i else {"item": bedrock_item(i["item"])}   # Bedrock's id (cobweb is web)
+        plain = [i["item"] for i in (list(recipe.get("key", {}).values()) + recipe.get("ingredients", [])) if "item" in i]
+        missing = [i for i in plain + [recipe["result"]["item"]] if ((not bedrock_item(i)) if i.startswith("minecraft:") else i not in known)]
+        if missing: skipped.append(f"{name} ({', '.join(missing)})"); continue
+        result = {"item": recipe["result"]["item"], "count": recipe["result"].get("count", 1)}
+        unlock = [{"item": next((i for i in plain if not i.startswith("minecraft:")), plain[0])}] if plain else [{"item": "minecraft:iron_ingot"}]
+        ident = f"{TB_NS}:{name}"
+        if recipe["type"] == "minecraft:crafting_shaped":
+            body = {"minecraft:recipe_shaped": {"description": {"identifier": ident}, "tags": ["crafting_table"], "pattern": recipe["pattern"],
+                                                "key": {k: ingredient(v) for k, v in recipe["key"].items()}, "result": result, "unlock": unlock}}
+        else:
+            body = {"minecraft:recipe_shapeless": {"description": {"identifier": ident}, "tags": ["crafting_table"],
+                                                   "ingredients": [ingredient(i) for i in recipe["ingredients"]], "result": result, "unlock": unlock}}
+        with open(f"{behaviorPack}/recipes/{TB_NS}_{name}.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.20.10", **body}, indent=2) + "\n")
+        recipes += 1
+    # the entities: TrainerEntity (a wanderer that fights back for 20 to 39 seconds once a player hurts it, can not be hurt
+    # in a battle and stands still in one, despawning as a hostile mob does) and MannequinEntity (stays, looks at players
+    # within 4 blocks, hurt by nothing but /kill, not pushed). Both are 0.6 by 1.8 with 20 health and 2 attack damage
+    skin_prop = {f"{TB_NS}:skin": {"type": "int", "range": [0, len(skins) - 1], "default": 0, "client_sync": True},
+                 f"{TB_NS}:busy": {"type": "bool", "default": False}}
+    base = {"minecraft:nameable": {"allow_name_tag_renaming": True},
+            "minecraft:collision_box": {"width": 0.6, "height": 1.8}, "minecraft:health": {"value": 20, "max": 20},
+            "minecraft:physics": {}, "minecraft:jump.static": {}, "minecraft:movement.basic": {},
+            "minecraft:navigation.walk": {"can_path_over_water": True, "can_open_doors": False, "avoid_damage_blocks": True},
+            "minecraft:attack": {"damage": 2}, "minecraft:behavior.float": {"priority": 0}}
+    busy = {"set_property": {f"{TB_NS}:busy": True}, "add": {"component_groups": [f"{TB_NS}:still"]}}
+    free = {"set_property": {f"{TB_NS}:busy": False}, "remove": {"component_groups": [f"{TB_NS}:still"]}}
+    trainer = {"format_version": "1.21.0", "minecraft:entity": {
+        "description": {"identifier": f"{TB_NS}:trainer", "is_spawnable": True, "is_summonable": True, "is_experimental": False, "properties": skin_prop},
+        "component_groups": {
+            f"{TB_NS}:roaming": {"minecraft:despawn": {"despawn_from_distance": {"min_distance": 32, "max_distance": 128}}},
+            f"{TB_NS}:still": {"minecraft:movement": {"value": 0}},
+            f"{TB_NS}:angry": {"minecraft:angry": {"duration": 29, "duration_delta": 10, "broadcast_anger": False, "calm_event": {"event": f"{TB_NS}:calm", "target": "self"}},
+                               "minecraft:behavior.melee_attack": {"priority": 2, "speed_multiplier": 1.0, "track_target": False},
+                               "minecraft:behavior.hurt_by_target": {"priority": 1}}},
+        "components": {**base,
+            "minecraft:type_family": {"family": ["npc", f"{TB_NS}_trainer", "cobblemon_npc"]},
+            "minecraft:movement": {"value": 0.25},
+            "minecraft:loot": {"table": f"loot_tables/entities/{TB_NS}_trainer.json"},
+            "minecraft:damage_sensor": {"triggers": [
+                {"on_damage": {"filters": {"test": "bool_property", "domain": f"{TB_NS}:busy"}}, "deals_damage": False},
+                {"on_damage": {"filters": {"test": "is_family", "subject": "other", "value": "player"}, "event": f"{TB_NS}:anger"}, "deals_damage": True}]},
+            "minecraft:behavior.random_look_around": {"priority": 3},
+            "minecraft:behavior.random_stroll": {"priority": 3, "speed_multiplier": 1.0}},
+        "events": {
+            "minecraft:entity_spawned": {"add": {"component_groups": [f"{TB_NS}:roaming"]}},
+            f"{TB_NS}:anger": {"add": {"component_groups": [f"{TB_NS}:angry"]}},
+            f"{TB_NS}:calm": {"remove": {"component_groups": [f"{TB_NS}:angry"]}},
+            f"{TB_NS}:busy": {**busy, "remove": {"component_groups": [f"{TB_NS}:angry", f"{TB_NS}:roaming"]}},
+            f"{TB_NS}:free": {**free, "add": {"component_groups": [f"{TB_NS}:roaming"]}}}}}
+    mannequin = {"format_version": "1.21.0", "minecraft:entity": {
+        "description": {"identifier": f"{TB_NS}:mannequin", "is_spawnable": True, "is_summonable": True, "is_experimental": False, "properties": skin_prop},
+        "component_groups": {f"{TB_NS}:still": {}},
+        "components": {**base,
+            "minecraft:type_family": {"family": ["npc", f"{TB_NS}_mannequin", "cobblemon_npc"]},
+            "minecraft:persistent": {}, "minecraft:movement": {"value": 0},
+            "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": False}, "minecraft:knockback_resistance": {"value": 1},
+            "minecraft:damage_sensor": {"triggers": [{"cause": "all", "deals_damage": False}]},
+            "minecraft:behavior.look_at_player": {"priority": 0, "look_distance": 4, "probability": 1.0}},
+        "events": {f"{TB_NS}:busy": busy, f"{TB_NS}:free": free}}}
+    for name, body in (("trainer", trainer), ("mannequin", mannequin)):
+        with open(f"{entitiesBedrock}/{TB_NS}_{name}.behavior.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(body, indent=2) + "\n")
+        client = {"format_version": "1.10.0", "minecraft:client_entity": {"description": {
+            "identifier": f"{TB_NS}:{name}", "materials": {"default": "entity_alphatest"},
+            "textures": {s: f"textures/entity/trainerbattle/{s}" for s in skins},
+            "geometry": {"default": "geometry.humanoid.customSlim"},
+            "animations": {"base": "animation.humanoid.base_pose", "look": "animation.humanoid.look_at_target.default",
+                           "move": "animation.humanoid.move", "bob": "animation.humanoid.bob"},
+            # animation.humanoid.move swings the limbs by v.tcos0, which every vanilla humanoid sets before animating
+            "scripts": {"pre_animation": ["variable.tcos0 = (math.cos(query.modified_distance_moved * 38.17) * query.modified_move_speed) * 57.3;"],
+                        "animate": ["base", "look", "move", "bob"]},
+            "render_controllers": [f"controller.render.{TB_NS}_skin"],
+            "spawn_egg": {"base_color": "#d43b2f" if name == "trainer" else "#e8e2d0", "overlay_color": "#ffffff" if name == "trainer" else "#5a8f3c"}}}}
+        with open(f"{entityBedrock}/{TB_NS}_{name}.entity.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(client, indent=2) + "\n")
+    with open(f"{renderControllersBedrock}/{TB_NS}.render_controllers.json", "w", encoding="utf-8", newline="\n") as file:
+        file.write(json.dumps({"format_version": "1.10.0", "render_controllers": {f"controller.render.{TB_NS}_skin": {
+            "arrays": {"textures": {"Array.skins": [f"Texture.{s}" for s in skins]}},
+            "geometry": "Geometry.default", "materials": [{"*": "Material.default"}],
+            "textures": [f"Array.skins[q.property('{TB_NS}:skin')]"]}}}, indent=2) + "\n")
+    # trainer.json's second pool: a Poke Ball half the times a player kills one (the first, a token when beaten in a
+    # battle, is the script's: Bedrock's loot has no defeated_in_battle condition)
+    os.makedirs(f"{behaviorPack}/loot_tables/entities", exist_ok=True)
+    with open(f"{behaviorPack}/loot_tables/entities/{TB_NS}_trainer.json", "w", encoding="utf-8", newline="\n") as file:
+        file.write(json.dumps({"pools": [{"rolls": 1, "conditions": [{"condition": "killed_by_player"}, {"condition": "random_chance", "chance": 0.5}],
+                                          "entries": [{"type": "item", "name": "cobblemon:poke_ball", "weight": 1}]}]}, indent=2) + "\n")
+    # the advancements (Bedrock has none: the script keeps each player's, toasts them and announces them in chat)
+    icons = {}
+    with open(itemTexturePath, encoding="utf-8") as file: tex = json.load(file)["texture_data"]
+    def icon_of(item):
+        if item in icons: return icons[item]
+        ns, name = item.split(":", 1)
+        path = f"textures/items/{name}"
+        if ns != "minecraft":
+            for p in glob.glob(f"{itemsBedrock}/**/{name}.json", recursive=True):
+                with open(p, encoding="utf-8") as file: d = json.load(file)["minecraft:item"]
+                if d["description"]["identifier"] == item:
+                    key = d["components"].get("minecraft:icon")
+                    key = key if isinstance(key, str) else (key or {}).get("textures", {}).get("default")
+                    t = tex.get(key, {}).get("textures", path)
+                    path = t[0] if isinstance(t, list) else t
+                    break
+        icons[item] = path
+        return path
+    advancements = []
+    for path in sorted(glob.glob(f"{gen}/advancements/*.json")):
+        name = os.path.basename(path)[:-len(".json")]
+        with open(path, encoding="utf-8") as file: a = json.load(file)
+        (criterion,) = a["criteria"].values()
+        trigger = criterion["trigger"].split(":")[-1]
+        cond = criterion.get("conditions", {})
+        kind = {"defeat_trainer": "defeat", "kill_trainer": "kill"}.get(trigger, "interact")
+        trainer_id = cond.get("trainer", "").split(":", 1)[-1] or None
+        d = a["display"]
+        advancements.append([name, (a.get("parent") or "").split(":", 1)[-1] or None, names.get(d["title"]["translate"], name),
+                             names.get(d["description"]["translate"], ""), kind, cond.get("count", 1), trainer_id, icon_of(d["icon"]["item"])])
+    seekers = {f"{TB_NS}:{k}": list(v) for k, v in TB_SEEKERS.items()}
+    with open(f"{scriptsBedrock}/trainerbattle_data.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// generated by port.py from Cobblemon Trainer Battle's trainer presets and teams (GPL-3.0, see TRAINER_BATTLE_LICENSE.txt).\n"
+                   "// TB_TRAINERS[id]: {m: team [entity or \"random\", level, nature, ability, moves, ivs, evs, held, gender, shiny, form],\n"
+                   "// x: skin, n: name, l: level mode, f: battle format, ai, s: spawns, nr: no rematch, cd: cooldown, v/d: victory and\n"
+                   "// defeat commands, c: battle conditions}; TB_SKINS; TB_TICKETS item -> trainer; TB_SEEKERS item -> [group, prefix];\n"
+                   "// TB_ADVANCEMENTS [id, parent, title, description, defeat|kill|interact, count, trainer, icon]\n")
+        file.write("export const TB_SKINS = " + json.dumps(skins, separators=(",", ":")) + ";\n")
+        file.write("export const TB_TICKETS = " + json.dumps(tickets, separators=(",", ":")) + ";\n")
+        file.write("export const TB_SEEKERS = " + json.dumps(seekers, separators=(",", ":")) + ";\n")
+        file.write("export const TB_ADVANCEMENTS = " + json.dumps(advancements, separators=(",", ":")) + ";\n")
+        file.write("export const TB_TRAINERS = " + json.dumps(trainers, separators=(",", ":")) + ";\n")
+    with open(f"{TB_FOLDER}/LICENSE", encoding="utf-8") as file: gpl = file.read()
+    with open(f"{behaviorPack}/TRAINER_BATTLE_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+        file.write("scripts/trainerbattle.js and scripts/trainerbattle_data.js in this behavior pack, the trainer and mannequin\n"
+                   "entities, the VS Seekers, trainer tokens and tickets, their recipes, icons and names, and the trainer skins, are a\n"
+                   "modified version of Cobblemon Trainer Battle 1.11.13 by KiwiFlavoredApollo, ported from Java to Bedrock's scripting\n"
+                   f"API. Source: {TB_REPO} (commit {TB_COMMIT}). It is not the official mod.\n\n"
+                   "Cobblemon Trainer Battle is licensed under the GNU General Public License, version 3 only, below. Because this\n"
+                   "add-on contains that port, the add-on as a whole is offered under the GNU GPL version 3; the parts of it that are\n"
+                   "the add-on's own and MIT-licensed stay available under the MIT licence as well (see the repository's LICENSE).\n"
+                   "The trainer skins are the mod's (textures/entity/trainer/slim, by piikapiika and the mod's contributors).\n\n" + gpl)
+    print(f"Trainer Battle: {len(trainers)} trainers ({members - dropped} of {members} team members, {dropped} with no species left out), "
+          f"{len(skins)} skins, {len(made)} items, {recipes} recipes" + (f" ({len(skipped)} left out: {', '.join(skipped[:6])})" if skipped else "")
+          + f", {len(advancements)} advancements.")
+
+
 def create_raid_dens_items():
     """The mod's items (ModItems) with their icons and names, the Wishing Piece once per tier range, and the recipes:
     raidite smelted or blasted from its ores, and the Wishing Pieces."""
@@ -20856,6 +21188,7 @@ def main():
     create_research_tasks()   # after every item and block is written, whose ids its rewards are checked against
     create_pokenav()   # after the loot and trade injections, whose fishing treasure and Wandering Trader it adds to
     create_simpletms()   # after the loot injections and the structures' chests, whose tables it adds to
+    create_trainerbattle()   # after every item is written, whose ids its teams and recipes are checked against
     create_battle_data()
     create_block_sounds()   # after the blocks and sounds, whose ids it pairs
     create_move_fx()   # after the client entities and particles, whose clips and ids it keeps

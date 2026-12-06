@@ -52,6 +52,7 @@ import * as unchained from "./unchained.js";
 import * as research from "./research_tasks.js";
 import * as pokenav from "./pokenav.js";
 import * as simpletms from "./simpletms.js";
+import * as trainerbattle from "./trainerbattle.js";
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -2842,7 +2843,7 @@ function nicknameOf(entity) {
 // yet lands in a slot of its own beside the stack it belongs to (a missed Poke Ball, issue 74): once it has its
 // lore it joins any stack of the same item with room, earlier slots first, and keeps its own slot only for the rest
 function withTooltip(item) {
-    const lines = item && (TOOLTIPS[item.typeId] ?? tmLore(item.typeId) ?? simpletms.loreOf(item.typeId));
+    const lines = item && (TOOLTIPS[item.typeId] ?? tmLore(item.typeId) ?? simpletms.loreOf(item.typeId) ?? trainerbattle.loreOf(item.typeId));
     if (lines && !item.getLore().length) try { item.setLore(lines.map((line) => `§7${line}`)); } catch (e) { }
     return item;
 }
@@ -2863,7 +2864,7 @@ system.runInterval(() => {
         const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
         if (!inv) continue;
         for (let i = 0; i < inv.size; i++) {
-            const item = inv.getItem(i), lines = item && (TOOLTIPS[item.typeId] ?? tmLore(item.typeId) ?? simpletms.loreOf(item.typeId));
+            const item = inv.getItem(i), lines = item && (TOOLTIPS[item.typeId] ?? tmLore(item.typeId) ?? simpletms.loreOf(item.typeId) ?? trainerbattle.loreOf(item.typeId));
             if (!lines || item.getLore().length) continue;
             try { mergeInto(inv, i, withTooltip(item)); } catch (e) { }
         }
@@ -2979,7 +2980,9 @@ function syncTms(player) {
     }
     learnTms(player, [...moves].filter((m) => !passive.includes(m)), passive);
 }
-system.runInterval(() => { for (const player of world.getPlayers()) syncTms(player); }, 200);
+// a party swapped for Trainer Battle's rental or flat-level clones is not the player's own: those never sit in a Java
+// player's party, so they unlock nothing
+system.runInterval(() => { for (const player of world.getPlayers()) if (!trainerbattle.swappedFor(player)) syncTms(player); }, 200);
 function teachTm(player, target, itemId) {
     const n = TM_INDEX.get(itemId), move = TMS[n][0], info = POKEMON[target.typeId], name = nicknameOf(target) || info.name;
     const moveName = MOVES[move]?.name ?? move;
@@ -5641,6 +5644,7 @@ function gymItemValue(g, foe, item) {
 // the trainer's move or item for the turn; an item is used here, before anyone moves, as items go first
 function gymFoeAction(battle) {
     const g = battle.gym, foe = battle.foe, ally = battle.ally;
+    if (g.tb) return trainerbattle.foeAction(battle);   // Trainer Battle's Generation 5 or random AI (trainerbattle.js)
     if (g.skill !== undefined) return strongFoeMove(battle, g.skill);
     g.turns++;
     // BattlePokemon.facedOpponents: the player's Pokemon this one has stood against (MoveType's type divisor)
@@ -5689,7 +5693,7 @@ function gymNextPokemon(battle, swap) {
         return offence - defence;
     };
     const [next, index] = swap?.to !== undefined ? left.find(([, i]) => i === swap.to) ?? left[0] : swap?.random ? left[Math.floor(Math.random() * left.length)]
-        : g.skill === undefined ? gymForcedSwitch(battle, left) : left.reduce((best, c) => (score(c) > score(best) ? c : best));
+        : g.tb ? trainerbattle.forcedSwitch(battle, left) : g.skill === undefined ? gymForcedSwitch(battle, left) : left.reduce((best, c) => (score(c) > score(best) ? c : best));
     const entity = spawnGymPokemon(g.npc.isValid ? g.npc : battle.foe.entity, next.spec, battle.player);
     if (!entity) return false;
     g.at = index; g.turns = 0;
@@ -5790,6 +5794,7 @@ function gymEnded(battle) {
     for (const foe of battle.doubles ? battle.slots.b.filter(Boolean).map((f) => f.entity) : [battle.foe?.entity]) {
         if (foe?.isValid) system.runTimeout(() => { try { if (foe.isValid) foe.triggerEvent("cobblemon:vanish"); } catch (e) { } }, g.won ? 30 : 0);
     }
+    if (g.tb) { try { trainerbattle.battleEnded(battle); } catch (e) { console.warn(`[cobblemon] Trainer Battle: ${e}`); } }   // trainerbattle.js
 }
 
 // The Kanto League is wider than a Bedrock structure can be, so worldgen places only a seed of it (port.py's
@@ -7530,6 +7535,11 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
             saveParty(source.id);
             console.warn(`[cobblemon] pokerus cleared from ${source.name}'s party`);
         }
+    } else if (event.id === "cobblemon:trainerbattle_config") {
+        // Trainer Battle's game rules: "/scriptevent cobblemon:trainerbattle_config [rule [value] | reset [rule]]"
+        const said = trainerbattle.configure(event.message);
+        try { source?.sendMessage?.(said); } catch (err) { }
+        console.warn(`[cobblemon] ${said}`);
     } else if (event.id === "cobblemon:simpletms_config") {
         // SimpleTMs' config: "/scriptevent cobblemon:simpletms_config [setting [value] | reset [setting]]"
         const said = simpletms.configure(event.message);
@@ -13604,9 +13614,20 @@ function partyOf(playerId) {
     }
     return slots;
 }
-function saveParty(playerId) { partyDirty.add(playerId); }
+function saveParty(playerId) { if (!partyLocked.has(playerId)) partyDirty.add(playerId); }
+// Trainer Battle's rental and flat-level battles (trainerbattle.js): the player's own party saved and put aside, clones in
+// its place for the battle, and nothing saved while they are; then the party put back as it was
+const partyLocked = new Set();
+function swapParty(playerId, slots) {
+    try { world.setDynamicProperty(`cobblemon:party_${playerId}`, JSON.stringify(partyOf(playerId))); } catch (e) { console.warn(`[cobblemon] party save: ${e}`); }
+    partyDirty.delete(playerId);
+    const own = partyOf(playerId);
+    partyLocked.add(playerId); partyCache.set(playerId, slots);
+    return own;
+}
+function restoreParty(playerId, own) { partyCache.set(playerId, own); partyLocked.delete(playerId); }
 system.runInterval(() => {
-    for (const id of partyDirty) { try { world.setDynamicProperty(`cobblemon:party_${id}`, JSON.stringify(partyCache.get(id) ?? [])); } catch (e) { console.warn(`[cobblemon] party save: ${e}`); } }
+    for (const id of partyDirty) { if (partyLocked.has(id)) continue; try { world.setDynamicProperty(`cobblemon:party_${id}`, JSON.stringify(partyCache.get(id) ?? [])); } catch (e) { console.warn(`[cobblemon] party save: ${e}`); } }
     partyDirty.clear();
 }, 1);
 const newPid = () => `${Date.now().toString(36)}${Math.floor(Math.random() * 36 ** 6).toString(36).padStart(6, "0")}`;
@@ -13771,6 +13792,7 @@ function sendOutMember(player, slot, at, effect = true) {
     delete props["cobblemon:staying"];   // a Pokemon sent out follows its trainer
     for (const [key, value] of Object.entries(props)) setProp(entity, key, value);
     slot.out = entity.id; saveParty(player.id);
+    trainerbattle.tagSentOut(player, entity);
     const health = () => { try { const h = entity.getComponent(EntityComponentTypes.Health); if (h) h.setCurrentValue(Math.max(1, Math.round(h.effectiveMax * (rec.hp ?? 1)))); } catch (e) { } };
     health();
     system.run(() => {
@@ -13934,6 +13956,7 @@ system.runInterval(() => {
 world.afterEvents.entityLoad.subscribe(({ entity }) => { system.run(() => tidyOwned(entity)); });
 // a trainer who leaves takes their Pokemon with them, in their balls
 world.afterEvents.playerLeave.subscribe(({ playerId }) => {
+    trainerbattle.onPlayerLeave(playerId);   // a rental or flat-level battle's clones out, the player's own party back
     const slots = partyOf(playerId);
     for (const slot of slots) {
         const e = memberEntity(slot);
@@ -14543,6 +14566,61 @@ function registerCommands(registry) {
         });
         return ok();
     });
+
+    // Cobblemon Trainer Battle's commands (trainerbattle.js, GPL-3.0), each an operator's: a trainer is its preset id
+    // ("radicalred/leader_brock", the cobblemontrainerbattle: namespace optional) or "random"
+    registry.registerEnum("cobblemon:rentalaction", ["random", "clone", "trade", "showrental", "showtradable", "clear"]);
+    const tbTrainer = (name) => (String(name).trim() === "random" ? trainerbattle.randomBattleTrainer() : String(name).trim());
+    add("trainerbattle", "Starts a battle with a Trainer Battle trainer (an id, or random)", [{ type: P.String, name: "trainer" }], [], (origin, name) => {
+        const player = commandPlayer(origin);
+        if (!player) return bad("Run this as a player.");
+        later(() => trainerbattle.startTrainerBattle(player, tbTrainer(name), null));
+        return ok();
+    });
+    add("trainerbattleother", "Starts a battle between a player and a Trainer Battle trainer", [{ type: P.PlayerSelector, name: "player" }, { type: P.String, name: "trainer" }], [], (origin, players, name) => {
+        const player = players?.[0];
+        if (!player) return bad("No player");
+        later(() => trainerbattle.startTrainerBattle(player, tbTrainer(name), null));
+        return ok();
+    });
+    add("rentalbattle", "Starts a rental battle with a Trainer Battle trainer (an id, or random)", [{ type: P.String, name: "trainer" }], [], (origin, name) => {
+        const player = commandPlayer(origin);
+        if (!player) return bad("Run this as a player.");
+        later(() => trainerbattle.startRentalBattle(player, tbTrainer(name)));
+        return ok();
+    });
+    add("rentalbattleother", "Starts a rental battle between a player and a Trainer Battle trainer", [{ type: P.PlayerSelector, name: "player" }, { type: P.String, name: "trainer" }], [], (origin, players, name) => {
+        const player = players?.[0];
+        if (!player) return bad("No player");
+        later(() => trainerbattle.startRentalBattle(player, tbTrainer(name)));
+        return ok();
+    });
+    add("rentalpokemon", "Your rental Pokemon: random, clone, trade <your slot> <trainer slot>, showrental, showtradable, clear",
+        [{ type: P.Enum, name: "cobblemon:rentalaction" }], [{ type: P.Integer, name: "playerslot" }, { type: P.Integer, name: "trainerslot" }], (origin, action, a, b) => {
+            const player = commandPlayer(origin);
+            if (!player) return bad("Run this as a player.");
+            later(() => trainerbattle.rentalCommand(player, action, a, b));
+            return ok();
+        });
+    add("exportpokemon", "Exports your party as a Showdown team", [], [], (origin) => {
+        const player = commandPlayer(origin);
+        if (!player) return bad("Run this as a player.");
+        later(() => trainerbattle.exportPokemon(player));
+        return ok();
+    });
+    add("exportpokemonother", "Exports a player's party as a Showdown team", [{ type: P.PlayerSelector, name: "player" }], [], (origin, players) => {
+        const player = players?.[0], viewer = commandPlayer(origin) ?? player;
+        if (!player) return bad("No player");
+        later(() => trainerbattle.exportPokemon(player, viewer));
+        return ok();
+    });
+    // the advancements screen's stand-in: anyone may look at their own
+    add("trainerbattleadvancements", "Shows your Trainer Battle advancements", [], [], (origin) => {
+        const player = commandPlayer(origin);
+        if (!player) return bad("Run this as a player.");
+        later(() => trainerbattle.showAdvancements(player));
+        return ok();
+    }, CommandPermissionLevel.Any);
 
     // CobblemonInfoCommand
     add("cobblemon", "Shows the add-on's version and what it carries (cobblemon info)", [], [{ type: P.Enum, name: "cobblemon:info" }], () => ok(`Cobblemon for Bedrock, from Cobblemon 1.8.4: ${Object.keys(POKEMON).length} Pokemon, ${Object.keys(MOVES).length} moves`), CommandPermissionLevel.Any);
@@ -16265,7 +16343,14 @@ function starterToast(player, shown) {
 function hudToast(player, icon, title, description, ticks) {
     const field = (text, width) => text + " ".repeat(Math.max(0, width - text.length));
     try { player.onScreenDisplay.setTitle(`cbm:toasty${field(icon, 40)}${field(title, 40)}${description}`, { fadeInDuration: 0, stayDuration: 1, fadeOutDuration: 0 }); } catch (e) { }
-    system.runTimeout(() => { if (player.isValid) starterToast(player, !player.getDynamicProperty(STARTER_CHOSEN) && !summaryParty(player).length); }, ticks);
+    // the HUD under a battle's screens never sees a title sent while they are open, so a toast that ends in a battle is
+    // taken down once the battle is over (a minute at most), or it would come back with the HUD and stay
+    const hide = (late) => system.runTimeout(() => {
+        if (!player.isValid) return;
+        if (battles.has(player.id) && late < 60) { hide(late + 1); return; }
+        starterToast(player, !player.getDynamicProperty(STARTER_CHOSEN) && !summaryParty(player).length);
+    }, late ? 20 : ticks);
+    hide(0);
 }
 const lastSneak = new Map();   // player id -> tick of their last sneak press
 world.afterEvents.playerButtonInput.subscribe(({ player, button, newButtonState }) => {
@@ -17783,7 +17868,7 @@ world.afterEvents.playerSpawn.subscribe(({ player, initialSpawn }) => {
 system.runInterval(() => {
     for (const player of world.getPlayers()) {
         const party = partyOf(player.id);
-        if (!party.length) continue;
+        if (!party.length || trainerbattle.swappedFor(player)) continue;   // Trainer Battle's clones are not theirs
         rtEvent(player, (d) => {
             const out = { changed: false, done: [] };
             for (const slot of party) {
@@ -18157,4 +18242,58 @@ world.afterEvents.entityDie.subscribe(({ deadEntity: e, damageSource }) => {
     const by = damageSource?.damagingEntity;
     if (by?.typeId !== "minecraft:player" || !POKEMON[e?.typeId] || prop(e, OWNER) !== undefined) return;
     try { simpletms.onWildKnockedOut(by, e, false); } catch (err) { console.warn(`[cobblemon] SimpleTMs: ${err}`); }
+});
+
+// Cobblemon Trainer Battle (scripts/trainerbattle.js, GPL-3.0): what it reads of the party and the battles, the
+// trainers and mannequins used, hit, hurt and killed, the tickets, the VS Seekers' spawner and the flee check
+system.run(() => {
+    try {
+        trainerbattle.loadSettings();
+        trainerbattle.init({
+            POKEMON, MOVES, NATURES, ABILITY_NAMES, TYPES, STRUGGLE, movesAt, expFor, newPid, recordFor, canPick, effectiveness, hudToast, prop,
+            inBattle: (player) => battles.has(player.id), battleOf: (player) => battles.get(player.id), allBattles: () => [...new Set(battles.values())],
+            startTeamBattle, startDoubleBattle, endBattle, summaryParty, partyOf, swapParty, restoreParty,
+            recallAll: (player) => { for (const slot of partyOf(player.id)) if (slot.out) recallMember(player, slot, false); },
+            recordOf: (e) => (e.isProxy ? e.slot.rec : partySnapshot(e)),
+            // a trainer's team member as a party record: its species, look, level, moves, IVs, EVs, nature, ability, held item
+            specRecord: (spec) => {
+                const looks = VARIANT_LOOKS[spec.t], female = spec.female && looks?.some((l) => l[1]);
+                const v = looks ? Math.max(0, looks.findIndex(([form, f, shiny]) => form === spec.form && !!f === !!female && !!shiny === spec.shiny)) : 0;
+                const rec = recordFor(spec.t, { level: spec.lv, shiny: spec.shiny, gender: (POKEMON[spec.t]?.maleRatio ?? 0.5) < 0 ? "genderless" : spec.female ? "female" : "male" });
+                rec.v = v; rec.mv = JSON.stringify(spec.moves.filter((m) => MOVES[m]).slice(0, 4));
+                rec.k = { ...(rec.k ?? {}), "cobblemon:ivs": JSON.stringify(spec.ivs), "cobblemon:evs": JSON.stringify(spec.evs) };
+                if (spec.nature) rec.k["cobblemon:nature"] = spec.nature;
+                if (spec.ability) rec.k["cobblemon:ability"] = spec.ability;
+                if (spec.held) rec.k["cobblemon:held"] = spec.held;
+                return rec;
+            },
+            isFainted: (e) => !!prop(e, FAINTED), levelOf: (e) => prop(e, LEVEL) ?? POKEMON[e.typeId]?.level ?? 1,
+            typesOf: (e) => formInfo(e.typeId, variantOf(e))?.types ?? POKEMON[e.typeId]?.types ?? [],
+            heldOf: (e) => prop(e, "cobblemon:held") ?? undefined, abilityOf: (e) => prop(e, "cobblemon:ability") ?? POKEMON[e.typeId]?.ability,
+            moveIdsOf: (e) => { try { return JSON.parse(prop(e, MOVESET) ?? "null") ?? movesAt(formInfo(e.typeId, variantOf(e)), prop(e, LEVEL) ?? 1); } catch (err) { return []; } },
+            formName: (e) => VARIANT_FORMS[e.typeId]?.[variantOf(e)], statusOf, setStatus: keepStatus, genderOf, natureOf, nicknameOf, isShiny,
+        });
+    } catch (e) { console.warn(`[cobblemon] Trainer Battle: ${e}`); }
+});
+system.runInterval(() => { try { trainerbattle.tickSpawner(); } catch (e) { } }, 20);
+system.runInterval(() => { try { trainerbattle.checkFlee(); } catch (e) { } }, 10);
+world.afterEvents.entitySpawn.subscribe(({ entity }) => trainerbattle.onEntitySpawned(entity));
+world.afterEvents.entityLoad.subscribe(({ entity }) => trainerbattle.onEntityLoaded(entity));
+world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
+    const { player, target } = event;
+    if (target?.typeId !== trainerbattle.TRAINER && target?.typeId !== trainerbattle.MANNEQUIN) return;
+    event.cancel = true;
+    system.run(() => { if (target.isValid && player.isValid) trainerbattle.onInteract(player, target); });
+});
+world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
+    const { player, block, itemStack, isFirstEvent } = event;
+    if (!trainerbattle.isTicket(itemStack?.typeId)) return;
+    event.cancel = true;
+    if (isFirstEvent) trainerbattle.useTicket(player, itemStack, block);
+});
+world.afterEvents.entityHurt.subscribe(({ hurtEntity, damageSource }) => {
+    if (hurtEntity?.typeId === "minecraft:player" && damageSource?.damagingEntity?.typeId === trainerbattle.TRAINER) trainerbattle.onTrainerHit(hurtEntity);
+});
+world.afterEvents.entityDie.subscribe(({ deadEntity, damageSource }) => {
+    if (deadEntity?.typeId === trainerbattle.TRAINER || deadEntity?.typeId === trainerbattle.MANNEQUIN) trainerbattle.onTrainerDied(deadEntity, damageSource?.damagingEntity);
 });

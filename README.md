@@ -27,6 +27,11 @@ written out by hand (it opens on "I choose you!", up reaches the starters and mo
 arrows sit on its right). The battle log's expand toggle is kept out of the D-pad's way (it took the focus when a
 battle screen opened) and toggles with a pointer or the controller's secondary button instead.
 
+## License
+The add-on is offered as a whole under the [GNU General Public License 3.0](https://www.gnu.org/licenses/gpl-3.0.html),
+because it includes the Trainer Battle port, which is under that licence. The rest of this repository's own code stays
+under its MIT licence (`LICENSE`), and each other ported mod stays under its own licence, as its section below says.
+
 ## Gyms and the Elite Four
 Gym buildings generate in the world, and the Kanto League towers over the End islands. Each has a key trainer from
 Radical Cobblemon Trainers with a full team to beat:
@@ -772,6 +777,59 @@ Machine, as the two sit side by side in Java.
 
 `node tools/battle_test/run.mjs simpletms` checks who can learn what, teaching and copying, the drops, the cases' and the
 machine's storage and filters, the hooks, and the items, recipes, loot and block port.py writes.
+
+## Trainer Battle
+Trainers to battle, from a port of [Cobblemon Trainer Battle](https://modrinth.com/mod/cobblemon-trainer-battle) 1.11.13 by
+KiwiFlavoredApollo (`scripts/trainerbattle.js`, with its 3,559 trainer presets in `scripts/trainerbattle_data.js`, and its
+hooks in `scripts/main.js`; a modified version of that mod, under the GNU General Public License 3.0, whose text ships as
+`TRAINER_BATTLE_LICENSE.txt` in the behavior pack, and `scripts/trainerbattle.js` is under the same licence). Its items and
+entities keep the mod's own `cobblemontrainerbattle:` namespace.
+
+- **Trainers.** `cobblemontrainerbattle:trainer` wanders like a mob and despawns like one; using it starts a battle with its
+  trainer. Hit it and it fights back for a while, and each hit gives one of your Pokemon without a status a random one.
+  Beaten, it drops a Trainer Token half the times and leaves. `cobblemontrainerbattle:mannequin` stands still, looks at
+  players near it, cannot be hurt (only `/kill` removes one) and stays after a battle. Each wears its preset's skin, one of
+  the mod's 66.
+- **Presets.** Every team the mod ships: BDSP (706), Inclement Emerald (849), Radical Red (463), Smogon (919), Unbound (376),
+  XY (186) and the 60 gym leaders, Elite Four and champions under `entity/`, with their moves, natures, abilities, IVs,
+  EVs, held items and forms. A team plays at its own levels, or (the champions' and others') at the player's highest level
+  plus the preset's. A trainer that is summoned or spawns with no preset takes a random one; to summon a given one, name
+  it: `/summon cobblemontrainerbattle:trainer "radicalred/leader_brock"` (Bedrock has no NBT for the mod's `Trainer` tag).
+- **Battles.** Before a battle the mod's checks run in its order: already in a battle, a rematch after a win where the
+  preset forbids one, the cooldown, a party able to fight, and the preset's rules (party level and size, and required,
+  forbidden and allowed types, abilities, held items, labels, moves and Pokemon). The trainer plays the mod's Generation
+  5 AI: a move that knocks the player's Pokemon out if any, else the most damaging; on a forced switch, the Pokemon that
+  hits hardest. The mod names a trainer with no display name by its full identifier
+  (`cobblemontrainerbattle:radicalred/leader_brock`), and so does the port. A win runs the preset's victory commands, a
+  loss its defeat commands, and both are counted per trainer. Moving 128 blocks from where the trainer stood, or to
+  another dimension, loses the battle.
+- **Tickets, tokens and VS Seekers.** A ticket used on a block puts its gym leader, Elite Four member or champion there;
+  tickets are crafted from the tokens their trainers drop, as in the mod. A VS Seeker anywhere in a player's inventory
+  brings a trainer of its group near them every 60 seconds, one at a time: Blue all, Red Radical Red, Green Inclement
+  Emerald, Purple Smogon, Pink XY and Yellow BDSP. A dye recolours one.
+- **Rental battles.** `/cobblemon:rentalpokemon random` gives three random Pokemon at level 50, `clone` copies the first
+  three of the party, `showrental` lists them. `/cobblemon:rentalbattle <trainer>` battles a trainer of exactly three, all
+  at 50; a win makes the trainer's three tradable (`showtradable`, then `trade <your slot> <trainer slot>`). The player's
+  own Pokemon sit out: they are put aside and given back when the battle ends, however it ends, and are never changed.
+  A preset whose level mode is flat does the same with clones of the party at 50.
+- **Advancements.** The mod's 69: one per gym leader, Elite Four member and champion beaten, one for killing each
+  champion, and the first trainer met and the first win. Bedrock has no custom advancements, so each is announced in chat and shown on the toast frame, and
+  `/cobblemon:trainerbattleadvancements` lists the tree with what is done.
+- **Commands.** All need operator but the advancements list: `trainerbattle <trainer>`, `trainerbattleother <player>
+  <trainer>`, `rentalbattle`, `rentalbattleother`, `rentalpokemon`, `exportpokemon` and `exportpokemonother`. A trainer is
+  a preset id, with or without the namespace, or `random`. `exportpokemon` writes the party as the mod's Showdown JSON to
+  the server log and into a text box to copy from, since a script cannot write a file.
+- **Settings.** `/scriptevent cobblemon:trainerbattle_config` lists them, `<setting> <value>` sets one, `reset` puts them
+  back: `maximumTrainerCountPerPlayer` (1), `trainerSpawnIntervalInSeconds` (60) and `doTrainerApplyStatusCondition` (true).
+- **Not the same.** 1,518 of the presets' 12,776 team members are left out: 464 name no species even in Java, and 1,054
+  are species the port has no model for yet (Landorus, Heatran, Groudon and others), so some teams are short. The mod's
+  deprecated items and entities (the Neutral and Static trainers, the Poke Ball Engineer, the Poke Ball Box and the filled
+  and empty Poke Balls) are not ported. As in the mod, only its random and Generation 5 AIs are ever used, whatever a
+  preset names. The rental and tradable Pokemon are kept in memory, as the mod keeps them, so a server restart clears
+  them.
+
+`node tools/battle_test/run.mjs trainerbattle` checks the presets, the checks and level modes, the AI, a battle's end, fleeing,
+the rental and flat battles' swapped party, the status on a hit, and the entities and recipes port.py writes.
 
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
