@@ -287,6 +287,7 @@ def load_cobblemon_data():
     spawn_range_by_name.update(natural_range)
     with open(f"{cobblemon}/lang/en_us.json", encoding="utf-8") as file: lang = json.load(file)
     with open(f"{cobblemon}/sounds.json", encoding="utf-8") as file: cobblemon_sounds = json.load(file)
+    merge_msd_species()
     print(f"Loaded {len(species_by_number)} species, {len(spawn_level_by_name)} spawn levels.")
     merge_mega_forms()
 
@@ -1281,7 +1282,7 @@ def look_animation(pokemon, pokemonName):
     one or more bones with q.look(bone, pitchMultiplier, yawMultiplier, maxPitch, minPitch, maxYaw, minYaw), and
     each bone turns by the multiplier times the head's pitch and yaw clamped to those limits (Charizard's four neck
     bones and its head each take a share). The standing pose's calls are used for every pose."""
-    folder = f"{posersMain}/{pokemon}"
+    folder = species_folder("posers", pokemon)
     if not os.path.isdir(folder): return None
     geometry = geometry_for(pokemon, pokemonName)[len("geometry."):]
     path = f"{modelsBedrock}/{pokemon}/{geometry}.geo.json"
@@ -1359,10 +1360,14 @@ def pose_plan(pokemon, pokemonName):
         # a Mega Showdown Mega look whose resolver names a poser of its own (Mega Charizard Y's charizard_mega_y) is posed
         # by it while it shows; one that names none (Mega Charizard X) keeps the species' poser, as Cobblemon's resolver
         # merge keeps the last poser set
+        # (a fusion look of one of Mega Showdown's own Pokemon the same: Dusk Mane Necrozma by necrozma_duskmane)
         megas = {}
-        for data in msd_mega_resolvers().get(pokemon, []):
+        resolvers = msd_mega_resolvers().get(pokemon, [])
+        if pokemon in MSD_SPECIES:
+            resolvers = [json.load(open(p, encoding="utf-8")) for p in sorted(glob.glob(f"{species_folder('resolvers', pokemon)}/*.json"))]
+        for data in resolvers:
             for v in data.get("variations", []):
-                form = next((a for a in v.get("aspects", []) if a in MSD_LOOK_ASPECTS), None)
+                form = next((a for a in v.get("aspects", []) if a in MSD_LOOK_ASPECTS or (pokemon in MSD_SPECIES and a in feature_aspects)), None)
                 path = msd_poser_path(pokemon, v.get("poser"))
                 if form and path: megas.setdefault(form, path)
         for form, path in megas.items():
@@ -1410,6 +1415,20 @@ msdResources = f"{pwd}/java_megashowdown/common/src/main/resources"
 msdPokemon = f"{msdResources}/assets/cobblemon/bedrock/pokemon"
 msdTextures = f"{msdResources}/assets/cobblemon/textures/pokemon"
 msdData = f"{msdResources}/data/cobblemon"
+# Mega Showdown's own Pokemon, which Cobblemon has no models for: the ones its fusions need (the DNA Splicers fuse Kyurem
+# with Reshiram or Zekrom, the Reins of Unity Calyrex with Glastrier or Spectrier, the N-Solarizer and N-Lunarizer
+# Necrozma with Solgaleo or Lunala). Each comes whole from Mega Showdown, as Cobblemon reads it with Mega Showdown
+# installed: models, animations, textures, resolvers and posers, and its species file or species addition
+MSD_SPECIES = ("0643_reshiram", "0644_zekrom", "0646_kyurem", "0791_solgaleo", "0792_lunala", "0800_necrozma",
+               "0896_glastrier", "0897_spectrier", "0898_calyrex")
+
+
+def species_folder(kind, pokemon):
+    """A Pokemon's resolvers or posers folder: Mega Showdown's for its own Pokemon (MSD_SPECIES), else Cobblemon's."""
+    return f"{msdPokemon if pokemon in MSD_SPECIES else f'{cobblemon}/bedrock/pokemon'}/{kind}/{pokemon}"
+
+
+poses.POSER_FOLDERS.update({p: species_folder("posers", p) for p in MSD_SPECIES})
 MEGA_ASPECTS = ("mega", "mega_x", "mega_y", "mega_z")   # species_features/mega_evolution.json's choices
 # Mega Showdown's looks of its own: the Megas and Gigantamax (aspect gmax, the Dynamax phase), each appended after the
 # looks a species already had, Megas first, so a variant number saved before keeps its meaning
@@ -1516,6 +1535,11 @@ def copy_mega_showdown():
         nonlocal copied
         if os.path.exists(src) and not os.path.exists(dst):
             os.makedirs(os.path.dirname(dst), exist_ok=True); shutil.copyfile(src, dst); copied += 1
+    for pokemon in MSD_SPECIES:   # Mega Showdown's own Pokemon, whole
+        for src, dst in ((f"{msdPokemon}/models/{pokemon}", f"{modelsBedrock}/{pokemon}"), (f"{msdPokemon}/animations/{pokemon}", f"{animationsBedrock}/{pokemon}"),
+                         (f"{msdTextures}/{pokemon}", f"{texturesEntityBedrock}/{pokemon}")):
+            for path in glob.glob(f"{src}/**/*", recursive=True):
+                if os.path.isfile(path): copy(path, f"{dst}/{os.path.relpath(path, src)}".replace("\\", "/"))
     for pokemon, resolvers in msd_mega_resolvers().items():
         if not os.path.isdir(f"{texturesEntityBedrock}/{pokemon}"): continue
         groups = set()
@@ -1537,6 +1561,22 @@ def copy_mega_showdown():
             with open(path, encoding="utf-8") as file: text = file.read()
             if any(f'"animation.{g}.' in text for g in groups): copy(path, f"{animationsBedrock}/{pokemon}/{os.path.basename(path)}")
     print(f"Copy Mega Showdown complete: {copied} files for {len(msd_mega_resolvers())} species.")
+
+
+def merge_msd_species():
+    """Mega Showdown's own Pokemon (MSD_SPECIES) as it gives them: its species file in place of Cobblemon's (Kyurem,
+    Necrozma and Calyrex, their fusion forms' moves, sizes and hitboxes), or its species addition's fields over Cobblemon's
+    (the partners' size, hitbox and riding), as Cobblemon's SpeciesAdditions lays them over the species."""
+    names = {p.split("_", 1)[1] for p in MSD_SPECIES}
+    for path in glob.glob(f"{msdData}/species/**/*.json", recursive=True):
+        if os.path.basename(path)[:-len(".json")] not in names: continue
+        with open(path, encoding="utf-8") as file: data = json.load(file)
+        species_by_number[data["nationalPokedexNumber"]] = data
+    for path in glob.glob(f"{msdData}/species_additions/*.json"):
+        with open(path, encoding="utf-8") as file: data = json.load(file)
+        key = data.get("target", "").split(":")[-1]
+        species = next((s for s in species_by_number.values() if species_key(s) == key), None) if key in names else None
+        if species: species.update({k: v for k, v in data.items() if k != "target"})
 
 
 def merge_mega_forms():
@@ -2013,6 +2053,165 @@ def create_tera_items():
     print(f"Create Tera items complete: {len(shards)} shards, {len(made)} items.")
 
 
+# MegaShowdownItems' fusion items (DuFusion, SoloFusion): the Pokemon each one fuses into ("main"), and for each Pokemon it
+# can store the fusion form it gives (the aspect of an absofusion, king_steed or prism_fusion choice) and Mega Showdown's
+# effect for it; "fusions" are the forms an item can undo (checkEnabled), which for the N-Solarizer and N-Lunarizer is
+# either Necrozma fusion
+FUSION_ITEMS = {
+    "dna_splicer": {"main": "0646_kyurem", "parts": {"0644_zekrom": ["black-fusion", "kyurem_black"], "0643_reshiram": ["white-fusion", "kyurem_white"]},
+                    "fusions": ["black-fusion", "white-fusion"]},
+    "reins_of_unity": {"main": "0898_calyrex", "parts": {"0897_spectrier": ["shadow-rider", "calyrex_shadow"], "0896_glastrier": ["ice-rider", "calyrex_ice"]},
+                       "fusions": ["shadow-rider", "ice-rider"]},
+    "n_lunarizer": {"main": "0800_necrozma", "parts": {"0792_lunala": ["dawn-fusion", "n_lunar"]}, "fusions": ["dusk-fusion", "dawn-fusion"]},
+    "n_solarizer": {"main": "0800_necrozma", "parts": {"0791_solgaleo": ["dusk-fusion", "n_solar"]}, "fusions": ["dusk-fusion", "dawn-fusion"]},
+}
+# Java's particles and sounds the fusion effects name, as Bedrock has them: Bedrock has no ash, so create_fusion_items
+# writes one (cobblemon:msd_ash, grey flakes drifting down as Java's do)
+FUSION_VANILLA_PARTICLES = {"minecraft:ash": "cobblemon:msd_ash", "minecraft:end_rod": "minecraft:endrod", "minecraft:smoke": "minecraft:basic_smoke_particle"}
+FUSION_VANILLA_SOUNDS = {"minecraft:block.amethyst_block.chime": "chime.amethyst_block"}
+
+
+def fusion_effect_plan(effect, applying):
+    """What Mega Showdown's Effect.applyEffects (or revertEffects) does, as times in seconds: the vanilla particle ring
+    (MinecraftParticle: 100 x width x height particles round the Pokemon), the sounds, the snowstorm particle at its
+    locator (SnowStormParticle), when the new form takes (its apply_after or revert_after, else at once) and its cry."""
+    side = "apply" if applying else "revert"
+    mc, snow = effect.get("minecraft"), effect.get("snowstorm")
+    plan = {"ring": None, "sounds": [], "particle": None, "locator": None, "at": 0, "cries": []}
+    def sound(ref, at):
+        sid = (ref or {}).get("sound_id")
+        if not sid: return
+        if sid in FUSION_VANILLA_SOUNDS: plan["sounds"].append([at, FUSION_VANILLA_SOUNDS[sid]])
+        elif sid.startswith("mega_showdown:"): plan["sounds"].append([at, "mega_showdown." + sid.split(":")[1]])
+    def anims(block):
+        a = (block or {}).get("animations", {})
+        delay = a.get(f"{side}_delay", 0)
+        if "cry" in a.get(f"animations_{side}", []): plan["cries"].append(delay)
+    if mc:
+        if mc.get(f"particle_{side}"): plan["ring"] = FUSION_VANILLA_PARTICLES.get(mc[f"particle_{side}"])
+        sound(mc.get(f"sound_{side}"), 0); anims(mc)
+    if snow:
+        sound(snow.get(f"sound_{side}"), 0); anims(snow)
+        if snow.get(f"particle_{side}"):
+            plan["particle"] = snow[f"particle_{side}"]
+            plan["locator"] = (snow.get(f"source_{side}") or ["root"])[0]
+        plan["at"] = snow.get(f"{side}_after", 0)
+    return plan
+
+
+def create_fusion_items():
+    """Mega Showdown's fusion items with their icons, names and tooltips (the general items' TOOLTIPS take them), the
+    fusion effects' particles and sounds, the Ultra Burst's, and scripts/fusion_data.js for scripts/fusion.js: each item's
+    Pokemon and forms, each effect's plan (fusion_effect_plan), Ultra Burst's, and the messages."""
+    print("Creating Mega Showdown's fusion items...")
+    with open(f"{msdItems}/lang/en_us.json", encoding="utf-8") as file: names = json.load(file)
+    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
+    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
+    os.makedirs(f"{itemsBedrock}/mega_showdown", exist_ok=True)
+    have = set(pokemons)
+    made = []
+    for name, item in FUSION_ITEMS.items():
+        if item["main"] not in have or not set(item["parts"]) & have: continue
+        key = f"mega_showdown_{name}"
+        Image.open(f"{msdItems}/textures/item/{name}.png").convert("RGBA").save(f"{texturesItemsBedrock}/{key}.png")
+        itemTextureData["texture_data"][key] = {"textures": [f"textures/items/{key}"]}
+        # used in the air it gives back the Pokemon it holds: Bedrock reports a use in the air only for an item with a use
+        components = {"minecraft:icon": key, "minecraft:display_name": {"value": f"item.mega_showdown:{name}.name"}, "minecraft:max_stack_size": 1,
+                      "minecraft:use_modifiers": {"use_duration": 0.05, "movement_modifier": 1.0}, "minecraft:use_animation": "none"}
+        with open(f"{itemsBedrock}/mega_showdown/{name}.json", "w", encoding="utf-8") as file:
+            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                "description": {"identifier": f"mega_showdown:{name}", "menu_category": {"category": "equipment"}},
+                "components": components}}, indent=2))
+        made.append(name)
+    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
+    with open(f"{textsBedrock}/en_US.lang", "a", encoding="utf-8") as file:
+        for name in made: file.write(f"item.mega_showdown:{name}.name={names[f'item.mega_showdown.{name}']}" + chr(10))
+    # the effects' own sounds (MegaShowdownSounds), and the ones their particles' sound events play (sounds.json), which a
+    # Bedrock particle cannot, so fusion.js plays them as the particle starts
+    with open(f"{msdItems}/sounds.json", encoding="utf-8") as file: msd_sounds = json.load(file)
+    with open(f"{soundsBedrock}/sound_definitions.json", encoding="utf-8") as file: sounds = json.load(file)
+    os.makedirs(f"{soundsBedrock}/mega_showdown", exist_ok=True)
+    def add_sound(event):
+        """mega_showdown.<event> from its sounds.json entry, or None when its file is missing (ultra_burst_full is)."""
+        entry = msd_sounds.get(event)
+        ogg = entry and f"{msdItems}/sounds/{entry['sounds'][0].split(':')[1]}.ogg"
+        if not ogg or not os.path.exists(ogg): return None
+        shutil.copyfile(ogg, f"{soundsBedrock}/mega_showdown/{event}.ogg")
+        sounds["sound_definitions"][f"mega_showdown.{event}"] = {"category": "neutral", "sounds": [f"sounds/mega_showdown/{event}"]}
+        return f"mega_showdown.{event}"
+    effects_dir = f"{msdResources}/data/mega_showdown/mega_showdown/effect"
+    msd_particles, msd_textures = f"{msdResources}/assets/cobblemon/bedrock/particles", f"{msdResources}/assets/cobblemon/textures/particle"
+    sources = {}
+    for path in glob.glob(f"{msd_particles}/*.particle.json") + glob.glob(f"{msd_particles}/prism_fusion/*.particle.json"):
+        with open(path, encoding="utf-8") as file: sources[json.load(file)["particle_effect"]["description"]["identifier"]] = path
+    copied = set()
+    def copy_particle(identifier):
+        """A snowstorm particle and the ones its events start, into the pack; the sounds its events play, as [at, sound]."""
+        if identifier in copied or identifier not in sources: return []
+        copied.add(identifier)
+        with open(sources[identifier], encoding="utf-8") as file: raw = json.load(file)
+        events, life = raw["particle_effect"].get("events", {}), raw["particle_effect"]["components"].get("minecraft:emitter_lifetime_events", {})
+        played = []
+        for at, names_at in [("0", life.get("creation_event"))] + list(life.get("timeline", {}).items()):
+            for n in (names_at if isinstance(names_at, list) else [names_at]):
+                event = (events.get(n) or {}).get("sound_effect", {}).get("event_name", "")
+                bedrock = event.startswith("mega_showdown:") and add_sound(event.split(":")[1])
+                if bedrock: played.append([float(at), bedrock])
+        for child in re.findall(r'"effect": "([^"]+)"', json.dumps(events)): copy_particle(child)
+        data = bedrock_particle(raw, [msd_textures])
+        if data is None: return played
+        texture = data["particle_effect"]["description"]["basic_render_parameters"].get("texture", "")
+        own = f"{msd_textures}/{texture[len('textures/particles/'):]}.png"
+        if texture.startswith("textures/particles/") and os.path.exists(own):
+            os.makedirs(os.path.dirname(f"{particleTexturesBedrock}/{texture[len('textures/particles/'):]}.png"), exist_ok=True)
+            shutil.copyfile(own, f"{particleTexturesBedrock}/{texture[len('textures/particles/'):]}.png")
+        particle_ids[identifier] = os.path.basename(sources[identifier])
+        with open(f"{particlesBedrock}/{os.path.basename(sources[identifier])}", "w", encoding="utf-8") as file: file.write(json.dumps(data, indent="\t"))
+        return played
+    plans = {}
+    for name in sorted({e for item in FUSION_ITEMS.values() for _, e in item["parts"].values()} | {"ultra_burst"}):
+        with open(f"{effects_dir}/{name}.json", encoding="utf-8") as file: effect = json.load(file)
+        plans[name] = {}
+        for applying in (True, False):
+            plan = fusion_effect_plan(effect, applying)
+            if plan["particle"]: plan["sounds"] += copy_particle(plan["particle"])
+            for snd in plan["sounds"]:
+                if snd[1].startswith("mega_showdown.") and snd[1] not in sounds["sound_definitions"]: add_sound(snd[1].split(".", 1)[1])
+            plan["sounds"] = [snd for snd in plan["sounds"] if not snd[1].startswith("mega_showdown.") or snd[1] in sounds["sound_definitions"]]
+            plans[name]["apply" if applying else "revert"] = plan
+        plans[name]["pause"] = effect.get("battle_pause_apply", 1)
+    with open(f"{soundsBedrock}/sound_definitions.json", "w") as file: file.write(json.dumps(sounds, indent=4))
+    # Java's ash: small grey flakes that drift and fall for about two seconds
+    with open(f"{particlesBedrock}/msd_ash.particle.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.10.0", "particle_effect": {
+            "description": {"identifier": "cobblemon:msd_ash", "basic_render_parameters": {"material": "particles_alpha", "texture": "textures/particle/particles"}},
+            "components": {"minecraft:emitter_rate_instant": {"num_particles": 1}, "minecraft:emitter_lifetime_once": {"active_time": 0.1},
+                           "minecraft:emitter_shape_point": {"direction": ["math.random(-0.1, 0.1)", "math.random(0, 0.1)", "math.random(-0.1, 0.1)"]},
+                           "minecraft:particle_initial_speed": 1, "minecraft:particle_motion_dynamic": {"linear_acceleration": [0, -0.6, 0], "linear_drag_coefficient": 1},
+                           "minecraft:particle_lifetime_expression": {"max_lifetime": "math.random(1.5, 2.5)"},
+                           "minecraft:particle_appearance_billboard": {"size": [0.05, 0.05], "facing_camera_mode": "rotate_xyz",
+                                                                     "uv": {"texture_width": 128, "texture_height": 128, "uv": [0, 0], "uv_size": [8, 8]}},
+                           "minecraft:particle_appearance_tinting": {"color": [0.33, 0.33, 0.33, 1]}}}}, indent="\t"))
+    # Ultra Burst (UltraGimmick): Necrozma fused with either, holding the Ultranecrozium Z, with a Z-Ring
+    ultra = {"species": "cobblemon:p0800_necrozma", "item": "mega_showdown:ultranecrozium_z", "form": "ultra-fusion", "from": ["dusk-fusion", "dawn-fusion"]}
+    with open(f"{cobblemon}/lang/en_us.json", encoding="utf-8") as file: cob_lang = json.load(file)
+    text = {k: names[f"message.mega_showdown.{k}"] for k in ("already_fused", "untradable")}
+    text["ultra"] = names.get("cobblemon.battle.ultra") or cob_lang.get("cobblemon.battle.ultra", "%1$s has regained its true power through Ultra Burst!")
+    text["ultra_burst"] = names["mega_showdown.ui.ultra_burst"]
+    items = {f"mega_showdown:{n}": {"main": f"cobblemon:p{FUSION_ITEMS[n]['main']}", "parts": {f"cobblemon:p{k}": v for k, v in FUSION_ITEMS[n]["parts"].items() if k in have},
+                                     "fusions": FUSION_ITEMS[n]["fusions"], "charged": names[f"item.mega_showdown.{n}.charged"],
+                                     "inactive": names[f"item.mega_showdown.{n}.inactive"]} for n in made}
+    with open(f"{scriptsBedrock}/fusion_data.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// generated by port.py from Mega Showdown (Yajat Kaul): its fusion items (MegaShowdownItems: the Pokemon each fuses\n"
+                   "// into, the form each partner gives and its effect, the forms it can undo), each effect's plan in seconds (port.py's\n"
+                   "// fusion_effect_plan), Ultra Burst (UltraGimmick) and the messages\n")
+        file.write("export const FUSION_ITEMS = " + json.dumps(items, ensure_ascii=False) + ";\n")
+        file.write("export const FUSION_EFFECTS = " + json.dumps(plans) + ";\n")
+        file.write("export const ULTRA = " + json.dumps(ultra) + ";\n")
+        file.write("export const FUSION_TEXT = " + json.dumps(text, ensure_ascii=False) + ";\n")
+    print(f"Create fusion items complete: {len(made)} items, {len(copied)} particles.")
+
+
 def java_block_geometry(model_ref, gid):
     """A Java block model's elements as Bedrock block geometry gid, with its material instances."""
     cubes, instances = java_model_cubes(java_model(model_ref))
@@ -2462,7 +2661,7 @@ def resolver_variations(pokemon):
     shiny the resolvers distinguish; the index in this list is the entity's minecraft:variant value."""
     if pokemon in _variation_cache: return _variation_cache[pokemon]
     pokemonName = pokemon[pokemon.index("_")+1:]
-    folder = f"{resolversMain}/{pokemon}"
+    folder = species_folder("resolvers", pokemon)
     raw = []
     if os.path.isdir(folder):
         for name in sorted(f for f in os.listdir(folder) if f.endswith(".json")):
@@ -2470,7 +2669,7 @@ def resolver_variations(pokemon):
             for variation in data.get("variations", []):
                 aspects = set(variation.get("aspects", []))
                 if aspects <= VARIANT_ASPECTS | set(feature_aspects): raw.append((aspects, variation))
-    for data in msd_mega_resolvers().get(pokemon, []):   # Mega Showdown's Mega looks, after Cobblemon's resolvers
+    for data in ([] if pokemon in MSD_SPECIES else msd_mega_resolvers().get(pokemon, [])):   # Mega Showdown's Mega looks, after Cobblemon's resolvers
         for variation in data.get("variations", []):
             aspects = set(variation.get("aspects", []))
             if aspects <= VARIANT_ASPECTS | set(MSD_LOOK_ASPECTS): raw.append((aspects, variation))
@@ -3103,7 +3302,7 @@ def create_animation_controllers():
             controllers = {f"controller.animation.{pokemonName}.pose": {"initial_state": "spawn", "states": plan["states"]}}
             generated_animations = dict(plan["animations"])
             for sub in plan["forms"]:
-                controllers[f"controller.animation.{pokemonName}.pose_{sub['form']}"] = {"initial_state": "spawn", "states": sub["states"]}
+                controllers[f"controller.animation.{pokemonName}.pose_{sub['form'].replace('-', '_')}"] = {"initial_state": "spawn", "states": sub["states"]}
                 generated_animations.update(sub["animations"])
             generated = f"{animationsBedrock}/{pokemon}/poses.animation.json"
             if generated_animations:
@@ -3832,7 +4031,8 @@ def mark_primary_animations():
     a whole pose of its own. Bedrock adds every running animation together, which bent Greninja's torso double on an
     attack; override_previous_animation makes such a clip replace the pose's values on the bones it keys."""
     primary = set()
-    for folder, _, files in os.walk(f"{cobblemonRepo}/common/src/main"):
+    msd_posers = [w for p in MSD_SPECIES for w in os.walk(species_folder("posers", p))]   # Mega Showdown's own Pokemon's
+    for folder, _, files in [*os.walk(f"{cobblemonRepo}/common/src/main"), *msd_posers]:
         for name in files:
             if not name.endswith((".json", ".kt")): continue
             if name.endswith(".json") and "posers" not in folder.replace(os.sep, "/"): continue
@@ -3881,7 +4081,7 @@ def hide_scaled_out_parts():
     hidden_total = 0
     for path in glob.glob(f"{renderControllersBedrock}/*.render_controllers.json"):
         stem = os.path.basename(path)[:-len(".render_controllers.json")]
-        poser = f"{posersMain}/{stem}/{stem.split('_', 1)[-1]}.json"
+        poser = f"{species_folder('posers', stem)}/{stem.split('_', 1)[-1]}.json"
         if not os.path.exists(poser): continue
         with open(poser, encoding="utf-8") as file: poses = json.load(file).get("poses", {})
         poses = poses.values() if isinstance(poses, dict) else poses
@@ -3996,10 +4196,10 @@ def create_client_entities():
                 # one pose controller per model: the base form's while no regional form's model is showing
                 regional = " || ".join(f"({s['test']})" for s in plan["forms"])
                 at = animate.index("pose")
-                animate[at:at + 1] = [{"pose": f"!({regional})"}] + [{f"pose_{s['form']}": s["test"]} for s in plan["forms"]]
+                animate[at:at + 1] = [{"pose": f"!({regional})"}] + [{f"pose_{s['form'].replace('-', '_')}": s["test"]} for s in plan["forms"]]
                 for s in plan["forms"]:
                     animations.update(s["keys"])
-                    animations[f"pose_{s['form']}"] = f"controller.animation.{pokemonName}.pose_{s['form']}"
+                    animations[f"pose_{s['form'].replace('-', '_')}"] = f"controller.animation.{pokemonName}.pose_{s['form'].replace('-', '_')}"
                     pre += s["pre_animation"][1:]   # its v.pose_<form>; v.pose_type is the base plan's, the same Molang
             scripts = {"initialize": plan["initialize"], "pre_animation": pre, "animate": animate}
         # Mega Showdown's Dynamax (scripts/dynamax.js): cobblemon:dynamax is 1 Dynamaxed, 2 Gigantamaxed. v.dmax_t eases
@@ -5067,7 +5267,7 @@ def create_move_fx():
         # the poser's own names for a move (Greninja: kick and lowkick to physical_kick, nightslash to physical_katana),
         # which an effect's $name finds before the generic physical
         stem = name[:-len(".entity.json")]
-        poser = f"{cobblemon}/bedrock/pokemon/posers/{stem}/{stem.split('_', 1)[-1]}.json"
+        poser = f"{species_folder('posers', stem)}/{stem.split('_', 1)[-1]}.json"
         if os.path.exists(poser):
             ids = set(desc.get("animations", {}).values())
             with open(poser, encoding="utf-8") as file: aliases = json.load(file).get("animations", {})
@@ -14893,7 +15093,8 @@ def create_recipes():
                                                   + sorted(glob.glob(f"{msd_recipes}/z_rings/*.json")) + [f"{msd_recipes}/blocks/pedestal.json"]
                                                   # the Terastallization phase's: the Tera Orb, the Omni Ring, the pouches and the shards cut from gems
                                                   + [f"{msd_recipes}/tera_orb.json", f"{msd_recipes}/omni_ring.json"] + sorted(glob.glob(f"{msd_recipes}/tera_pouches/*.json"))
-                                                  + sorted(glob.glob(f"{msd_recipes}/stonecutter/*_tera_shard.json"))]
+                                                  + sorted(glob.glob(f"{msd_recipes}/stonecutter/*_tera_shard.json"))
+                                                  + sorted(glob.glob(f"{msd_recipes}/fusions/*.json"))]
     for path, namespace in sources:
         name = os.path.basename(path)[:-len(".json")]
         if namespace != "cobblemon": name = f"mega_showdown_{name}"
@@ -19894,6 +20095,8 @@ def create_interact_ui():
     icons["summary"] = Image.open(f"{guiMain}/summary/summary_tab_icon_info.png").convert("RGBA")
     move = Image.open(f"{guiMain}/pasture/pasture_slot_icon_move.png").convert("RGBA")
     icons["follow"] = move.crop((0, 0, move.width, move.height // 2))
+    # Mega Showdown's Ultra Burst option (CobbleClientEvents: a Necrozma's wheel)
+    icons["ultra"] = Image.open(f"{msdItems}/textures/gui/interact/ultra_burst_wheel.png").convert("RGBA")
     for name, _, (w, h) in WHEEL:
         frames = Image.open(f"{src}/interact_wheel_button_{name}.png").convert("RGBA")
         normal, hover = (frames.crop((0, top, w, top + h)).resize((w * 2, h * 2), Image.NEAREST) for top in (0, h))
@@ -19939,7 +20142,7 @@ MOVE_CATEGORY_CODES = ["p", "s", "x"]
 
 # Mega Showdown's battle gimmicks, in ShowdownMoveset.getGimmicks's order (BattleGimmickButton), and the places a
 # button can take on the move screen, left to right
-GIMMICKS = ("mega", "zmove", "terastal", "max")
+GIMMICKS = ("mega", "ultra", "zmove", "max", "terastal")   # ShowdownMoveset.getGimmicks' order
 GIMMICK_PLACES = ("gimmick", "gimmick2", "gimmick3")
 
 def create_battle_ui():
@@ -21781,6 +21984,7 @@ def main():
     create_dynamax_items()   # after create_sounds, whose definitions it adds to
     create_zmove_items()   # the same
     create_tera_items()   # the same
+    create_fusion_items()   # the same
     general_items = create_general_items()
     create_aprijuice_qualities()
     create_revival_herb()   # after the items, whose Revival Herb it makes plantable

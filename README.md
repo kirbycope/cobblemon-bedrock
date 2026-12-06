@@ -265,8 +265,8 @@ rules for what a Z-Move does.
   an Ancient Poke Ball. Use a Pedestal with an empty hand to take what is on it, or with an item to set one down; it
   is crafted too, and drops what it holds when broken.
 - **Not yet**: Z-Moves between players or for trainers' and wild Pokemon, Mega Showdown's Z glow round the Pokemon
-  (Bedrock has no outline glow), Arceus's Multitype crystals, Ultra Burst, and the crystals of species the pack has
-  no model for (Tapus, Solgaleo, Lunala, Marshadow, Necrozma). `node tools/battle_test/run.mjs zmoves` checks who may use
+  (Bedrock has no outline glow), Arceus's Multitype crystals, and the crystals of species the pack has no model for
+  (Tapus, Marshadow). Solgaleo, Lunala and Necrozma came with the fusions below, and their crystals with them. `node tools/battle_test/run.mjs zmoves` checks who may use
   a Z-Move, what it does, the items and where they come from.
 
 ## Terastallization
@@ -306,6 +306,37 @@ what it does.
   shaders; a tint of the type's colour stands in), Ogerpon, Terapagos, Tera Starstorm and Liko's Pendant (the pack has
   no model for those species), and Mega Showdown's advancements. `node tools/battle_test/run.mjs tera` checks who may
   Terastallize, what it does, the shards, drops and what the build makes.
+
+## Fusions and Ultra Burst
+Also from Mega Showdown: its fusions and Ultra Burst (`scripts/fusion.js`), under the same licence, and the nine
+Pokemon they need, which Cobblemon has no models for and Mega Showdown does: Reshiram, Zekrom, Kyurem, Solgaleo,
+Lunala, Necrozma, Glastrier, Spectrier and Calyrex, with their models, animations, sizes and riding as Mega Showdown
+gives them. They spawn where Legendary Encounters puts them, and can be given with `/givepokemon` and the like.
+
+- **The fusion items**: the **DNA Splicers** (Kyurem with Zekrom or Reshiram), the **Reins of Unity** (Calyrex with
+  Spectrier or Glastrier), the **N-Lunarizer** (Necrozma with Lunala) and the **N-Solarizer** (Necrozma with Solgaleo).
+  Send both Pokemon out. Use the item on the partner to take it from your party into the item, which turns Charged;
+  then use it on Kyurem, Calyrex or Necrozma to fuse them: Black or White Kyurem, Shadow or Ice Rider Calyrex, Dawn
+  Wings or Dusk Mane Necrozma, with that form's stats, types and ability (Pressure becomes Teravolt, and so on), after
+  Mega Showdown's effect for it (Kyurem's four-second cyclone, Necrozma's prism, Calyrex's ring of light or smoke).
+  A fused Pokemon cannot be traded. Use an empty item on it to split them again: the partner comes back to your party,
+  or the PC when the party is full. Used in the air, a Charged item gives back the Pokemon in it. None of this works on
+  someone else's Pokemon, in battle or in a pasture.
+- **Ultra Burst**: a Dusk Mane or Dawn Wings Necrozma holding the **Ultranecrozium Z**, with a Z-Ring (or the Omni
+  Ring) in your inventory. In battle, the Ultra Burst button beside Back on the move screen toggles it, and it bursts
+  before anyone moves: Cobblemon's line ("Necrozma has regained its true power through Ultra Burst!"), Mega Showdown's
+  particles, Ultra Necrozma's stats and Neuroforce. Once a battle for each side; it stays Ultra if it switches out and
+  back, and is itself again when the battle ends. Then its Photon Geyser becomes the Z-Move Light That Burns the Sky.
+  Out of battle, its interaction wheel (sneak and use it) has Ultra Burst in the lower right, which turns it Ultra and
+  back; taking its Ultranecrozium Z also turns it back.
+- **The recipes**: the DNA Splicers from blaze rods, iron ingots and a netherite ingot; the Reins of Unity from string,
+  a Ghost Gem, an Ice Gem and lapis lazuli; the N-Lunarizer from iron ingots round a Moon Stone with light blue wool
+  and redstone, and the N-Solarizer the same with a Sun Stone and orange wool.
+  Solganium Z, Lunalium Z and Ultranecrozium Z now come with the other signature crystals.
+- **Not yet**: Mega Showdown's other Pokemon without a Cobblemon model (Dialga, Palkia, Zacian, Ogerpon, Terapagos and
+  some sixty more), Kyurem's and Ultra Necrozma's own cries, a stored Pokemon coming back when its item burns, and
+  out-of-battle Mega Evolution from the wheel. `node tools/battle_test/run.mjs fusion` checks the items, the forms and
+  abilities, the effects' timings, Ultra Burst and what the build makes.
 
 ## Fight or Flight
 Wild Pokemon fight back or run, and party Pokemon fight beside their trainer, from a port of

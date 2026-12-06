@@ -20,7 +20,8 @@ import { NPC_SCENES, NPC_BATTLER } from "./npc_dialogue.js";
 import { initStorageNpc, tickStorageNpc, sceneNext, sceneAction, tellStarterSkipped, parsePastureKey } from "./storage_npc.js";
 import { initPastureLoot, tickPastureLoot, rollPastureLootNear } from "./pasture_loot.js";
 import { initMega, canMega, megaEvolve, restoreMega } from "./mega.js";
-import { initZMoves, canZMove, zMoveFor, zPower, zStatusEffect, zHealOnEntry, zMoveEffect, isZCrystal } from "./zmoves.js";
+import { initZMoves, canZMove, zMoveFor, zPower, zStatusEffect, zHealOnEntry, zMoveEffect, isZCrystal, hasZRing } from "./zmoves.js";
+import * as fusion from "./fusion.js";
 import { PEDESTAL_STOCK } from "./zmove_data.js";
 import { initTera, canTera, terastallize, restoreTera, keepTera, typeLocked, clearTeraLook, stabOf, teraPower, teraBlast, teraEffectiveness, teraTypeOf,
     rollTeraType, teraCode, rechargeTeraOrb, teraShardDrops, isTeraShard, useTeraShard, isTeraPouch, openTeraPouch, TERA_TYPE, teraLook } from "./tera.js";
@@ -2633,6 +2634,7 @@ function enter(battle, f, other) {
     f.enteredTurn = battle.turn;
     restoreMega(battle, f);   // one that Mega Evolved earlier in the battle comes back Mega (mega.js)
     restoreTera(battle, f);   // and one that Terastallized, Terastallized (tera.js)
+    fusion.restoreUltra(battle, f);   // and one that Ultra Burst, Ultra (fusion.js)
     alphaBoost(battle, f);
     if (f.entity && prop(f.entity, OWNER) !== undefined) (realBattle(battle).faced ??= new Set()).add(memberKey(f.entity));
     f.magicRoom = realBattle(battle).magicroom > 0;
@@ -4080,6 +4082,7 @@ function openWheel(player, target) {
         } },
         west: { icon: "ride", tip: "Ride", on: rideable && riding.canMount(player, target), act: () => { if (riding.sizeRefused(player, target)) return; try { target.getComponent("minecraft:rideable").addRider(player); } catch (e) { } } },
         northwest: { icon: "shoulder", tip: "Shoulder", on: canShoulder(target, player), act: () => mountShoulder(target, player) },
+        southeast: fusion.wheelOption(player, target),   // Mega Showdown's Ultra Burst, on a Necrozma (fusion.js)
     };
     // each button's texture is its place, its icon and whether it is offered (the layout adds "_hover")
     const form = new ActionFormData().title("cbm:interact").body("");
@@ -4485,6 +4488,8 @@ function turn(battle) {
         if (battle.teraArmed) { battle.teraArmed = false; if (canTera(battle, ally)) terastallize(battle, ally); }
         // Mega Evolution comes before any move, and the new Speed counts this turn (Showdown, Gen 7 on)
         if (battle.megaArmed) { battle.megaArmed = false; if (canMega(battle, ally)) megaEvolve(battle, ally, foe); }
+        // and Ultra Burst the same (fusion.js)
+        if (battle.ultraArmed) { battle.ultraArmed = false; if (fusion.canUltra(battle, ally)) fusion.ultraBurst(battle, ally, foe); }
         // and Dynamax the same (dynamax.js), whose moves are then Max Moves
         if (battle.dmaxArmed) { battle.dmaxArmed = false; if (canDynamax(battle, ally, canMega(battle, ally))) dynamax(battle, ally); }
         const useZ = battle.zArmed;   // the Z-Power button (zmoves.js), which turns the move when it comes
@@ -4522,7 +4527,7 @@ function turn(battle) {
 const UI = "textures/ui/cobblemon";
 // the gimmick buttons' places on the move screen, left to right (port.py's GIMMICK_PLACES), and the flag each one's toggle sets
 const GIMMICK_PLACES = ["gimmick", "gimmick2", "gimmick3"];
-const GIMMICK_ARMED = { mega: "megaArmed", zmove: "zArmed", terastal: "teraArmed", max: "dmaxArmed" };
+const GIMMICK_ARMED = { mega: "megaArmed", ultra: "ultraArmed", zmove: "zArmed", terastal: "teraArmed", max: "dmaxArmed" };
 // A transparent button that does something (a click area over text drawn by the layout, a search field), as against
 // "none", a button that is off: ui/server_form.json lets a controller focus a "hit" button and skips a "none" one.
 const HIT = "textures/ui/cobblemon/hit";
@@ -4626,8 +4631,11 @@ function pickAction(battle, options) {
         const zmove = !battle.pvp && !!cur && canZMove(battle, cur) && !(battle.picks ?? []).some((p) => p.z);
         const dmax = !battle.pvp && !mega && !!cur && canDynamax(battle, cur, !!cur && canMega(battle, cur)) && !(battle.picks ?? []).some((p) => p.dmax);
         const tera = !battle.pvp && !!cur && canTera(battle, cur) && !(battle.picks ?? []).some((p) => p.tera);
-        const gimmicks = [mega && "mega", zmove && "zmove", tera && "terastal", dmax && "max"].filter(Boolean);
+        const ultra = !battle.pvp && !!cur && fusion.canUltra(battle, cur) && !(battle.picks ?? []).some((p) => p.ultra);
+        // in ShowdownMoveset.getGimmicks' order, as many as the screen has places for
+        const gimmicks = [mega && "mega", ultra && "ultra", zmove && "zmove", dmax && "max", tera && "terastal"].filter(Boolean).slice(0, GIMMICK_PLACES.length);
         if (!tera) battle.teraArmed = false;
+        if (!ultra) battle.ultraArmed = false;
         if (!mega) battle.megaArmed = false;
         if (!zmove) battle.zArmed = false;
         if (!dmax) battle.dmaxArmed = false;
@@ -4673,7 +4681,8 @@ function pickAction(battle, options) {
             picked.z = zmove && battle.zArmed;   // and zArmed the same
             picked.dmax = dmax && battle.dmaxArmed;   // and dmaxArmed
             picked.tera = tera && battle.teraArmed;   // and teraArmed
-            if (battle.doubles) { battle.megaArmed = false; battle.dmaxArmed = false; battle.zArmed = false; battle.teraArmed = false; }
+            picked.ultra = ultra && battle.ultraArmed;   // and ultraArmed
+            if (battle.doubles) { battle.megaArmed = false; battle.dmaxArmed = false; battle.zArmed = false; battle.teraArmed = false; battle.ultraArmed = false; }
             return picked;
         });
         };
@@ -6676,6 +6685,10 @@ function resolveMoves(battle) {
         const other = battle.slots[otherSide(p.f.sideKey)]?.find(alive);
         if (canMega(battle, p.f)) megaEvolve(battle, p.f, other);
     }
+    for (const p of battle.picks.filter((p) => p.ultra && alive(p.f))) {   // and Ultra Burst (fusion.js)
+        const other = battle.slots[otherSide(p.f.sideKey)]?.find(alive);
+        if (fusion.canUltra(battle, p.f)) fusion.ultraBurst(battle, p.f, other);
+    }
     for (const p of battle.picks.filter((p) => p.dmax && alive(p.f))) if (canDynamax(battle, p.f, canMega(battle, p.f))) dynamax(battle, p.f);
     const moves = actionOrder(battle, battle.picks.filter((p) => p.move || p.kind === "shift"));
     for (const p of moves) p.f.chosenMove = p.move;
@@ -7880,6 +7893,32 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         try { values = JSON.parse(event.message); } catch (err) { console.warn(`set_props: ${err}`); return; }
         for (const [key, value] of Object.entries(values)) setProp(source, key, typeof value === "object" ? JSON.stringify(value) : value);
         console.warn(`[cobblemon] set ${Object.keys(values).join(", ")} on ${source.typeId}`);
+    } else if (event.id === "cobblemon:party_remove" && source?.typeId === "minecraft:player") {
+        // testing: "/execute as <player> run scriptevent cobblemon:party_remove <slot>" takes that party slot (from 0) out of
+        // the party for good, the test Pokemon a test gave
+        const slot = partyOf(source.id)[Number(event.message.trim())];
+        if (slot) removeMember(source, slot);
+    } else if (event.id === "cobblemon:party_stash" && source?.typeId === "minecraft:player") {
+        // testing: "/execute as <player> run scriptevent cobblemon:party_stash <slot>" sets a party member in its ball aside
+        // in a world property, pid and record untouched, to make room in a full party; party_unstash puts every one set
+        // aside back where it was, the last set aside first
+        const n = Number(event.message.trim()), slots = partyOf(source.id), slot = slots[n];
+        if (!slot || slot.out) { console.warn("[cobblemon] party_stash: refused"); return; }
+        const stash = [JSON.parse(world.getDynamicProperty("cobblemon:party_stash") ?? "[]")].flat();
+        stash.push({ n, slot });
+        world.setDynamicProperty("cobblemon:party_stash", JSON.stringify(stash));
+        slots.splice(n, 1); saveParty(source.id);
+        if (selIndex(source) >= slots.length) source.setDynamicProperty(PARTY_SEL, slots.length - 1);
+        console.warn(`[cobblemon] party_stash ${n}: ${slot.rec.t}`);
+    } else if (event.id === "cobblemon:party_unstash" && source?.typeId === "minecraft:player") {
+        const stash = [JSON.parse(world.getDynamicProperty("cobblemon:party_stash") ?? "[]")].flat(), slots = partyOf(source.id);
+        if (slots.length + stash.length > PARTY_SIZE) { console.warn("[cobblemon] party_unstash: no room"); return; }
+        while (stash.length) {
+            const { n, slot } = stash.pop();
+            slots.splice(Math.min(n, slots.length), 0, slot);
+            console.warn(`[cobblemon] party_unstash ${n}: ${slot.rec.t}`);
+        }
+        saveParty(source.id); world.setDynamicProperty("cobblemon:party_stash", undefined);
     } else if (event.id === "cobblemon:party_rec" && source?.typeId === "minecraft:player") {
         // for testing and repairs: "/execute as <player> run scriptevent cobblemon:party_rec <slot> [json]" logs the record
         // of that party slot (from 0) while it is in its ball, or with json merges it in ({"lv":13,"k":{...}} sets those
@@ -12800,6 +12839,7 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
     const { player, target, itemStack } = event, id = itemStack?.typeId;
     if (regionalFoodInteract(event)) return;   // RegionalFoodItem: a regional dish cures an owned Pokemon's status (item_behaviours.js)
     if (!id || !POKEMON[target.typeId] || player.isSneaking) return;   // sneaking opens the wheel instead
+    if (fusion.isFusionItem(id)) return;   // a fusion item is used, not given (fusion.js)
     if (id === "minecraft:shears" || /_dye$/.test(id) || id === "minecraft:water_bucket") {
         if ((id === "minecraft:shears" && (SHEARABLE.has(target.typeId) || target.typeId === SLOWPOKE)) || COLOURABLE.has(target.typeId)) {
             event.cancel = true;
@@ -14467,6 +14507,7 @@ function giveHeld(player, target) {
     const old = heldItem(target);
     setProp(target, HELD, id); consumeHand(player);
     if (old) giveOrDrop(player, old);
+    if (old) fusion.heldTaken(player, target, old);   // an Ultra Necrozma without its Ultranecrozium Z turns back (fusion.js)
     showHeld(target);
     player.sendMessage(`§a${POKEMON[target.typeId].name} is now holding the ${itemName(id)}.`);
 }
@@ -14479,6 +14520,7 @@ function takeHeld(source) {
     if (!held) { player.sendMessage("§7It isn't holding anything."); return; }
     if (owner?.id !== player.id) { player.sendMessage("§7That isn't your Pokemon."); return; }
     setProp(source, HELD, undefined); giveOrDrop(player, held);
+    fusion.heldTaken(player, source, held);   // the same (fusion.js)
     player.sendMessage(`§aYou took the ${itemName(held)} from ${POKEMON[source.typeId].name}.`);
 }
 
@@ -17559,6 +17601,18 @@ initTera({ say, prop, setProp, realBattle, memberKey, isZCrystal, canMega, MOVES
     formTypes: (e) => formInfo(e.typeId, variantOf(e))?.types });
 // the Tera Pouch (tera.js): using it opens it
 world.afterEvents.itemUse.subscribe(({ source, itemStack }) => { if (source?.typeId === "minecraft:player" && isTeraPouch(itemStack?.typeId)) openTeraPouch(source); });
+// Mega Showdown's fusions and Ultra Burst (fusion.js): a fusion item used on a Pokemon, and in the air
+fusion.initFusion({ VARIANT_LOOKS, variantOf, formInfo, prop, setProp, PID, OWNER, PASTURE_AT, POKEMON, slotOf, partyOf, partySnapshot, saveParty,
+    addRecord, removeMember, heldItem, hasZRing, changeForm, realBattle, memberKey, say, entryAbility, inBattle: battling });
+world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
+    const { player, target, itemStack } = event;
+    if (!fusion.isFusionItem(itemStack?.typeId) || !POKEMON[target?.typeId] || player.isSneaking) return;
+    event.cancel = true;
+    fusion.noteEntityUse(player);
+    const id = itemStack.typeId;
+    system.run(() => fusion.useOn(player, target, id));
+});
+world.afterEvents.itemUse.subscribe(({ source, itemStack }) => { if (source?.typeId === "minecraft:player" && fusion.isFusionItem(itemStack?.typeId)) fusion.useInAir(source, itemStack.typeId); });
 initZMoves({ say, MOVES, syncHealth, sideOf, boost, setTerrain, terrainOf,
     clearTerrain: (battle) => { say(battle, `§7${TERRAIN_TEXT[terrainOf(battle)][1]}`); realBattle(battle).terrain = null; } });
 // the item behaviours module's hold on this file's helpers (item_behaviours.js: regional foods, Aprijuice party select)
