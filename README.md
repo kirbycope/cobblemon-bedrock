@@ -269,6 +269,44 @@ rules for what a Z-Move does.
   no model for (Tapus, Solgaleo, Lunala, Marshadow, Necrozma). `node tools/battle_test/run.mjs zmoves` checks who may use
   a Z-Move, what it does, the items and where they come from.
 
+## Terastallization
+Also from Mega Showdown: its Terastallization (`scripts/tera.js`), under the same licence, with Showdown's rules for
+what it does.
+
+- **Every Pokemon has a Tera Type**, set the first time it is seen and kept from then on, through evolution too: one of
+  its own types, but one time in twenty (Cobblemon's rate) another type. The Summary and the PC show it as an icon
+  beside the portrait. `tera_type=<type>` sets it in a spawn or give command.
+- **In battle**: carry a Tera Orb or an Omni Ring (anywhere in your inventory). The Terastallize button beside Back on
+  the move screen toggles it, and the Pokemon Terastallizes before anyone moves: Cobblemon's line ("Charizard has
+  Terastallized into the Fire-type!"), Mega Showdown's crystals closing round it for three seconds with its particles
+  and sound, then a crystal tint of its Tera Type over it and that type's Tera hat on its head. One Terastallization a
+  battle for each side. Not while the Pokemon holds a Z-Crystal, could Mega Evolve, or is Dynamaxed. It stays
+  Terastallized if it switches out and back in, and the look goes when it faints or the battle ends.
+- **What it does**: the Pokemon's type becomes its Tera Type alone, for attack and defence (a Water Tera Charizard
+  takes Rock moves neutrally). Its own old types keep their 1.5 times STAB, and a Tera Type that was one of its own
+  types gets 2 times (Adaptability 2.25). A move of the Tera Type below 60 power is raised to 60 (not priority or
+  multi-hit moves). Tera Blast takes the Tera Type, and is Physical when the Pokemon's Attack is higher than its Sp. Atk.
+  Nothing changes a Terastallized Pokemon's types: Soak, Conversion, Reflect Type, Forest's Curse, Protean, Libero,
+  Color Change, Mimicry and Burn Up all fail.
+- **Stellar** keeps the Pokemon's own types. Instead, the first move of each type it uses is boosted once: 2 times for
+  one of its own types, 1.2 times for any other. Stellar Tera Blast has 100 power, is super effective against a
+  Terastallized Pokemon, and lowers the user's Attack and Sp. Atk.
+- **The Tera Orb** has ten uses, shown as its durability bar. A full heal (a Healing Machine, `/pokeheal`, a Raid Den adventure's rest stop)
+  recharges it. Craft it from six Stellar Tera Shards around a diamond, a Calibrated Sculk Sensor and an Upgrade. **The
+  Omni Ring** is a Tera Orb that never runs out, and it also counts as a Mega Bracelet, a Dynamax Band and a Z-Ring.
+  Craft it from a Wishing Star, a Mega Bracelet, a netherite ingot, a Sparkling Stone and a Tera Orb.
+- **Tera Shards**, one for each Tera Type and Stellar: use 50 of a type on one of your Pokemon (from your hand, or in
+  the air to pick a party member) to change its Tera Type to that type. A wild Pokemon defeated or killed drops a shard
+  of its primary type one time in ten, otherwise a Stellar shard one time in a hundred. A stonecutter cuts a type's gem
+  into two of its shards, and a gem block into eight. Raid Den pouches carry them as well.
+- **Tera Pouches**, in sixteen colours (a dye, leather and string): use one to put every Tera Shard you carry into it,
+  or to take a type's shards back out. Its tooltip lists what it holds.
+- **Not yet**: Terastallization between players or for trainers' and wild Pokemon, the Tera hat following the head as it
+  turns (it is a model of its own, standing where the head is), Mega Showdown's crystal shader (Bedrock has no pack
+  shaders; a tint of the type's colour stands in), Ogerpon, Terapagos, Tera Starstorm and Liko's Pendant (the pack has
+  no model for those species), and Mega Showdown's advancements. `node tools/battle_test/run.mjs tera` checks who may
+  Terastallize, what it does, the shards, drops and what the build makes.
+
 ## Fight or Flight
 Wild Pokemon fight back or run, and party Pokemon fight beside their trainer, from a port of
 [Cobblemon Fight or Flight Reborn](https://modrinth.com/mod/cobblemon-fight-or-flight-reborn) by LyquidQrystal (a

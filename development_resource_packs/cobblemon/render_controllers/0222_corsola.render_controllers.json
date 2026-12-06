@@ -8,10 +8,10 @@
                 }
             ],
             "overlay_color": {
-                "r": 1.0,
-                "g": "q.property('cobblemon:red') > 0 ? 0.1 : 1.0",
-                "b": "q.property('cobblemon:red') > 0 ? 0.1 : 1.0",
-                "a": "math.max(q.property('cobblemon:red'), v.evo_glow ?? 0)"
+                "r": "(q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_r ?? 1.0) : 1.0",
+                "g": "q.property('cobblemon:red') > 0 ? 0.1 : ((q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_g ?? 1.0) : 1.0)",
+                "b": "q.property('cobblemon:red') > 0 ? 0.1 : ((q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_b ?? 1.0) : 1.0)",
+                "a": "math.max(math.max(q.property('cobblemon:red'), v.evo_glow ?? 0), v.tera_a ?? 0)"
             },
             "arrays": {
                 "textures": {
@@ -64,10 +64,10 @@
                 "Array.emissive[query.variant * 1]"
             ],
             "overlay_color": {
-                "r": 1.0,
-                "g": "q.property('cobblemon:red') > 0 ? 0.1 : 1.0",
-                "b": "q.property('cobblemon:red') > 0 ? 0.1 : 1.0",
-                "a": "math.max(q.property('cobblemon:red'), v.evo_glow ?? 0)"
+                "r": "(q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_r ?? 1.0) : 1.0",
+                "g": "q.property('cobblemon:red') > 0 ? 0.1 : ((q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_g ?? 1.0) : 1.0)",
+                "b": "q.property('cobblemon:red') > 0 ? 0.1 : ((q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_b ?? 1.0) : 1.0)",
+                "a": "math.max(math.max(q.property('cobblemon:red'), v.evo_glow ?? 0), v.tera_a ?? 0)"
             },
             "geometry": "Array.geo[query.variant]"
         },
@@ -99,10 +99,10 @@
                 "Array.ectoplasm[query.variant * 1]"
             ],
             "overlay_color": {
-                "r": 1.0,
-                "g": "q.property('cobblemon:red') > 0 ? 0.1 : 1.0",
-                "b": "q.property('cobblemon:red') > 0 ? 0.1 : 1.0",
-                "a": "math.max(q.property('cobblemon:red'), v.evo_glow ?? 0)"
+                "r": "(q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_r ?? 1.0) : 1.0",
+                "g": "q.property('cobblemon:red') > 0 ? 0.1 : ((q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_g ?? 1.0) : 1.0)",
+                "b": "q.property('cobblemon:red') > 0 ? 0.1 : ((q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_b ?? 1.0) : 1.0)",
+                "a": "math.max(math.max(q.property('cobblemon:red'), v.evo_glow ?? 0), v.tera_a ?? 0)"
             },
             "geometry": "Array.geo[query.variant]"
         },
@@ -649,7 +649,37 @@
                         "Texture.held_531",
                         "Texture.held_532",
                         "Texture.held_533",
-                        "Texture.held_534"
+                        "Texture.held_534",
+                        "Texture.held_535",
+                        "Texture.held_536",
+                        "Texture.held_537",
+                        "Texture.held_538",
+                        "Texture.held_539",
+                        "Texture.held_540",
+                        "Texture.held_541",
+                        "Texture.held_542",
+                        "Texture.held_543",
+                        "Texture.held_544",
+                        "Texture.held_545",
+                        "Texture.held_546",
+                        "Texture.held_547",
+                        "Texture.held_548",
+                        "Texture.held_549",
+                        "Texture.held_550",
+                        "Texture.held_551",
+                        "Texture.held_552",
+                        "Texture.held_553",
+                        "Texture.held_554",
+                        "Texture.held_555",
+                        "Texture.held_556",
+                        "Texture.held_557",
+                        "Texture.held_558",
+                        "Texture.held_559",
+                        "Texture.held_560",
+                        "Texture.held_561",
+                        "Texture.held_562",
+                        "Texture.held_563",
+                        "Texture.held_564"
                     ]
                 },
                 "geometries": {
@@ -670,13 +700,13 @@
                     "*": false
                 },
                 {
-                    "held_item": "q.property('cobblemon:held_index') > 0 && (q.property('cobblemon:held_index') < 263 || q.property('cobblemon:held_index') >= 280)"
+                    "held_item": "q.property('cobblemon:held_index') > 0 && (q.property('cobblemon:held_index') < 293 || q.property('cobblemon:held_index') >= 310)"
                 },
                 {
-                    "held_item_face": "q.property('cobblemon:held_index') >= 263 && q.property('cobblemon:held_index') < 270"
+                    "held_item_face": "q.property('cobblemon:held_index') >= 293 && q.property('cobblemon:held_index') < 300"
                 },
                 {
-                    "held_item_hat": "q.property('cobblemon:held_index') >= 270 && q.property('cobblemon:held_index') < 280"
+                    "held_item_hat": "q.property('cobblemon:held_index') >= 300 && q.property('cobblemon:held_index') < 310"
                 }
             ]
         },

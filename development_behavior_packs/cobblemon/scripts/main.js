@@ -22,6 +22,8 @@ import { initPastureLoot, tickPastureLoot, rollPastureLootNear } from "./pasture
 import { initMega, canMega, megaEvolve, restoreMega } from "./mega.js";
 import { initZMoves, canZMove, zMoveFor, zPower, zStatusEffect, zHealOnEntry, zMoveEffect, isZCrystal } from "./zmoves.js";
 import { PEDESTAL_STOCK } from "./zmove_data.js";
+import { initTera, canTera, terastallize, restoreTera, keepTera, typeLocked, clearTeraLook, stabOf, teraPower, teraBlast, teraEffectiveness, teraTypeOf,
+    rollTeraType, teraCode, rechargeTeraOrb, teraShardDrops, isTeraShard, useTeraShard, isTeraPouch, openTeraPouch, TERA_TYPE, teraLook } from "./tera.js";
 import { initDynamax, canDynamax, dynamax, endDynamax, clearDynamaxLook, maxMoveFor, maxMoveEffect, dynamaxEndOfTurn, useDynamaxItem, DYNAMAX_ITEMS,
     canGigantamax, GMAX_FACTOR, DMAX_LEVEL } from "./dynamax.js";
 import { RCT_TRAINER_IDS, RCT_TRAINERS, RCT_INITIAL_CAP, RCT_SERIES_DATA, RCT_TEXT, RCT_LOOT, RCT_DIALOG, RCT_TYPES } from "./rct_trainers.js";
@@ -329,6 +331,7 @@ function fighter(entity) {
     const status = statusOf(entity) ?? null;
     const f = { entity, info, level, stats, hp, moves, ability: rolled, status, sleep: status === "slp" ? 1 : 0, stages: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, accuracy: 0, evasion: 0 } };
     f.held = prop(entity, "cobblemon:held") ?? null;
+    teraTypeOf(entity, info.types);   // Pokemon.teraType, rolled the first time it is seen (tera.js)
     return f;
 }
 
@@ -382,7 +385,7 @@ function setTerrain(battle, kind, setter) {
 }
 const MIMICRY = { electric: "electric", grassy: "grass", misty: "fairy", psychic: "psychic" };
 function mimicry(battle, f) {
-    if (f?.ability !== "mimicry" || f.hp <= 0) return;
+    if (f?.ability !== "mimicry" || f.hp <= 0 || typeLocked(f)) return;
     f.ownTypes ??= f.info.types;
     const types = MIMICRY[terrainOf(battle)] ? [MIMICRY[terrainOf(battle)]] : f.ownTypes;
     if (types.join() === f.info.types.join()) return;
@@ -639,7 +642,7 @@ function fieldMove(battle, a, d, move) {
         case "conversion": {
             used();
             const t = MOVES[a.moves.find((m) => m.id)?.id]?.type;
-            if (!t || (a.info.types.length === 1 && a.info.types[0] === t)) { fail(); return true; }
+            if (!t || typeLocked(a) || (a.info.types.length === 1 && a.info.types[0] === t)) { fail(); return true; }
             a.info = { ...a.info, types: [t] }; say(battle, `§7${name}'s type changed to ${cap(t)}!`);
             return true;
         }
@@ -647,17 +650,17 @@ function fieldMove(battle, a, d, move) {
             used();
             const hit = MOVES[d.lastMove]?.type;
             const resists = hit ? Object.keys(TYPES).filter((t) => effectiveness(hit, [t]) < 1 && !a.info.types.includes(t)) : [];
-            if (!resists.length) { fail(); return true; }
+            if (!resists.length || typeLocked(a)) { fail(); return true; }
             const t = resists[Math.floor(Math.random() * resists.length)];
             a.info = { ...a.info, types: [t] }; say(battle, `§7${name}'s type changed to ${cap(t)}!`);
             return true;
         }
-        case "reflecttype": used(); a.info = { ...a.info, types: [...d.info.types] }; say(battle, `§7${name}'s type became the same as ${d.info.name}'s!`); return true;
+        case "reflecttype": used(); if (typeLocked(a)) { fail(); return true; } a.info = { ...a.info, types: [...d.info.types] }; say(battle, `§7${name}'s type became the same as ${d.info.name}'s!`); return true;
         case "magicpowder": case "trickortreat": case "forestscurse": case "camouflage": {
             used();
             const t = { magicpowder: "psychic", trickortreat: "ghost", forestscurse: "grass", camouflage: { electric: "electric", grassy: "grass", misty: "fairy", psychic: "psychic" }[terrainOf(battle)] ?? "normal" }[move.id];
             const f = move.id === "camouflage" ? a : d, added = move.id === "trickortreat" || move.id === "forestscurse";
-            if (f.info.types.includes(t) && (added || f.info.types.length === 1)) { fail(); return true; }
+            if (typeLocked(f) || (f.info.types.includes(t) && (added || f.info.types.length === 1))) { fail(); return true; }
             f.info = { ...f.info, types: added ? [...f.info.types.filter((x) => x !== "ghost" && x !== "grass").slice(0, 2), t] : [t] };
             say(battle, added ? `§7${cap(t)} type was added to ${f.info.name}!` : `§7${f.info.name}'s type changed to ${cap(t)}!`);
             return true;
@@ -932,7 +935,7 @@ function fieldMove(battle, a, d, move) {
             return true;
         case "soak":
             used();
-            if (d.info.types.length === 1 && d.info.types[0] === "water") { fail(); return true; }
+            if (typeLocked(d) || (d.info.types.length === 1 && d.info.types[0] === "water")) { fail(); return true; }
             d.info = { ...d.info, types: ["water"] }; say(battle, `§7${d.info.name} transformed into the Water type!`);
             return true;
         // Showdown's protecting moves: the user is safe from moves with the protect flag this turn, failing when it moves
@@ -1615,7 +1618,7 @@ function useMove(battle, attacker, defender, move, called = false) {
     // Gulp Missile: Surf and Dive catch Cramorant something to spit back at the next Pokemon to hit it
     if (attacker.ability === "gulpmissile" && (move?.id === "surf" || move?.id === "dive") && !attacker.gulp) attacker.gulp = attacker.hp > attacker.stats.hp / 2 ? "gulping" : "gorging";
     // Libero and Protean: the user becomes the type of the move it uses, once each time it comes in
-    if ((attacker.ability === "libero" || attacker.ability === "protean") && !attacker.protean && move?.type && move.type !== "???"
+    if ((attacker.ability === "libero" || attacker.ability === "protean") && !attacker.protean && move?.type && move.type !== "???" && !typeLocked(attacker)
         && !(attacker.info.types.length === 1 && attacker.info.types[0] === move.type)) {
         attacker.protean = true; attacker.info = { ...attacker.info, types: [move.type] };
         say(battle, `§7${attacker.info.name}'s ${abilityName(attacker.ability)} made it the ${cap(move.type)} type!`);
@@ -1832,6 +1835,7 @@ function runMove(battle, attacker, defender, move, called = false) {
     }
     if (move.id === "weatherball" && WEATHER_BALL[weatherOf(battle)]) move = { ...move, type: WEATHER_BALL[weatherOf(battle)] };
     if (move.id === "terrainpulse" && terrainOf(battle) && onGround(battle, attacker)) move = { ...move, type: TERRAIN_PULSE[terrainOf(battle)] };
+    move = teraBlast(attacker, move);   // Tera Blast takes a Terastallized user's Tera Type (tera.js)
     // Sleep Talk and Snore work only while the user sleeps; Sleep Talk uses another of its moves at random, without PP
     if (move.sleepUsable && attacker.status !== "slp") { say(battle, `§e${name} used ${move.name}!§r §7But it failed.`); return; }
     if (move.id === "sleeptalk") {
@@ -2008,7 +2012,7 @@ function runMove(battle, attacker, defender, move, called = false) {
         if (move.id === "finalgambit") { attacker.hp = 0; syncHealth(attacker); }
         return;
     }
-    const power0 = movePower(battle, attacker, defender, move);
+    const power0 = teraPower(attacker, move, movePower(battle, attacker, defender, move));   // a Terastallized user's 60 power floor (tera.js)
     if (move.id === "present" && !power0) {
         say(battle, `§e${name} used Present!`);
         if (defender.hp >= defender.stats.hp) { say(battle, `§7${defender.info.name} can't receive the gift!`); return; }
@@ -2025,6 +2029,8 @@ function runMove(battle, attacker, defender, move, called = false) {
         if (move.id === "freezedry" && types.includes("water")) eff = effectiveness("ice", types.filter((t) => t !== "water")) * 2;
         if (move.id === "flyingpress") eff *= effectiveness("flying", types);
         if (eff === 0 && (atkAb === "scrappy" || atkAb === "mindseye") && (move.type === "normal" || move.type === "fighting")) eff = effectiveness(move.type, types.filter((t) => t !== "ghost"));
+        eff = teraEffectiveness(move, defender, eff);   // Stellar Tera Blast at a Terastallized Pokemon
+        const stab = stabOf(attacker, move.type, true);   // once a move, a Stellar type's boost spent by it (tera.js)
         if (eff === 0) { say(battle, `§e${name} used ${move.name}!§r §7It doesn't affect ${defender.info.name}...`); crash(battle, attacker, move); return; }
         if (defAb === "wonderguard" && eff <= 1) { say(battle, `§e${name} used ${move.name}!§r §7${defender.info.name}'s Wonder Guard protects it!`); return; }
         const physical = move.category === "Physical";
@@ -2125,7 +2131,7 @@ function runMove(battle, attacker, defender, move, called = false) {
             let dmg = Math.floor(Math.floor((Math.floor((2 * attacker.level) / 5 + 2) * power * a) / d) / 50) + 2;
             if (crit) dmg = Math.floor(dmg * (atkAb === "sniper" ? 2.25 : 1.5));
             dmg = damageRoll(dmg);   // Showdown rolls after the critical hit and before STAB and type (modifyDamage)
-            if (attacker.info.types.includes(move.type)) dmg = Math.floor(dmg * (atkAb === "adaptability" ? 2 : 1.5));
+            if (stab !== 1) dmg = Math.floor(dmg * stab);
             if (move.brokeProtect) dmg = Math.floor(dmg * 0.25);
             dmg = Math.floor(dmg * eff);
             const resist = unnerved(battle, defender) ? null : RESIST_BERRIES[held(defender)];
@@ -2205,7 +2211,9 @@ function runMove(battle, attacker, defender, move, called = false) {
         if (dealt && defender.hp > 0 && ((move.id === "smellingsalts" && defender.status === "par") || (move.id === "wakeupslap" && defender.status === "slp"))) {
             defender.status = null; say(battle, `§7${defender.info.name} was cured of its ${move.id === "smellingsalts" ? "paralysis" : "sleep"}!`);
         }
-        if (dealt && (move.id === "burnup" || move.id === "doubleshock")) {
+        // Tera Blast as Stellar lowers its user's Attack and Sp. Atk (tera.js)
+        if (dealt && move.stellarBlast && attacker.hp > 0) boost(battle, attacker, { atk: -1, spa: -1 }, attacker);
+        if (dealt && (move.id === "burnup" || move.id === "doubleshock") && !typeLocked(attacker)) {
             const lost = move.id === "burnup" ? "fire" : "electric";
             attacker.info = { ...attacker.info, types: attacker.info.types.length > 1 ? attacker.info.types.filter((t) => t !== lost) : ["???"] };
             say(battle, `§7${name} used up all its ${move.id === "burnup" ? "fire" : "electricity"}!`);
@@ -2375,7 +2383,7 @@ function abilityHit(battle, attacker, defender, move, { contact, critTaken, hpBe
         else if (battle.pvp) battle.ejectFoe = true;
         else if (!battle.trainer) battle.dragFoe = true;
     }
-    if (alive && ab === "colorchange" && move.type !== "???" && !defender.info.types.includes(move.type)) {
+    if (alive && ab === "colorchange" && move.type !== "???" && !defender.info.types.includes(move.type) && !typeLocked(defender)) {
         defender.info = { ...defender.info, types: [move.type] }; says(`${dName}'s Color Change made it the ${cap(move.type)} type!`);
     }
     // the ability takers: Mummy and Lingering Aroma spread themselves to the Pokemon touching them; Wandering Spirit trades
@@ -2477,6 +2485,7 @@ const RESIST_BERRIES = { occa_berry: "fire", passho_berry: "water", wacan_berry:
 function freeze(entity, on) {
     if (!on) {
         clearDynamaxLook(entity);
+        clearTeraLook(entity);
         const base = prop(entity, BATTLE_FORM);
         if (base !== undefined) { setProp(entity, BATTLE_FORM, undefined); try { entity.triggerEvent(`cobblemon:set_variant_${base}`); } catch (e) { } }
     }
@@ -2623,6 +2632,7 @@ const NO_TRACE = new Set([...NO_SWAP, "flowergift", "forecast", "zenmode", "neut
 function enter(battle, f, other) {
     f.enteredTurn = battle.turn;
     restoreMega(battle, f);   // one that Mega Evolved earlier in the battle comes back Mega (mega.js)
+    restoreTera(battle, f);   // and one that Terastallized, Terastallized (tera.js)
     alphaBoost(battle, f);
     if (f.entity && prop(f.entity, OWNER) !== undefined) (realBattle(battle).faced ??= new Set()).add(memberKey(f.entity));
     f.magicRoom = realBattle(battle).magicroom > 0;
@@ -2661,6 +2671,7 @@ function changeForm(battle, f, form, text) {
     f.form = form;
     f.info = { ...species, ...(species.variants?.[n] ?? {}), name: f.info.name };   // it is still the same Pokemon by name
     f.stats = { ...statsOf(e, f.info, f.level), hp: f.stats.hp };
+    keepTera(f);   // a Terastallized Pokemon keeps its Tera Type through a form change
     if (text) say(battle, `§7${text}`);
     return true;
 }
@@ -2690,6 +2701,7 @@ function transform(battle, f, target, text) {
     f.stages = { ...target.stages };
     f.moves = target.moves.filter((m) => m.id).map((m) => ({ ...m, pp: 5, left: 5 }));
     f.ability = target.ability; f.transformed = true;
+    keepTera(f);
     say(battle, `§7${text ?? `${f.info.name} transformed into ${target.info.name}!`}`);
     return true;
 }
@@ -4454,7 +4466,7 @@ function turn(battle) {
             }).catch((e) => battleFailed(battle, e));
             return;
         }
-        if (choice.kind !== "move") { battle.megaArmed = false; battle.dmaxArmed = false; battle.zArmed = false; }
+        if (choice.kind !== "move") { battle.megaArmed = false; battle.dmaxArmed = false; battle.zArmed = false; battle.teraArmed = false; }
         if (choice.locked) { say(battle, `§7${ally.info.name} can only use ${MOVES[battle.choiceLock]?.name}!`); battle.turn--; turn(battle); return; }
         if (choice.blocked) { say(battle, `§7${choice.blocked}`); battle.turn--; turn(battle); return; }
         const move = choice.move;
@@ -4469,6 +4481,8 @@ function turn(battle) {
         }
         runTurn();
         function runTurn() {
+        // Terastallization comes first of all (tera.js), then Mega Evolution
+        if (battle.teraArmed) { battle.teraArmed = false; if (canTera(battle, ally)) terastallize(battle, ally); }
         // Mega Evolution comes before any move, and the new Speed counts this turn (Showdown, Gen 7 on)
         if (battle.megaArmed) { battle.megaArmed = false; if (canMega(battle, ally)) megaEvolve(battle, ally, foe); }
         // and Dynamax the same (dynamax.js), whose moves are then Max Moves
@@ -4508,7 +4522,7 @@ function turn(battle) {
 const UI = "textures/ui/cobblemon";
 // the gimmick buttons' places on the move screen, left to right (port.py's GIMMICK_PLACES), and the flag each one's toggle sets
 const GIMMICK_PLACES = ["gimmick", "gimmick2", "gimmick3"];
-const GIMMICK_ARMED = { mega: "megaArmed", zmove: "zArmed", max: "dmaxArmed" };
+const GIMMICK_ARMED = { mega: "megaArmed", zmove: "zArmed", terastal: "teraArmed", max: "dmaxArmed" };
 // A transparent button that does something (a click area over text drawn by the layout, a search field), as against
 // "none", a button that is off: ui/server_form.json lets a controller focus a "hit" button and skips a "none" one.
 const HIT = "textures/ui/cobblemon/hit";
@@ -4611,7 +4625,9 @@ function pickAction(battle, options) {
         const mega = !battle.pvp && !!cur && canMega(battle, cur) && !(battle.picks ?? []).some((p) => p.mega);
         const zmove = !battle.pvp && !!cur && canZMove(battle, cur) && !(battle.picks ?? []).some((p) => p.z);
         const dmax = !battle.pvp && !mega && !!cur && canDynamax(battle, cur, !!cur && canMega(battle, cur)) && !(battle.picks ?? []).some((p) => p.dmax);
-        const gimmicks = [mega && "mega", zmove && "zmove", dmax && "max"].filter(Boolean);
+        const tera = !battle.pvp && !!cur && canTera(battle, cur) && !(battle.picks ?? []).some((p) => p.tera);
+        const gimmicks = [mega && "mega", zmove && "zmove", tera && "terastal", dmax && "max"].filter(Boolean);
+        if (!tera) battle.teraArmed = false;
         if (!mega) battle.megaArmed = false;
         if (!zmove) battle.zArmed = false;
         if (!dmax) battle.dmaxArmed = false;
@@ -4656,7 +4672,8 @@ function pickAction(battle, options) {
             picked.mega = mega && battle.megaArmed;   // a double battle's pick carries it (resolveMoves), a single battle's turn reads megaArmed
             picked.z = zmove && battle.zArmed;   // and zArmed the same
             picked.dmax = dmax && battle.dmaxArmed;   // and dmaxArmed
-            if (battle.doubles) { battle.megaArmed = false; battle.dmaxArmed = false; battle.zArmed = false; }
+            picked.tera = tera && battle.teraArmed;   // and teraArmed
+            if (battle.doubles) { battle.megaArmed = false; battle.dmaxArmed = false; battle.zArmed = false; battle.teraArmed = false; }
             return picked;
         });
         };
@@ -5100,6 +5117,7 @@ function payBattleExperience(battle) {
 }
 
 function faint(battle, fainted) {
+    clearTeraLook(fainted?.entity);   // the msd:tera aspect goes at a faint (CobbleEvents)
     if (fainted === battle.foe && raid.raidFoeFainted(battle)) return;   // a raid is won for every raider at once (raid_dens.js)
     if (fainted === battle.foe) {
         say(battle, `§a${battle.foe.info.name} fainted! ${battle.ally.info.name} wins!`);
@@ -5463,7 +5481,7 @@ function gymDamage(battle, a, d, move) {
     const atk = (physical ? a.stats.atk : a.stats.spa) * stage(physical ? a.stages.atk : a.stages.spa);
     const def = (physical ? d.stats.def : d.stats.spd) * stage(physical ? d.stages.def : d.stages.spd);
     const base = Math.floor(Math.floor(Math.floor((2 * a.level) / 5 + 2) * move.power * atk / Math.max(1, def)) / 50) + 2;
-    const stab = a.info.types.includes(move.type) ? 1.5 : 1, eff = effectiveness(move.type, d.info.types);
+    const stab = stabOf(a, move.type), eff = effectiveness(move.type, d.info.types);
     return base * stab * eff * 0.925 * (physical && a.status === "brn" ? 0.5 : 1);
 }
 // ResponseBuilder.response: each option weighs 1 - its evaluation, lightest first (ties in the order offered: moves,
@@ -5519,7 +5537,7 @@ function rctDamage(battle, a, d, move) {
     if (a.status && a.ability === "guts") base = Math.trunc(base * 1.5);
     if ((weather === "sun" && type === "fire") || (weather === "rain" && type === "water")) base = Math.trunc(base * 1.5);
     if ((weather === "sun" && type === "water") || (weather === "rain" && type === "fire")) base = Math.trunc(base * 0.5);
-    if (a.info.types.includes(type)) base = Math.trunc(base * (a.ability === "adaptability" ? 2 : 1.5));
+    if (stabOf(a, type) !== 1) base = Math.trunc(base * stabOf(a, type));
     base = Math.trunc(base * rctMoveEff(battle, type, d));
     const rolled = base > 0 ? Math.max(1, base * (Math.random() * 0.15 + 0.85)) : base;
     const acc = (move.accuracy === true ? -1 : move.accuracy ?? 100) / 100;
@@ -6652,6 +6670,7 @@ function resolveDouble(battle) {
     nextSwitch(0);
 }
 function resolveMoves(battle) {
+    for (const p of battle.picks.filter((p) => p.tera && alive(p.f))) if (canTera(battle, p.f)) terastallize(battle, p.f);   // first of all (tera.js)
     // a Pokemon picked to Mega Evolve does so before any move, and its new Speed counts in this turn's order (mega.js)
     for (const p of battle.picks.filter((p) => p.mega && alive(p.f))) {
         const other = battle.slots[otherSide(p.f.sideKey)]?.find(alive);
@@ -7225,6 +7244,7 @@ world.afterEvents.playerLeave.subscribe(({ playerId }) => {
 // Heal a player's Pokemon: full health, and fit to battle again
 function healAround(dimension, location, player) {
     let healed = 0;
+    rechargeTeraOrb(player);   // healedPokemons: a full heal charges the Tera Orb (tera.js)
     for (const e of summaryParty(player)) {
         try { e.getComponent(EntityComponentTypes.Health)?.resetToMaxValue(); } catch (err) { }
         setProp(e, FAINTED, undefined); setProp(e, PP_LEFT, undefined);
@@ -7447,6 +7467,11 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
     } else if (event.id === "cobblemon:battle_pose") {
         // testing: "/execute as <pokemon> run scriptevent cobblemon:battle_pose [off]" freezes it in its battle poses
         freeze(source, event.message.trim() !== "off");
+    } else if (event.id === "cobblemon:tera_look") {
+        // testing: "/execute as <pokemon> run scriptevent cobblemon:tera_look <type>" plays Terastallization's look in that
+        // Tera Type (the crystals, then the hat and tint), outside a battle; with no type it takes the look off
+        const type = event.message.trim().toLowerCase();
+        if (type) teraLook(source, type, true); else clearTeraLook(source);
     } else if (event.id === "cobblemon:move_fx") {
         // testing: "/execute as <pokemon> run scriptevent cobblemon:move_fx <move>" plays that move's effect (its clips,
         // particles and sounds) from the Pokemon at the nearest other Pokemon within 16 blocks, as a hit in battle would
@@ -8765,7 +8790,7 @@ const KEPT = ["cobblemon:ivs", "cobblemon:evs", "cobblemon:nature", "cobblemon:m
     "cobblemon:gimmighoul_coins", "cobblemon:gimmighoul_netherite", "cobblemon:ride_boosts", "cobblemon:status", "cobblemon:scale",
     "cobblemon:ot", "cobblemon:friendship_by", "cobblemon:cosmetic", "cobblemon:alpha", "cobblemon:progress", "cobblemon:region_bias",
     "cobblemon:tradeable", "cobblemon:uncatchable", "cobblemon:labels", "cobblemon:held_hidden",
-    "cobblemon:dmax_level", "cobblemon:gmax_factor"];   // Mega Showdown's Dynamax Level and Gigantamax Factor (dynamax.js)   // PokemonProperties' tradeable, uncatchable, label and held_item_visible
+    "cobblemon:dmax_level", "cobblemon:gmax_factor", TERA_TYPE];   // Mega Showdown's Dynamax Level and Gigantamax Factor (dynamax.js)   // PokemonProperties' tradeable, uncatchable, label and held_item_visible
 // Pokemon.markings: six markings, each 0 (off) or one of two colours, cycled by the Summary's MarkingsWidget
 const MARKINGS = "cobblemon:markings";
 
@@ -8786,7 +8811,7 @@ const variantOf = (e) => { try { return e?.getComponent("minecraft:variant")?.va
 function pcInfo(v, rec, entity) {
     const typeId = rec?.t ?? entity?.typeId, info = POKEMON[typeId];
     for (let i = 0; i < 6; i++) { v[`mark${i}`] = "n"; v[`sv${i}`] = ""; }   // no Pokemon chosen, no markings or stats shown
-    if (!info) { Object.assign(v, { portrait: "i----", gender: "o", ball: "b--", type1: "t--", type2: "t--", shiny: "n", status: "non" }); return; }
+    if (!info) { Object.assign(v, { portrait: "i----", gender: "o", ball: "b--", type1: "t--", type2: "t--", shiny: "n", status: "non", tera: "x--" }); return; }
     const kept = (key) => (rec ? rec.k?.[key] : prop(entity, key));
     const marks = String(kept(MARKINGS) ?? "000000");
     for (let i = 0; i < 6; i++) v[`mark${i}`] = marks[i] ?? "0";
@@ -8809,6 +8834,7 @@ function pcInfo(v, rec, entity) {
         gender: { male: "m", female: "f" }[kept("cobblemon:gender")] ?? "o", ball: `b${String(Math.max(0, ball)).padStart(2, "0")}`,
         type1: typeCode(form.types[0]), type2: typeCode(form.types[1]),
         nature: natureName(kept("cobblemon:mint") ?? kept("cobblemon:nature")), ability: abilityName(kept("cobblemon:ability") ?? form.ability),
+        tera: teraCode(kept(TERA_TYPE) ?? form.types[0]),   // Mega Showdown's PCGUIMixin; one never seen yet shows its first type
     });
     moves.slice(0, 4).forEach((id, n) => { v[`move${n}`] = MOVES[id]?.name ?? ""; });
     v.held = kept(HELD) ?? null; v.cosmetic = kept(COSMETIC) ?? null;   // the item slot's, set by itemSlot
@@ -10267,6 +10293,9 @@ function wildDrops(e, battle) {
         const table = entryDrops(e) ?? formInfo(e.typeId, variantOf(e))?.drops, at = { ...e.location, y: e.location.y + 0.5 };
         const held = prop(e, "cobblemon:held");
         if (held) e.dimension.spawnItem(new ItemStack(held, 1), at);
+        // Mega Showdown's dropShardPokemon: a Tera Shard of its primary type now and then (tera.js)
+        const shard = teraShardDrops(formInfo(e.typeId, variantOf(e))?.types?.[0] ?? "normal");
+        if (shard) try { e.dimension.spawnItem(new ItemStack(shard, 1), at); } catch (err) { }
         if (!table) return;
         for (let n = prop(e, DROPS_REROLL) ? 2 : 1; n > 0; n--) {
             for (const [item, , qlo, qhi] of getDrops(table)) {
@@ -12791,7 +12820,7 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
         }
     }
     const battleItem = BATTLE_ITEMS[id], trains = MOCHIS[id] || HYPER_CANDIES[id] || id === FRESH_START || PP_RAISE[id];
-    if (!medicine && !battleItem && candy === undefined && !held && !changer && !evItem && !mint && !evBerry && !stash && !trains && !DYNAMAX_ITEMS.has(id)) return;
+    if (!medicine && !battleItem && candy === undefined && !held && !changer && !evItem && !mint && !evBerry && !stash && !trains && !DYNAMAX_ITEMS.has(id) && !isTeraShard(id)) return;
     if (prop(target, OWNER) !== player.id) return;   // on a wild Pokemon the item does nothing, and its panel opens
     event.cancel = true;
     // StashHandler.interactMob comes first: the item goes into the stash rather than being held
@@ -12845,6 +12874,12 @@ function useItemOn(player, target, id, itemStack) {
     const changer = id === "cobblemon:ability_capsule" || id === "cobblemon:ability_patch";
     const evItem = EV_ITEMS[id], mint = MINTS[id], evBerry = EV_BERRIES[id], mochi = MOCHIS[id], hyper = HYPER_CANDIES[id];
     const name = nicknameOf(target) || POKEMON[target.typeId].name;
+    // Mega Showdown's Tera Shards (tera.js): fifty of a type's change the Pokemon's Tera Type to it
+    if (isTeraShard(id)) {
+        const r = useTeraShard(player, target, id, itemStack);
+        if (r.text) player.sendMessage(r.text);
+        return;
+    }
     // Mega Showdown's Max Soup and Dynamax Candy (dynamax.js): the Gigantamax Factor on or off, the Dynamax Level up one
     if (DYNAMAX_ITEMS.has(id)) {
         const r = useDynamaxItem(target, id);
@@ -12971,7 +13006,7 @@ function usePpItem(player, target, id, medicine) {
 // PartySelectGUI: an item a Pokemon takes, used in the air out of battle, asks which party member it is for, those in
 // their balls (a fainted one for a Revive) included
 const PARTY_ITEMS_USABLE = (id) => !!(MEDICINE[id] || CANDIES[id] !== undefined || EV_ITEMS[id] || MINTS[id] || EV_BERRIES[id] || MOCHIS[id] || HYPER_CANDIES[id] || PP_RAISE[id]
-    || id === FRESH_START || id === "cobblemon:ability_capsule" || id === "cobblemon:ability_patch" || DYNAMAX_ITEMS.has(id));
+    || id === FRESH_START || id === "cobblemon:ability_capsule" || id === "cobblemon:ability_patch" || DYNAMAX_ITEMS.has(id) || isTeraShard(id));
 world.afterEvents.itemUse.subscribe(({ source: player, itemStack }) => {
     const id = itemStack?.typeId;
     if (player?.typeId !== "minecraft:player" || !id || !PARTY_ITEMS_USABLE(id) || battles.has(player.id)) return;
@@ -13271,6 +13306,7 @@ function evolutionEffects(entity, evolution) {
 }
 function evolve(entity, evolution) {
     if (!entity.isValid || evolvingNow.has(entity.id)) return;
+    teraTypeOf(entity, formInfo(entity.typeId, variantOf(entity))?.types);   // the Tera Type it had before stays (tera.js)
     // a level evolution's held item went as it was queued (queueEvolutions), and the item evolutions keep theirs
     // (consumeHeldItem false in every one); the queue empties as it evolves
     setProp(entity, EVO_NOTE, undefined); setProp(entity, EVO_PENDING, undefined);
@@ -13816,6 +13852,7 @@ function ballProxy(player, slot) {
             const n = formed >= 0 ? formed : evolvedVariant(from, slot.rec.v ?? 0, to, slot.rec.k?.[COSMETIC]);
             if (slot.rec.k) delete slot.rec.k[EVO_FORM];
             const ability = evolvedAbility(from, to, slot.rec.k?.["cobblemon:ability"]);
+            (slot.rec.k ??= {})[TERA_TYPE] ??= rollTeraType(formInfo(from, slot.rec.v ?? 0)?.types);   // the Tera Type it had before stays
             slot.rec.t = to; slot.rec.v = Math.max(0, n);
             if (ability) (slot.rec.k ??= {})["cobblemon:ability"] = ability;
             saveParty(playerId);
@@ -14097,6 +14134,7 @@ function showSummary(source, tab = "i", viewer, selected = 0, side = "p") {
         ot: prop(source, "cobblemon:ot") ?? (mine ? player.name : (world.getPlayers().find((p) => p.id === prop(source, OWNER))?.name ?? prop(source, OWNER_NAME) ?? "-")),
         nature: mine ? natureName(effectiveNature(source)) : "-", ability: abilityName(f.ability), desc: ABILITY_DESC[f.ability] ?? "",
         friendship: num(friendshipOf(source)),
+        tera: teraCode(teraTypeOf(source, info.types)),   // Mega Showdown's SummaryMixin
     });
     // the Other page's bars (BarSummarySpeciesFeatureRenderer): friendship and fullness, then the species' own (the
     // blocks travelled only while one of its evolutions asks for them), four at most as on StatWidget's first page
@@ -14761,7 +14799,7 @@ function registerCommands(registry) {
         const player = commandPlayer(origin, players);
         if (!player) return bad("No player");
         if (battles.has(player.id)) return bad("You cannot heal Pokemon while in battle!");   // HealPokemonCommand's pokeheal.in_battle
-        later(() => { for (const m of summaryParty(player)) { setProp(m, FAINTED, undefined); setProp(m, STATUS, undefined); try { m.getComponent(EntityComponentTypes.Health)?.resetToMaxValue(); } catch (e) { } if (m.isProxy) { m.slot.rec.f = false; m.slot.rec.hp = 1; } } saveParty(player.id); player.sendMessage("§aYour Pokemon were healed."); });
+        later(() => { for (const m of summaryParty(player)) { setProp(m, FAINTED, undefined); setProp(m, STATUS, undefined); try { m.getComponent(EntityComponentTypes.Health)?.resetToMaxValue(); } catch (e) { } if (m.isProxy) { m.slot.rec.f = false; m.slot.rec.hp = 1; } } saveParty(player.id); rechargeTeraOrb(player); player.sendMessage("§aYour Pokemon were healed."); });
         return ok("Healed");
     });
     // LevelUp
@@ -17517,6 +17555,10 @@ raid.initRaidDens({ POKEMON, MOVES, BALLS, TMS, TM_SPECIES, MOVESET, prop, setPr
 raid.start();
 initDynamax({ say, itemName, changeForm, realBattle, POKEMON, MOVES, syncHealth, prop, setProp, boost, inflict, confuse, attract, setWeather, setTerrain,
     sideOf, hurt, opponentsOf, livingIn, trap, held, HAZARDS, nicknameOf });
+initTera({ say, prop, setProp, realBattle, memberKey, isZCrystal, canMega, MOVES, stage,
+    formTypes: (e) => formInfo(e.typeId, variantOf(e))?.types });
+// the Tera Pouch (tera.js): using it opens it
+world.afterEvents.itemUse.subscribe(({ source, itemStack }) => { if (source?.typeId === "minecraft:player" && isTeraPouch(itemStack?.typeId)) openTeraPouch(source); });
 initZMoves({ say, MOVES, syncHealth, sideOf, boost, setTerrain, terrainOf,
     clearTerrain: (battle) => { say(battle, `§7${TERRAIN_TEXT[terrainOf(battle)][1]}`); realBattle(battle).terrain = null; } });
 // the item behaviours module's hold on this file's helpers (item_behaviours.js: regional foods, Aprijuice party select)

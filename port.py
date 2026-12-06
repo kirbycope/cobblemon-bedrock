@@ -1418,6 +1418,22 @@ DYNAMAX_SCALE = 4   # MegaShowdownConfig.dynamaxScaleFactor
 # MaxGimmick.startGradualScaling: 60 ticks to grow, and as long to shrink back
 DYNAMAX_EASE = "v.dmax_t = math.clamp((v.dmax_t ?? 0) + (q.property('cobblemon:dynamax') > 0 ? 1 : -1) * q.delta_time / 3, 0, 1);"
 DYNAMAX_CLOUDS_SHOWN = "q.property('cobblemon:dynamax') == 1"   # the msd:dmax aspect, which a Gigantamax form does not get
+# Mega Showdown's Terastallization: cobblemon:tera is the Tera Type a Pokemon has Terastallized into (1 to 19, TERA_TYPES'
+# order; 0 none), which its msd:tera_<type> aspect gives the Tera hat and the crystal look by; cobblemon:tera_play is its
+# play_tera aspect, the three seconds the terastal_transformation crystals stand round it
+TERA_TYPES = ("normal", "fire", "water", "electric", "grass", "ice", "fighting", "poison", "ground", "flying", "psychic", "bug", "rock",
+              "ghost", "dragon", "dark", "steel", "fairy", "stellar")
+TERA_HAT_SHOWN = "q.property('cobblemon:tera') > 0 && !q.property('cobblemon:tera_play')"
+TERA_CRYSTAL_SHOWN = "q.property('cobblemon:tera_play')"
+# the crystal look's colour (each type's TeraTint in Mega Showdown's tera_crystal shaders, read by create_tera_items),
+# 0xRRGGBB in cobblemon:tera_rgb, drawn as a part-way overlay: Bedrock has no shader of a pack's own to tint with
+TERA_TEXTURES = {**{f"tera_hat_{t}": f"textures/entity/tera/{t}_tera_hat" for t in TERA_TYPES}, "tera_crystal": "textures/entity/tera/terastal_crystals"}
+TERA_GEOMETRIES = {**{f"tera_hat_{t}": f"geometry.cobblemon.tera_hat_{t}" for t in TERA_TYPES}, "tera_crystal": "geometry.cobblemon.terastal_transformation"}
+TERA_TINT = ("v.tera_rgb = q.property('cobblemon:tera') > 0 ? q.property('cobblemon:tera_rgb') : -1;"
+             "v.tera_r = v.tera_rgb < 0 ? 1 : math.floor(v.tera_rgb / 65536) / 255;"
+             "v.tera_g = v.tera_rgb < 0 ? 1 : math.mod(math.floor(v.tera_rgb / 256), 256) / 255;"
+             "v.tera_b = v.tera_rgb < 0 ? 1 : math.mod(v.tera_rgb, 256) / 255;"
+             "v.tera_a = v.tera_rgb < 0 ? 0 : 0.45;")
 
 
 def dmax_cloud_height(pokemon, pokemonName):
@@ -1431,6 +1447,20 @@ def dmax_cloud_height(pokemon, pokemonName):
     if head: return round(head["pivot"][1], 3)
     tops = [c["origin"][1] + c["size"][1] for b in bones for c in b.get("cubes", [])]
     return round(max(tops), 3) if tops else 0
+
+
+def tera_hat_place(pokemon, pokemonName):
+    """Where TeraHatsLayer stands the Tera hat, in model pixels: on the base model's head locator, which Cobblemon reads
+    from the bone locator_head (Bulbasaur's sits at the crown, 3 pixels above and 4 before its head bone's pivot), else
+    the head bone's pivot, else the top of the model at its middle. The hat stays there as the head turns: it is a
+    geometry of its own, which no bone of the Pokemon's can carry."""
+    path = f"{modelsBedrock}/{pokemon}/{geometry_for(pokemon, pokemonName)[len('geometry.'):]}.geo.json"
+    if not os.path.exists(path): return (0, 0, 0)
+    with open(path, encoding="utf-8") as file: data = json.load(file)
+    bones = [b for geo in data.get("minecraft:geometry", []) for b in geo.get("bones", [])]
+    head = next((b for name in ("locator_head", "head") for b in bones if b["name"].lower() == name and "pivot" in b), None)
+    if head: return tuple(round(v, 3) for v in head["pivot"])
+    return (0, dmax_cloud_height(pokemon, pokemonName), 0)
 
 
 def dmax_clouds_texture(pokemon):
@@ -1597,12 +1627,13 @@ def create_mega_items():
     # Mega Showdown License 2.1, section 1.3: clear credit and an intact copy of the licence; section 1.4: its own art is
     # CC BY-NC-SA 4.0. Both packs carry it, the art being in the resource pack and the rules in the behavior pack.
     with open(f"{pwd}/java_megashowdown/LICENSE.md", encoding="utf-8") as file: licence = file.read()
-    notice = ("The Mega Evolution, Dynamax and Z-Moves in this add-on (scripts/mega.js, mega_data.js, dynamax.js, dynamax_data.js,\n"
-              "zmoves.js and zmove_data.js, the Mega and Gigantamax forms' models, animations, posers and textures, the Dynamax\n"
-              "clouds, the Mega Stones, the Key Stone, the Mega Bracelets, the Dynamax items, the Power Spot, the Max Mushroom, the\n"
-              "Wishing Star Crystal, the Wishing Weald, the Z-Crystals, the Z-Rings, Blank Z, the Sparkling Stones, the Pedestal,\n"
-              "the Z-Move particles and sound, the archaeological sites and the observatory) is ported from Cobblemon: Mega\n"
-              "Showdown by Yajat\n"
+    notice = ("The Mega Evolution, Dynamax, Z-Moves and Terastallization in this add-on (scripts/mega.js, mega_data.js, dynamax.js,\n"
+              "dynamax_data.js, zmoves.js, zmove_data.js, tera.js and tera_data.js, the Mega and Gigantamax forms' models,\n"
+              "animations, posers and textures, the Dynamax clouds, the Mega Stones, the Key Stone, the Mega Bracelets, the Dynamax\n"
+              "items, the Power Spot, the Max Mushroom, the Wishing Star Crystal, the Wishing Weald, the Z-Crystals, the Z-Rings,\n"
+              "Blank Z, the Sparkling Stones, the Pedestal, the Z-Move particles and sound, the archaeological sites, the\n"
+              "observatory, the Tera Orb, the Omni Ring, the Tera Shards, the Tera Pouches, the Tera hats, the Terastal crystals, the\n"
+              "Tera Type icons and the Terastallization particles and sound) is ported from Cobblemon: Mega Showdown by Yajat\n"
               f"Kaul (https://modrinth.com/mod/cobblemon-mega-showdown, https://github.com/yajatkaul/Mega_Showdown at commit {MSD_COMMIT}).\n"
               "Its models, animations and textures remain the work of their authors and of Mega Showdown, and are used under\n"
               "CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/): never for commercial use, and shared under\n"
@@ -1888,6 +1919,100 @@ def create_zmove_items():
     print(f"Create Z items complete: {sum(1 for c in crystals if c in made)} Z-Crystals, {sum(1 for r in rings if r in made)} Z-Rings, {len(made)} items.")
 
 
+# Mega Showdown's Terastallization phase: the Tera Orb (ten uses, recharged by a full heal), the Omni Ring (every
+# gimmick's item at once), a Tera Shard of each Tera Type (fifty change a Pokemon's), and the Tera Pouches that hold them
+TERA_SHARDS_REQUIRED = 50   # MegaShowdownConfig.teraShardRequired
+TERA_SHARD_DROP_RATE = 10   # MegaShowdownConfig.teraShardDropRate, percent
+STELLAR_SHARD_DROP_RATE = 1   # MegaShowdownConfig.stellarShardDropRate, percent
+TERA_TYPE_RATE = 20   # CobblemonConfig.teraTypeRate: one in this many Pokemon has a Tera Type other than its own types
+
+
+def create_tera_items():
+    """The Tera items with their icons, English names and tooltips (the general items' TOOLTIPS take them), the
+    Terastallization sound and particles (the tera_init effects), the Tera Type icons the Summary shows (SummaryMixin),
+    and scripts/tera_data.js for the battle: the Tera Types, each shard's, the Tera Orb, the Omni Ring, the pouches,
+    each type's crystal colour (its tera_crystal shader's TeraTint) and Mega Showdown's settings and messages."""
+    print("Creating Mega Showdown's Tera items...")
+    with open(f"{msdItems}/lang/en_us.json", encoding="utf-8") as file: names = json.load(file)
+    pouches = sorted(os.path.basename(p)[:-len(".png")] for p in glob.glob(f"{msdItems}/textures/item/tera_pouch_*.png"))
+    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
+    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
+    os.makedirs(f"{itemsBedrock}/mega_showdown", exist_ok=True)
+    made = []
+    for name, stack in [(f"{t}_tera_shard", 64) for t in TERA_TYPES] + [("tera_orb", 1), ("omni_ring", 1)] + [(p, 1) for p in pouches]:
+        icon = f"{msdItems}/textures/item/{name}.png"
+        if not os.path.exists(icon) or f"item.mega_showdown.{name}" not in names: continue
+        key = f"mega_showdown_{name}"
+        image = Image.open(icon).convert("RGBA")
+        if image.height > image.width: image = image.crop((0, 0, image.width, image.width))   # the Stellar shard's first frame: an item icon does not animate
+        image.save(f"{texturesItemsBedrock}/{key}.png")
+        itemTextureData["texture_data"][key] = {"textures": [f"textures/items/{key}"]}
+        components = {"minecraft:icon": key, "minecraft:display_name": {"value": f"item.mega_showdown:{name}.name"}, "minecraft:max_stack_size": stack}
+        # TeraOrb: durability 100, ten Terastallizations at 10 each (its damage shows as the bar)
+        if name == "tera_orb": components["minecraft:durability"] = {"max_durability": 100}
+        # a shard used in the air picks a party member (MSDPokemonSelectingItem) and a pouch opens: Bedrock reports a use
+        # in the air only for an item with a use (add_party_select_use)
+        if name.endswith("_tera_shard") or name.startswith("tera_pouch_"):
+            components.update({"minecraft:use_modifiers": {"use_duration": 0.05, "movement_modifier": 1.0}, "minecraft:use_animation": "none"})
+        with open(f"{itemsBedrock}/mega_showdown/{name}.json", "w", encoding="utf-8") as file:
+            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                "description": {"identifier": f"mega_showdown:{name}", "menu_category": {"category": "equipment"}},
+                "components": components}}, indent=2))
+        made.append(name)
+    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
+    with open(f"{textsBedrock}/en_US.lang", "a", encoding="utf-8") as file:
+        for name in made: file.write(f"item.mega_showdown:{name}.name={names[f'item.mega_showdown.{name}']}" + chr(10))
+    # MegaShowdownSounds.TERASTALLIZATION, at the tera_init effects' volume
+    os.makedirs(f"{soundsBedrock}/mega_showdown", exist_ok=True)
+    shutil.copyfile(f"{msdItems}/sounds/terastallization.ogg", f"{soundsBedrock}/mega_showdown/terastallization.ogg")
+    with open(f"{soundsBedrock}/sound_definitions.json", encoding="utf-8") as file: sounds = json.load(file)
+    sounds["sound_definitions"]["mega_showdown.terastallization"] = {"category": "neutral", "sounds": [{"name": "sounds/mega_showdown/terastallization", "volume": 0.4}]}
+    with open(f"{soundsBedrock}/sound_definitions.json", "w") as file: file.write(json.dumps(sounds, indent=4))
+    # the tera_init effects' particles (cobblemon:tera_event_<type>, which fire the build-up and the type's dust)
+    msd_particles, msd_textures = f"{msdResources}/assets/cobblemon/bedrock/particles/tera", f"{msdResources}/assets/cobblemon/textures/particle"
+    for path in sorted(glob.glob(f"{msd_particles}/*.particle.json")):
+        with open(path, encoding="utf-8") as file: data = bedrock_particle(json.load(file), [msd_textures])
+        if data is None: continue
+        texture = data["particle_effect"]["description"]["basic_render_parameters"].get("texture", "")
+        own = f"{msd_textures}/{texture[len('textures/particles/'):]}.png"
+        if texture.startswith("textures/particles/") and os.path.exists(own):
+            os.makedirs(os.path.dirname(f"{particleTexturesBedrock}/{texture[len('textures/particles/'):]}.png"), exist_ok=True)
+            shutil.copyfile(own, f"{particleTexturesBedrock}/{texture[len('textures/particles/'):]}.png")
+        particle_ids[data["particle_effect"]["description"]["identifier"]] = os.path.basename(path)
+        with open(f"{particlesBedrock}/{os.path.basename(path)}", "w", encoding="utf-8") as file: file.write(json.dumps(data, indent="\t"))
+    # SummaryMixin's Tera Type icon, one a type, named by its place in TERA_TYPES (the Summary's three-byte "tera" field)
+    summary = f"{resourcePack}/textures/ui/cobblemon/summary"
+    os.makedirs(summary, exist_ok=True)
+    for n, t in enumerate(TERA_TYPES):
+        Image.open(f"{msdItems}/textures/gui/summary/tera_types/{t}.png").convert("RGBA").save(f"{summary}/tera_x{n:02d}.png")
+    Image.new("RGBA", (1, 1), (0, 0, 0, 0)).save(f"{summary}/tera_x--.png")
+    # each type's crystal colour, from its shader's TeraTint
+    shaders = glob.glob(f"{msdResources}/assets/*/shaders/core")[0]
+    tint = {}
+    for t in TERA_TYPES:
+        with open(f"{shaders}/tera_crystal_{t}.fsh", encoding="utf-8") as file:
+            r, g, b = [float(v.rstrip("f")) for v in re.search(r"TeraTint = vec4\(([^,]+),\s*([^,]+),\s*([^,]+),", file.read()).groups()]
+        tint[t] = (round(r * 255) << 16) | (round(g * 255) << 8) | round(b * 255)
+    messages = {k.split(".", 2)[2]: names[k] for k in ("message.mega_showdown.tera_requirements", "message.mega_showdown.same_tera")}
+    with open(f"{cobblemon}/lang/en_us.json", encoding="utf-8") as file: messages["terastallize"] = json.load(file)["cobblemon.battle.terastallize"]
+    shards = {f"mega_showdown:{t}_tera_shard": t for t in TERA_TYPES if f"{t}_tera_shard" in made}
+    with open(f"{scriptsBedrock}/tera_data.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// generated by port.py from Mega Showdown (Yajat Kaul) and Cobblemon: the Tera Types (cobblemon:tera numbers them from\n"
+                   "// 1), each Tera Shard's type, the Tera Orb, the Omni Ring, the Tera Pouches (TeraShardSlots' order), each type's\n"
+                   "// crystal colour (0xRRGGBB, its tera_crystal shader's TeraTint), Mega Showdown's settings and the messages\n")
+        file.write("export const TERA_TYPES = " + json.dumps(list(TERA_TYPES)) + ";\n")
+        file.write("export const TERA_SHARDS = " + json.dumps(shards) + ";\n")
+        file.write("export const TERA_ORB = " + json.dumps("mega_showdown:tera_orb" if "tera_orb" in made else None) + ";\n")
+        file.write("export const OMNI_RINGS = " + json.dumps(["mega_showdown:omni_ring"] if "omni_ring" in made else []) + ";\n")
+        file.write("export const TERA_POUCHES = " + json.dumps([f"mega_showdown:{p}" for p in pouches if p in made]) + ";\n")
+        file.write("export const POUCH_SLOTS = " + json.dumps(["bug", "fighting", "fairy", "electric", "dragon", "dark", "water", "flying", "fire", "ghost",
+                                                                "grass", "ground", "ice", "normal", "poison", "psychic", "rock", "steel", "stellar"]) + ";\n")
+        file.write("export const TERA_TINT = " + json.dumps(tint) + ";\n")
+        file.write(f"export const SHARDS_REQUIRED = {TERA_SHARDS_REQUIRED}, SHARD_DROP_RATE = {TERA_SHARD_DROP_RATE}, STELLAR_DROP_RATE = {STELLAR_SHARD_DROP_RATE}, TERA_TYPE_RATE = {TERA_TYPE_RATE};\n")
+        file.write("export const TERA_TEXT = " + json.dumps(messages, ensure_ascii=False) + ";\n")
+    print(f"Create Tera items complete: {len(shards)} shards, {len(made)} items.")
+
+
 def java_block_geometry(model_ref, gid):
     """A Java block model's elements as Bedrock block geometry gid, with its material instances."""
     cubes, instances = java_model_cubes(java_model(model_ref))
@@ -2162,6 +2287,96 @@ def create_dynamax_clouds():
     print("Dynamax clouds written.")
 
 
+def glow_image(image):
+    """An image for entity_emissive_alpha_one_sided, glowing all over: texels under Java's 0.1 alpha cut all 0, which that
+    material discards, and the rest alpha 0, which it draws full bright."""
+    pixels = numpy.asarray(image.convert("RGBA")).copy()
+    clear = pixels[..., 3] < 26
+    pixels[..., 3] = 0; pixels[clear] = 0
+    return Image.fromarray(pixels, "RGBA")
+
+
+def create_tera_visuals():
+    """TeraHatsLayer and the terastal_transformation crystals (PokemonRendererMixin): the Tera hat of the Pokemon's Tera
+    Type on its head while it is Terastallized (cobblemon:tera), and the crystals that close round it for the three
+    seconds of play_tera (cobblemon:tera_play), each one geometry every Pokemon's client entity lists and draws in a
+    render controller of its own. Both are drawn through Mega Showdown's tera_crystal shader, which takes no light, so
+    the hats glow here; the crystals are drawn translucent instead, as their glass layer needs; a layer of a hat (the
+    Electric bulb, the Stellar crystals) is drawn into its texture."""
+    generic = f"{msdResources}/assets/cobblemon/bedrock/generic"
+    textures = f"{msdResources}/assets/cobblemon/textures"
+    os.makedirs(f"{texturesEntityBedrock}/tera", exist_ok=True)
+    with open(f"{generic}/variations/tera_hat.json", encoding="utf-8") as file: variations = json.load(file)["variations"]
+    layers = {v["aspects"][0][len("msd:tera_"):]: v.get("layers", []) for v in variations if v.get("aspects")}
+    def isolate(g, root):
+        """Every geometry a client entity lists shares its bone names with the Pokemon's animations and its locators with
+        the Pokemon's models, and Bedrock builds armor_offset.default_neck from a bone named body (the Stellar hat has
+        one): so each bone and locator of a hat or the crystals takes a tera_ prefix, under a root bone of its own."""
+        for bone in g["bones"]:
+            bone["name"] = f"tera_{bone['name']}"
+            bone["parent"] = f"tera_{bone['parent']}" if bone.get("parent") else root
+            if bone.get("locators"): bone["locators"] = {f"tera_{k}": v for k, v in bone["locators"].items()}
+        g["bones"].insert(0, {"name": root, "pivot": [0, 0, 0]})
+    def isolated(animation):
+        # the transformation's one particle keyframe names cobblemon:tera_buildup, which Mega Showdown does not ship
+        animation = {k: v for k, v in animation.items() if k != "particle_effects"}
+        animation["bones"] = {f"tera_{k}": v for k, v in animation.get("bones", {}).items()}
+        return animation
+    # each hat under a root bone of its own, tera_hat, which the place animation stands on the head
+    for t in TERA_TYPES:
+        with open(f"{generic}/models/{t}_tera_hat.geo.json", encoding="utf-8") as file: geo = json.load(file)
+        g = geo["minecraft:geometry"][0]
+        g["description"]["identifier"] = f"geometry.cobblemon.tera_hat_{t}"
+        isolate(g, "tera_hat")
+        with open(f"{modelsBedrock}/tera_hat_{t}.geo.json", "w", encoding="utf-8") as file: file.write(json.dumps(geo, indent=1))
+        image = Image.open(f"{textures}/tera_hat/{t}_tera_hat.png").convert("RGBA")
+        for layer in layers.get(t, []):
+            top = Image.open(f"{textures}/{layer['texture'].split(':', 1)[1].split('textures/', 1)[1]}").convert("RGBA")
+            if layer["texture"] == f"cobblemon:textures/tera_hat/{t}_tera_hat.png": continue   # the Stellar hat's own glow, which all of them have
+            if top.size != image.size: top = top.resize(image.size, Image.NEAREST)
+            image.alpha_composite(top)
+        glow_image(image).save(f"{texturesEntityBedrock}/tera/{t}_tera_hat.png")
+    with open(f"{generic}/models/terastal_transformation.geo.json", encoding="utf-8") as file: geo = json.load(file)
+    g = geo["minecraft:geometry"][0]
+    g["description"]["identifier"] = "geometry.cobblemon.terastal_transformation"
+    isolate(g, "tera_crystal")
+    with open(f"{modelsBedrock}/terastal_transformation.geo.json", "w", encoding="utf-8") as file: file.write(json.dumps(geo, indent=1))
+    crystals = Image.open(f"{textures}/terastal_transformation/terastal_crystals.png").convert("RGBA")
+    crystals.alpha_composite(Image.open(f"{textures}/terastal_transformation/terastal_crystals_traslucent.png").convert("RGBA"))
+    # kept translucent and drawn through entity_alphablend, not made to glow: the traslucent layer is the glass round the
+    # crystals, which an emissive (alpha-tested) material would fill in as a solid block
+    crystals.save(f"{texturesEntityBedrock}/tera/terastal_crystals.png")
+    # the hat's idle (the Stellar crown's turning crystal) and its place on the head; the transformation's own clip, the
+    # crystals stood at the root half again as large (renderTeraCrystals' 1.5 scale and 0.08 nudge), played from its start
+    # each time the crystals show (an animation controller, whose state entry starts it over)
+    with open(f"{generic}/animations/tera_hat.animation.json", encoding="utf-8") as file: hat_anim = json.load(file)["animations"]["animation.tera_hat.idle"]
+    with open(f"{generic}/animations/terastal_transformation.animation.json", encoding="utf-8") as file:
+        transform = json.load(file)["animations"]["animation.terastal_transformation.transform"]
+    hat_anim, transform = isolated(hat_anim), isolated(transform)
+    animations = {"animation.cobblemon.tera_hat.idle": hat_anim,
+                  # Bedrock's animation x runs opposite to a geometry pivot's
+                  "animation.cobblemon.tera_hat.place": {"loop": True, "bones": {"tera_hat": {"position": ["-v.tera_hat_x", "v.tera_hat_y", "v.tera_hat_z"]}}},
+                  "animation.cobblemon.tera_crystal.place": {"loop": True, "bones": {"tera_crystal": {"position": [-1.28, 0, 0], "scale": 1.5}}},
+                  "animation.cobblemon.terastal_transformation.transform": {**transform, "loop": "hold_on_last_frame"}}
+    with open(f"{animationsBedrock}/tera.animation.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.8.0", "animations": animations}, indent=1))
+    with open(f"{animationControllersBedrock}/tera.animation_controllers.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.10.0", "animation_controllers": {"controller.animation.cobblemon.tera_crystal": {
+            "initial_state": "default",
+            "states": {"default": {"transitions": [{"play": TERA_CRYSTAL_SHOWN}]},
+                       "play": {"animations": ["tera_crystal_place", "tera_crystal_transform"], "transitions": [{"default": f"!{TERA_CRYSTAL_SHOWN}"}]}}}}}, indent=2))
+    hats = [f"Geometry.tera_hat_{t}" for t in TERA_TYPES]
+    with open(f"{renderControllersBedrock}/tera.render_controllers.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.10.0", "render_controllers": {
+            "controller.render.cobblemon_tera_hat": {
+                "arrays": {"geometries": {"Array.tera_hats": hats}, "textures": {"Array.tera_hat_skins": [f"Texture.tera_hat_{t}" for t in TERA_TYPES]}},
+                "geometry": "Array.tera_hats[math.max(0, q.property('cobblemon:tera') - 1)]", "materials": [{"*": "Material.emissive"}],
+                "textures": ["Array.tera_hat_skins[math.max(0, q.property('cobblemon:tera') - 1)]"]},
+            "controller.render.cobblemon_tera_crystal": {
+                "geometry": "Geometry.tera_crystal", "materials": [{"*": "Material.translucent"}], "textures": ["Texture.tera_crystal"]}}}, indent=2))
+    print("Tera hats and crystals written.")
+
+
 VARIANT_FORMS = ("alolan", "galarian", "hisuian", "paldean")
 VARIANT_ASPECTS = {"shiny", "female", *VARIANT_FORMS}
 SHINY_ODDS = 8192   # CobblemonConfig.shinyRate
@@ -2361,8 +2576,12 @@ def render_controller_names(pokemon, pokemonName):
 
 # PokemonRenderer.renderTransition: a Pokemon beamed into a ball turns red as it shrinks (recallBeamColour), and an
 # evolving one glows white for the evolution animation's q.evo_glow_time (v.evo_glow, add_evolution_animation)
-RED_OVERLAY = {"r": 1.0, "g": "q.property('cobblemon:red') > 0 ? 0.1 : 1.0", "b": "q.property('cobblemon:red') > 0 ? 0.1 : 1.0",
-               "a": "math.max(q.property('cobblemon:red'), v.evo_glow ?? 0)"}
+# and a Terastallized one takes its Tera Type's colour (TERA_TINT), under the red and the glow
+_TERA_ONLY = "(q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0)"
+RED_OVERLAY = {"r": f"{_TERA_ONLY} ? (v.tera_r ?? 1.0) : 1.0",
+               "g": f"q.property('cobblemon:red') > 0 ? 0.1 : ({_TERA_ONLY} ? (v.tera_g ?? 1.0) : 1.0)",
+               "b": f"q.property('cobblemon:red') > 0 ? 0.1 : ({_TERA_ONLY} ? (v.tera_b ?? 1.0) : 1.0)",
+               "a": "math.max(math.max(q.property('cobblemon:red'), v.evo_glow ?? 0), v.tera_a ?? 0)"}
 
 
 def create_render_controllers():
@@ -3790,6 +4009,15 @@ def create_client_entities():
         scripts.setdefault("pre_animation", []).append(DYNAMAX_EASE)
         scripts["animate"] = list(scripts.get("animate", animate)) + [{"dmax_clouds_place": DYNAMAX_CLOUDS_SHOWN}, {"dmax_clouds_idle": DYNAMAX_CLOUDS_SHOWN}]
         animations.update({"dmax_clouds_place": "animation.cobblemon.dmax_clouds.place", "dmax_clouds_idle": "animation.cobblemon.dmax_clouds.idle"})
+        # and Terastallization (scripts/tera.js): the crystal colour over the whole Pokemon (TERA_TINT, RED_OVERLAY), the
+        # Tera hat on its head (v.tera_hat_*), and for the first three seconds the terastal_transformation crystals
+        hx, hy, hz = tera_hat_place(pokemon, pokemonName)
+        scripts["initialize"].append(f"v.tera_hat_x = {hx}; v.tera_hat_y = {hy}; v.tera_hat_z = {hz};")
+        scripts["pre_animation"].append(TERA_TINT)
+        scripts["animate"] += [{"tera_hat_place": TERA_HAT_SHOWN}, {"tera_hat_idle": TERA_HAT_SHOWN}, "tera_crystal"]
+        animations.update({"tera_hat_place": "animation.cobblemon.tera_hat.place", "tera_hat_idle": "animation.cobblemon.tera_hat.idle",
+                           "tera_crystal": "controller.animation.cobblemon.tera_crystal", "tera_crystal_place": "animation.cobblemon.tera_crystal.place",
+                           "tera_crystal_transform": "animation.cobblemon.terastal_transformation.transform"})
         entity = {
             "format_version": "1.10.0",
             "minecraft:client_entity": {
@@ -3800,11 +4028,13 @@ def create_client_entities():
                         "emissive": "entity_emissive_alpha_one_sided",
                         "translucent": "entity_alphablend"
                     },
-                    "textures": {**variant_textures(pokemon), "dmax_clouds": dmax_clouds_texture(pokemon)},
-                    "geometry": {**variant_geometries(pokemon), "dmax_clouds": "geometry.cobblemon.dmax_clouds"},
+                    "textures": {**variant_textures(pokemon), "dmax_clouds": dmax_clouds_texture(pokemon), **TERA_TEXTURES},
+                    "geometry": {**variant_geometries(pokemon), "dmax_clouds": "geometry.cobblemon.dmax_clouds", **TERA_GEOMETRIES},
                     "scripts": {**scripts, "scale": f"q.property('cobblemon:size') * q.property('cobblemon:intrinsic') * (1 + {DYNAMAX_SCALE - 1} * v.dmax_t)"},
                     "animations": animations,
-                    "render_controllers": render_controller_names(pokemon, pokemonName) + [{"controller.render.cobblemon_dmax_clouds": DYNAMAX_CLOUDS_SHOWN}],
+                    "render_controllers": render_controller_names(pokemon, pokemonName) + [{"controller.render.cobblemon_dmax_clouds": DYNAMAX_CLOUDS_SHOWN},
+                                                                                            {"controller.render.cobblemon_tera_hat": TERA_HAT_SHOWN},
+                                                                                            {"controller.render.cobblemon_tera_crystal": TERA_CRYSTAL_SHOWN}],
                     "spawn_egg": {"texture": f"{pokemon}_spawn_egg"}
                 }
             }
@@ -4030,6 +4260,10 @@ def create_behavior_entities():
                                    "cobblemon:intrinsic": {"type": "float", "range": [0.5, 2.0], "default": 1.0, "client_sync": True},
                                    # Mega Showdown's Dynamax: 1 Dynamaxed, 2 Gigantamaxed (scripts/dynamax.js)
                                    "cobblemon:dynamax": {"type": "int", "range": [0, 2], "default": 0, "client_sync": True},
+                                   # Mega Showdown's Terastallization: the Tera Type, its crystal colour and the transformation (scripts/tera.js)
+                                   "cobblemon:tera": {"type": "int", "range": [0, 19], "default": 0, "client_sync": True},
+                                   "cobblemon:tera_rgb": {"type": "int", "range": [0, 16777215], "default": 0, "client_sync": True},
+                                   "cobblemon:tera_play": {"type": "bool", "default": False, "client_sync": True},
                                    "cobblemon:red": {"type": "float", "range": [0.0, 1.0], "default": 0.0, "client_sync": True},
                                    # Pokemon.isAlpha, for the alpha eyes' glow (create_alpha_eyes)
                                    "cobblemon:alpha": {"type": "bool", "default": False, "client_sync": True},
@@ -14637,7 +14871,9 @@ def create_recipes():
             if renamed not in ("air", "water", "lava"): return f"minecraft:{renamed}"
         return item_id
     def ingredient(entry):
-        if isinstance(entry, list): entry = entry[0] if entry else {}
+        # a list is alternatives (the Omni Ring takes a bracelet tag or the Key Stone); Bedrock's key takes one, so the
+        # first the pack has
+        if isinstance(entry, list): return next((i for i in map(ingredient, entry) if i), None)
         if isinstance(entry, str): entry = {"tag": entry[1:]} if entry.startswith("#") else {"item": entry}
         if "tag" in entry:
             if entry["tag"] in BEDROCK_TAGS: return {"tag": entry["tag"]}
@@ -14654,7 +14890,10 @@ def create_recipes():
                                                   # the Z-Moves phase's: the crystals (from Blank Z, a type's gem round it; a signature one from a
                                                   # type's crystal), the Z-Rings and the Pedestal
                                                   + sorted(glob.glob(f"{msd_recipes}/z_crystals/*.json")) + sorted(glob.glob(f"{msd_recipes}/z_crystals/unique/*.json"))
-                                                  + sorted(glob.glob(f"{msd_recipes}/z_rings/*.json")) + [f"{msd_recipes}/blocks/pedestal.json"]]
+                                                  + sorted(glob.glob(f"{msd_recipes}/z_rings/*.json")) + [f"{msd_recipes}/blocks/pedestal.json"]
+                                                  # the Terastallization phase's: the Tera Orb, the Omni Ring, the pouches and the shards cut from gems
+                                                  + [f"{msd_recipes}/tera_orb.json", f"{msd_recipes}/omni_ring.json"] + sorted(glob.glob(f"{msd_recipes}/tera_pouches/*.json"))
+                                                  + sorted(glob.glob(f"{msd_recipes}/stonecutter/*_tera_shard.json"))]
     for path, namespace in sources:
         name = os.path.basename(path)[:-len(".json")]
         if namespace != "cobblemon": name = f"mega_showdown_{name}"
@@ -15079,7 +15318,7 @@ def create_general_items():
         # Mega Showdown's ToolTipItem lines, its "tooltip.mega_showdown.<item>.tooltip" key
         with open(f"{msdItems}/lang/en_us.json", encoding="utf-8") as msd: msd_lang = json.load(msd)
         for item in sorted(i for i in defined if i.startswith("mega_showdown:")):
-            text = msd_lang.get(f"tooltip.mega_showdown.{item.split(':', 1)[1]}.tooltip")
+            text = msd_lang.get(f"tooltip.mega_showdown.{re.sub(r'^tera_pouch_.*', 'tera_pouch', item.split(':', 1)[1])}.tooltip")   # one for every pouch
             if text and item not in tooltips: tooltips[item] = textwrap.wrap(re.sub(r"^§7", "", text), 46)[:20]   # the lore is gray already
         # SmithingTemplateItem's lines on the Poke Rod template (CobblemonItems.POKEROD_SMITHING_TEMPLATE): the upgrade's
         # name, what it applies to and its ingredients, the values in blue as Minecraft shows them
@@ -16397,7 +16636,7 @@ SUMMARY_LAYOUT = [("tab", 1), ("size", 1), ("level", 6), ("name", 16), ("gender"
     + [("desc", 120), ("evolve", 6), ("portrait", 5), ("side", 1)]     + [(f"e{n}{k}", w) for n in range(3) for k, w in (("slot", 1), ("name", 12), ("type1", 3), ("type2", 3), ("icon", 5))]     + [("ksel", 3), ("ktitle", 48), ("kdesc", 120)] + [(f"k{i}", 3) for i in range(30)] \
     + [("stab", 1), ("hex", 7)] + [(f"ln{i}", 12) for i in range(6)] + [(f"lv{i}", 12) for i in range(6)] + [(f"hm{i}", 1) for i in range(6)] \
     + [(f"b{n}{k}", w) for n in range(4) for k, w in (("un", 2), ("val", 6), ("bar", 4), ("ov", 3), ("pct", 8))] \
-    + [("rtabs", 1), ("rsty", 1), ("pent", 6), ("rico", 2)] + [(f"rv{i}", 6) for i in range(5)] + [("shiny", 1), ("ilabel", 13), ("item", 0)]
+    + [("rtabs", 1), ("rsty", 1), ("pent", 6), ("rico", 2)] + [(f"rv{i}", 6) for i in range(5)] + [("shiny", 1), ("tera", 3), ("ilabel", 13), ("item", 0)]
 SWAP_SLOTS = 20   # MoveSwapScreen's list: the moves it can relearn, and Forget
 STAT_ROWS = [("hp", "HP"), ("atk", "Attack"), ("def", "Defence"), ("spa", "Sp. Atk"), ("spd", "Sp. Def"), ("spe", "Speed")]
 
@@ -17274,6 +17513,8 @@ def create_summary_ui():
             picture("gender", field("gender"), (69, 15), (5, 7), prefix="g"),
             picture("status", field("status"), (34, 4), (39, 7), prefix="st"),
             picture("shiny", field("shiny"), (62.5, 33.5), (8, 8), 5, prefix="shiny_"),   # Summary's shiny icon
+            # Mega Showdown's SummaryMixin: the Tera Type's icon, 32 by 30 at half scale at 58, 84
+            picture("tera", field("tera"), (58, 84), (16, 15), 5, prefix="tera_"),
             image("types_bg", "type_spacer_double", (5.5, 126), (67, 12)),
             picture("type1", field("type1"), (21, 123), (18, 18), 5), picture("type2", field("type2"), (39, 123), (18, 18), 5),
             {"item_icon": {"type": "image", "offset": [3, 104], "size": [16, 16], "layer": 4, "anchor_from": "top_left", "anchor_to": "top_left",
@@ -17307,7 +17548,7 @@ PC_LAYOUT = [("level", 6), ("name", 16), ("gender", 1), ("ball", 3), ("type1", 3
     + [(f"s{n}", 1) for n in range(36)] + [(f"q{n}", 1) for n in range(30)] \
     + [("count", 9)] + [(f"r{n}{k}", w) for n in range(4) for k, w in (("icon", 5), ("level", 7), ("name", 12), ("gender", 1), ("slot", 1), ("move", 1))] \
     + [("wall", 3), ("wmode", 1), ("opts", 1)] + [(f"mark{i}", 1) for i in range(6)] \
-    + [("page", 1)] + [(f"sv{i}", 6) for i in range(6)] + [("filter", 30), ("rel", 1), ("shiny", 1), ("status", 3), ("ilabel", 13)] \
+    + [("page", 1)] + [(f"sv{i}", 6) for i in range(6)] + [("filter", 30), ("rel", 1), ("shiny", 1), ("status", 3), ("tera", 3), ("ilabel", 13)] \
     + [("focus", 2)] + [("item", 0)]
 # the buttons a reopened PC puts the focus back on when they were the last pressed (PC_FOCUS_RETURN): the 36 slots and the
 # box arrows, which a controller presses one after another; field "focus" names the one, two digits, or "--"
@@ -17470,6 +17711,8 @@ def create_pc_ui():
                 # PCGUI's shiny icon (62.5, 28.5 at half scale) and the chosen Pokemon's status bar (battle_status at 34, 1)
                 picture("shiny", "summary/shiny_", field("shiny"), (62.5, 28.5), (8, 8), 5),
                 picture("status", "summary/st", field("status"), (34, 1), (39, 7), 5),
+                # Mega Showdown's PCGUIMixin: the Tera Type's icon at 48.5, 57 from a Summary-sized box centred where the PC is
+                picture("tera", "summary/tera_", field("tera"), (57.5, 79), (16, 15), 5),
                 image("types_bg", "pc/type_spacer_double", (9, 118.5), (63, 6)),
                 picture("type1", "summary/", field("type1"), (22.5, 112), (18, 18), 5), picture("type2", "summary/", field("type2"), (40.5, 112), (18, 18), 5),
                 {"item_icon": {"type": "image", "offset": [3, 98], "size": [16, 16], "layer": 4, "anchor_from": "top_left", "anchor_to": "top_left",
@@ -19696,7 +19939,7 @@ MOVE_CATEGORY_CODES = ["p", "s", "x"]
 
 # Mega Showdown's battle gimmicks, in ShowdownMoveset.getGimmicks's order (BattleGimmickButton), and the places a
 # button can take on the move screen, left to right
-GIMMICKS = ("mega", "zmove", "max")
+GIMMICKS = ("mega", "zmove", "terastal", "max")
 GIMMICK_PLACES = ("gimmick", "gimmick2", "gimmick3")
 
 def create_battle_ui():
@@ -21537,6 +21780,7 @@ def main():
     create_mega_items()   # before the general items, whose held list takes the Mega Stones
     create_dynamax_items()   # after create_sounds, whose definitions it adds to
     create_zmove_items()   # the same
+    create_tera_items()   # the same
     general_items = create_general_items()
     create_aprijuice_qualities()
     create_revival_herb()   # after the items, whose Revival Herb it makes plantable
@@ -21602,6 +21846,7 @@ def main():
     create_wishing_weald()   # after create_structures numbers the chests' loot tables
     create_z_sites()   # after create_pedestal, whose block the observatory places, and create_structures, which fills the converter's block list
     create_dynamax_clouds()
+    create_tera_visuals()
     create_pokecenters()   # after the blocks it places and the entity folders
     create_villager_gathering()
     create_loot_injections()

@@ -6,11 +6,12 @@
 // look, types, stats and ability, keeps its HP, and stays Mega until the battle ends, switched out or not.
 // main.js hands over what this needs (initMega) and shows the Mega button (BattleGimmickButton) while canMega holds.
 import { MEGA_STONES, MEGA_BRACELETS } from "./mega_data.js";
+import { OMNI_RINGS } from "./tera_data.js";
 import { VARIANT_LOOKS } from "./variants.js";
 
 let D = null;   // main.js's functions and constants
 export function initMega(deps) { D = deps; }
-const BRACELETS = new Set(MEGA_BRACELETS);
+const BRACELETS = new Set([...MEGA_BRACELETS, ...OMNI_RINGS]);   // the Omni Ring counts for every gimmick (GimmickTurnCheck)
 export const MEGA_FORMS = new Set(["mega", "mega_x", "mega_y", "mega_z"]);
 const RAYQUAZA = "cobblemon:p0384_rayquaza";
 

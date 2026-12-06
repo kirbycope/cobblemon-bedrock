@@ -5,6 +5,7 @@
 // arguments and aliases main.js's registerCommands lacked. main.js hands the functions it needs in an api object, so
 // this module holds no copy of its data.
 import { world, system, CustomCommandParamType } from "@minecraft/server";
+import { TERA_TYPES } from "./tera_data.js";
 
 // CobblemonGameRules: the rule, its Cobblemon default and what it gates here. mobTargetInBattle is not among them: a
 // script cannot tell Bedrock's own mobs to leave a battling player alone (TargetingConditionsMixin has no counterpart)
@@ -145,6 +146,8 @@ function statBag(given, base, perfect = 0) {
 function statusValue(id) { return id ? JSON.stringify({ s: id, left: 300 }) : undefined; }
 const moveList = (props, { MOVES }) => props.moves?.filter((id) => MOVES[id]).slice(0, 4);
 
+// TeraTypeProperty: tera_type=<type> (or tera=), any of the eighteen or stellar
+const teraOf = (props) => { const t = String(props.tera_type ?? props.tera ?? "").toLowerCase(); return TERA_TYPES.includes(t) ? t : null; };
 // the extra properties onto a new record (recordFor): its kept keys and its moves
 export function extraRecord(rec, props, api) {
     const { POKEMON, STAT_KEYS } = api, info = POKEMON[rec.t], k = rec.k;
@@ -159,6 +162,7 @@ export function extraRecord(rec, props, api) {
     if (props.tradeable === false) k["cobblemon:tradeable"] = false;
     if (props.uncatchable) k["cobblemon:uncatchable"] = true;
     if (props.label) k["cobblemon:labels"] = JSON.stringify([props.label]);
+    if (teraOf(props)) k["cobblemon:tera_type"] = teraOf(props);
     if (props.ivs || props.min_perfect_ivs) k["cobblemon:ivs"] = JSON.stringify(statBag(props.ivs, Object.fromEntries(STAT_KEYS.map((s) => [s, Math.floor(Math.random() * 32)])), props.min_perfect_ivs));
     if (props.evs) k["cobblemon:evs"] = JSON.stringify(statBag(props.evs, Object.fromEntries(STAT_KEYS.map((s) => [s, 0]))));
     const moves = moveList(props, api);
@@ -180,6 +184,7 @@ export function extraEntity(e, props, api) {
     if (props.uncatchable) setProp(e, "cobblemon:uncatchable", true);
     if (props.label) setProp(e, "cobblemon:labels", JSON.stringify([props.label]));
     if (props.held_item_visible === false) setProp(e, "cobblemon:held_hidden", true);
+    if (teraOf(props)) setProp(e, "cobblemon:tera_type", teraOf(props));
     if (props.ivs || props.min_perfect_ivs) {
         let base = {}; try { base = JSON.parse(prop(e, "cobblemon:ivs") ?? "{}"); } catch (err) { }
         setProp(e, "cobblemon:ivs", JSON.stringify(statBag(props.ivs, Object.fromEntries(STAT_KEYS.map((s) => [s, base[s] ?? Math.floor(Math.random() * 32)])), props.min_perfect_ivs)));

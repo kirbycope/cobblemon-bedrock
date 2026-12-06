@@ -1,0 +1,75 @@
+{
+  "format_version": "1.10.0",
+  "render_controllers": {
+    "controller.render.cobblemon_tera_hat": {
+      "arrays": {
+        "geometries": {
+          "Array.tera_hats": [
+            "Geometry.tera_hat_normal",
+            "Geometry.tera_hat_fire",
+            "Geometry.tera_hat_water",
+            "Geometry.tera_hat_electric",
+            "Geometry.tera_hat_grass",
+            "Geometry.tera_hat_ice",
+            "Geometry.tera_hat_fighting",
+            "Geometry.tera_hat_poison",
+            "Geometry.tera_hat_ground",
+            "Geometry.tera_hat_flying",
+            "Geometry.tera_hat_psychic",
+            "Geometry.tera_hat_bug",
+            "Geometry.tera_hat_rock",
+            "Geometry.tera_hat_ghost",
+            "Geometry.tera_hat_dragon",
+            "Geometry.tera_hat_dark",
+            "Geometry.tera_hat_steel",
+            "Geometry.tera_hat_fairy",
+            "Geometry.tera_hat_stellar"
+          ]
+        },
+        "textures": {
+          "Array.tera_hat_skins": [
+            "Texture.tera_hat_normal",
+            "Texture.tera_hat_fire",
+            "Texture.tera_hat_water",
+            "Texture.tera_hat_electric",
+            "Texture.tera_hat_grass",
+            "Texture.tera_hat_ice",
+            "Texture.tera_hat_fighting",
+            "Texture.tera_hat_poison",
+            "Texture.tera_hat_ground",
+            "Texture.tera_hat_flying",
+            "Texture.tera_hat_psychic",
+            "Texture.tera_hat_bug",
+            "Texture.tera_hat_rock",
+            "Texture.tera_hat_ghost",
+            "Texture.tera_hat_dragon",
+            "Texture.tera_hat_dark",
+            "Texture.tera_hat_steel",
+            "Texture.tera_hat_fairy",
+            "Texture.tera_hat_stellar"
+          ]
+        }
+      },
+      "geometry": "Array.tera_hats[math.max(0, q.property('cobblemon:tera') - 1)]",
+      "materials": [
+        {
+          "*": "Material.emissive"
+        }
+      ],
+      "textures": [
+        "Array.tera_hat_skins[math.max(0, q.property('cobblemon:tera') - 1)]"
+      ]
+    },
+    "controller.render.cobblemon_tera_crystal": {
+      "geometry": "Geometry.tera_crystal",
+      "materials": [
+        {
+          "*": "Material.translucent"
+        }
+      ],
+      "textures": [
+        "Texture.tera_crystal"
+      ]
+    }
+  }
+}

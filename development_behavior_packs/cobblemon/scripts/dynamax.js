@@ -8,6 +8,7 @@
 // main.js hands over what this needs (initDynamax) and shows the Dynamax button (BattleGimmickButton) while canDynamax holds.
 import { BlockVolume } from "@minecraft/server";
 import { DYNAMAX_BANDS, CANNOT_DYNAMAX, POWER_SPOT_RANGE, MAX_DYNAMAX_LEVEL, DYNAMAX_TEXT } from "./dynamax_data.js";
+import { OMNI_RINGS } from "./tera_data.js";
 import { VARIANT_LOOKS } from "./variants.js";
 
 let D = null;   // main.js's functions and constants
@@ -17,7 +18,7 @@ export function initDynamax(deps) {
     GMAX_MOVE = {};
     for (const [id, m] of Object.entries(D.MOVES)) if (typeof m.isMax === "string") GMAX_MOVE[m.isMax] = id;
 }
-const BANDS = new Set(DYNAMAX_BANDS), BLOCKED = new Set(CANNOT_DYNAMAX);
+const BANDS = new Set([...DYNAMAX_BANDS, ...OMNI_RINGS]), BLOCKED = new Set(CANNOT_DYNAMAX);
 export const DMAX_LEVEL = "cobblemon:dmax_level", GMAX_FACTOR = "cobblemon:gmax_factor";
 export const DYNAMAX_PROP = "cobblemon:dynamax";   // the client's look: 1 Dynamaxed, 2 Gigantamaxed
 // battle-actions.ts MAX_MOVES: the Max Move for each type, Max Guard for a status move

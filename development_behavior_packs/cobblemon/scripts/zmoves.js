@@ -7,10 +7,11 @@
 // damage. main.js hands over what this needs (initZMoves) and shows the Z-Power button (BattleGimmickButton) while
 // canZMove holds.
 import { Z_CRYSTALS, Z_RINGS, Z_MOVES } from "./zmove_data.js";
+import { OMNI_RINGS } from "./tera_data.js";
 
 let D = null;   // main.js's functions and constants
 export function initZMoves(deps) { D = deps; }
-const RINGS = new Set(Z_RINGS);
+const RINGS = new Set([...Z_RINGS, ...OMNI_RINGS]);   // the Omni Ring counts for every gimmick (GimmickTurnCheck)
 
 // GimmickTurnCheck.hasGimmick(Z_POWER): a Z-Ring the trainer carries
 export function hasZRing(player) {

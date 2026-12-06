@@ -68,6 +68,29 @@
                     "default": 0,
                     "client_sync": true
                 },
+                "cobblemon:tera": {
+                    "type": "int",
+                    "range": [
+                        0,
+                        19
+                    ],
+                    "default": 0,
+                    "client_sync": true
+                },
+                "cobblemon:tera_rgb": {
+                    "type": "int",
+                    "range": [
+                        0,
+                        16777215
+                    ],
+                    "default": 0,
+                    "client_sync": true
+                },
+                "cobblemon:tera_play": {
+                    "type": "bool",
+                    "default": false,
+                    "client_sync": true
+                },
                 "cobblemon:red": {
                     "type": "float",
                     "range": [
@@ -318,6 +341,14 @@
                     "probability": 0.0
                 }
             },
+            "cobblemon:movable": {
+                "minecraft:movement": {
+                    "value": 0.0735
+                },
+                "minecraft:underwater_movement": {
+                    "value": 0.2007
+                }
+            },
             "cobblemon:variant_0": {
                 "minecraft:variant": {
                     "value": 0
@@ -359,31 +390,6 @@
                     "priority": 3,
                     "speed_multiplier": 1.2,
                     "track_target": true
-                }
-            },
-            "cobblemon:looks_around": {
-                "minecraft:behavior.look_at_entity": {
-                    "priority": 6,
-                    "look_distance": 15,
-                    "probability": 1.0,
-                    "look_time": [
-                        4,
-                        8
-                    ],
-                    "filters": {
-                        "any_of": [
-                            {
-                                "test": "is_family",
-                                "subject": "other",
-                                "value": "mob"
-                            },
-                            {
-                                "test": "is_family",
-                                "subject": "other",
-                                "value": "player"
-                            }
-                        ]
-                    }
                 }
             },
             "cobblemon:fof_fleeing": {
@@ -484,12 +490,29 @@
                     }
                 }
             },
-            "cobblemon:movable": {
-                "minecraft:movement": {
-                    "value": 0.0735
-                },
-                "minecraft:underwater_movement": {
-                    "value": 0.2007
+            "cobblemon:looks_around": {
+                "minecraft:behavior.look_at_entity": {
+                    "priority": 6,
+                    "look_distance": 15,
+                    "probability": 1.0,
+                    "look_time": [
+                        4,
+                        8
+                    ],
+                    "filters": {
+                        "any_of": [
+                            {
+                                "test": "is_family",
+                                "subject": "other",
+                                "value": "mob"
+                            },
+                            {
+                                "test": "is_family",
+                                "subject": "other",
+                                "value": "player"
+                            }
+                        ]
+                    }
                 }
             },
             "cobblemon:ap_herd_follower": {
@@ -1023,20 +1046,6 @@
                     ]
                 }
             },
-            "cobblemon:wary": {
-                "add": {
-                    "component_groups": [
-                        "cobblemon:wary"
-                    ]
-                }
-            },
-            "cobblemon:calm_wary": {
-                "remove": {
-                    "component_groups": [
-                        "cobblemon:wary"
-                    ]
-                }
-            },
             "cobblemon:fof_flee": {
                 "add": {
                     "component_groups": [
@@ -1055,6 +1064,20 @@
                 "remove": {
                     "component_groups": [
                         "cobblemon:fof_fleeing"
+                    ]
+                }
+            },
+            "cobblemon:wary": {
+                "add": {
+                    "component_groups": [
+                        "cobblemon:wary"
+                    ]
+                }
+            },
+            "cobblemon:calm_wary": {
+                "remove": {
+                    "component_groups": [
+                        "cobblemon:wary"
                     ]
                 }
             },

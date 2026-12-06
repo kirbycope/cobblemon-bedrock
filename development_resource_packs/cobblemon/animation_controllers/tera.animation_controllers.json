@@ -1,0 +1,28 @@
+{
+  "format_version": "1.10.0",
+  "animation_controllers": {
+    "controller.animation.cobblemon.tera_crystal": {
+      "initial_state": "default",
+      "states": {
+        "default": {
+          "transitions": [
+            {
+              "play": "q.property('cobblemon:tera_play')"
+            }
+          ]
+        },
+        "play": {
+          "animations": [
+            "tera_crystal_place",
+            "tera_crystal_transform"
+          ],
+          "transitions": [
+            {
+              "default": "!q.property('cobblemon:tera_play')"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
