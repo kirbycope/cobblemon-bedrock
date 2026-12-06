@@ -1,0 +1,39 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "cobblenav:pokefinder_item_white"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "pattern": [
+      " R ",
+      "RCR",
+      "IEI"
+    ],
+    "key": {
+      "R": {
+        "item": "cobblemon:white_apricorn"
+      },
+      "C": {
+        "item": "minecraft:compass"
+      },
+      "I": {
+        "item": "minecraft:copper_ingot"
+      },
+      "E": {
+        "item": "cobblemon:electirizer"
+      }
+    },
+    "result": {
+      "item": "cobblenav:pokefinder_item_white",
+      "count": 1
+    },
+    "unlock": [
+      {
+        "item": "cobblemon:white_apricorn"
+      }
+    ]
+  }
+}

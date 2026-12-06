@@ -50,6 +50,7 @@ import * as alphaProject from "./alpha_project.js";
 import * as counter from "./counter.js";
 import * as unchained from "./unchained.js";
 import * as research from "./research_tasks.js";
+import * as pokenav from "./pokenav.js";
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -4226,6 +4227,7 @@ function startBattle(player, foeEntity, trainer) {
         : battle.raid ? `§6The raid boss ${foe.info.name} stands before you! §7(Lv ${foe.level})` : `§6A wild ${foe.info.name} appeared! §7(Lv ${foe.level})`);
     if (!trainer) shinyRing(foe.entity);   // BattleSide.playCries: a wild shiny's ring as the battle starts
     register(player, foeEntity.typeId, 1, variantOf(foeEntity));
+    if (!trainer) pokenav.onEncounter(player, foeEntity);   // PokeNav's catalogue (PokemonEncounteredEvent)
     // the player's Pokemon is sent out between the player and the foe, spaced by both sizes (a trainer's foe is placed
     // the same way from its trainer when spawned)
     battle.spot = battleSpot(player.location, foeEntity.location, widthOf(lead), widthOf(foeEntity), trainer ? 0.3 : 0.4);
@@ -7523,6 +7525,11 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
             saveParty(source.id);
             console.warn(`[cobblemon] pokerus cleared from ${source.name}'s party`);
         }
+    } else if (event.id === "cobblemon:pokenav_config") {
+        // PokeNav's server config: "/scriptevent cobblemon:pokenav_config [setting [value] | reset [setting]]"
+        const said = pokenav.configure(event.message);
+        try { source?.sendMessage?.(said); } catch (err) { }
+        console.warn(`[cobblemon] ${said}`);
     } else if (event.id === "cobblemon:cobbreeding_config") {
         // Cobbreeding's settings: "/scriptevent cobblemon:cobbreeding_config [setting [value] | reset [setting]]"
         const said = cobbreeding.configure(event.message);
@@ -10437,6 +10444,7 @@ function snackTick(block) {
             unchainedBoost(snacker, entityView(pokemon), "snack");
             ctrRecord(snacker, pokemon.typeId, variantOf(pokemon), "snack");
             markEntryDrops(pokemon, plan.spawn);
+            pokenav.markSpawn(pokemon, plan.spawn, snacker);   // PokeNav's catalogue: the snack's cause
         } catch (e) { }
     });
     eatSnack(block);
@@ -10851,7 +10859,7 @@ function specialSpawn(player) {
     try {
         const cx = Math.floor(spot.x / 16) * 16, cz = Math.floor(spot.z / 16) * 16;
         if (dim.getEntities({ families: ["pokemon"], location: { x: cx - 16, y: -64, z: cz - 16 }, volume: { x: 48, y: 384, z: 48 } }).length >= POKEMON_PER_AREA) return;
-        spawnDrawn(dim, drawn, spot);
+        pokenav.markSpawn(spawnDrawn(dim, drawn, spot), drawn, player);   // PokeNav's catalogue
         if (specialLog) console.warn(`[cobblemon] special spawn ${drawn.entity} at ${ground.x} ${ground.y} ${ground.z} (${pos}): ${drawn.near ? "near " + drawn.near.slice(0, 3).join(" ") : ""}${drawn.base ? " on " + base : ""}${drawn.village ? " in a village" : ""}${drawn.structures ? " in " + drawn.structures[0].split("/").pop() : ""} (${bucket}, ${fits.length} of ${pool.length} could come)`);
     } catch (e) { }
 }
@@ -10865,7 +10873,7 @@ function spawnFromPool(player) {
         const here = where && spawnsAt(dim, where, true);
         const draw = here && drawSpawn(here.pool, here);
         if (!draw?.drawn?.entity || !POKEMON[draw.drawn.entity]) continue;
-        try { return spawnDrawn(dim, draw.drawn, where.spot); } catch (e) { }
+        try { const e = spawnDrawn(dim, draw.drawn, where.spot); pokenav.markSpawn(e, draw.drawn, player); return e; } catch (e) { }
     }
     return null;
 }
@@ -11098,6 +11106,7 @@ function reel(cast) {
                 ctrRecord(player, pokemon.typeId, variantOf(pokemon), "fish");
                 // Research Tasks' BOBBER_SPAWN_POKEMON_POST, with the rod's bait (none is cobblemon:empty_bait)
                 rtEvent(player, (d) => research.onFish(d, pokemon.typeId, cast.bait?.id ?? "cobblemon:empty_bait"));
+                pokenav.markSpawn(pokemon, spawn, player);   // PokeNav's catalogue (BOBBER_SPAWN_POKEMON_POST)
                 if ((POKEMON[spawn.entity]?.weight ?? 0) < 900) {   // lighter than 90 kg: pulled to the player
                     const p = player.location, dx = p.x - at.x, dz = p.z - at.z, len = Math.hypot(dx, dz) || 1;
                     pokemon.applyImpulse({ x: (dx / len) * Math.min(1.6, len * 0.12), y: 0.55, z: (dz / len) * Math.min(1.6, len * 0.12) });
@@ -14801,6 +14810,20 @@ function registerCommands(registry) {
             if (action === "reset") return ok(`Reset ${w} for ${targets.length} player(s)`);
             return ok(`Completed tasks (${changed} updates) for ${targets.length} player(s)`);
         });
+    // PokeNav's /pokenav catalogue <player> grant|revoke id <id>|species <species>|all, and list (CatalogueCommand,
+    // Cobblemon's POKEDEX permission)
+    registry.registerEnum("cobblemon:pncatalogue", ["catalogue"]);
+    registry.registerEnum("cobblemon:pnaction", ["grant", "revoke", "list"]);
+    registry.registerEnum("cobblemon:pnwhat", ["id", "species", "all"]);
+    add("pokenav", "PokeNav: grants or revokes spawns in a player's catalogue, by id, species or all, or lists it",
+        [{ type: P.Enum, name: "cobblemon:pncatalogue" }, { type: P.PlayerSelector, name: "player" }, { type: P.Enum, name: "cobblemon:pnaction" }],
+        [{ type: P.Enum, name: "cobblemon:pnwhat" }, { type: P.String, name: "value" }],
+        (origin, _, players, action, what, value) => {
+            const targets = (players ?? []).filter((p) => p?.isValid);
+            if (action !== "list" && !what) return bad("Name id <id>, species <species> or all");
+            const said = pokenav.catalogueCommand(targets, action, what, value);
+            return said === null ? bad(`Name the ${what}`) : ok(said);
+        });
     add("pokesizer", "Size Variations: randomizes a party's sizes, or one member's, or sets one to a size",
         [{ type: P.String, name: "player" }], [{ type: P.String, name: "member" }, { type: P.Float, name: "size" }],
         (origin, who, member, size) => pokesizer(origin, who, member, size === undefined ? undefined : String(size)));
@@ -17993,3 +18016,102 @@ function rtLoadPreset(player, key, work, back) {
         });
     }).catch(() => { });
 }
+
+// Cobblemon PokeNav (scripts/pokenav.js, MPL-2.0): the spawn tables and helpers its screens read, its items' uses, and
+// its catalogue's hooks (a battle's start, a wild Pokemon spawning about a player, a reel, a snack's draw)
+const pnCast0 = () => ({ effects: [], luck: 0, lure: 0 });
+function pnTags(dim, at) { try { return BIOME_TAGS[dim.getBiome(at).id] ?? []; } catch (e) { return []; } }
+// the spawns about a player as the Location screen weighs them: spots sampled across the spawning zone (checkSpawns'),
+// or a Poke Snack's own draw within its radius
+function pnLocationSamples(player, snack) {
+    const dim = player.dimension, samples = [];
+    if (snack) {
+        for (let n = 0; n < 24; n++) {
+            const where = snackWhere(snack);
+            if (!where) continue;
+            const tags = pnTags(dim, where.spot), place = placeTest(dim, where.spot, where.ground, tags);
+            const atPos = SNACK_SPAWNS.filter((sp) => (sp.pos ?? "grounded") === where.pos);
+            const pool = (place ? atPos.filter(place.fits) : atPos.filter((sp) => !(sp.near || sp.base || sp.village || sp.mansion || sp.structures || sp.vanilla)));
+            const rec = snackRecords()[snackKey(dim, snack.location)] ?? { s: [] };
+            const cast = { ...pnCast0(), effects: baitEffects({ id: null, s: rec.s }) }, at = { dimension: dim, location: where.spot, sky: where.sky };
+            samples.push({ pool: pool.filter((sp) => spawnAllowed(sp, cast, at, tags)), here: { cast, at, tags, snack: true } });
+        }
+        return samples;
+    }
+    for (let n = 0; n < 48; n++) {
+        const angle = Math.random() * Math.PI * 2, r = Math.random() * SPECIAL_RANGE[0];
+        const where = spawnerSpot(dim, { x: Math.floor(player.location.x + Math.cos(angle) * r), y: Math.floor(player.location.y), z: Math.floor(player.location.z + Math.sin(angle) * r) });
+        const here = where && spawnsAt(dim, where, true);
+        if (here) samples.push({ pool: here.pool, here: { ...here, snack: false } });
+    }
+    return samples;
+}
+const pnLocationWeight = (sp, here) => (here.snack ? baitWeight(here.cast, sp) : sp.weight) * weightMultiplier(sp, here.cast, here.at, here.tags, here.snack);
+// what the FishingNav reads: the bobber's spot, or the player's, and the rod cast or the first in the inventory
+// (checkFishingSpawns), with the rod's lure, Luck of the Sea and bait
+function pnFishingContext(player) {
+    const cast = fishing.get(player.id);
+    if (cast?.phase === "flying") return null;   // Fishingnav.use: not while the bobber is travelling
+    let rodItem, inv;
+    try { inv = player.getComponent(EntityComponentTypes.Inventory)?.container; } catch (e) { }
+    if (!cast && inv) for (let i = 0; i < inv.size; i++) { const it = inv.getItem(i); if (it && RODS[it.typeId] !== undefined) { rodItem = it; break; } }
+    const bobber = cast?.bobber?.isValid ? cast.bobber : null, dim = player.dimension;
+    const at = bobber ? { dimension: dim, location: bobber.location, sky: cast.sky } : { dimension: dim, location: player.location };
+    const bait = cast ? cast.bait : rodBait(rodItem);
+    const c = cast ?? { rod: rodItem?.typeId, lure: lureLevel(rodItem), luck: luckLevel(rodItem), bait, effects: baitEffects(bait) };
+    const tags = pnTags(dim, at.location), tier = c.effects.filter((e) => e.t === "rarity_bucket").reduce((t, e) => t + e.value, 0) + c.luck;
+    return {
+        rod: c.rod, rodName: c.rod ? itemName(c.rod) : "", bait: c.bait, baitName: c.bait ? baitName(c.bait) : "", bobber: !!bobber,
+        factor: tier > 0 ? 1.29 + 0.2 * (tier - 1) : 1, pokemonChance: 0.85,
+        sample: { pool: FISHING_SPAWNS.filter((sp) => spawnAllowed(sp, c, at, tags)), here: { cast: c, at, tags } },
+        weightOf: (sp, here) => baitWeight(here.cast, sp) * weightMultiplier(sp, here.cast, here.at, here.tags, false),
+    };
+}
+// a wild Pokemon as the Finder rates it
+function pnFeatures(e) {
+    const variant = variantOf(e), info = formInfo(e.typeId, variant), view = entityView(e), level = prop(e, LEVEL) ?? info.level;
+    let moves;
+    try { moves = JSON.parse(prop(e, MOVESET) ?? "null"); } catch (err) { }
+    if (!Array.isArray(moves)) moves = movesAt(info, level);
+    const ability = view.ability(), egg = pokenav.eggMoveOf([...moves, ...benchedOf(e)], info, EVOLUTION_MOVES[e.typeId] ?? []);
+    return { level, shiny: view.shiny(), stars: pokenav.perfectIvs(view.ivs()), hidden: (info.hidden ?? []).includes(ability),
+             ability: ABILITY_NAMES[ability] ?? itemName(`x:${ability}`), types: (info.types ?? []).map(cap), eggMove: !!egg, eggMoveName: egg ? MOVES[egg]?.name ?? egg : "" };
+}
+// a Pokemon as the PokeFinder's filters see it
+function pnMonView(player, e) {
+    const variant = variantOf(e), info = formInfo(e.typeId, variant);
+    return {
+        name: info?.name ?? POKEMON[e.typeId]?.name ?? "", labels: pokenav.labelsOf(e.typeId), evYield: info?.evYield ?? {}, caught: dexStatus(player, e.typeId) === 2,
+        size: scaleOf(e), owned: prop(e, OWNER) !== undefined,
+        matchesProps: (words) => entityView(e).matchView().matchesProps(words),
+    };
+}
+function pnBiomeName(player) {
+    try { const id = player.dimension.getBiome(player.location)?.id; if (id) return itemName(id); } catch (e) { }
+    return pokenav.TEXT.unknownBiome;
+}
+system.run(() => {
+    try {
+        pokenav.loadSettings();
+        pokenav.init({
+            POKEMON, BUCKETS, SNACK_BUCKETS, FISHING_BUCKETS, WORLD_SPAWNS, SPECIAL_SPAWNS, FISHING_SPAWNS, SNACK_SPAWNS,
+            dexStatus, isOwned: (e) => prop(e, OWNER) !== undefined, aspectOf: (e) => VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null,
+            allowedAt: (sp, e) => spawnAllowed(sp, pnCast0(), { dimension: e.dimension, location: e.location }, pnTags(e.dimension, e.location)),
+            features: pnFeatures, monView: pnMonView, locationSamples: pnLocationSamples, locationWeight: pnLocationWeight,
+            fishingContext: pnFishingContext, biomeName: pnBiomeName,
+        });
+    } catch (e) { console.warn(`[cobblemon] PokeNav: ${e}`); }
+});
+world.afterEvents.itemUse.subscribe(({ source: player, itemStack }) => {
+    const id = itemStack?.typeId;
+    if (!player?.isValid || !id?.startsWith("cobblenav:")) return;
+    if (pokenav.isPokenav(id)) pokenav.usePokenav(player);
+    else if (pokenav.isPokefinder(id)) pokenav.openPokefinder(player);
+    else if (id === pokenav.FISHINGNAV) pokenav.openFishingnav(player);
+});
+// a wild Pokemon that came by the spawn rules, once it has settled (one sent out or hatched is owned by then)
+world.afterEvents.entitySpawn.subscribe(({ entity }) => {
+    if (!POKEMON[entity?.typeId]) return;
+    system.runTimeout(() => { try { pokenav.onWildSpawn(entity); } catch (e) { } }, 10);
+});
+system.runInterval(() => pokenav.tickOverlays(), 5);

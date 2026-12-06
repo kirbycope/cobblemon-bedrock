@@ -685,6 +685,50 @@ behavior pack).
 and tiers, the key matching, each handler, the labels, the claims, the command, the editor and presets, the hooks and
 the pack.
 
+## PokeNav
+The PokeNav, the PokeFinder and the FishingNav, from a port of
+[Cobblemon PokeNav](https://modrinth.com/mod/cobblemon-pokenav) 2.4.4 by gatekeep06 (`scripts/pokenav.js` and its hooks
+in `scripts/main.js`; a modified version of that mod, under the Mozilla Public License 2.0, whose text and notice ship as
+`POKENAV_LICENSE.txt` in the behavior pack, and `scripts/pokenav.js` is under the same licence).
+
+- **PokeNav.** Nineteen of them: the base one, sixteen dyed, Gholdengo and Wanderer. Crafted from copper, iron, a diamond,
+  redstone, an Electirizer and an Upgrade; any dye recolours one, a dyed one crafts back to the base, an Old PokeNav
+  (5% of fishing treasure) with a diamond, copper and redstone makes a new one, and eight Relic Coins and a Ghost Gem
+  around one make the Gholdengo PokeNav. The Wandering Trader sometimes sells the Wanderer PokeNav for 24 emeralds.
+- **Location.** Using a PokeNav shows what can spawn about the player, by bucket (common, uncommon, rare, ultra-rare,
+  boss), each spawn's chance within its bucket, or with Apply Bucket Chance its real chance, sorted either way. A spawn's
+  page tells its level range, bucket, weight, spawn id, position type, and its conditions and anti-conditions (biomes,
+  light, sky, time, weather, moon, height, nearby and base blocks, structures, what multiplies its weight). The
+  conditions stay hidden ("Not Enough Knowledge") until the spawn is in the player's catalogue. Looking at a Poke Snack
+  while using it shows the snack's draw instead.
+- **Catalogue.** A spawn joins a player's catalogue when its Pokemon spawns about them, when they battle it, and when they
+  fish it up. The Location screen says how many were newly catalogued.
+- **Finder.** Find on a spawn's page shows the best wild Pokemon of that species and form within 64 blocks across and up
+  or down, rated as the mod rates them (shiny 10, one to six perfect stats 1 to 6, a hidden ability 1, an egg move 1, the
+  nearest of the best), with its level, perfect stats, type, ability (marked (!) when hidden) and egg move. "Let's track
+  it down!" points the way to it over the hotbar with its distance until it is gone; using a PokeNav again ends it.
+- **PokeFinder.** Seven colours, crafted from three apricorns of the colour, a compass, copper and an Electirizer. Held in
+  either hand it shows a radar over the hotbar: the heading, the coordinates, and the nearest Pokemon within 64 blocks
+  that pass its filters, each with an arrow from where the player faces and its distance, and a chime when a new one
+  comes into range. Using it opens the filters: names, Pokemon properties (as the PC search takes them), labels (gen1,
+  legendary, starter...), EV yield, uncaught and size (`>1.2`, `0.5-0.8`); a Pokemon passing any one of them shows, and
+  "Ignore owned & pastured Pokemon" leaves out those with an owner. A species' Finder page adds it to the name filter.
+- **FishingNav.** Crafted from prismarine, an Electirizer, a Water Gem, an Upgrade and redstone. It shows what can bite
+  where the bobber is (or where the player stands), by bucket, each with its chance of coming on a reel by the rod's lure,
+  Luck of the Sea and bait.
+- **Command.** `/cobblemon:pokenav catalogue <player> <grant|revoke> <id|species|all> [value]`, and
+  `/cobblemon:pokenav catalogue <player> list`, as the mod's `/pokenav catalogue`, for operators.
+- **Settings.** The mod's server config, `/scriptevent cobblemon:pokenav_config` to list them, `<setting> <value>` to set
+  one, `reset` to put them back: `hideUnknownPokemon`, `hideConditionsOfUnknownSpawns`, `percentageForKnownHerd`,
+  `searchAreaWidth`, `searchAreaHeight`, `pokemonFeatureWeights` and the rest.
+- **Not the same.** Bedrock has no custom screens, so the PokeNav's screens are forms and its radar and tracking arrow are
+  lines over the hotbar rather than a drawn radar and a 3D arrow. The PokeNav has only its Location app in the mod's
+  "Lite" OS, so it opens straight to it. The Location screen samples spots across the spawning zone, so its chances can
+  differ a little between two looks. The PokeFinder's label filter knows species' labels, not forms'.
+
+`node tools/battle_test/run.mjs pokenav` checks the catalogue and its command, the spawn weighing, the conditions, the
+Finder's rating, the PokeFinder's filters, the arrows, the hooks, and the items, recipes, loot and trade port.py writes.
+
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
 (it is over GitHub's 100 MB limit for a file in the repository, so it is git-ignored). Pushing a
@@ -776,6 +820,8 @@ python tools/check_block_permutations.py            # the total and the heaviest
     - Tim Core by timinc, MIT: the Pokemon matcher and the reservations Unchained uses, from the git-ignored `java_timcore/` (github.com/timinc-cobble/cobblemon-tim-core). Its MIT licence ships as `TIM_CORE_LICENSE.txt`.
 - https://modrinth.com/mod/zoP5qy7S
     - Cobblemon Research Tasks 2.0 by JorgaoMC, MIT on its Modrinth page: the task set, the rewards and milestones, the Research Book and its checkmark and gift icons, the task editor and the command, ported in `scripts/research_tasks.js` from the jar in the git-ignored `java_researchtasks/`. The jar's own fabric.mod.json says MPL-2.0; the notice, which carries the MIT text and says so, ships as the behavior pack's `RESEARCH_TASKS_LICENSE.txt`.
+- https://modrinth.com/mod/cobblemon-pokenav
+    - Cobblemon PokeNav 2.4.4 by gatekeep06, MPL-2.0: the PokeNav, PokeFinder and FishingNav items with their icons, recipes and names, the spawn catalogue, the Location, Finder and FishingNav screens, the radar and its filters, the tracking and the command, ported in `scripts/pokenav.js` (under the MPL-2.0 itself) from the source in the git-ignored `java_pokenav/` (github.com/gatekeep06/Cobblenav). The MPL's text, with a notice, ships as the behavior pack's `POKENAV_LICENSE.txt`.
 - https://pokemondb.net/sprites/
     - [Spawn Egg] Item textures
 - https://learn.microsoft.com/en-us/minecraft/creator/documents/gettingstarted?view=minecraft-bedrock-stable&tabs=Windows10#installing-extensions
@@ -1070,6 +1116,7 @@ aliases are commands of their own here: `pokegive`, `pokegiveother`, `pokespawn`
 | `alphaspawn <pokemon\|random> <spawnHerd>` | Alpha Project (`/cobblemon:alphaspawn`, as the mod's `/alphaspawn`): an alpha of that species, or a random one, where you stand, with its herd or without |
 | `cobbled_counter <get\|get_species\|get_form\|add\|reduce\|set> <player> <counter type> <count\|streak> [species] [form] [score]` | Counter (`/cobblemon:cobbled_counter`, as the mod's `/cobbled_counter`): a player's capture, ko, resurrection, fish, hatch or snack count or streak, overall, for a species or a form; operators may add to, reduce or set one |
 | `cobblemonresearchtasks <player> <reset\|complete> <tasks\|rewards\|all\|species>` | Research Tasks (`/cobblemon:cobblemonresearchtasks`, as the mod's command; operators): resets a player's tasks or claimed rewards, or completes all their tasks or one species' |
+| `pokenav catalogue <player> <grant\|revoke\|list> [id\|species\|all] [value]` | PokeNav (`/cobblemon:pokenav`, as the mod's `/pokenav catalogue`; operators): grants or revokes spawns in a player's catalogue by spawn id, by species, or all of them, or lists the ids in it |
 | `hideparty` | hides or shows the party overlay, as Cobblemon's Hide Party key does (any player) |
 | `catchrate [toggle\|compare\|info]` | Catch Rate Display (any player): turns the catch rate panel off and on, prints the ranked ball comparison on the Pokemon looked at or battled, or prints the settings |
 | `spawnpokemonfrompool [amount]` (`forcespawn`), `checkspawn <bucket>` | spawns from the spawn pool about the player; lists what may spawn there |
