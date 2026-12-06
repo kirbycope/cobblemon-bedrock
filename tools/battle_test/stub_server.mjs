@@ -62,3 +62,4 @@ export const CommandPermissionLevel = anything(), CustomCommandParamType = anyth
 export const blockIds = new Set();
 export const BlockTypes = { get: (id) => (blockIds.has(id) ? { id } : undefined) };
 export const GameMode = { Adventure: "Adventure", Creative: "Creative", Spectator: "Spectator", Survival: "Survival" };
+export const Direction = { Up: "Up", Down: "Down", North: "North", South: "South", East: "East", West: "West" };

@@ -53,6 +53,7 @@ import * as research from "./research_tasks.js";
 import * as pokenav from "./pokenav.js";
 import * as simpletms from "./simpletms.js";
 import * as trainerbattle from "./trainerbattle.js";
+import * as repel from "./repel.js";
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -2843,7 +2844,7 @@ function nicknameOf(entity) {
 // yet lands in a slot of its own beside the stack it belongs to (a missed Poke Ball, issue 74): once it has its
 // lore it joins any stack of the same item with room, earlier slots first, and keeps its own slot only for the rest
 function withTooltip(item) {
-    const lines = item && (TOOLTIPS[item.typeId] ?? tmLore(item.typeId) ?? simpletms.loreOf(item.typeId) ?? trainerbattle.loreOf(item.typeId));
+    const lines = item && (TOOLTIPS[item.typeId] ?? tmLore(item.typeId) ?? simpletms.loreOf(item.typeId) ?? trainerbattle.loreOf(item.typeId) ?? repel.loreOf(item.typeId));
     if (lines && !item.getLore().length) try { item.setLore(lines.map((line) => `§7${line}`)); } catch (e) { }
     return item;
 }
@@ -2864,7 +2865,7 @@ system.runInterval(() => {
         const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
         if (!inv) continue;
         for (let i = 0; i < inv.size; i++) {
-            const item = inv.getItem(i), lines = item && (TOOLTIPS[item.typeId] ?? tmLore(item.typeId) ?? simpletms.loreOf(item.typeId) ?? trainerbattle.loreOf(item.typeId));
+            const item = inv.getItem(i), lines = item && (TOOLTIPS[item.typeId] ?? tmLore(item.typeId) ?? simpletms.loreOf(item.typeId) ?? trainerbattle.loreOf(item.typeId) ?? repel.loreOf(item.typeId));
             if (!lines || item.getLore().length) continue;
             try { mergeInto(inv, i, withTooltip(item)); } catch (e) { }
         }
@@ -9324,7 +9325,7 @@ function activateHabitat(key, h, block) {
         const sp = habitatPick(h.pool, world.getDay(), night);
         if (!sp) return;
         const typeId = speciesNamed(sp[0]), spot = spawnSpot(block.dimension, block.location, h.range, sp[7] === "grounded" ? "grounded" : "water");
-        if (!typeId || !spot) continue;
+        if (!typeId || !spot || repel.cancelsSpawn(block.dimension, spot)) continue;   // the habitat's spawner, which a Repel stops too
         let pokemon;
         try { pokemon = block.dimension.spawnEntity(typeId, spot); } catch (e) { continue; }
         alive.push(pokemon.id);
@@ -10523,6 +10524,8 @@ const herdFirsts = (h) => h.members.filter((m) => (h.members.some((x) => x.leade
 function fillHerd(seed, eventId) {
     if (!seed?.isValid) return;
     const dim = seed.dimension, at = seed.location;
+    // Cobblemon Repel: a herd that would start near a Repel does not, its first member taken back (repel.js)
+    try { if (repel.cancelsSpawn(dim, at)) { seed.remove(); return; } } catch (e) { return; }
     // the spawner's cap, checked before the pass as Cobblemon's is: over it, the first member goes too (entitySpawn)
     try {
         const cx = Math.floor(at.x / 16) * 16, cz = Math.floor(at.z / 16) * 16;
@@ -10572,7 +10575,7 @@ function fillHerd(seed, eventId) {
         if (!role.length) break;
         const m = pick(role.map((x) => [x, x.w]))[0];
         const spot = spawnSpot(dim, centre, HERD_RADIUS, herd.pos, fitsHerd);
-        if (!spot) continue;
+        if (!spot || repel.cancelsSpawn(dim, spot)) continue;   // a member's spawn near a Repel is cancelled
         let e;
         try { e = dim.spawnEntity(m.entity, spot); } catch (err) { continue; }
         // counted once it spawns, as getHerdMemberCounts counts the PokemonSpawnActions (an EmptySpawnAction is not one)
@@ -10875,7 +10878,7 @@ function specialSpawn(player) {
     if (!here) return;
     const { fits, pool, base } = here;
     const { bucket, drawn } = drawSpawn(pool, here) ?? {};
-    if (!fits.includes(drawn)) return;
+    if (!fits.includes(drawn) || repel.cancelsSpawn(dim, spot)) return;
     try {
         const cx = Math.floor(spot.x / 16) * 16, cz = Math.floor(spot.z / 16) * 16;
         if (dim.getEntities({ families: ["pokemon"], location: { x: cx - 16, y: -64, z: cz - 16 }, volume: { x: 48, y: 384, z: 48 } }).length >= POKEMON_PER_AREA) return;
@@ -10892,7 +10895,7 @@ function spawnFromPool(player) {
         const where = spawnerSpot(dim, { x: Math.floor(player.location.x + Math.cos(angle) * r), y: Math.floor(player.location.y), z: Math.floor(player.location.z + Math.sin(angle) * r) });
         const here = where && spawnsAt(dim, where, true);
         const draw = here && drawSpawn(here.pool, here);
-        if (!draw?.drawn?.entity || !POKEMON[draw.drawn.entity]) continue;
+        if (!draw?.drawn?.entity || !POKEMON[draw.drawn.entity] || repel.cancelsSpawn(dim, where.spot)) continue;
         try { const e = spawnDrawn(dim, draw.drawn, where.spot); pokenav.markSpawn(e, draw.drawn, player); return e; } catch (e) { }
     }
     return null;
@@ -15064,6 +15067,7 @@ ${cobbreeding.TEXT.decrypted(player.name)}`);
     }, CommandPermissionLevel.Any);
     // the other six CobblemonGameRules as world settings, and the commands this file lacked (rules.js)
     registerRuleCommands(add, ok, later);
+    repel.registerRepelCommands(add, ok, bad, later, P);   // Cobblemon Repel's game rules
     registerExtraCommands(add, { ...propApi(), ok, bad, later, words, COMMAND_PROPS, commandPlayer, memberAt, parseProps, applyProps, saveParty, partyOf, removeMember,
         pcBoxes, saveBox, box, STARTER_CHOSEN, openStarter, describe });
     // OpenStarterScreenCommand
@@ -15078,11 +15082,13 @@ ${cobbreeding.TEXT.decrypted(player.name)}`);
 // the battleInvulnerability and doPokemonSpawning game rules (rules.js)
 battleGuard(() => battles);
 watchNaturalSpawns({ POKEMON, prop, OWNER, LEVEL, PID, cause: EntityInitializationCause.Spawned });
+repel.initRepel();   // Cobblemon Repel's check in the air
 system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRegistry }) => {
     try { registerCommands(customCommandRegistry); } catch (e) { console.warn(`[cobblemon] commands: ${e}`); }
     try { cobbleDollars.registerCommands(customCommandRegistry); } catch (e) { console.warn(`[cobbledollars] commands: ${e}`); }
     try { raid.registerRaidCommands(customCommandRegistry, CustomCommandParamType, CommandPermissionLevel.GameDirectors, ok, bad); } catch (e) { console.warn(`[raid dens] commands: ${e}`); }
     try { raid.registerRaidComponents(blockComponentRegistry); } catch (e) { console.warn(`[raid dens] crystal: ${e}`); }
+    try { repel.registerRepelComponent(blockComponentRegistry); } catch (e) { console.warn(`[repel] block: ${e}`); }
     registerApricornComponents(blockComponentRegistry);
     registerWoodComponents(blockComponentRegistry);
     registerModelBlockComponents(blockComponentRegistry);
@@ -15353,6 +15359,8 @@ world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
     system.runTimeout(() => {
         try {
             if (!entity.isValid || prop(entity, LEVEL) !== undefined || prop(entity, OWNER) !== undefined || entity.getTags().length) return;
+            // Cobblemon Repel: a natural spawn near a Repel is cancelled (repel.js)
+            if (repel.cancelsSpawn(entity.dimension, entity.location)) { entity.remove(); return; }
             const cx = Math.floor(entity.location.x / 16) * 16, cz = Math.floor(entity.location.z / 16) * 16;
             const near = entity.dimension.getEntities({ families: ["pokemon"], location: { x: cx - 16, y: -64, z: cz - 16 }, volume: { x: 48, y: 384, z: 48 } });
             if (near.filter((e) => e.id !== entity.id).length >= POKEMON_PER_AREA) { entity.remove(); return; }

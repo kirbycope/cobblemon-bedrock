@@ -30,7 +30,8 @@ battle screen opened) and toggles with a pointer or the controller's secondary b
 ## License
 The add-on is offered as a whole under the [GNU General Public License 3.0](https://www.gnu.org/licenses/gpl-3.0.html),
 because it includes the Trainer Battle port, which is under that licence. The rest of this repository's own code stays
-under its MIT licence (`LICENSE`), and each other ported mod stays under its own licence, as its section below says.
+under its MIT licence (`LICENSE`), and each other ported mod stays under its own licence (Repel's Apache 2.0 among them),
+as its section below says.
 
 ## Gyms and the Elite Four
 Gym buildings generate in the world, and the Kanto League towers over the End islands. Each has a key trainer from
@@ -831,6 +832,34 @@ entities keep the mod's own `cobblemontrainerbattle:` namespace.
 `node tools/battle_test/run.mjs trainerbattle` checks the presets, the checks and level modes, the AI, a battle's end, fleeing,
 the rental and flat battles' swapped party, the status on a hit, and the entities and recipes port.py writes.
 
+## Repel
+Blocks that keep wild Pokemon away, from a port of [Cobblemon Repel](https://modrinth.com/mod/cobblemon-repel) 1.8-1.4 by
+deuli (`scripts/repel.js` and its hooks in `scripts/main.js`; a modified version of that mod, under the Apache License 2.0,
+whose text ships as `REPEL_LICENSE.txt` in the behavior pack, and `scripts/repel.js` is under the same licence). Its blocks
+keep the mod's own `cobblemonrepel:` namespace.
+
+- **The Repels.** `cobblemonrepel:repel`, `super_repel` and `max_repel`, spray cans drawn as player heads in the mod's
+  skins: on a floor turned to face you (16 ways, like a mob head), on a wall facing out. While one is placed, Pokemon do
+  not spawn near it: a Repel stops spawns less than 32 blocks from it in any direction, a Super Repel less than 64, and a
+  Max Repel anywhere within 96 blocks across, at any height. That covers natural spawns, herds, the habitat block's spawns
+  and `spawnpokemonfrompool`; fishing and Poke Snacks still bring Pokemon, as in the mod. Pokemon already there stay.
+- **Checking.** Using one in the air says on the action bar whether a Repel is already near you. The tooltip gives the
+  range.
+- **Crafting.** A Repel is any Apricorn over an iron nugget, iron ingots and rotten flesh round any Berry. A Super Repel is
+  a Repel in gold ingots and any two Experience Candies (a Rare Candy counts). A Max Repel is a Super Repel in diamonds and
+  any two evolution items. Cobblemon's item tags (`cobblemon:apricorns`, `berries`, `experience_candies`,
+  `evolution_items`) are on those items for this.
+- **Settings.** The mod's game rules, as commands for operators that show the rule or set it: `/cobblemon:repelrange
+  [0-512]` (32; 0 turns the Repels off), `/cobblemon:superrepelrangemultiplier [1-10]` (2) and
+  `/cobblemon:maxrepelrangemultiplier [1-10]` (3). The Max Repel's reach is the range times the larger multiplier.
+- **Not the same.** Bedrock has no points of interest, so each Repel is noted in the world when it is placed (by a
+  player or a command) and forgotten when it is broken; a Repel the world gained some other way counts once it is placed
+  again. The tooltip is set when the item reaches the inventory, so it shows the range as it was then.
+
+`node tools/battle_test/run.mjs repel` checks the reach of each Repel, the rules and their commands, the placed Repels kept
+by region, the spawn veto and where main.js asks for it, the tooltip, the check in the air, and the blocks, geometry,
+recipes and item tags port.py writes.
+
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
 (it is over GitHub's 100 MB limit for a file in the repository, so it is git-ignored). Pushing a
@@ -1225,6 +1254,7 @@ aliases are commands of their own here: `pokegive`, `pokegiveother`, `pokespawn`
 | `catchrate [toggle\|compare\|info]` | Catch Rate Display (any player): turns the catch rate panel off and on, prints the ranked ball comparison on the Pokemon looked at or battled, or prints the settings |
 | `spawnpokemonfrompool [amount]` (`forcespawn`), `checkspawn <bucket>` | spawns from the spawn pool about the player; lists what may spawn there |
 | `dopokemonspawning`, `dopokemonloot`, `battleinvulnerability`, `doshinystarters`, `healershealpc`, `dopokemonpredation`, each `[true\|false]` | Cobblemon's game rules (CobblemonGameRules) as world settings: shows the rule, or sets it |
+| `repelrange [0-512]`, `superrepelrangemultiplier [1-10]`, `maxrepelrangemultiplier [1-10]` | Repel's game rules as world settings: shows the rule, or sets it |
 
 The game rules (`scripts/rules.js`): a Bedrock pack adds no game rule, so each of CobblemonGameRules' is a world dynamic
 property, at Cobblemon's default until its command sets it (spawning, loot and predation on; invulnerability, shiny starters

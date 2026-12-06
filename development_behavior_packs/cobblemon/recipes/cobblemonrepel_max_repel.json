@@ -1,0 +1,35 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "cobblemonrepel:max_repel"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "pattern": [
+      "DED",
+      "DRD",
+      "DED"
+    ],
+    "key": {
+      "R": {
+        "item": "cobblemonrepel:super_repel"
+      },
+      "D": {
+        "item": "minecraft:diamond"
+      },
+      "E": {
+        "tag": "cobblemon:evolution_items"
+      }
+    },
+    "result": {
+      "item": "cobblemonrepel:max_repel"
+    },
+    "unlock": [
+      {
+        "item": "cobblemonrepel:super_repel"
+      }
+    ]
+  }
+}

@@ -10667,6 +10667,142 @@ def create_trainerbattle():
           + f", {len(advancements)} advancements.")
 
 
+RP_REPO = "https://github.com/deuli/CobblemonRepel"
+RP_COMMIT = "c76ddf4d246a15a9648c4fb60f0966f3c166838f"   # 1.8-1.4 for Cobblemon 1.8, 6 Sep 2026
+RP_FOLDER = f"{pwd}/java_repel"
+RP_NS = "cobblemonrepel"
+RP_BLOCKS = {"repel": "repel", "super_repel": "super", "max_repel": "max"}   # block -> its head skin (assets/cobblemonrepel/<skin>.png)
+
+
+def rp_source():
+    """The mod's source, cloned once and checked out at RP_COMMIT."""
+    if not os.path.exists(f"{RP_FOLDER}/.git"):
+        subprocess.run(["git", "clone", RP_REPO, RP_FOLDER], check=True)
+    subprocess.run(["git", "-C", RP_FOLDER, "checkout", "-q", RP_COMMIT], check=True)
+    return f"{RP_FOLDER}/src/main/resources"
+
+
+def rp_head_geometry(identifier, wall, turn):
+    """A player head as SkullModel draws it: the 8 by 8 by 8 head and its hat 0.25 bigger all round, the skin's front on
+    the south face. On the floor it stands in the middle turned by turn degrees (a sixteenth of a turn a step, the rest
+    of the turn being the block's transformation); on a wall it sits 4 up with its back to the north side."""
+    def faces(u):   # the skin's box layout for a head at (u, 0): front south, the head's right to the west
+        return {"south": {"uv": [u + 8, 8], "uv_size": [8, 8]}, "north": {"uv": [u + 24, 8], "uv_size": [8, 8]},
+                "west": {"uv": [u, 8], "uv_size": [8, 8]}, "east": {"uv": [u + 16, 8], "uv_size": [8, 8]},
+                "up": {"uv": [u + 8, 0], "uv_size": [8, 8]}, "down": {"uv": [u + 16, 8], "uv_size": [8, -8]}}
+    y, z = (4, -8) if wall else (0, -4)
+    cubes = [{"origin": [-4, y, z], "size": [8, 8, 8], "uv": faces(0)},
+             {"origin": [-4.25, y - 0.25, z - 0.25], "size": [8.5, 8.5, 8.5], "uv": faces(32)}]
+    bone = {"name": "head", "pivot": [0, 0, 0], "cubes": cubes}
+    if turn: bone["rotation"] = [0, turn, 0]
+    return {"description": {"identifier": identifier, "texture_width": 64, "texture_height": 64,
+                            "visible_bounds_width": 2, "visible_bounds_height": 2, "visible_bounds_offset": [0, 0.5, 0]}, "bones": [bone]}
+
+
+def create_repel():
+    """Cobblemon Repel: the Repel, Super Repel and Max Repel, Polymer player heads in the mod (a RepelBlock drawn as a
+    player head in the block's skin, on the floor at one of 16 turns or on a wall facing out), here blocks with a head's
+    geometry in those skins; their names, the mod's three recipes (any Apricorn, Berry, Experience Candy or evolution item,
+    by Cobblemon's item tags, which the items get), and the Apache-2.0 licence."""
+    res = rp_source()
+    assets = f"{res}/assets/{RP_NS}"
+    with open(f"{res}/data/{RP_NS}/lang/en_us.json", encoding="utf-8") as file: names = json.load(file)
+    # the textures: each block's skin, a 64 by 64 player skin of which the head and hat are used
+    keys = []
+    os.makedirs(f"{resourcePack}/textures/blocks/{RP_NS}", exist_ok=True)
+    for block, skin in RP_BLOCKS.items():
+        shutil.copyfile(f"{assets}/{skin}.png", f"{resourcePack}/textures/blocks/{RP_NS}/{block}.png")
+        terrain_textures[f"{RP_NS}_{block}"] = {"textures": f"textures/blocks/{RP_NS}/{block}"}
+        keys.append(f"{RP_NS}_{block}")
+    rd_terrain(keys)
+    # the geometry: four floor heads a sixteenth of a turn apart, which the block turns by quarters, and the wall head
+    os.makedirs(blockModelsBedrock, exist_ok=True)
+    geos = [rp_head_geometry(f"geometry.{RP_NS}.head_{k}", False, 22.5 * k) for k in range(4)] + [rp_head_geometry(f"geometry.{RP_NS}.wall_head", True, 0)]
+    with open(f"{blockModelsBedrock}/{RP_NS}_heads.geo.json", "w", encoding="utf-8", newline="\n") as file:
+        file.write(json.dumps({"format_version": "1.21.0", "minecraft:geometry": geos}, indent=2) + "\n")
+    # the blocks (RepelBlock: strength 2.5 and 3.5, not opaque, dropping itself; the shape the client sees is the head's:
+    # SkullBlock's 4 to 12 across and 0 to 8 up, WallSkullBlock's 4 to 12 across, 4 to 12 up and 8 to 16 deep)
+    floor = ["up", "down"]
+    head_box = {"origin": [-4, 0, -4], "size": [8, 8, 8]}
+    wall_box = {"origin": [-4, 4, -8], "size": [8, 8, 8]}
+    for block in RP_BLOCKS:
+        ident = f"{RP_NS}:{block}"
+        material = {"*": {"texture": f"{RP_NS}_{block}", "render_method": "alpha_test", "ambient_occlusion": 0.0}}
+        permutations = []
+        for r in range(16):   # ROTATION: the head on the floor, turned r sixteenths (RotationPropertyHelper.toDegrees)
+            cond = f"(q.block_state('minecraft:block_face') == 'up' || q.block_state('minecraft:block_face') == 'down') && q.block_state('{RP_NS}:rotation') == {r}"
+            permutations.append({"condition": cond, "components": {
+                "minecraft:geometry": f"geometry.{RP_NS}.head_{r % 4}", "minecraft:transformation": {"rotation": [0, -90 * (r // 4), 0]},
+                "minecraft:collision_box": head_box, "minecraft:selection_box": head_box}})
+        for face, turn in (("south", 0), ("west", -90), ("north", 180), ("east", 90)):   # ATTACHED, FACING: on a wall, facing out
+            permutations.append({"condition": f"q.block_state('minecraft:block_face') == '{face}'", "components": {
+                "minecraft:geometry": f"geometry.{RP_NS}.wall_head", "minecraft:transformation": {"rotation": [0, turn, 0]},
+                "minecraft:collision_box": wall_box, "minecraft:selection_box": wall_box}})
+        with open(f"{blocksBedrock}/{RP_NS}_{block}.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.26.40", "minecraft:block": {
+                "description": {"identifier": ident, "menu_category": {"category": "items"},
+                                "states": {f"{RP_NS}:rotation": list(range(16))},
+                                "traits": {"minecraft:placement_position": {"enabled_states": ["minecraft:block_face"]}}},
+                "components": {"minecraft:geometry": f"geometry.{RP_NS}.head_0", "minecraft:material_instances": material,
+                               "minecraft:collision_box": head_box, "minecraft:selection_box": head_box,
+                               "minecraft:light_dampening": 0,
+                               "minecraft:destructible_by_mining": {"seconds_to_destroy": 2.5},
+                               "minecraft:destructible_by_explosion": {"explosion_resistance": 3.5},
+                               f"{RP_NS}:repel": {}},
+                "permutations": permutations}}, indent=2) + "\n")
+    lang_add({f"tile.{RP_NS}:{block}.name": names[f"block.{RP_NS}.{block}"] for block in RP_BLOCKS})
+    # Cobblemon's item tags the recipes take (any Apricorn, Berry, Experience Candy, evolution item), onto the items
+    tag_dir = f"{cobblemonData}/tags/item"
+    def tag_members(tag, seen=()):
+        path = f"{tag_dir}/{tag.split(':', 1)[1]}.json"
+        if not os.path.exists(path) or tag in seen: return []
+        with open(path, encoding="utf-8") as file: values = json.load(file).get("values", [])
+        out = []
+        for v in values:
+            v = v if isinstance(v, str) else v.get("id", "")
+            out += tag_members(v[1:], (*seen, tag)) if v.startswith("#") else [v]
+        return out
+    files = {}
+    for path in glob.glob(f"{itemsBedrock}/**/*.json", recursive=True):
+        with open(path, encoding="utf-8") as file: text = file.read()
+        m = re.search(r'"identifier":\s*"([^"]+)"', text)
+        if m: files[m.group(1)] = path
+    tagged = {}
+    for tag in ("cobblemon:apricorns", "cobblemon:berries", "cobblemon:experience_candies", "cobblemon:evolution_items"):
+        for item in tag_members(tag):
+            if item not in files: continue
+            with open(files[item], encoding="utf-8") as file: text = file.read()
+            body = json.loads(text)
+            comps = body["minecraft:item"]["components"]
+            tags = comps.setdefault("minecraft:tags", {"tags": []})["tags"]
+            if tag not in tags:
+                tags.append(tag)
+                indent = re.match(r"\{\s*\n( *)", text)   # the file's own layout, as its writer left it
+                with open(files[item], "w", encoding="utf-8", newline="\n") as file:
+                    file.write(json.dumps(body, indent=len(indent.group(1)) if indent else 2) + ("\n" if text.endswith("\n") else ""))
+            tagged[tag] = tagged.get(tag, 0) + 1
+    # the recipes
+    for stale in glob.glob(f"{behaviorPack}/recipes/{RP_NS}_*.json"): os.remove(stale)
+    for path in sorted(glob.glob(f"{res}/data/{RP_NS}/recipe/*.json")):
+        name = os.path.basename(path)[:-len(".json")]
+        with open(path, encoding="utf-8") as file: recipe = json.load(file)
+        key = {k: {"tag": v["tag"]} if "tag" in v else {"item": v["item"]} for k, v in recipe["key"].items()}
+        unlock = [{"item": v["item"]} for v in recipe["key"].values() if "item" in v and not v["item"].startswith("minecraft:")] or [{"item": "minecraft:rotten_flesh"}]
+        with open(f"{behaviorPack}/recipes/{RP_NS}_{name}.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.20.10", "minecraft:recipe_shaped": {
+                "description": {"identifier": f"{RP_NS}:{name}"}, "tags": ["crafting_table"], "pattern": recipe["pattern"],
+                "key": key, "result": {"item": recipe["result"]["id"]}, "unlock": unlock}}, indent=2) + "\n")
+    with open(f"{RP_FOLDER}/LICENSE", encoding="utf-8") as file: apache = file.read()
+    with open(f"{behaviorPack}/REPEL_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+        file.write("scripts/repel.js in this behavior pack, the Repel, Super Repel and Max Repel blocks, their recipes and names,\n"
+                   "and their head textures are a modified version of Cobblemon Repel 1.8-1.4 by deuli, ported from Java to\n"
+                   f"Bedrock's scripting API. Source: {RP_REPO}. It is not the official mod. Changed: the Polymer player heads are\n"
+                   "blocks with a head's geometry, the game rules are world settings set by commands, and the point-of-interest\n"
+                   "storage is a list of the placed Repels kept in the world.\n\n"
+                   "Cobblemon Repel is licensed under the Apache License, version 2.0, below.\n\n" + apache)
+    print(f"Repel: {len(RP_BLOCKS)} blocks, " + ", ".join(f"{n} {t.split(':')[1]}" for t, n in tagged.items()) + " tagged.")
+
+
 def create_raid_dens_items():
     """The mod's items (ModItems) with their icons and names, the Wishing Piece once per tier range, and the recipes:
     raidite smelted or blasted from its ores, and the Wishing Pieces."""
@@ -21189,6 +21325,7 @@ def main():
     create_pokenav()   # after the loot and trade injections, whose fishing treasure and Wandering Trader it adds to
     create_simpletms()   # after the loot injections and the structures' chests, whose tables it adds to
     create_trainerbattle()   # after every item is written, whose ids its teams and recipes are checked against
+    create_repel()   # after every item is written, which its recipes tag
     create_battle_data()
     create_block_sounds()   # after the blocks and sounds, whose ids it pairs
     create_move_fx()   # after the client entities and particles, whose clips and ids it keeps
