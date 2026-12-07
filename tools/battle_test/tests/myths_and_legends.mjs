@@ -41,7 +41,7 @@ const cell = JSON.parse(read("development_behavior_packs/cobblemon/items/myths_a
 check("mal: the Cube stacks to 1, a key item to 64, both used in the air", cube["minecraft:max_stack_size"] === 1 && bell["minecraft:max_stack_size"] === 64 && !!cube["minecraft:use_modifiers"] && !!bell["minecraft:use_modifiers"] && !cell["minecraft:use_modifiers"]);
 check("mal: a key item's cooldown category is its own", bell["minecraft:cooldown"]?.category === "mythsandlegends_clear_bell" && !cube["minecraft:cooldown"]);
 check("mal: epic key items, a rare cell", bell["minecraft:rarity"] === "epic" && cell["minecraft:rarity"] === "rare");
-check("mal: 60 spawns, all of Pokemon the port has", MAL_SPAWNS.length === 60 && MAL_SPAWNS.every((e) => !!D.POKEMON[e.entity]), MAL_SPAWNS.length);
+check("mal: 83 spawns (with MissingMons' Pokemon), all of Pokemon the port has", MAL_SPAWNS.length === 83 && MAL_SPAWNS.every((e) => !!D.POKEMON[e.entity]), MAL_SPAWNS.length);
 const art = MAL_SPAWNS.find((e) => e.id === "mythsandlegends-articuno-1");
 check("mal: Articuno needs a Tidal Bell and 3 Ice Stones, which it consumes", JSON.stringify(art.items) === JSON.stringify([["mythsandlegends:tidal_bell", 1, null, "c"], ["cobblemon:ice_stone", 3, true, "c"]])
     && art.bucket === "ultra-rare" && art.legend === true && art.mal === true, JSON.stringify(art.items));
@@ -50,7 +50,8 @@ check("mal: one of Regigigas's spawns needs the five Regis in the party", gigas.
 const necro = MAL_SPAWNS.find((e) => e.entity === "cobblemon:p0800_necrozma");
 check("mal: Necrozma's old shiny_stone_requirement is 3 Shiny Stones, a key item's cost", necro.items.some(([id, c, , s]) => id === "cobblemon:shiny_stone" && c === 3 && s === "k"));
 check("mal: water spawns keep their position", MAL_SPAWNS.some((e) => e.pos === "submerged") && MAL_SPAWNS.some((e) => e.pos === "surface"));
-check("mal: six fusions and four masks", MAL_RULES.fusion.length === 6 && MAL_RULES.held.length === 4 && MAL_RULES.interaction.length === 0);
+check("mal: six fusions, four masks and Shaymin's Gracidea", MAL_RULES.fusion.length === 6 && MAL_RULES.held.length === 4 && MAL_RULES.interaction.length === 1
+    && MAL_RULES.interaction[0].species === "cobblemon:p0492_shaymin" && MAL_RULES.interaction[0].form === "sky-forme");
 const white = MAL_RULES.fusion.find((r) => r.form === "white-fusion");
 check("mal: Kyurem and Reshiram make White Kyurem, untradeable", white?.species === "cobblemon:p0646_kyurem" && white.partner === "cobblemon:p0643_reshiram" && white.tradable === false && white.item === "mythsandlegends:dna_splicer");
 check("mal: the Teal Mask gives Ogerpon its own form", MAL_RULES.held.find((r) => r.item === "mythsandlegends:teal_mask")?.form === null);
@@ -104,7 +105,7 @@ check("mal: /mal legendary toggles it back", strip(L.runCommand(shy, "legendary"
 // --- force spawning ----------------------------------------------------------------------------------------------------------
 const said = (p, item, opts = {}) => { let out; L.forceSpawn(p, item, { ...opts, tell: (_, t) => { out = t; } }); return out; };
 check("mal: no key item, no force spawn", said(player(), "mythsandlegends:clear_bell") === "You do not possess the required key item: Clear Bell.", said(player(), "mythsandlegends:clear_bell"));
-check("mal: a key item for a Pokemon the port lacks finds no match", said(player([["mythsandlegends:bonus_disk", 1]]), "mythsandlegends:bonus_disk") === "No Pokémon matching 'bonus_disk' conditions could be found for spawning.");
+check("mal: a key item for a Pokemon the port lacks finds no match", said(player([["mythsandlegends:blue_orb", 1]]), "mythsandlegends:blue_orb") === "No Pokémon matching 'blue_orb' conditions could be found for spawning.");
 check("mal: the Cube does not summon (no Zygarde)", said(player([["mythsandlegends:zygarde_cube", 1]]), "mythsandlegends:zygarde_cube").startsWith("Cube is off"));
 L.configure("enable_force_spawning false");
 check("mal: force spawning off", said(player([["mythsandlegends:clear_bell", 1]]), "mythsandlegends:clear_bell") === "Force spawning is currently disabled in the server configuration.");

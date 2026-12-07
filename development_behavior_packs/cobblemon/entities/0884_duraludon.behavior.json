@@ -109,7 +109,7 @@
                     "type": "int",
                     "range": [
                         0,
-                        5
+                        2
                     ],
                     "default": 0,
                     "client_sync": true
@@ -238,9 +238,9 @@
                     "seats": [
                         {
                             "position": [
-                                0.0,
-                                1.04,
-                                -0.67
+                                0,
+                                0.98,
+                                0
                             ],
                             "min_rider_count": 0,
                             "max_rider_count": 1
@@ -291,10 +291,10 @@
                 "minecraft:behavior.follow_owner": {
                     "priority": 5,
                     "speed_multiplier": 3.26,
-                    "start_distance": 5.85,
+                    "start_distance": 5.75,
                     "stop_distance": 3,
                     "can_teleport": true,
-                    "max_distance": 32.85
+                    "max_distance": 32.75
                 }
             },
             "cobblemon:captured": {
@@ -589,11 +589,11 @@
                 ]
             },
             "minecraft:collision_box": {
-                "width": 1.7,
-                "height": 2.2
+                "width": 1.0,
+                "height": 1.3
             },
             "minecraft:scale": {
-                "value": 1
+                "value": 1.5
             },
             "minecraft:health": {
                 "value": 22,
@@ -1088,6 +1088,7 @@
                 ]
             },
             "cobblemon:spawn_mult_1": {},
+            "cobblemon:spawn_mult_2": {},
             "cobblemon:conflict_on": {
                 "add": {
                     "component_groups": [

@@ -69,7 +69,7 @@
                 ],
                 "pre_animation": [
                     "v.moving = (q.ground_speed > 0.5 || math.abs(q.vertical_speed) > 0.5); v.pose_want = q.property('cobblemon:shoulder') > 0 ? 6 + q.property('cobblemon:shoulder') : (q.is_riding ? 0 : (q.is_sleeping ? 2 : (q.property('cobblemon:submerged') ? (v.moving ? 6 : 5) : (((0) && !q.is_on_ground && !q.is_in_water) ? (v.moving ? 4 : 3) : (v.moving ? 1 : 0))))); v.pose_hold = v.pose_want == (v.pose_next ?? -1) ? (v.pose_hold ?? 0) + q.delta_time : 0; v.pose_next = v.pose_want; v.pose_type = (v.pose_hold >= 0.2 || !(v.pose_set ?? 0)) ? v.pose_want : v.pose_type; v.pose_set = 1;",
-                    "v.pose = ((v.pose_type == 0 || v.pose_type == 5)) ? 0 : (((v.pose_type == 1 || v.pose_type == 6)) ? 1 : (0));",
+                    "v.pose = ((v.pose_type == 0)) ? 0 : (((v.pose_type == 1)) ? 1 : (0));",
                     "v.dmax_t = math.clamp((v.dmax_t ?? 0) + (q.property('cobblemon:dynamax') > 0 ? 1 : -1) * q.delta_time / 3, 0, 1);",
                     "v.tera_rgb = q.property('cobblemon:tera') > 0 ? q.property('cobblemon:tera_rgb') : -1;v.tera_r = v.tera_rgb < 0 ? 1 : math.floor(v.tera_rgb / 65536) / 255;v.tera_g = v.tera_rgb < 0 ? 1 : math.mod(math.floor(v.tera_rgb / 256), 256) / 255;v.tera_b = v.tera_rgb < 0 ? 1 : math.mod(v.tera_rgb, 256) / 255;v.tera_a = v.tera_rgb < 0 ? 0 : 0.45;",
                     "v.evo_t = q.property('cobblemon:evolving') ? (v.evo_t ?? 0) + q.delta_time : 0;",
@@ -105,14 +105,13 @@
                 "blink_quirk": "controller.animation.mareanie.blink",
                 "look_at_target": "animation.0747_mareanie.look",
                 "ground_idle": "animation.mareanie.ground_idle",
-                "ground_walk": "animation.mareanie.ground_walk",
-                "blink": "animation.mareanie.blink",
                 "shock": "animation.mareanie.shock",
                 "angry": "animation.mareanie.angry",
                 "sad": "animation.mareanie.sad",
                 "happy": "animation.mareanie.happy",
-                "hurt": "animation.mareanie.hurt",
-                "cry": "animation.mareanie.cry",
+                "recoil": "animation.mareanie.recoil",
+                "ground_walk": "animation.mareanie.ground_walk",
+                "blink": "animation.mareanie.blink",
                 "dmax_clouds_place": "animation.cobblemon.dmax_clouds.place",
                 "dmax_clouds_idle": "animation.cobblemon.dmax_clouds.idle",
                 "tera_hat_place": "animation.cobblemon.tera_hat.place",
@@ -140,9 +139,6 @@
             ],
             "spawn_egg": {
                 "texture": "0747_mareanie_spawn_egg"
-            },
-            "sound_effects": {
-                "pokemon.mareanie.cry": "cobblemon.mareanie.cry"
             },
             "particle_effects": {
                 "alpha_eye": "cobblemon:alpha_eye_bloom",

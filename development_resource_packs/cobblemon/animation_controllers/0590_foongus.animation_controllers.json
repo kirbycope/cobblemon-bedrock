@@ -4,6 +4,37 @@
         "controller.animation.foongus.pose": {
             "initial_state": "spawn",
             "states": {
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "battle_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "float": "v.pose == 3"
+                        },
+                        {
+                            "swim": "v.pose == 4"
+                        },
+                        {
+                            "sleep": "v.pose == 5"
+                        },
+                        {
+                            "leftshoulder": "v.pose == 6"
+                        },
+                        {
+                            "rightshoulder": "v.pose == 7"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
                 "standing": {
                     "animations": [
                         {
@@ -12,10 +43,25 @@
                     ],
                     "transitions": [
                         {
-                            "walking": "v.pose == 1"
+                            "battle_standing": "v.pose == 0"
                         },
                         {
-                            "sleep": "v.pose == 2"
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "float": "v.pose == 3"
+                        },
+                        {
+                            "swim": "v.pose == 4"
+                        },
+                        {
+                            "sleep": "v.pose == 5"
+                        },
+                        {
+                            "leftshoulder": "v.pose == 6"
+                        },
+                        {
+                            "rightshoulder": "v.pose == 7"
                         }
                     ],
                     "blend_transition": 0.5
@@ -23,15 +69,92 @@
                 "walking": {
                     "animations": [
                         {
+                            "ground_walk": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "float": "v.pose == 3"
+                        },
+                        {
+                            "swim": "v.pose == 4"
+                        },
+                        {
+                            "sleep": "v.pose == 5"
+                        },
+                        {
+                            "leftshoulder": "v.pose == 6"
+                        },
+                        {
+                            "rightshoulder": "v.pose == 7"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "float": {
+                    "animations": [
+                        {
                             "ground_idle": "1 - (v.primary_w ?? 0)"
                         }
                     ],
                     "transitions": [
                         {
-                            "standing": "v.pose == 0"
+                            "battle_standing": "v.pose == 0"
                         },
                         {
-                            "sleep": "v.pose == 2"
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "swim": "v.pose == 4"
+                        },
+                        {
+                            "sleep": "v.pose == 5"
+                        },
+                        {
+                            "leftshoulder": "v.pose == 6"
+                        },
+                        {
+                            "rightshoulder": "v.pose == 7"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "swim": {
+                    "animations": [
+                        {
+                            "ground_walk": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "float": "v.pose == 3"
+                        },
+                        {
+                            "sleep": "v.pose == 5"
+                        },
+                        {
+                            "leftshoulder": "v.pose == 6"
+                        },
+                        {
+                            "rightshoulder": "v.pose == 7"
                         }
                     ],
                     "blend_transition": 0.5
@@ -44,10 +167,77 @@
                     ],
                     "transitions": [
                         {
-                            "standing": "v.pose == 0"
+                            "battle_standing": "v.pose == 0"
                         },
                         {
-                            "walking": "v.pose == 1"
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "float": "v.pose == 3"
+                        },
+                        {
+                            "swim": "v.pose == 4"
+                        },
+                        {
+                            "leftshoulder": "v.pose == 6"
+                        },
+                        {
+                            "rightshoulder": "v.pose == 7"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "leftshoulder": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "float": "v.pose == 3"
+                        },
+                        {
+                            "swim": "v.pose == 4"
+                        },
+                        {
+                            "sleep": "v.pose == 5"
+                        },
+                        {
+                            "rightshoulder": "v.pose == 7"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "rightshoulder": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "float": "v.pose == 3"
+                        },
+                        {
+                            "swim": "v.pose == 4"
+                        },
+                        {
+                            "sleep": "v.pose == 5"
+                        },
+                        {
+                            "leftshoulder": "v.pose == 6"
                         }
                     ],
                     "blend_transition": 0.5
@@ -55,13 +245,28 @@
                 "spawn": {
                     "transitions": [
                         {
-                            "standing": "v.pose == 0"
+                            "battle_standing": "v.pose == 0"
                         },
                         {
-                            "walking": "v.pose == 1"
+                            "standing": "v.pose == 1"
                         },
                         {
-                            "sleep": "v.pose == 2"
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "float": "v.pose == 3"
+                        },
+                        {
+                            "swim": "v.pose == 4"
+                        },
+                        {
+                            "sleep": "v.pose == 5"
+                        },
+                        {
+                            "leftshoulder": "v.pose == 6"
+                        },
+                        {
+                            "rightshoulder": "v.pose == 7"
                         }
                     ]
                 }

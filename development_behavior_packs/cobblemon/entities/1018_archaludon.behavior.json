@@ -109,7 +109,7 @@
                     "type": "int",
                     "range": [
                         0,
-                        5
+                        2
                     ],
                     "default": 0,
                     "client_sync": true
@@ -238,9 +238,9 @@
                     "seats": [
                         {
                             "position": [
-                                0.0,
-                                0.76,
-                                -0.96
+                                0,
+                                1.1,
+                                0
                             ],
                             "min_rider_count": 0,
                             "max_rider_count": 1
@@ -268,10 +268,10 @@
                 "minecraft:behavior.follow_owner": {
                     "priority": 5,
                     "speed_multiplier": 3.26,
-                    "start_distance": 5.88,
+                    "start_distance": 5.6,
                     "stop_distance": 3,
                     "can_teleport": true,
-                    "max_distance": 32.88
+                    "max_distance": 32.6
                 }
             },
             "cobblemon:captured": {
@@ -297,29 +297,6 @@
             },
             "cobblemon:gone": {
                 "minecraft:instant_despawn": {}
-            },
-            "cobblemon:seat_land": {
-                "minecraft:rideable": {
-                    "seat_count": 1,
-                    "family_types": [
-                        "player"
-                    ],
-                    "interact_text": "action.interact.ride.horse",
-                    "controlling_seat": 0,
-                    "crouching_skip_interact": true,
-                    "pull_in_entities": false,
-                    "seats": [
-                        {
-                            "position": [
-                                0.03,
-                                1.13,
-                                -0.73
-                            ],
-                            "min_rider_count": 0,
-                            "max_rider_count": 1
-                        }
-                    ]
-                }
             },
             "cobblemon:battling": {
                 "minecraft:behavior.nearest_attackable_target": {
@@ -558,11 +535,11 @@
                 ]
             },
             "minecraft:collision_box": {
-                "width": 1.6,
-                "height": 2.5
+                "width": 1.2,
+                "height": 2.2
             },
             "minecraft:scale": {
-                "value": 1.1
+                "value": 1.0
             },
             "minecraft:health": {
                 "value": 30,
@@ -842,16 +819,6 @@
                 "add": {
                     "component_groups": [
                         "cobblemon:gone"
-                    ]
-                }
-            },
-            "cobblemon:seat_land": {
-                "remove": {
-                    "component_groups": []
-                },
-                "add": {
-                    "component_groups": [
-                        "cobblemon:seat_land"
                     ]
                 }
             },

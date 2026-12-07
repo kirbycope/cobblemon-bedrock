@@ -298,10 +298,10 @@
                 "minecraft:behavior.follow_owner": {
                     "priority": 5,
                     "speed_multiplier": 1.4,
-                    "start_distance": 5.15,
+                    "start_distance": 5.06,
                     "stop_distance": 3,
                     "can_teleport": true,
-                    "max_distance": 32.15
+                    "max_distance": 32.06
                 }
             },
             "cobblemon:captured": {
@@ -405,6 +405,19 @@
             "cobblemon:variant_1": {
                 "minecraft:variant": {
                     "value": 1
+                }
+            },
+            "cobblemon:shoulder": {
+                "minecraft:type_family": {
+                    "family": [
+                        "mob",
+                        "pokemon",
+                        "npc",
+                        "grass",
+                        "dragon",
+                        "owned",
+                        "parrot_tame"
+                    ]
                 }
             },
             "cobblemon:pasture_conflict": {
@@ -643,11 +656,11 @@
                 ]
             },
             "minecraft:collision_box": {
-                "width": 0.5,
-                "height": 0.9
+                "width": 0.3,
+                "height": 0.4
             },
             "minecraft:scale": {
-                "value": 0.6
+                "value": 0.4
             },
             "minecraft:health": {
                 "value": 8,
@@ -1052,6 +1065,26 @@
                 "add": {
                     "component_groups": [
                         "cobblemon:variant_1"
+                    ]
+                }
+            },
+            "cobblemon:spawn_mult_0": {},
+            "cobblemon:shoulder_on": {
+                "add": {
+                    "component_groups": [
+                        "cobblemon:shoulder"
+                    ]
+                }
+            },
+            "cobblemon:shoulder_off": {
+                "remove": {
+                    "component_groups": [
+                        "cobblemon:shoulder"
+                    ]
+                },
+                "add": {
+                    "component_groups": [
+                        "cobblemon:owned"
                     ]
                 }
             },

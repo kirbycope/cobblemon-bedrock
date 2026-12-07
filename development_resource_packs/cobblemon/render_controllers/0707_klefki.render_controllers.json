@@ -30,7 +30,309 @@
             "geometry": "Array.geo[query.variant]",
             "textures": [
                 "Array.skin[query.variant]"
+            ],
+            "part_visibility": [
+                {
+                    "*": true
+                },
+                {
+                    "key2": false
+                },
+                {
+                    "key1": false
+                },
+                {
+                    "key3": false
+                },
+                {
+                    "key4": false
+                },
+                {
+                    "key4_2": false
+                }
             ]
+        },
+        "controller.render.klefki_lf_keya": {
+            "materials": [
+                {
+                    "*": "Material.default"
+                }
+            ],
+            "arrays": {
+                "textures": {
+                    "Array.lf_keya": [
+                        "Texture.lf_keya_0_0",
+                        "Texture.lf_keya_0_1",
+                        "Texture.lf_keya_0_2",
+                        "Texture.lf_keya_0_3",
+                        "Texture.lf_keya_0_4",
+                        "Texture.lf_keya_0_5",
+                        "Texture.lf_keya_0_6",
+                        "Texture.lf_keya_0_7",
+                        "Texture.lf_keya_0_8",
+                        "Texture.lf_keya_0_9",
+                        "Texture.lf_keya_0_10",
+                        "Texture.lf_keya_0_11",
+                        "Texture.lf_keya_0_12",
+                        "Texture.lf_keya_0_13",
+                        "Texture.lf_keya_0_14",
+                        "Texture.lf_keya_0_15",
+                        "Texture.lf_keya_0_16",
+                        "Texture.lf_keya_0_17",
+                        "Texture.lf_keya_0_18",
+                        "Texture.lf_keya_0_19",
+                        "Texture.lf_keya_0_20",
+                        "Texture.lf_keya_1_0",
+                        "Texture.lf_keya_1_1",
+                        "Texture.lf_keya_1_2",
+                        "Texture.lf_keya_1_3",
+                        "Texture.lf_keya_1_4",
+                        "Texture.lf_keya_1_5",
+                        "Texture.lf_keya_1_6",
+                        "Texture.lf_keya_1_7",
+                        "Texture.lf_keya_1_8",
+                        "Texture.lf_keya_1_9",
+                        "Texture.lf_keya_1_10",
+                        "Texture.lf_keya_1_11",
+                        "Texture.lf_keya_1_12",
+                        "Texture.lf_keya_1_13",
+                        "Texture.lf_keya_1_14",
+                        "Texture.lf_keya_1_15",
+                        "Texture.lf_keya_1_16",
+                        "Texture.lf_keya_1_17",
+                        "Texture.lf_keya_1_18",
+                        "Texture.lf_keya_1_19",
+                        "Texture.lf_keya_1_20"
+                    ]
+                },
+                "geometries": {
+                    "Array.geo": [
+                        "Geometry.g_klefki",
+                        "Geometry.g_klefki"
+                    ]
+                }
+            },
+            "textures": [
+                "Array.lf_keya[query.variant * 21 + q.property('cobblemon:lf_keya')]"
+            ],
+            "overlay_color": {
+                "r": "(q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_r ?? 1.0) : 1.0",
+                "g": "q.property('cobblemon:red') > 0 ? 0.1 : ((q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_g ?? 1.0) : 1.0)",
+                "b": "q.property('cobblemon:red') > 0 ? 0.1 : ((q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_b ?? 1.0) : 1.0)",
+                "a": "math.max(math.max(q.property('cobblemon:red'), v.evo_glow ?? 0), v.tera_a ?? 0)"
+            },
+            "geometry": "Array.geo[query.variant]"
+        },
+        "controller.render.klefki_lf_keyb": {
+            "materials": [
+                {
+                    "*": "Material.default"
+                }
+            ],
+            "arrays": {
+                "textures": {
+                    "Array.lf_keyb": [
+                        "Texture.lf_keyb_0_0",
+                        "Texture.lf_keyb_0_1",
+                        "Texture.lf_keyb_0_2",
+                        "Texture.lf_keyb_0_3",
+                        "Texture.lf_keyb_0_4",
+                        "Texture.lf_keyb_0_5",
+                        "Texture.lf_keyb_0_6",
+                        "Texture.lf_keyb_0_7",
+                        "Texture.lf_keyb_0_8",
+                        "Texture.lf_keyb_0_9",
+                        "Texture.lf_keyb_0_10",
+                        "Texture.lf_keyb_0_11",
+                        "Texture.lf_keyb_0_12",
+                        "Texture.lf_keyb_0_13",
+                        "Texture.lf_keyb_0_14",
+                        "Texture.lf_keyb_0_15",
+                        "Texture.lf_keyb_0_16",
+                        "Texture.lf_keyb_0_17",
+                        "Texture.lf_keyb_0_18",
+                        "Texture.lf_keyb_0_19",
+                        "Texture.lf_keyb_0_20",
+                        "Texture.lf_keyb_1_0",
+                        "Texture.lf_keyb_1_1",
+                        "Texture.lf_keyb_1_2",
+                        "Texture.lf_keyb_1_3",
+                        "Texture.lf_keyb_1_4",
+                        "Texture.lf_keyb_1_5",
+                        "Texture.lf_keyb_1_6",
+                        "Texture.lf_keyb_1_7",
+                        "Texture.lf_keyb_1_8",
+                        "Texture.lf_keyb_1_9",
+                        "Texture.lf_keyb_1_10",
+                        "Texture.lf_keyb_1_11",
+                        "Texture.lf_keyb_1_12",
+                        "Texture.lf_keyb_1_13",
+                        "Texture.lf_keyb_1_14",
+                        "Texture.lf_keyb_1_15",
+                        "Texture.lf_keyb_1_16",
+                        "Texture.lf_keyb_1_17",
+                        "Texture.lf_keyb_1_18",
+                        "Texture.lf_keyb_1_19",
+                        "Texture.lf_keyb_1_20"
+                    ]
+                },
+                "geometries": {
+                    "Array.geo": [
+                        "Geometry.g_klefki",
+                        "Geometry.g_klefki"
+                    ]
+                }
+            },
+            "textures": [
+                "Array.lf_keyb[query.variant * 21 + q.property('cobblemon:lf_keyb')]"
+            ],
+            "overlay_color": {
+                "r": "(q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_r ?? 1.0) : 1.0",
+                "g": "q.property('cobblemon:red') > 0 ? 0.1 : ((q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_g ?? 1.0) : 1.0)",
+                "b": "q.property('cobblemon:red') > 0 ? 0.1 : ((q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_b ?? 1.0) : 1.0)",
+                "a": "math.max(math.max(q.property('cobblemon:red'), v.evo_glow ?? 0), v.tera_a ?? 0)"
+            },
+            "geometry": "Array.geo[query.variant]"
+        },
+        "controller.render.klefki_lf_keyc": {
+            "materials": [
+                {
+                    "*": "Material.default"
+                }
+            ],
+            "arrays": {
+                "textures": {
+                    "Array.lf_keyc": [
+                        "Texture.lf_keyc_0_0",
+                        "Texture.lf_keyc_0_1",
+                        "Texture.lf_keyc_0_2",
+                        "Texture.lf_keyc_0_3",
+                        "Texture.lf_keyc_0_4",
+                        "Texture.lf_keyc_0_5",
+                        "Texture.lf_keyc_0_6",
+                        "Texture.lf_keyc_0_7",
+                        "Texture.lf_keyc_0_8",
+                        "Texture.lf_keyc_0_9",
+                        "Texture.lf_keyc_0_10",
+                        "Texture.lf_keyc_0_11",
+                        "Texture.lf_keyc_0_12",
+                        "Texture.lf_keyc_0_13",
+                        "Texture.lf_keyc_0_14",
+                        "Texture.lf_keyc_0_15",
+                        "Texture.lf_keyc_0_16",
+                        "Texture.lf_keyc_0_17",
+                        "Texture.lf_keyc_0_18",
+                        "Texture.lf_keyc_0_19",
+                        "Texture.lf_keyc_0_20",
+                        "Texture.lf_keyc_1_0",
+                        "Texture.lf_keyc_1_1",
+                        "Texture.lf_keyc_1_2",
+                        "Texture.lf_keyc_1_3",
+                        "Texture.lf_keyc_1_4",
+                        "Texture.lf_keyc_1_5",
+                        "Texture.lf_keyc_1_6",
+                        "Texture.lf_keyc_1_7",
+                        "Texture.lf_keyc_1_8",
+                        "Texture.lf_keyc_1_9",
+                        "Texture.lf_keyc_1_10",
+                        "Texture.lf_keyc_1_11",
+                        "Texture.lf_keyc_1_12",
+                        "Texture.lf_keyc_1_13",
+                        "Texture.lf_keyc_1_14",
+                        "Texture.lf_keyc_1_15",
+                        "Texture.lf_keyc_1_16",
+                        "Texture.lf_keyc_1_17",
+                        "Texture.lf_keyc_1_18",
+                        "Texture.lf_keyc_1_19",
+                        "Texture.lf_keyc_1_20"
+                    ]
+                },
+                "geometries": {
+                    "Array.geo": [
+                        "Geometry.g_klefki",
+                        "Geometry.g_klefki"
+                    ]
+                }
+            },
+            "textures": [
+                "Array.lf_keyc[query.variant * 21 + q.property('cobblemon:lf_keyc')]"
+            ],
+            "overlay_color": {
+                "r": "(q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_r ?? 1.0) : 1.0",
+                "g": "q.property('cobblemon:red') > 0 ? 0.1 : ((q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_g ?? 1.0) : 1.0)",
+                "b": "q.property('cobblemon:red') > 0 ? 0.1 : ((q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_b ?? 1.0) : 1.0)",
+                "a": "math.max(math.max(q.property('cobblemon:red'), v.evo_glow ?? 0), v.tera_a ?? 0)"
+            },
+            "geometry": "Array.geo[query.variant]"
+        },
+        "controller.render.klefki_lf_keyd": {
+            "materials": [
+                {
+                    "*": "Material.default"
+                }
+            ],
+            "arrays": {
+                "textures": {
+                    "Array.lf_keyd": [
+                        "Texture.lf_keyd_0_0",
+                        "Texture.lf_keyd_0_1",
+                        "Texture.lf_keyd_0_2",
+                        "Texture.lf_keyd_0_3",
+                        "Texture.lf_keyd_0_4",
+                        "Texture.lf_keyd_0_5",
+                        "Texture.lf_keyd_0_6",
+                        "Texture.lf_keyd_0_7",
+                        "Texture.lf_keyd_0_8",
+                        "Texture.lf_keyd_0_9",
+                        "Texture.lf_keyd_0_10",
+                        "Texture.lf_keyd_0_11",
+                        "Texture.lf_keyd_0_12",
+                        "Texture.lf_keyd_0_13",
+                        "Texture.lf_keyd_0_14",
+                        "Texture.lf_keyd_0_15",
+                        "Texture.lf_keyd_0_16",
+                        "Texture.lf_keyd_0_17",
+                        "Texture.lf_keyd_0_18",
+                        "Texture.lf_keyd_0_19",
+                        "Texture.lf_keyd_1_0",
+                        "Texture.lf_keyd_1_1",
+                        "Texture.lf_keyd_1_2",
+                        "Texture.lf_keyd_1_3",
+                        "Texture.lf_keyd_1_4",
+                        "Texture.lf_keyd_1_5",
+                        "Texture.lf_keyd_1_6",
+                        "Texture.lf_keyd_1_7",
+                        "Texture.lf_keyd_1_8",
+                        "Texture.lf_keyd_1_9",
+                        "Texture.lf_keyd_1_10",
+                        "Texture.lf_keyd_1_11",
+                        "Texture.lf_keyd_1_12",
+                        "Texture.lf_keyd_1_13",
+                        "Texture.lf_keyd_1_14",
+                        "Texture.lf_keyd_1_15",
+                        "Texture.lf_keyd_1_16",
+                        "Texture.lf_keyd_1_17",
+                        "Texture.lf_keyd_1_18",
+                        "Texture.lf_keyd_1_19"
+                    ]
+                },
+                "geometries": {
+                    "Array.geo": [
+                        "Geometry.g_klefki",
+                        "Geometry.g_klefki"
+                    ]
+                }
+            },
+            "textures": [
+                "Array.lf_keyd[query.variant * 20 + q.property('cobblemon:lf_keyd')]"
+            ],
+            "overlay_color": {
+                "r": "(q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_r ?? 1.0) : 1.0",
+                "g": "q.property('cobblemon:red') > 0 ? 0.1 : ((q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_g ?? 1.0) : 1.0)",
+                "b": "q.property('cobblemon:red') > 0 ? 0.1 : ((q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_b ?? 1.0) : 1.0)",
+                "a": "math.max(math.max(q.property('cobblemon:red'), v.evo_glow ?? 0), v.tera_a ?? 0)"
+            },
+            "geometry": "Array.geo[query.variant]"
         },
         "controller.render.klefki_alpha": {
             "materials": [

@@ -35,7 +35,9 @@ as its section below says. TMCraft's textures are CC BY-NC-SA 4.0, as Cobblemon'
 commercially. CobbleCuisine is MIT on its Modrinth page, while its source repository's own LICENSE.txt says "All
 rights reserved"; the port follows the published licence, and `COBBLECUISINE_LICENSE.txt` says so. Myths and Legends is under its
 author's own licence and is ported with the author's permission; that licence bars any server that takes money in any
-form from using it (`MYTHS_AND_LEGENDS_LICENSE.txt`).
+form from using it (`MYTHS_AND_LEGENDS_LICENSE.txt`). MissingMons is under RedRibbon's own licence and is ported with
+the author's permission; it bars redistribution elsewhere, derivative work on its models and textures, and commercial
+use without the author's leave (`MISSINGMONS_LICENSE.txt`).
 
 ## Gyms and the Elite Four
 Gym buildings generate in the world, and the Kanto League towers over the End islands. Each has a key trainer from
@@ -1066,7 +1068,7 @@ item artwork may not be taken out of it.
   Cube, with the mod's own icons and English names, in the Items tab of the creative inventory. They turn up in chests:
   one roll at the chest's chance (8% in a dungeon chest, 25% in an ancient city), an ultra rare item 1 in the weights,
   a rare one 5, a common one 30, any other 10, Zygarde Cells 1 to 16 at a time and Cores 1 to 3.
-- **Spawning.** The mod's 60 spawns for the 32 legendary and mythical Pokemon the port has join the world's spawns
+- **Spawning.** The mod's 83 spawns for the 44 legendary and mythical Pokemon the port has (MissingMons' among them) join the world's spawns
   about each player, in the ultra-rare bucket. Each needs items in that player's inventory or off hand (Articuno a
   Tidal Bell and three Ice Stones in a cold biome), and some a party (Regigigas one of its spawns the five other Regis).
   When one comes it takes the items it uses up: by default every item it names that does not say otherwise, so the
@@ -1085,6 +1087,7 @@ item artwork may not be taken out of it.
   the DNA Splicers, Reins of Unity or Necro Prism in hand, the interaction wheel on Kyurem, Calyrex or Necrozma offers
   Fuse / Unfuse: the partner (Reshiram or Zekrom, Glastrier or Spectrier, Solgaleo or Lunala) leaves the party into
   it and it takes the fused form, which cannot be traded; unfusing needs a free party place.
+  With a Gracidea in hand, the wheel on Shaymin offers Change Form, which gives it its Sky Forme.
 - **The Zygarde Cube.** Used in the air it shows its charge (95 Cells and 5 Cores, each half of it) and its mode (Off,
   Collect, Catch), and takes Cells and Cores in or gives them back.
 - **Commands.** `/cobblemon:mal` with `help`, `items`, `party`, `haspokemon <species>`, `legendary [true|false]`, and
@@ -1094,15 +1097,42 @@ item artwork may not be taken out of it.
   `item_consumption_mode`, `form_changes`, `enable_force_spawning`, `force_spawning_spawn_pool`,
   `force_spawn_check_width` and `_height`, `enable_vouchers`, `force_spawn_item_cooldown`, `global_item_cooldown`,
   `force_spawning_vouchers`, `global_item_vouchers`, `isBroadcastEnabled` and `broadcast.<field>`.
-- **Not the same.** 59 of the Pokemon the mod calls are not in the port yet (Kyogre, Groudon, Dialga, Palkia, Giratina,
-  Zygarde, Meltan, Kubfu and others), so their spawns, orbs, Reveal Glass, Gracidea and Prison Bottle forms, Zygarde's
-  Cube spawns and Meltan's and Kubfu's evolutions wait for them. A script cannot look inside a bundle or a shulker box,
+- **Not the same.** 46 of the Pokemon the mod calls are not in the port yet (Kyogre, Groudon, Dialga, Palkia, Giratina,
+  Zygarde, Urshifu and others), so their spawns, orbs, Reveal Glass and Prison Bottle forms, Zygarde's Cube spawns and
+  Kubfu's evolution wait for them. A script cannot look inside a bundle or a shulker box,
   so items there do not count. The item descriptions, the spawn debug command, Xaero's waypoints and the settings
   screen are not ported, and the text is English only. A Pokemon the mod calls by a party requirement is counted by
   species, whatever its form.
 
 `node tools/battle_test/run.mjs myths_and_legends` checks the data port.py writes, the requirements, the consumption
 modes, the legendary switch, the force spawn's refusals, the cooldowns, the commands, the Cube, the masks and the loot.
+
+## MissingMons
+Pokemon Cobblemon has no model for, and new models for some it has, from a port of
+[MissingMons](https://modrinth.com/mod/missingmons-cobblemon) 3.6.2 by RedRibbon, made with the author's permission.
+port.py downloads the datapack into the git-ignored `java_missingmons/` and lays it over Cobblemon and Mega Showdown,
+as Java does when the datapack is loaded after them. Its licence ships as `MISSINGMONS_LICENSE.txt` in the behavior pack.
+
+- **New Pokemon.** Celebi, Jirachi, Shaymin, Cobalion, Terrakion, Genesect, Nihilego, Buzzwole, Xurkitree, Kartana,
+  Magearna, Marshadow, Stakataka, Blacephalon, Meltan, Melmetal, Kubfu, Pawmi, Pawmo, Pawmot, Scream Tail, Flutter Mane,
+  Chien-Pao, Iron Crown and Pecharunt, with the datapack's models, animations, textures and spawns, and its spawns for
+  Poipole, which Cobblemon models but never spawns.
+- **New looks.** Its own models of Alolan Marowak, Klefki, Rockruff, Lycanroc, Minior, Applin, Flapple, Appletun,
+  Dipplin, Hydrapple, Duraludon, Archaludon and Ogerpon replace Cobblemon's and Mega Showdown's. Minior's core colours
+  show on its core form, and Lycanroc's Midday look is the plain one.
+- **Species data.** Its species additions add forms and evolutions to Cobblemon's and replace any other field they name,
+  as Cobblemon's own additions do. Its spawn pools join Cobblemon's, numbers written as text read as numbers, as Gson
+  reads them (Jirachi's `"maxY": "0"`).
+- **Klefki's keys.** Each of Klefki's four keys is picked at random from the datapack's shapes for it (or the plain key),
+  each on its own, so all four show at once as on Java. A Klefki keeps its keys in its ball and in the PC.
+- **Cosmetics.** The Iono Plushie, Mimikyu Plushie and Chonkkachu Plushie, held in the hand, and Iono's Headband and the
+  Applin Hat, worn on the head, are items with the datapack's models.
+- **Not the same.** A worn cosmetic sits as the datapack's model places it but without its head turn, a held plushie
+  hangs at the hand at the datapack's size, the icons are flat front views of the models, and the text is English only.
+  Two animations open a curve with a Thai letter typed for a digit (Genesect's idle, Iron Crown's walk); the port drops
+  the letter, which Bedrock refuses.
+
+`node tools/battle_test/run.mjs missingmons` checks the licence, the cosmetics, Minior's looks and Klefki's keys.
 
 ## Trainer Battle
 Trainers to battle, from a port of [Cobblemon Trainer Battle](https://modrinth.com/mod/cobblemon-trainer-battle) 1.11.13 by
@@ -1290,6 +1320,8 @@ python tools/check_block_permutations.py            # the total and the heaviest
     - Cobblemon Spawn Notification 1.8.4-2.3.0 by timinc (Timothy Metcalfe), MIT: the situations, segments and broadcasts, their English text and the triggers, ported in `scripts/spawn_notification.js` from the source in the git-ignored `java_spawnnotification/` (github.com/timinc-cobble/cobblemon-spawn-notification), with Tim Core's bucket names and `buckets` matcher key. Its MIT licence, with a notice, ships as the behavior pack's `SPAWN_NOTIFICATION_LICENSE.txt`.
 - https://modrinth.com/mod/cobblemon-myths-and-legends-sidemod
     - Myths and Legends 2.0.0 by D0ctorLeon (Leon Rudolph), with Dawn Felstar, Stardust Hurricane, Rubenimun and Jay Grimalkind, under the author's own licence and ported with the author's permission: the key items, Zygarde Cell, Core and Cube with their icons and names, the spawns, form changes, loot settings and English text, ported in `scripts/myths_and_legends.js` from the jar in the git-ignored `java_mythsandlegends/` (the source is private). The licence, with a notice, ships as the behavior pack's `MYTHS_AND_LEGENDS_LICENSE.txt`.
+- https://modrinth.com/mod/missingmons-cobblemon
+    - MissingMons 3.6.2 by RedRibbon, under the author's own licence and ported with the author's permission: the models, animations, textures, resolvers, posers, species additions, species features and spawn pools of the Pokemon it adds and the ones it remodels, and its five cosmetics, laid over Cobblemon's by port.py from the datapack downloaded into the git-ignored `java_missingmons/`. The licence, with a notice, ships as the behavior pack's `MISSINGMONS_LICENSE.txt`.
 - https://pokemondb.net/sprites/
     - [Spawn Egg] Item textures
 - https://learn.microsoft.com/en-us/minecraft/creator/documents/gettingstarted?view=minecraft-bedrock-stable&tabs=Windows10#installing-extensions

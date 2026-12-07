@@ -4,28 +4,92 @@
         "controller.animation.veluza.pose": {
             "initial_state": "spawn",
             "states": {
-                "standing": {
+                "battle_standing": {
                     "animations": [
                         {
-                            "water_idle": "1 - (v.primary_w ?? 0)"
+                            "battle_idle": "1 - (v.primary_w ?? 0)"
                         }
                     ],
                     "transitions": [
                         {
-                            "walking": "v.pose == 1"
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "swimming": "v.pose == 3"
+                        },
+                        {
+                            "floating": "v.pose == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "swimming": "v.pose == 3"
+                        },
+                        {
+                            "floating": "v.pose == 4"
                         }
                     ],
                     "blend_transition": 0.5
                 },
                 "walking": {
-                    "animations": [
-                        {
-                            "water_idle": "1 - (v.primary_w ?? 0)"
-                        }
-                    ],
                     "transitions": [
                         {
-                            "standing": "v.pose == 0"
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "swimming": "v.pose == 3"
+                        },
+                        {
+                            "floating": "v.pose == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "swimming": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "floating": "v.pose == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "floating": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "swimming": "v.pose == 3"
                         }
                     ],
                     "blend_transition": 0.5
@@ -33,10 +97,19 @@
                 "spawn": {
                     "transitions": [
                         {
-                            "standing": "v.pose == 0"
+                            "battle_standing": "v.pose == 0"
                         },
                         {
-                            "walking": "v.pose == 1"
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "swimming": "v.pose == 3"
+                        },
+                        {
+                            "floating": "v.pose == 4"
                         }
                     ]
                 }

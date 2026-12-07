@@ -66,12 +66,12 @@
             "scripts": {
                 "initialize": [
                     "v.clip_roll = math.random(0, 1);",
-                    "v.dmax_head = 20.896;",
-                    "v.tera_hat_x = 0; v.tera_hat_y = 20.896; v.tera_hat_z = 0.604;"
+                    "v.dmax_head = 21.323;",
+                    "v.tera_hat_x = 0; v.tera_hat_y = 21.323; v.tera_hat_z = 0.229;"
                 ],
                 "pre_animation": [
                     "v.moving = (q.ground_speed > 0.5 || math.abs(q.vertical_speed) > 0.5); v.pose_want = q.property('cobblemon:shoulder') > 0 ? 6 + q.property('cobblemon:shoulder') : (q.is_riding ? 0 : (q.is_sleeping ? 2 : (q.property('cobblemon:submerged') ? (v.moving ? 6 : 5) : (((1) && !q.is_in_water) ? (v.moving ? 4 : 3) : (v.moving ? 1 : 0))))); v.pose_hold = v.pose_want == (v.pose_next ?? -1) ? (v.pose_hold ?? 0) + q.delta_time : 0; v.pose_next = v.pose_want; v.pose_type = (v.pose_hold >= 0.2 || !(v.pose_set ?? 0)) ? v.pose_want : v.pose_type; v.pose_set = 1;",
-                    "v.pose = ((v.pose_type == 0) && (q.property('cobblemon:battle'))) ? 0 : (((v.pose_type == 0) && (!q.property('cobblemon:battle'))) ? 1 : (((v.pose_type == 1)) ? 2 : (((v.pose_type == 3 || v.pose_type == 5)) ? 3 : (((v.pose_type == 4)) ? 4 : (((v.pose_type == 2)) ? 5 : (0))))));",
+                    "v.pose = ((v.pose_type == 0)) ? 0 : (((v.pose_type == 1)) ? 1 : (0));",
                     "v.dmax_t = math.clamp((v.dmax_t ?? 0) + (q.property('cobblemon:dynamax') > 0 ? 1 : -1) * q.delta_time / 3, 0, 1);",
                     "v.tera_rgb = q.property('cobblemon:tera') > 0 ? q.property('cobblemon:tera_rgb') : -1;v.tera_r = v.tera_rgb < 0 ? 1 : math.floor(v.tera_rgb / 65536) / 255;v.tera_g = v.tera_rgb < 0 ? 1 : math.mod(math.floor(v.tera_rgb / 256), 256) / 255;v.tera_b = v.tera_rgb < 0 ? 1 : math.mod(v.tera_rgb, 256) / 255;v.tera_a = v.tera_rgb < 0 ? 0 : 0.45;",
                     "v.evo_t = q.property('cobblemon:evolving') ? (v.evo_t ?? 0) + q.delta_time : 0;",
@@ -79,7 +79,6 @@
                 ],
                 "animate": [
                     "pose",
-                    "blink_quirk",
                     {
                         "dmax_clouds_place": "q.property('cobblemon:dynamax') == 1"
                     },
@@ -94,9 +93,6 @@
                     },
                     "tera_crystal",
                     {
-                        "alpha_eyes": "q.property('cobblemon:alpha')"
-                    },
-                    {
                         "evolution": "q.property('cobblemon:evolving')"
                     }
                 ],
@@ -104,15 +100,10 @@
             },
             "animations": {
                 "pose": "controller.animation.flapple.pose",
-                "blink_quirk": "controller.animation.flapple.blink",
                 "look_at_target": "animation.0841_flapple.look",
-                "ground_idle": "animation.flapple.ground_idle",
-                "blink": "animation.flapple.blink",
-                "closed_test": "animation.flapple.closed_test",
                 "cry": "animation.flapple.cry",
-                "pose_battle_standing": "animation.0841_flapple.pose_battle_standing",
-                "pose_standing": "animation.0841_flapple.pose_standing",
-                "pose_hover": "animation.0841_flapple.pose_hover",
+                "ground_idle": "animation.flapple.ground_idle",
+                "ground_walk": "animation.flapple.ground_walk",
                 "dmax_clouds_place": "animation.cobblemon.dmax_clouds.place",
                 "dmax_clouds_idle": "animation.cobblemon.dmax_clouds.idle",
                 "tera_hat_place": "animation.cobblemon.tera_hat.place",
@@ -120,7 +111,6 @@
                 "tera_crystal": "controller.animation.cobblemon.tera_crystal",
                 "tera_crystal_place": "animation.cobblemon.tera_crystal.place",
                 "tera_crystal_transform": "animation.cobblemon.terastal_transformation.transform",
-                "alpha_eyes": "animation.cobblemon.alpha_eyes.0841_flapple",
                 "evolution": "animation.0841_flapple.evolution"
             },
             "render_controllers": [
@@ -141,11 +131,7 @@
             "spawn_egg": {
                 "texture": "0841_flapple_spawn_egg"
             },
-            "sound_effects": {
-                "pokemon.flapple.cry": "cobblemon.flapple.cry"
-            },
             "particle_effects": {
-                "alpha_eye": "cobblemon:alpha_eye_bloom",
                 "evo": "cobblemon:evo_particles"
             }
         }

@@ -70,7 +70,7 @@ import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
 import { PC_LAYOUT, PC_SLOT_LAYOUT, PC_WALLPAPERS, PC_FOCUS_RETURN } from "./pc_layout.js";
 import { PC_ALT_WALLS } from "./pc_alt_walls.js";
-import { SHINY_VARIANTS, VARIANT_FORMS, VARIANT_LOOKS } from "./variants.js";
+import { SHINY_VARIANTS, VARIANT_FORMS, VARIANT_LOOKS, LAYER_FEATURES } from "./variants.js";
 import { seasonFor, seasonLook, isSeasonal, revivalPotentialMarks, buildMoveset, ALPHA_SLOTS, WILD_SLOTS, preEvolutionsOf, evolutionMovesOf, exchangePp } from "./progression.js";
 import { MOVE_FX, FX_ANIMS, FX_PRIMARY, FX_BONES, FX_FORWARD } from "./move_fx.js";
 import { DEX_LAYOUT } from "./dex_layout.js";
@@ -9142,7 +9142,7 @@ const KEPT = ["cobblemon:ivs", "cobblemon:evs", "cobblemon:nature", "cobblemon:m
     "cobblemon:gimmighoul_coins", "cobblemon:gimmighoul_netherite", "cobblemon:ride_boosts", "cobblemon:status", "cobblemon:scale",
     "cobblemon:ot", "cobblemon:friendship_by", "cobblemon:cosmetic", "cobblemon:alpha", "cobblemon:progress", "cobblemon:region_bias",
     "cobblemon:tradeable", "cobblemon:uncatchable", "cobblemon:labels", "cobblemon:held_hidden",
-    "cobblemon:dmax_level", "cobblemon:gmax_factor", TERA_TYPE];   // Mega Showdown's Dynamax Level and Gigantamax Factor (dynamax.js)   // PokemonProperties' tradeable, uncatchable, label and held_item_visible
+    "cobblemon:dmax_level", "cobblemon:gmax_factor", TERA_TYPE, "cobblemon:layer_features"];   // Mega Showdown's Dynamax Level and Gigantamax Factor (dynamax.js)   // PokemonProperties' tradeable, uncatchable, label and held_item_visible
 // Pokemon.markings: six markings, each 0 (off) or one of two colours, cycled by the Summary's MarkingsWidget
 const MARKINGS = "cobblemon:markings";
 
@@ -13455,6 +13455,26 @@ function syncGenderLook(entity) {
     const n = looks.findIndex(([f, g, sh]) => f === form && g === want && sh === shiny);
     if (n >= 0) try { entity.triggerEvent(`cobblemon:set_variant_${n}`); } catch (e) { }
 }
+// MissingMons' Klefki: features that each pick one layer (a key on each of its four key bones) and combine freely, as
+// Java draws every layer a Pokemon's aspects pick. Each choice is an entity property its own render pass reads
+// (_independent_layers in port.py), rolled once as the feature's default says (Klefki's: random) and kept in a dynamic
+// property, which the party and the PC carry, so a Pokemon keeps its keys through a ball
+const LAYER_CHOICES = "cobblemon:layer_features";
+function syncLayerFeatures(entity) {
+    const features = LAYER_FEATURES[entity?.typeId];
+    if (!features || !entity.isValid) return;
+    let kept = {};
+    try { kept = JSON.parse(prop(entity, LAYER_CHOICES) ?? "{}") ?? {}; } catch (e) { }
+    let rolled = false;
+    for (const [id, [n, random, fallback]] of Object.entries(features)) {
+        if (Number.isInteger(kept[id]) && kept[id] >= 0 && kept[id] < n) continue;
+        kept[id] = random ? Math.floor(Math.random() * n) : fallback; rolled = true;
+    }
+    if (rolled) setProp(entity, LAYER_CHOICES, JSON.stringify(kept));
+    for (const id of Object.keys(features)) try { if (entity.getProperty(id) !== kept[id]) entity.setProperty(id, kept[id]); } catch (e) { }
+}
+world.afterEvents.entityLoad.subscribe(({ entity }) => { if (LAYER_FEATURES[entity?.typeId]) system.runTimeout(() => syncLayerFeatures(entity), 2); });
+world.afterEvents.entitySpawn.subscribe(({ entity }) => { if (LAYER_FEATURES[entity?.typeId]) system.runTimeout(() => syncLayerFeatures(entity), 5); });
 world.afterEvents.entityLoad.subscribe(({ entity }) => { if (POKEMON[entity?.typeId]) system.runTimeout(() => syncGenderLook(entity), 2); });
 world.afterEvents.entitySpawn.subscribe(({ entity }) => { if (POKEMON[entity?.typeId]) system.runTimeout(() => syncGenderLook(entity), 5); });
 function inTimeRange(name) {

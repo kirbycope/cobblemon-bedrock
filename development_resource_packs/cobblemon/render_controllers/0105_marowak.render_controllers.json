@@ -26,8 +26,8 @@
                     "Array.geo": [
                         "Geometry.g_marowak",
                         "Geometry.g_marowak",
-                        "Geometry.g_marowak_alolan",
-                        "Geometry.g_marowak_alolan"
+                        "Geometry.g_marowak2_alolan",
+                        "Geometry.g_marowak2_alolan"
                     ]
                 }
             },
@@ -47,21 +47,49 @@
                     "Array.glow": [
                         "Texture.blank",
                         "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
+                        "Texture.blank",
                         "Texture.glow_2_0",
-                        "Texture.glow_3_0"
+                        "Texture.glow_2_1",
+                        "Texture.glow_2_2",
+                        "Texture.glow_2_3",
+                        "Texture.glow_2_4",
+                        "Texture.glow_2_5",
+                        "Texture.glow_2_6",
+                        "Texture.glow_2_7",
+                        "Texture.glow_3_0",
+                        "Texture.glow_3_1",
+                        "Texture.glow_3_2",
+                        "Texture.glow_3_3",
+                        "Texture.glow_3_4",
+                        "Texture.glow_3_5",
+                        "Texture.glow_3_6",
+                        "Texture.glow_3_7"
                     ]
                 },
                 "geometries": {
                     "Array.geo": [
                         "Geometry.g_marowak",
                         "Geometry.g_marowak",
-                        "Geometry.g_marowak_alolan",
-                        "Geometry.g_marowak_alolan"
+                        "Geometry.g_marowak2_alolan",
+                        "Geometry.g_marowak2_alolan"
                     ]
                 }
             },
             "textures": [
-                "Array.glow[query.variant * 1]"
+                "Array.glow[query.variant * 8 + math.mod(math.floor(q.life_time * 9), 8)]"
             ],
             "overlay_color": {
                 "r": "(q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_r ?? 1.0) : 1.0",
@@ -650,15 +678,16 @@
                         "Texture.held_567",
                         "Texture.held_568",
                         "Texture.held_569",
-                        "Texture.held_570"
+                        "Texture.held_570",
+                        "Texture.held_571"
                     ]
                 },
                 "geometries": {
                     "Array.geo": [
                         "Geometry.g_marowak_held",
                         "Geometry.g_marowak_held",
-                        "Geometry.g_marowak_alolan_held",
-                        "Geometry.g_marowak_alolan_held"
+                        "Geometry.g_marowak_held",
+                        "Geometry.g_marowak_held"
                     ]
                 }
             },
@@ -671,13 +700,13 @@
                     "*": false
                 },
                 {
-                    "held_item": "q.property('cobblemon:held_index') > 0 && (q.property('cobblemon:held_index') < 299 || q.property('cobblemon:held_index') >= 316)"
+                    "held_item": "q.property('cobblemon:held_index') > 0 && (q.property('cobblemon:held_index') < 300 || q.property('cobblemon:held_index') >= 317)"
                 },
                 {
-                    "held_item_face": "q.property('cobblemon:held_index') >= 299 && q.property('cobblemon:held_index') < 306"
+                    "held_item_face": "q.property('cobblemon:held_index') >= 300 && q.property('cobblemon:held_index') < 307"
                 },
                 {
-                    "held_item_hat": "q.property('cobblemon:held_index') >= 306 && q.property('cobblemon:held_index') < 316"
+                    "held_item_hat": "q.property('cobblemon:held_index') >= 307 && q.property('cobblemon:held_index') < 317"
                 }
             ]
         },
@@ -696,8 +725,8 @@
                     "Array.geo": [
                         "Geometry.g_marowak",
                         "Geometry.g_marowak",
-                        "Geometry.g_marowak_alolan",
-                        "Geometry.g_marowak_alolan"
+                        "Geometry.g_marowak2_alolan",
+                        "Geometry.g_marowak2_alolan"
                     ]
                 }
             }

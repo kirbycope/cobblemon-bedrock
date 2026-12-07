@@ -193,10 +193,17 @@ def spawn_form(words, events):
     """The form a spawn entry's properties name, as the entity's cobblemon:spawn_form_<form> event has it: a form or
     aspect named outright ("rattata alolan", "region_bias=alola"), or a feature's choice ("flower=red", the aspect
     flower-red; "vivillon_wings=polar", vivillon-wings-polar). None for the species' own look."""
+    named = []
     for w in words:
         key, _, value = w.partition("=")
         for form in ([value or key] + ([feature_formats[key].replace("{{choice}}", value)] if value and key in feature_formats else [])):
-            if f"cobblemon:spawn_form_{form}" in events: return form
+            if f"cobblemon:spawn_form_{form}" in events or form in feature_aspects: named.append(form)
+    # a look keyed by two aspects is a form of its own, named by them sorted (look_combos: MissingMons' Minior is
+    # "minior core_color=blue meteor_shield=core", blue-core_core-form)
+    combo = "_".join(sorted(set(named)))
+    if len(set(named)) > 1 and f"cobblemon:spawn_form_{combo}" in events: return combo
+    for form in named:
+        if f"cobblemon:spawn_form_{form}" in events: return form
     return None
 
 
@@ -204,7 +211,7 @@ def load_species_features():
     """Map every aspect a species feature can produce to its feature, and whether a spawn picks it at random. Mega
     Showdown's mega_evolution is one (choices mega, mega_x, mega_y, mega_z, default none: never picked at spawn), and its
     embody-aspect flag, the aspect Ogerpon's Tera looks and forms are keyed by (Cobblemon's own flag is embody_aspect)."""
-    for path in glob.glob(f"{cobblemonData}/species_features/*.json") + [f"{msdData}/species_features/{n}.json" for n in ("mega_evolution", "embody-aspect")]:
+    for path in species_feature_files() + [f"{msdData}/species_features/{n}.json" for n in ("mega_evolution", "embody-aspect")]:
         with open(path, encoding="utf-8") as file: feature = json.load(file)
         name = os.path.basename(path)[:-len(".json")]
         if feature.get("type") == "flag":
@@ -262,10 +269,8 @@ def load_cobblemon_data():
             with open(os.path.join(root, name), encoding="utf-8") as file: data = json.load(file)
             species_by_number[data["nationalPokedexNumber"]] = data
     def every_pool():
-        for root, _, files in os.walk(f"{cobblemonData}/spawn_pool_world"):
-            for name in files:
-                if name.endswith(".json"):
-                    with open(os.path.join(root, name), encoding="utf-8") as file: yield json.load(file)
+        for path in spawn_pool_files() + spawn_pool_files(herds=True):
+            with open(path, encoding="utf-8") as file: yield json.load(file)
         yield from legendary_spawn_pools().values()
     natural_range = {}
     if True:
@@ -289,6 +294,7 @@ def load_cobblemon_data():
     with open(f"{cobblemon}/lang/en_us.json", encoding="utf-8") as file: lang = json.load(file)
     with open(f"{cobblemon}/sounds.json", encoding="utf-8") as file: cobblemon_sounds = json.load(file)
     merge_msd_species()
+    merge_mm_additions()
     print(f"Loaded {len(species_by_number)} species, {len(spawn_level_by_name)} spawn levels.")
     merge_mega_forms()
 
@@ -1426,9 +1432,212 @@ MSD_SPECIES = ("0643_reshiram", "0644_zekrom", "0646_kyurem", "0791_solgaleo", "
                "0896_glastrier", "0897_spectrier", "0898_calyrex", "1017_ogerpon", "1024_terapagos")
 
 
+# MissingMons 3.6.2 by RedRibbon (https://modrinth.com/mod/missingmons-cobblemon), ported with the author's permission;
+# its licence (MM_LICENCE_URL) is kept beside the port. Its datapack zip is unpacked into the git-ignored
+# java_missingmons/res. It is a resource and data pack laid over Cobblemon's: models, posers, resolvers, animations and
+# textures for the species Cobblemon gives no model, and its own for some that Cobblemon does (Applin's line, Duraludon,
+# Lycanroc, Minior), which replace Cobblemon's where the paths are the same, as a pack's files do on Java.
+MM_FOLDER = f"{pwd}/java_missingmons"
+MM_ZIP_URL = "https://cdn.modrinth.com/data/jbbBrQVa/versions/EcX7NfgP/MissingMon_v3.6.2%20%5BFloral%20Awakening%20%5D.zip"
+MM_LICENCE_URL = "https://gist.githubusercontent.com/RedRibbonz/d0e17a3746a85909f90123e5701b05b1/raw"
+MM_RES = f"{MM_FOLDER}/res"
+mmPokemon = f"{MM_RES}/assets/cobblemon/bedrock/pokemon"
+mmTextures = f"{MM_RES}/assets/cobblemon/textures/pokemon"
+mmData = f"{MM_RES}/data/cobblemon"
+MM_POOLS = f"{MM_FOLDER}/merged/spawn_pool_world"   # its spawn pools with numbers as numbers (get_missingmons)
+MM_MERGED = f"{MM_FOLDER}/merged"   # each MissingMons Pokemon's resolvers and posers laid over the ones it had
+_mm_merged = set()
+
+
+def get_missingmons():
+    """MissingMons' datapack, unpacked into java_missingmons/res, and its licence text."""
+    os.makedirs(MM_FOLDER, exist_ok=True)
+    if not os.path.isdir(f"{MM_RES}/assets"):
+        print("Downloading MissingMons...")
+        archive = f"{MM_FOLDER}/missingmons.zip"
+        request = urllib.request.Request(MM_ZIP_URL, headers={"User-Agent": "cobblemon-bedrock-port"})
+        with urllib.request.urlopen(request) as response, open(archive, "wb") as file: file.write(response.read())
+        import zipfile
+        with zipfile.ZipFile(archive) as z: z.extractall(MM_RES)
+    if not os.path.exists(f"{MM_FOLDER}/LICENSE.txt"):
+        request = urllib.request.Request(MM_LICENCE_URL, headers={"User-Agent": "cobblemon-bedrock-port"})
+        with urllib.request.urlopen(request) as response, open(f"{MM_FOLDER}/LICENSE.txt", "wb") as file: file.write(response.read())
+    poses.POSER_FOLDERS.update({p: species_folder("posers", p) for p in mm_species("posers")})
+    # its spawn pools as Cobblemon's Gson reads them: a number written as a string (Jirachi's "maxY": "0") is that number
+    def gson(value):
+        if isinstance(value, dict): return {k: gson(v) for k, v in value.items()}
+        if isinstance(value, list): return [gson(v) for v in value]
+        if isinstance(value, str) and re.fullmatch(r"-?\d+(\.\d+)?", value): return float(value) if "." in value else int(value)
+        return value
+    numeric = {"minY", "maxY", "minX", "maxX", "minZ", "maxZ", "minLight", "maxLight", "minSkyLight", "maxSkyLight", "weight", "minWidth",
+               "maxWidth", "minHeight", "maxHeight", "minDepth", "maxDepth", "minLureLevel", "maxLureLevel"}
+    def fix(value):
+        if isinstance(value, dict): return {k: (gson(v) if k in numeric else fix(v)) for k, v in value.items()}
+        if isinstance(value, list): return [fix(v) for v in value]
+        return value
+    fresh(MM_POOLS)
+    for path in sorted(glob.glob(f"{mmData}/spawn_pool_world/*.json")):
+        with open(path, encoding="utf-8") as file: data = json.load(file)
+        with open(f"{MM_POOLS}/{os.path.basename(path)}", "w", encoding="utf-8") as file: json.dump(fix(data), file, indent=2)
+
+
+def mm_species(kind="resolvers"):
+    """The Pokemon folders MissingMons has of a kind (resolvers, posers, models, animations)."""
+    folder = f"{mmPokemon}/{kind}"
+    return sorted(next(os.walk(folder))[1]) if os.path.isdir(folder) else []
+
+
 def species_folder(kind, pokemon):
-    """A Pokemon's resolvers or posers folder: Mega Showdown's for its own Pokemon (MSD_SPECIES), else Cobblemon's."""
-    return f"{msdPokemon if pokemon in MSD_SPECIES else f'{cobblemon}/bedrock/pokemon'}/{kind}/{pokemon}"
+    """A Pokemon's resolvers or posers folder: Mega Showdown's for its own Pokemon (MSD_SPECIES), else Cobblemon's, and
+    with MissingMons' files laid over it for a Pokemon MissingMons has (a file of the same name replaces the one under it,
+    the others sit beside it)."""
+    base = f"{msdPokemon if pokemon in MSD_SPECIES else f'{cobblemon}/bedrock/pokemon'}/{kind}/{pokemon}"
+    mm = f"{mmPokemon}/{kind}/{pokemon}"
+    if not os.path.isdir(mm): return base
+    merged = f"{MM_MERGED}/{kind}/{pokemon}"
+    if merged not in _mm_merged:
+        shutil.rmtree(merged, ignore_errors=True)
+        if os.path.isdir(base): shutil.copytree(base, merged)
+        shutil.copytree(mm, merged, dirs_exist_ok=True)
+        _mm_merged.add(merged)
+    return merged
+
+
+def copy_missingmons():
+    """MissingMons' models, animations and textures into the pack, over Cobblemon's and Mega Showdown's of the same name."""
+    print("Copying MissingMons...")
+    copied = 0
+    for src, dst in ((f"{mmPokemon}/models", modelsBedrock), (f"{mmPokemon}/animations", animationsBedrock), (mmTextures, texturesEntityBedrock)):
+        for path in glob.glob(f"{src}/**/*", recursive=True):
+            if not os.path.isfile(path): continue
+            target = f"{dst}/{os.path.relpath(path, src)}".replace("\\", "/")
+            os.makedirs(os.path.dirname(target), exist_ok=True); shutil.copyfile(path, target); copied += 1
+            # two of its animations open an expression with a Thai letter typed for a digit (Genesect's "ๅ+Math.cos",
+            # Iron Crown's "จ+math.sin"), which Bedrock's Molang refuses, dropping the whole curve: the letter goes, with
+            # the plus after it, leaving the rest of the expression
+            if target.endswith(".animation.json"):
+                with open(target, encoding="utf-8") as file: text = file.read()
+                if re.search(r"[^\x00-\x7f]", text):
+                    text = re.sub(r"[^\x00-\x7f]", "", re.sub(r'"[^\x00-\x7f]+\+', '"', text))
+                    with open(target, "w", encoding="utf-8") as file: file.write(text)
+    print(f"Copy MissingMons complete: {copied} files for {len(mm_species())} species.")
+
+
+def merge_mm_additions():
+    """MissingMons' species_additions over the species (SpeciesAdditions: forms and evolutions are added to, every other
+    field replaced): the sizes, hitboxes and shoulder mounts of its Pokemon, Meltan's evolution."""
+    by_key = {species_key(s): s for s in species_by_number.values()}
+    merged = 0
+    for path in sorted(glob.glob(f"{mmData}/species_additions/**/*.json", recursive=True)):
+        with open(path, encoding="utf-8") as file: data = json.load(file)
+        species = by_key.get(data.get("target", "").split(":")[-1])
+        if not species: continue
+        for key, value in data.items():
+            if key == "target": continue
+            if key in ("forms", "evolutions"): species.setdefault(key, []).extend(value)
+            else: species[key] = value
+        merged += 1
+    print(f"Merged {merged} MissingMons species additions.")
+
+
+# MissingMons' cosmetics: Java items with custom_model_data (the bowl's plushies, the carved pumpkin's head pieces), each
+# an item of its own here: {name: (texture, worn on the head, English name)}
+MM_COSMETICS = {"iono_plushie": ("block/custom/iono_plush", False, "Iono Plushie"),
+                "mimikyu_plushie": ("block/custom/mimikyu_plushie", False, "Mimikyu Plushie"),
+                "chonkkachu": ("block/custom/chonkkachu", False, "Chonkkachu Plushie"),
+                "iono_headband": ("block/custom/iono_headband", True, "Iono's Headband"),
+                "applin_hat": ("block/custom/applin_hat", True, "Applin Hat")}
+
+
+def missingmons_wearables():
+    """create_wearables' entries for MissingMons' cosmetics: (id, name, model, head display, texture, held scale); a
+    model's thirdperson scale against Java's 0.375 for a block item sizes it in the hand."""
+    ASSET_ROOTS["missingmons_mc"] = f"{MM_RES}/assets/minecraft"
+    out = []
+    for name, (texture, _, _) in MM_COSMETICS.items():
+        path = f"{MM_RES}/assets/minecraft/models/block/custom/{name}.json"
+        if not os.path.exists(path): continue
+        with open(path, encoding="utf-8-sig") as file: own = json.load(file)
+        model = java_model(f"missingmons_mc:block/custom/{name}")
+        if not model or not model.get("elements"): continue
+        third = own.get("display", {}).get("thirdperson_righthand", {}).get("scale", [0.375])[0]
+        out.append((f"missingmons:{name}", f"missingmons_{name}", model, own.get("display", {}).get("head", {}),
+                    f"{MM_RES}/assets/minecraft/textures/{texture}.png", third / 0.375))
+    return out
+
+
+def java_model_front(path, texture, size=64):
+    """A Java block model's front (its north faces, nearest drawn last) as an icon: the model's GUI view, flat."""
+    from PIL import Image
+    with open(path, encoding="utf-8-sig") as file: elements = json.load(file).get("elements", [])
+    image = Image.open(texture).convert("RGBA"); k = image.width / 16
+    xs = [c for e in elements for c in (e["from"][0], e["to"][0])]; ys = [c for e in elements for c in (e["from"][1], e["to"][1])]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    scale = size / max(x1 - x0, y1 - y0)
+    ox, oy = (size - (x1 - x0) * scale) / 2, (size - (y1 - y0) * scale) / 2
+    out = Image.new("RGBA", (size, size))
+    for e in sorted(elements, key=lambda e: -e["from"][2]):
+        face = e.get("faces", {}).get("north")
+        if not face or "uv" not in face: continue
+        u1, v1, u2, v2 = [c * k for c in face["uv"]]
+        box = (int(min(u1, u2)), int(min(v1, v2)), max(int(max(u1, u2)), int(min(u1, u2)) + 1), max(int(max(v1, v2)), int(min(v1, v2)) + 1))
+        crop = image.crop(box)
+        if u2 < u1: crop = crop.transpose(Image.FLIP_LEFT_RIGHT)
+        if v2 < v1: crop = crop.transpose(Image.FLIP_TOP_BOTTOM)
+        (ax, ay, _), (bx, by, _) = e["from"], e["to"]
+        w, h = max(1, round((bx - ax) * scale)), max(1, round((by - ay) * scale))
+        out.alpha_composite(crop.resize((w, h), Image.NEAREST), (int(ox + (x1 - bx) * scale), int(oy + (y1 - by) * scale)))
+    return out
+
+
+def create_missingmons():
+    """MissingMons' cosmetics as items (create_wearables draws them worn and held), with icons from their models' fronts and
+    English names, and its licence beside the port."""
+    print("Creating MissingMons' cosmetics...")
+    folder = f"{itemsBedrock}/missingmons"
+    fresh(folder)
+    item_texture_path = f"{resourcePack}/textures/item_texture.json"
+    with open(item_texture_path, encoding="utf-8") as file: item_textures = json.load(file)
+    lines = []
+    for name, (texture, worn, english) in MM_COSMETICS.items():
+        path = f"{MM_RES}/assets/minecraft/models/block/custom/{name}.json"
+        if not os.path.exists(path): continue
+        icon = f"missingmons_{name}"
+        java_model_front(path, f"{MM_RES}/assets/minecraft/textures/{texture}.png").save(f"{texturesItemsBedrock}/{icon}.png")
+        item_textures["texture_data"][icon] = {"textures": [f"textures/items/{icon}"]}
+        components = {"minecraft:icon": icon, "minecraft:display_name": {"value": f"item.missingmons:{name}.name"}, "minecraft:max_stack_size": 64}
+        if worn: components["minecraft:wearable"] = {"slot": "slot.armor.head"}
+        with open(f"{folder}/{name}.json", "w", encoding="utf-8") as file:
+            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                "description": {"identifier": f"missingmons:{name}", "menu_category": {"category": "equipment" if worn else "items"}},
+                "components": components}}, indent=2))
+        lines.append(f"item.missingmons:{name}.name={english}")
+    with open(item_texture_path, "w", encoding="utf-8") as file: file.write(json.dumps(item_textures, indent=4))
+    lang_path = f"{textsBedrock}/en_US.lang"
+    with open(lang_path, encoding="utf-8") as file: text = file.read()
+    text = "".join(l for l in text.splitlines(keepends=True) if not l.startswith("item.missingmons:")) + "".join(l + chr(10) for l in lines)
+    with open(lang_path, "w", encoding="utf-8") as file: file.write(text)
+    with open(f"{MM_FOLDER}/LICENSE.txt", encoding="utf-8") as file: licence = file.read()
+    with open(f"{behaviorPack}/MISSINGMONS_LICENSE.txt", "w", encoding="utf-8") as file:
+        file.write("The models, textures, animations and spawns of these Pokemon, and the cosmetics, are from MissingMons by RedRibbon\n"
+                   "(https://modrinth.com/mod/missingmons-cobblemon), version 3.6.2, ported to Bedrock\n"
+                   "with the author's permission. Celebi, Jirachi, Shaymin, Cobalion, Terrakion, Genesect, Nihilego, Buzzwole,\n"
+                   "Xurkitree, Kartana, Magearna, Marshadow, Stakataka, Blacephalon, Meltan, Melmetal, Kubfu, Pawmi, Pawmo, Pawmot,\n"
+                   "Scream Tail, Flutter Mane, Chien-Pao, Iron Crown and Pecharunt are its; its own models of Alolan Marowak, Klefki,\n"
+                   "Rockruff, Lycanroc, Minior, Applin, Flapple, Appletun, Dipplin, Hydrapple, Duraludon, Archaludon and Ogerpon\n"
+                   "replace Cobblemon's, as they do on Java. Its licence:\n\n" + licence.strip() + "\n")
+    print(f"MissingMons: {len(lines)} cosmetics.")
+
+
+def spawn_pool_files(herds=False):
+    """Cobblemon's spawn pool files (its herds/ folder's with herds=True), then MissingMons'."""
+    paths = sorted(glob.glob(f"{cobblemonData}/spawn_pool_world/{'herds/' if herds else ''}*.json"))
+    return paths + ([] if herds else sorted(glob.glob(f"{MM_POOLS}/*.json")))
+
+
+def species_feature_files(kind="species_features"):
+    """Cobblemon's species_features (or species_feature_assignments) files, then MissingMons'."""
+    return sorted(glob.glob(f"{cobblemonData}/{kind}/*.json")) + sorted(glob.glob(f"{mmData}/{kind}/*.json"))
 
 
 poses.POSER_FOLDERS.update({p: species_folder("posers", p) for p in MSD_SPECIES})
@@ -2729,6 +2938,88 @@ def _glow_texture(base, frame, glow=True):
     return name
 
 
+_layer_features = {}   # pokemon -> its independent layer features (_independent_layers)
+
+
+def _cube_rects(cube):
+    """The texture rectangles (x, y, w, h) a cube's faces read: box UV laid out as Bedrock does, or per-face UV."""
+    uv = cube.get("uv", [0, 0])
+    if isinstance(uv, dict):
+        out = []
+        for face in uv.values():
+            (x, y), (w, h) = face.get("uv", [0, 0]), face.get("uv_size", [0, 0])
+            out.append((min(x, x + w), min(y, y + h), abs(w), abs(h)))
+        return out
+    (u, v), (w, h, d) = uv, cube.get("size", [0, 0, 0])
+    return [(u + d, v, w, d), (u + d + w, v, w, d), (u, v + d, d, h), (u + d, v + d, w, h), (u + d + w, v + d, d, h), (u + 2 * d + w, v + d, w, h)]
+
+
+def _independent_layers(pokemon, raw):
+    """Choice features that each key nothing but one layer, two or more of them on one species (MissingMons' Klefki: keya
+    to keyd, a key on each of its four key bones, all shown at once): Java draws every layer a Pokemon's aspects pick, so
+    such features combine freely, which one look per variant cannot (21 choices on each of four keys). Each becomes an
+    entity property (cobblemon:lf_<feature>, the index of its choice) and a render pass of its own, drawing only the
+    bones its layers paint, with the base pass leaving those bones out, so no two passes draw the same face.
+    [{feature, property, aspects (choice order), frames {aspect: layer}, random, default, bones, rects}]"""
+    # only MissingMons' own: Gholdengo's coating and chest, Cobblemon's one such species, keep the looks and the
+    # script handling they had (the netherite coating paints nearly every bone)
+    if not os.path.isdir(f"{mmPokemon}/resolvers/{pokemon}"): return []
+    by_feature = {}
+    for aspects, variation in raw:
+        own = [a for a in aspects if a in feature_aspects]
+        if len(aspects) == 1 and len(own) == 1 and not set(variation) - {"aspects", "layers"} and len(variation.get("layers", [])) == 1:
+            by_feature.setdefault(feature_aspects[own[0]]["feature"], {})[own[0]] = variation["layers"][0]
+    # a feature any other variation names is a look of its own
+    for aspects, variation in raw:
+        for a in aspects:
+            name = feature_aspects.get(a, {}).get("feature")
+            if name in by_feature and by_feature[name].get(a) is not (variation.get("layers") or [None])[0]: by_feature.pop(name)
+    if len(by_feature) < 2: return []
+    model = f"{modelsBedrock}/{pokemon}/{geometry_for(pokemon, pokemon[pokemon.index('_') + 1:])[len('geometry.'):]}.geo.json"
+    with open(model, encoding="utf-8") as file: geo = json.load(file)["minecraft:geometry"][0]
+    tw, th = geo["description"].get("texture_width", 64), geo["description"].get("texture_height", 64)
+    bone_rects = {b["name"]: [r for c in b.get("cubes", []) for r in _cube_rects(c)] for b in geo.get("bones", [])}
+    out, claimed = [], set()
+    for name, layers in by_feature.items():
+        aspects = [a for a, f in feature_aspects.items() if f["feature"] == name]
+        frames = {a: _resolver_layer(l, 0) for a, l in layers.items()}
+        frames = {a: f["frames"][0] for a, f in frames.items() if f}
+        union = None
+        for path in frames.values():
+            alpha = numpy.asarray(Image.open(f"{resourcePack}/{path}.png").convert("RGBA").resize((tw, th), Image.NEAREST))[..., 3] > 0
+            union = alpha if union is None else union | alpha
+        if union is None: continue
+        def paints(rect):
+            x, y, w, h = (int(math.floor(rect[0])), int(math.floor(rect[1])), int(math.ceil(rect[2])), int(math.ceil(rect[3])))
+            return w > 0 and h > 0 and union[max(0, y):max(0, y + h), max(0, x):max(0, x + w)].any()
+        bones = [b for b, rects in bone_rects.items() if b not in claimed and any(paints(r) for r in rects)]
+        if not bones: continue
+        claimed |= set(bones)
+        info = feature_aspects[aspects[0]]
+        out.append({"feature": name, "property": f"cobblemon:lf_{name}", "aspects": aspects, "frames": frames, "random": info["random"],
+                    "default": aspects.index(info["default"]) if info["default"] in aspects else 0, "bones": bones,
+                    "rects": [r for b in bones for r in bone_rects[b]], "size": (tw, th)})
+    return out if len(out) >= 2 else []
+
+
+def _layer_feature_texture(base, feature, aspect):
+    """One choice of an independent layer feature over one variant's base texture, cut to the bones it paints."""
+    frame = feature["frames"].get(aspect)
+    name = f"{base}__lf_{os.path.basename(frame) if frame else feature['feature'] + '_none'}"
+    image = Image.open(f"{resourcePack}/{base}.png").convert("RGBA")
+    if frame:
+        top = Image.open(f"{resourcePack}/{frame}.png").convert("RGBA")
+        if top.size != image.size: top = top.resize(image.size, Image.NEAREST)
+        image.alpha_composite(top)
+    sx, sy = image.size[0] / feature["size"][0], image.size[1] / feature["size"][1]
+    mask = Image.new("L", image.size, 0)
+    for x, y, w, h in feature["rects"]:
+        if w > 0 and h > 0: mask.paste(255, (int(x * sx), int(y * sy), int(math.ceil((x + w) * sx)), int(math.ceil((y + h) * sy))))
+    clear = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    Image.composite(image, clear, mask).save(f"{resourcePack}/{name}.png")
+    return name
+
+
 def resolver_variations(pokemon):
     """Every look a Pokemon can have, base first: [{aspects, model, texture, layers}].
 
@@ -2750,6 +3041,9 @@ def resolver_variations(pokemon):
         for variation in data.get("variations", []):
             aspects = set(variation.get("aspects", []))
             if aspects <= VARIANT_ASPECTS | set(MSD_LOOK_ASPECTS): raw.append((aspects, variation))
+    _layer_features[pokemon] = _independent_layers(pokemon, raw)
+    independent = {a for f in _layer_features[pokemon] for a in f["aspects"]}
+    raw = [(aspects, variation) for aspects, variation in raw if not aspects & independent]
     present = set().union(*[a for a, _ in raw]) if raw else set()
     # Mega Showdown's own Pokemon may key a look by more than one feature aspect (Ogerpon's Hearthflame Mask with its Tera
     # look, hearthflame-mask and embody-aspect): each such set is a form of its own, named by its aspects joined with "_"
@@ -2757,6 +3051,7 @@ def resolver_variations(pokemon):
     # and such a Pokemon always has its choice features' default aspect when it has no other choice (Ogerpon's teal-mask),
     # which its species forms are keyed by (Teal-Tera is embody-aspect and teal-mask)
     defaults = {feature_aspects[a]["default"] for a in present if pokemon in MSD_SPECIES and feature_aspects.get(a, {}).get("default")}
+    present_defaults = {feature_aspects[a]["default"] for a in present if feature_aspects.get(a, {}).get("default") in present}
     # regional forms and feature values (Unown letters, Vivillon wings, Valencian Vileplume) are mutually exclusive looks;
     # the Mega looks come last, so the looks a species had before keep their variant numbers
     forms = [None] + [f for f in VARIANT_FORMS if f in present] + sorted(a for a in present if a in feature_aspects and a not in VARIANT_ASPECTS and a not in MSD_LOOK_ASPECTS)         + [a for a in MSD_LOOK_ASPECTS if a in present] + sorted(combos)
@@ -2769,9 +3064,13 @@ def resolver_variations(pokemon):
         for female in genders:
             for shiny in shinies:
                 want = set(combos.get(form, {form} if form else ())) | {a for a, on in (("female", female), ("shiny", shiny)) if on}
+                # a choice feature's default is an aspect every Pokemon of it has from creation (Lycanroc's wolf_form is
+                # midday-form), so a look keyed by it (MissingMons' Lycanroc) is the look of one with no other choice
+                taken = {feature_aspects[a]["feature"] for a in want if a in feature_aspects}
+                match = want | {d for d in present_defaults if feature_aspects[d]["feature"] not in taken}
                 model, texture, layers = None, None, {}
                 for aspects, variation in raw:
-                    if not aspects <= want: continue
+                    if not aspects <= match: continue
                     model = _resolver_model(pokemon, variation.get("model")) or model
                     texture = _resolver_texture(variation.get("texture")) or texture
                     if "layers" in variation:
@@ -2795,7 +3094,7 @@ def resolver_variations(pokemon):
 def look_combos(pokemon, raw):
     """{form: aspects} for the looks of one of Mega Showdown's own Pokemon keyed by more than one feature aspect, besides
     shininess and gender (resolver_variations)."""
-    if pokemon not in MSD_SPECIES: return {}
+    if pokemon not in MSD_SPECIES and not os.path.isdir(f"{mmPokemon}/resolvers/{pokemon}"): return {}   # and MissingMons' (Minior's core colours)
     out = {}
     for aspects, _ in raw:
         own = sorted(aspects - VARIANT_ASPECTS)
@@ -2818,6 +3117,8 @@ def variant_textures(pokemon):
         textures[f"v{n}"] = variation["texture"]
         for layer in variation["layers"]:
             for index, frame in enumerate(layer["frames"]): textures[f"{layer['name']}_{n}_{index}"] = frame
+        for feature in _layer_features.get(pokemon, []):
+            for c, aspect in enumerate(feature["aspects"]): textures[f"lf_{feature['feature']}_{n}_{c}"] = _layer_feature_texture(variation["texture"], feature, aspect)
     return textures
 
 
@@ -2865,7 +3166,8 @@ def dedupe_variant_locators(pokemon):
 
 
 def render_controller_names(pokemon, pokemonName):
-    return [f"controller.render.{pokemonName}"] + [f"controller.render.{pokemonName}_{name}" for name in _layer_names(resolver_variations(pokemon))]
+    return ([f"controller.render.{pokemonName}"] + [f"controller.render.{pokemonName}_{name}" for name in _layer_names(resolver_variations(pokemon))]
+            + [f"controller.render.{pokemonName}_lf_{f['feature']}" for f in _layer_features.get(pokemon, [])])
 
 
 # PokemonRenderer.renderTransition: a Pokemon beamed into a ball turns red as it shrinks (recallBeamColour), and an
@@ -2915,6 +3217,17 @@ def create_render_controllers():
             if len(variations) == 1: controller["geometry"] = geometry_array[0]
             else: controller.update({"geometry": "Array.geo[query.variant]"}); controller["arrays"]["geometries"] = {"Array.geo": geometry_array}
             controllers[f"controller.render.{pokemonName}_{name}"] = controller
+        independent = _layer_features.get(pokemon, [])
+        if independent: base["part_visibility"] = [{"*": True}] + [{b: False} for f in independent for b in f["bones"]]
+        for feature in independent:
+            k, prop = len(feature["aspects"]), f"q.property('{feature['property']}')"
+            flat = [f"Texture.lf_{feature['feature']}_{n}_{c}" for n in range(len(variations)) for c in range(k)]
+            index = f"query.variant * {k} + {prop}" if len(variations) > 1 else prop
+            controller = {"materials": [{"*": "Material.default"}], "arrays": {"textures": {f"Array.lf_{feature['feature']}": flat}},
+                          "textures": [f"Array.lf_{feature['feature']}[{index}]"], "overlay_color": RED_OVERLAY}
+            if len(variations) == 1: controller["geometry"] = geometry_array[0]
+            else: controller["geometry"] = "Array.geo[query.variant]"; controller["arrays"]["geometries"] = {"Array.geo": geometry_array}
+            controllers[f"controller.render.{pokemonName}_lf_{feature['feature']}"] = controller
         with open(f"{renderControllersBedrock}/{pokemon}.render_controllers.json", "w") as file:
             file.write(json.dumps({"format_version": "1.10.0", "render_controllers": controllers}, indent=4))
     print("Create render controllers complete.")
@@ -2939,6 +3252,10 @@ def create_variant_index():
         file.write("export const VARIANT_FORMS = " + json.dumps(forms, separators=(",", ":")) + ";" + chr(10))
         # each variant's form, female and shiny, so an evolution can take the same look in the species it becomes
         file.write("export const VARIANT_LOOKS = " + json.dumps(looks, separators=(",", ":")) + ";" + chr(10))
+        # each species' independent layer features (Klefki's keys): property -> [choices, rolled at random, default choice]
+        independent = {entity_id(p): {f["property"]: [len(f["aspects"]), int(f["random"]), f["default"]] for f in _layer_features[p]}
+                       for p in pokemons if resolver_variations(p) and _layer_features.get(p)}
+        file.write("export const LAYER_FEATURES = " + json.dumps(independent, separators=(",", ":")) + ";" + chr(10))
     print(f"Variant index: {len(shinies)} species with shinies.")
 
 
@@ -4563,7 +4880,10 @@ def create_behavior_entities():
                                    # Pokemon.isAlpha, for the alpha eyes' glow (create_alpha_eyes)
                                    "cobblemon:alpha": {"type": "bool", "default": False, "client_sync": True},
                                    # a primary clip (an attack, a faint) is playing: the pose's own clips stop meanwhile
-                                   "cobblemon:primary": {"type": "bool", "default": False, "client_sync": True}},
+                                   "cobblemon:primary": {"type": "bool", "default": False, "client_sync": True},
+                                   # its independent layer features' choices (Klefki's keys, _independent_layers), set by the script
+                                   **{f["property"]: {"type": "int", "range": [0, len(f["aspects"]) - 1], "default": f["default"], "client_sync": True}
+                                      for f in (resolver_variations(pokemon) and _layer_features.get(pokemon, []))}},
                     "animations": {},
                     "scripts": {"animate": []}
                 },
@@ -6007,7 +6327,7 @@ def herd_spawns():
     pack's entities and form events; an alpha herd's (bucket boss) leader is marked alpha, with the held item it is
     given ("venusaur held_item=cobblemon:grass_gem alpha=true")."""
     herds = []
-    for path in sorted(glob.glob(f"{cobblemonData}/spawn_pool_world/herds/*.json")):
+    for path in spawn_pool_files(herds=True):
         with open(path, encoding="utf-8") as file: pool = json.load(file)
         for spawn in pool.get("spawns", []):
             if spawn.get("type") != "pokemon-herd": continue
@@ -6038,6 +6358,12 @@ def create_spawn_rules():
                 with open(os.path.join(root, name), encoding="utf-8") as file: pools[name[:-5]] = json.load(file)
     # the datapack names its files by species (rayquaza.json), Cobblemon by folder (0384_rayquaza.json)
     folders = {species_key(species_for(p)): p for p in pokemons if species_for(p)}
+    # MissingMons names its files by species too (celebi.json), and Java loads them beside Cobblemon's
+    for path in sorted(glob.glob(f"{MM_POOLS}/*.json")):
+        with open(path, encoding="utf-8") as file: pool = json.load(file)
+        pokemon = folders.get(os.path.basename(path)[:-len(".json")])
+        if pokemon and pool.get("enabled", True):
+            pools.setdefault(pokemon, {"spawns": []})["spawns"] = pools.get(pokemon, {}).get("spawns", []) + pool.get("spawns", [])
     legendary = 0
     for name, pool in legendary_spawn_pools().items():
         pokemon = folders.get(name)
@@ -8274,7 +8600,7 @@ def result_aspect(result):
     species' variants are keyed by: its species feature's aspectFormat ("{{choice}}-form") with the choice, or None."""
     for word in str(result).split(" ")[1:]:
         key, _, value = word.partition("=")
-        for path in glob.glob(f"{cobblemonData}/species_features/*.json"):
+        for path in species_feature_files():
             with open(path, encoding="utf-8") as file: feature = json.load(file)
             if key not in feature.get("keys", []) or not feature.get("isAspect", True): continue
             if feature.get("type") == "choice" and value: return feature.get("aspectFormat", "{{choice}}").replace("{{choice}}", value)
@@ -15186,7 +15512,7 @@ def fishing_spawns():
     lands, and Cobblemon's own structures (the shipwreck coves), found by their markers (create_structures); those that
     need a vanilla structure other than a village are left out, as the spawn rules leave them out."""
     spawns = []
-    for path in sorted(glob.glob(f"{cobblemonData}/spawn_pool_world/*.json")):
+    for path in spawn_pool_files():
         with open(path, encoding="utf-8") as file: pool = json.load(file)
         for spawn in pool.get("spawns", []):
             if spawn.get("spawnablePositionType") != "fishing": continue
@@ -15225,7 +15551,7 @@ def snack_spawns():
     for path in glob.glob(f"{cobblemonData}/spawn_detail_presets/*.json"):
         with open(path, encoding="utf-8") as file: presets[os.path.basename(path)[:-len(".json")]] = json.load(file)
     spawns = []
-    for path in sorted(glob.glob(f"{cobblemonData}/spawn_pool_world/*.json")):
+    for path in spawn_pool_files():
         with open(path, encoding="utf-8") as file: pool = json.load(file)
         for spawn in pool.get("spawns", []):
             # grounded and the water positions (a snack's zone, 8 blocks each way, resolves whatever positions it holds), lava's left
@@ -15384,7 +15710,7 @@ def structure_ids(refs):
 def structures_spawns_need():
     """Every Cobblemon structure a world spawn names, which the structures mark so the spawner can find them."""
     need = set()
-    for path in glob.glob(f"{cobblemonData}/spawn_pool_world/*.json"):
+    for path in spawn_pool_files():
         with open(path, encoding="utf-8") as file:
             for spawn in json.load(file).get("spawns", []): need |= structure_ids((spawn.get("condition") or {}).get("structures") or [])
     return need
@@ -15463,7 +15789,7 @@ def special_spawns():
             if spawn.get("type") == "pokemon-herd": e["herd"] = True
             if pos != "grounded": e["pos"] = pos
             special.append(e)
-    for path in sorted(glob.glob(f"{cobblemonData}/spawn_pool_world/*.json")):
+    for path in spawn_pool_files():
         with open(path, encoding="utf-8") as file: pool = json.load(file)
         for spawn in pool.get("spawns", []):
             if spawn.get("type", "pokemon") != "pokemon" or spawn.get("spawnablePositionType", "grounded") not in WATER_POSITIONS | {"grounded"}: continue
@@ -16792,7 +17118,7 @@ def create_wearables():
     from PIL import Image
     folders = {k: f"{root}/wearable" for k, root in (("models", modelsBedrock), ("animations", animationsBedrock), ("textures", texturesEntityBedrock))}
     for folder in folders.values(): fresh(folder)
-    made = []
+    made, entries = [], []
     for name in names:
         path = f"{cobblemon}/models/item/wearable/{name}.json"
         if not os.path.exists(path): continue
@@ -16807,7 +17133,9 @@ def create_wearables():
         # draws it as it is, the block's centre at the head's, which an empty display puts it at here
         if display is None: display = {}
         if not model or not model.get("elements") or not refs: continue
-        texture = f"{cobblemon}/textures/{refs[0].split(':', 1)[1]}.png"
+        entries.append((f"cobblemon:{name}", name, model, display, f"{cobblemon}/textures/{refs[0].split(':', 1)[1]}.png", 1.0))
+    entries += missingmons_wearables()
+    for ident, name, model, display, texture, held_k in entries:
         if not os.path.exists(texture): continue
         image = Image.open(texture)
         frames = image.height // image.width if os.path.exists(texture + ".mcmeta") and image.height > image.width else 1
@@ -16815,7 +17143,7 @@ def create_wearables():
         (tx, ty, tz), scale = display.get("translation", [0, 0, 0]), display.get("scale", [1, 1, 1])[0]
         # Java's item space (pixels from the model's centre, x as the block converter mirrors it) to the head bone's
         worn = lambda x, y, z: [0.625 * (-tx + scale * x), 24 + 4 + 0.625 * (ty + scale * y), 0.625 * (tz + scale * z)]
-        held = lambda x, y, z: [WEARABLE_HELD_SCALE * x, 24 + WEARABLE_HELD_SCALE * y, WEARABLE_HELD_SCALE * z]
+        held = lambda x, y, z: [WEARABLE_HELD_SCALE * held_k * x, 24 + WEARABLE_HELD_SCALE * held_k * y, WEARABLE_HELD_SCALE * held_k * z]
         def cubes(place, k):
             out = []
             for element in model["elements"]:
@@ -16838,10 +17166,10 @@ def create_wearables():
             "description": {"identifier": f"geometry.cobblemon_wearable_{name}", "texture_width": 16, "texture_height": 16 * frames,
                             "visible_bounds_width": 3, "visible_bounds_height": 3, "visible_bounds_offset": [0, 1.5, 0]},
             "bones": [{"name": "head", "pivot": [0, 24, 0], "cubes": cubes(worn, 0.625 * scale)},
-                      {"name": "held", "pivot": [0, 24, 0], "binding": "q.item_slot_to_bone_name(c.item_slot)", "cubes": cubes(held, WEARABLE_HELD_SCALE)}]}]}
+                      {"name": "held", "pivot": [0, 24, 0], "binding": "q.item_slot_to_bone_name(c.item_slot)", "cubes": cubes(held, WEARABLE_HELD_SCALE * held_k)}]}]}
         with open(f"{folders['models']}/{name}.geo.json", "w") as file: file.write(json.dumps(geometry, indent="\t"))
         attachable = {"format_version": "1.10.0", "minecraft:attachable": {"description": {
-            "identifier": f"cobblemon:{name}",
+            "identifier": ident,
             "materials": {"default": "entity_alphatest", "enchanted": "entity_alphatest_glint"},
             "textures": {"default": f"textures/entity/wearable/{name}", "enchanted": "textures/misc/enchanted_item_glint"},
             "geometry": {"default": f"geometry.cobblemon_wearable_{name}"},
@@ -18385,7 +18713,7 @@ def feature_bars():
     the key, range, name, colour, overlay, the items that add to it (itemPoints, StashHandler) and the species it is
     assigned to (species_feature_assignments; a global one is every species')."""
     assigned = {}
-    for path in sorted(glob.glob(f"{cobblemonData}/species_feature_assignments/*.json")):
+    for path in species_feature_files("species_feature_assignments"):
         with open(path, encoding="utf-8") as file: a = json.load(file)
         for f in a.get("features", []): assigned.setdefault(f, []).extend(a.get("pokemon", []))
     bars = []
@@ -23540,6 +23868,9 @@ def main():
         copy_textures()
         get_mega_showdown()
         copy_mega_showdown()   # after Cobblemon's own files, which it never overwrites
+    get_missingmons()
+    if not fix_only:
+        copy_missingmons()   # after Cobblemon's and Mega Showdown's, whose files of the same name it replaces
     load_cobblemon_data()
     fix_animations()
     fix_models()
@@ -23664,6 +23995,7 @@ def main():
     create_cobbleloots()   # after create_display_case, whose item entity it scales, and every item its tables name
     create_spawn_notification()
     create_myths_and_legends()   # after the loot injections and every other chest table it adds to
+    create_missingmons()   # after the general items, whose texture list it adds to
     create_trainerbattle()   # after every item is written, whose ids its teams and recipes are checked against
     create_repel()   # after every item is written, which its recipes tag
     create_battle_data()
