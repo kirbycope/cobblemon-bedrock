@@ -1,0 +1,25 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shapeless": {
+    "description": {
+      "identifier": "cobblenav:pokenav_item_from_dyed"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "ingredients": [
+      {
+        "tag": "cobblenav:dyed_pokenav"
+      }
+    ],
+    "result": {
+      "item": "cobblenav:pokenav_item_base",
+      "count": 1
+    },
+    "unlock": [
+      {
+        "item": "cobblenav:pokenav_item_base"
+      }
+    ]
+  }
+}

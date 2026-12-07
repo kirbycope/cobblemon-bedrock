@@ -1,0 +1,28 @@
+{
+  "format_version": "1.21.90",
+  "minecraft:item": {
+    "description": {
+      "identifier": "mythsandlegends:bulu_totem",
+      "menu_category": {
+        "category": "items"
+      }
+    },
+    "components": {
+      "minecraft:icon": "mythsandlegends_bulu_totem",
+      "minecraft:display_name": {
+        "value": "item.mythsandlegends:bulu_totem.name"
+      },
+      "minecraft:max_stack_size": 64,
+      "minecraft:rarity": "epic",
+      "minecraft:use_modifiers": {
+        "use_duration": 0.05,
+        "movement_modifier": 1.0
+      },
+      "minecraft:use_animation": "none",
+      "minecraft:cooldown": {
+        "category": "mythsandlegends_bulu_totem",
+        "duration": 0.05
+      }
+    }
+  }
+}

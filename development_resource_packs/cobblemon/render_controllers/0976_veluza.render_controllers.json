@@ -8,10 +8,10 @@
                 }
             ],
             "overlay_color": {
-                "r": 1.0,
-                "g": "q.property('cobblemon:red') > 0 ? 0.1 : 1.0",
-                "b": "q.property('cobblemon:red') > 0 ? 0.1 : 1.0",
-                "a": "math.max(q.property('cobblemon:red'), v.evo_glow ?? 0)"
+                "r": "(q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_r ?? 1.0) : 1.0",
+                "g": "q.property('cobblemon:red') > 0 ? 0.1 : ((q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_g ?? 1.0) : 1.0)",
+                "b": "q.property('cobblemon:red') > 0 ? 0.1 : ((q.property('cobblemon:red') <= 0 && (v.evo_glow ?? 0) <= 0) ? (v.tera_b ?? 1.0) : 1.0)",
+                "a": "math.max(math.max(q.property('cobblemon:red'), v.evo_glow ?? 0), v.tera_a ?? 0)"
             },
             "arrays": {
                 "textures": {
@@ -30,29 +30,6 @@
             "geometry": "Array.geo[query.variant]",
             "textures": [
                 "Array.skin[query.variant]"
-            ],
-            "part_visibility": [
-                {
-                    "*": true
-                },
-                {
-                    "fillet_bottom_left": "q.property('cobblemon:battle')"
-                },
-                {
-                    "fillet_bottom_right": "q.property('cobblemon:battle')"
-                },
-                {
-                    "fillet_middle": "q.property('cobblemon:battle')"
-                },
-                {
-                    "fillet_top_left": "q.property('cobblemon:battle')"
-                },
-                {
-                    "fillet_top_right": "q.property('cobblemon:battle')"
-                },
-                {
-                    "fillets": "q.property('cobblemon:battle')"
-                }
             ]
         },
         "controller.render.veluza_alpha": {
@@ -72,30 +49,7 @@
                         "Geometry.g_veluza"
                     ]
                 }
-            },
-            "part_visibility": [
-                {
-                    "*": true
-                },
-                {
-                    "fillet_bottom_left": "q.property('cobblemon:battle')"
-                },
-                {
-                    "fillet_bottom_right": "q.property('cobblemon:battle')"
-                },
-                {
-                    "fillet_middle": "q.property('cobblemon:battle')"
-                },
-                {
-                    "fillet_top_left": "q.property('cobblemon:battle')"
-                },
-                {
-                    "fillet_top_right": "q.property('cobblemon:battle')"
-                },
-                {
-                    "fillets": "q.property('cobblemon:battle')"
-                }
-            ]
+            }
         }
     }
 }

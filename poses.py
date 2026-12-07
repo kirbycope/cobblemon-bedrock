@@ -23,6 +23,7 @@ import re
 
 JAVA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "java", "common", "src", "main")
 POSERS = f"{JAVA}/resources/assets/cobblemon/bedrock/pokemon/posers"
+POSER_FOLDERS = {}   # a Pokemon whose posers are somewhere else (port.py's Mega Showdown species), by folder name
 MODELS_KT = f"{JAVA}/kotlin/com/cobblemon/mod/common/client/render/models/blockbench/pokemon"
 
 # PoseType.kt, and the sets it names
@@ -511,8 +512,8 @@ REGIONAL_FORMS = ("alolan", "galarian", "hisuian", "paldean")
 def poser(pokemon):
     """A Pokemon's poses from its JSON poser or its Kotlin model, or None. pokemon is the folder name, 0004_charmander."""
     name = pokemon.split("_", 1)[1]
-    folder = f"{POSERS}/{pokemon}"
-    path = kotlin_model(name)
+    folder = POSER_FOLDERS.get(pokemon) or f"{POSERS}/{pokemon}"
+    path = None if pokemon in POSER_FOLDERS else kotlin_model(name)
     if os.path.isdir(folder):
         # a regional form's poser (avalugg_hisuian.json) does not pose the base form when a Kotlin model does
         # (AvaluggModel.kt): its bones and clips are the other geometry's, and the base Avalugg stood splayed in it
@@ -664,7 +665,9 @@ def to_bedrock(pokemon, found, animation_ids, model_bones, flier, has_look, ambi
       report          what could not be carried, for the audit
     """
     name = pokemon.split("_", 1)[1]
-    tag, var = (f"{form}_", f"v.pose_{form}") if form else ("", "v.pose")
+    # a Molang variable takes no hyphen (MSD's fusion forms: black-fusion, dusk-fusion), so v.pose_black_fusion
+    safe = (form or "").replace("-", "_")
+    tag, var = (f"{safe}_", f"v.pose_{safe}") if form else ("", "v.pose")
     poses_ = world_poses(found)
     keys, generated, report, states, used = {}, {}, [], {}, set()
     names = [state_name(p["name"], used) for _, p in poses_]

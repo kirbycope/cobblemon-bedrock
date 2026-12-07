@@ -1,0 +1,109 @@
+{
+  "format_version": "1.21.0",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "cobblemontrainerbattle:mannequin",
+      "is_spawnable": true,
+      "is_summonable": true,
+      "is_experimental": false,
+      "properties": {
+        "cobblemontrainerbattle:skin": {
+          "type": "int",
+          "range": [
+            0,
+            65
+          ],
+          "default": 0,
+          "client_sync": true
+        },
+        "cobblemontrainerbattle:busy": {
+          "type": "bool",
+          "default": false
+        }
+      }
+    },
+    "component_groups": {
+      "cobblemontrainerbattle:still": {}
+    },
+    "components": {
+      "minecraft:nameable": {
+        "allow_name_tag_renaming": true
+      },
+      "minecraft:collision_box": {
+        "width": 0.6,
+        "height": 1.8
+      },
+      "minecraft:health": {
+        "value": 20,
+        "max": 20
+      },
+      "minecraft:physics": {},
+      "minecraft:jump.static": {},
+      "minecraft:movement.basic": {},
+      "minecraft:navigation.walk": {
+        "can_path_over_water": true,
+        "can_open_doors": false,
+        "avoid_damage_blocks": true
+      },
+      "minecraft:attack": {
+        "damage": 2
+      },
+      "minecraft:behavior.float": {
+        "priority": 0
+      },
+      "minecraft:type_family": {
+        "family": [
+          "npc",
+          "cobblemontrainerbattle_mannequin",
+          "cobblemon_npc"
+        ]
+      },
+      "minecraft:persistent": {},
+      "minecraft:movement": {
+        "value": 0
+      },
+      "minecraft:pushable": {
+        "is_pushable": false,
+        "is_pushable_by_piston": false
+      },
+      "minecraft:knockback_resistance": {
+        "value": 1
+      },
+      "minecraft:damage_sensor": {
+        "triggers": [
+          {
+            "cause": "all",
+            "deals_damage": false
+          }
+        ]
+      },
+      "minecraft:behavior.look_at_player": {
+        "priority": 0,
+        "look_distance": 4,
+        "probability": 1.0
+      }
+    },
+    "events": {
+      "cobblemontrainerbattle:busy": {
+        "set_property": {
+          "cobblemontrainerbattle:busy": true
+        },
+        "add": {
+          "component_groups": [
+            "cobblemontrainerbattle:still"
+          ]
+        }
+      },
+      "cobblemontrainerbattle:free": {
+        "set_property": {
+          "cobblemontrainerbattle:busy": false
+        },
+        "remove": {
+          "component_groups": [
+            "cobblemontrainerbattle:still"
+          ]
+        }
+      }
+    }
+  }
+}

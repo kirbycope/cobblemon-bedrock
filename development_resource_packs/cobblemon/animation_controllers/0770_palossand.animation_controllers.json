@@ -4,37 +4,28 @@
         "controller.animation.palossand.pose": {
             "initial_state": "spawn",
             "states": {
-                "standing": {
+                "battle_standing": {
                     "animations": [
                         {
-                            "ground_idle": "1 - (v.primary_w ?? 0)"
-                        },
-                        {
-                            "shovel_spin": "1 - (v.primary_w ?? 0)"
+                            "battle_idle": "1 - (v.primary_w ?? 0)"
                         }
                     ],
                     "transitions": [
                         {
-                            "walking": "v.pose == 1"
+                            "standing": "v.pose == 1"
                         }
                     ],
                     "blend_transition": 0.5
                 },
-                "walking": {
+                "standing": {
                     "animations": [
                         {
-                            "ground_walk": "1 - (v.primary_w ?? 0)"
-                        },
-                        {
-                            "shovel_spin": "1 - (v.primary_w ?? 0)"
-                        },
-                        {
-                            "pose_walking": "1 - (v.primary_w ?? 0)"
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
                         }
                     ],
                     "transitions": [
                         {
-                            "standing": "v.pose == 0"
+                            "battle_standing": "v.pose == 0"
                         }
                     ],
                     "blend_transition": 0.5
@@ -42,10 +33,10 @@
                 "spawn": {
                     "transitions": [
                         {
-                            "standing": "v.pose == 0"
+                            "battle_standing": "v.pose == 0"
                         },
                         {
-                            "walking": "v.pose == 1"
+                            "standing": "v.pose == 1"
                         }
                     ]
                 }

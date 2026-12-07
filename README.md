@@ -27,6 +27,18 @@ written out by hand (it opens on "I choose you!", up reaches the starters and mo
 arrows sit on its right). The battle log's expand toggle is kept out of the D-pad's way (it took the focus when a
 battle screen opened) and toggles with a pointer or the controller's secondary button instead.
 
+## License
+The add-on is offered as a whole under the [GNU General Public License 3.0](https://www.gnu.org/licenses/gpl-3.0.html),
+because it includes the Trainer Battle port, which is under that licence. The rest of this repository's own code stays
+under its MIT licence (`LICENSE`), and each other ported mod stays under its own licence (Repel's Apache 2.0 among them),
+as its section below says. TMCraft's textures are CC BY-NC-SA 4.0, as Cobblemon's own assets are, so they may not be used
+commercially. CobbleCuisine is MIT on its Modrinth page, while its source repository's own LICENSE.txt says "All
+rights reserved"; the port follows the published licence, and `COBBLECUISINE_LICENSE.txt` says so. Myths and Legends is under its
+author's own licence and is ported with the author's permission; that licence bars any server that takes money in any
+form from using it (`MYTHS_AND_LEGENDS_LICENSE.txt`). MissingMons is under RedRibbon's own licence and is ported with
+the author's permission; it bars redistribution elsewhere, derivative work on its models and textures, and commercial
+use without the author's leave (`MISSINGMONS_LICENSE.txt`).
+
 ## Gyms and the Elite Four
 Gym buildings generate in the world, and the Kanto League towers over the End islands. Each has a key trainer from
 Radical Cobblemon Trainers with a full team to beat:
@@ -179,8 +191,8 @@ animations and textures are CC BY-NC-SA 4.0).
   (y -32 to -20, about one in 2,900 chunks) holds a Key Stone ore, which drops a Key Stone. A **Mega site** (y -19 to 5,
   about one in 2,000 chunks) holds a Mega Crystal, which glows and drops a raw Mega Stone, among elemental meteorite
   ores that drop Cobblemon's evolution stones (Fire, Water, Thunder, Leaf, Ice, Moon, Sun, Shiny, Dusk, Dawn). Not
-  carried: Silk Touch keeping an ore or the crystal as a block, Fortune on the ores, and Mega Showdown's other
-  structures (the observatory, the archaeological sites).
+  carried: Silk Touch keeping an ore or the crystal as a block, and Fortune on the ores. Mega Showdown's observatory
+  and archaeological sites are carried for the Z-Moves (below).
 - **Double and triple battles** too: the Mega button shows for each of your Pokemon in turn while none picked before it
   this turn is set to Mega Evolve, and the Mega Evolution comes before the turn's order is worked out.
 - **Not yet**: Mega Evolution between players, and Mega Evolving outside battle (Mega Showdown's default lets a party
@@ -230,6 +242,978 @@ Also from Mega Showdown: its Dynamax (`scripts/dynamax.js`), under the same lice
   Mega Showdown's red glow round a Dynamaxed Pokemon (Bedrock has no outline glow). The red clouds sit over the
   head where it rests, not following it as the Pokemon moves (a second model cannot hang from another's bone). `node tools/battle_test/run.mjs
   dynamax` checks who may Dynamax, what it does, the Max and G-Max Moves and the items.
+
+## Z-Moves
+Also from Mega Showdown: its Z-Moves (`scripts/zmoves.js`), under the same licence as its Mega Evolution, with Showdown's
+rules for what a Z-Move does.
+
+- **In battle**: carry a Z-Ring (anywhere in your inventory; Bedrock has no accessory slots) and give a Pokemon a
+  Z-Crystal to hold. The Z-Power button beside Back on the move screen, where the Mega and Dynamax buttons sit, toggles
+  it, and the move tiles then show the Z-Moves the Pokemon's moves become; a move with none is greyed out. One Z-Move a
+  battle for each side, and a Dynamaxed Pokemon cannot use one. The Pokemon says it surrounded itself with its Z-Power,
+  with Mega Showdown's particles and sound.
+- **What a Z-Move does**: a damaging move of the crystal's type becomes that type's Z-Move (Firium Z turns Flamethrower
+  into Inferno Overdrive) at the move's own Z power, 100 to 200 by its base power, keeping its category and priority and
+  spending its PP. A status move of the type becomes its Z version: the move itself, after a Z effect on the user
+  (Z-Swords Dance raises Attack a stage first, Z-Memento heals the Pokemon sent in next, Z-Haze restores HP,
+  Z-Agility clears lowered stats, Z-Curse heals a Ghost). Z-Moves hit through Protect for a quarter of the damage, and a
+  Taunted Pokemon may still use a status Z-Move. A Z-Crystal cannot be knocked off, stolen or swapped.
+- **Signature crystals** for the species the pack has: Pikanium Z (Pikachu's Catastropika), Aloraichium Z (Alolan
+  Raichu's Stoked Sparksurfer), Eevium Z, Snorlium Z, Mewnium Z (Genesis Supernova, which leaves Psychic Terrain),
+  Decidium Z, Incinium Z, Primarium Z, Lycanium Z (Lycanroc's Splintered Stormshards, which clears the terrain),
+  Mimikium Z, Kommonium Z and Pikashunium Z (Pikachu in a cap). Each turns its one move into its species' Z-Move.
+- **The items**: the 18 type crystals, each from Blank Z ringed by four of its type's gems; the signature crystals, each
+  from a type crystal with four gems; and the Z-Rings, from a Sparkling Stone with metal and an apricorn, in Mega
+  Showdown's colours and characters' designs. Each item says what it does in its tooltip.
+- **Where they come from**: Mega Showdown's two Z structures. The **archaeological sites**, half buried in deserts
+  (about one in 2,300 chunks there), hold suspicious sand that brushes into Sparkling Stones among other finds. The
+  **observatory**, in jungles (about one in 7,000 chunks there), holds **Pedestals**: one carries a Blank Z, another
+  an Ancient Poke Ball. Use a Pedestal with an empty hand to take what is on it, or with an item to set one down; it
+  is crafted too, and drops what it holds when broken.
+- **Not yet**: Z-Moves between players or for trainers' and wild Pokemon, Mega Showdown's Z glow round the Pokemon
+  (Bedrock has no outline glow), Arceus's Multitype crystals, and the crystals of species the pack has no model for
+  (Tapus, Marshadow). Solgaleo, Lunala and Necrozma came with the fusions below, and their crystals with them. `node tools/battle_test/run.mjs zmoves` checks who may use
+  a Z-Move, what it does, the items and where they come from.
+
+## Terastallization
+Also from Mega Showdown: its Terastallization (`scripts/tera.js`), under the same licence, with Showdown's rules for
+what it does.
+
+- **Every Pokemon has a Tera Type**, set the first time it is seen and kept from then on, through evolution too: one of
+  its own types, but one time in twenty (Cobblemon's rate) another type. The Summary and the PC show it as an icon
+  beside the portrait. `tera_type=<type>` sets it in a spawn or give command.
+- **In battle**: carry a Tera Orb or an Omni Ring (anywhere in your inventory). The Terastallize button beside Back on
+  the move screen toggles it, and the Pokemon Terastallizes before anyone moves: Cobblemon's line ("Charizard has
+  Terastallized into the Fire-type!"), Mega Showdown's crystals closing round it for three seconds with its particles
+  and sound, then a crystal tint of its Tera Type over it and that type's Tera hat on its head. One Terastallization a
+  battle for each side. Not while the Pokemon holds a Z-Crystal, could Mega Evolve, or is Dynamaxed. It stays
+  Terastallized if it switches out and back in, and the look goes when it faints or the battle ends.
+- **What it does**: the Pokemon's type becomes its Tera Type alone, for attack and defence (a Water Tera Charizard
+  takes Rock moves neutrally). Its own old types keep their 1.5 times STAB, and a Tera Type that was one of its own
+  types gets 2 times (Adaptability 2.25). A move of the Tera Type below 60 power is raised to 60 (not priority or
+  multi-hit moves). Tera Blast takes the Tera Type, and is Physical when the Pokemon's Attack is higher than its Sp. Atk.
+  Nothing changes a Terastallized Pokemon's types: Soak, Conversion, Reflect Type, Forest's Curse, Protean, Libero,
+  Color Change, Mimicry and Burn Up all fail.
+- **Stellar** keeps the Pokemon's own types. Instead, the first move of each type it uses is boosted once: 2 times for
+  one of its own types, 1.2 times for any other. Stellar Tera Blast has 100 power, is super effective against a
+  Terastallized Pokemon, and lowers the user's Attack and Sp. Atk.
+- **The Tera Orb** has ten uses, shown as its durability bar. A full heal (a Healing Machine, `/pokeheal`, a Raid Den adventure's rest stop)
+  recharges it. Craft it from six Stellar Tera Shards around a diamond, a Calibrated Sculk Sensor and an Upgrade. **The
+  Omni Ring** is a Tera Orb that never runs out, and it also counts as a Mega Bracelet, a Dynamax Band and a Z-Ring.
+  Craft it from a Wishing Star, a Mega Bracelet, a netherite ingot, a Sparkling Stone and a Tera Orb.
+- **Tera Shards**, one for each Tera Type and Stellar: use 50 of a type on one of your Pokemon (from your hand, or in
+  the air to pick a party member) to change its Tera Type to that type. A wild Pokemon defeated or killed drops a shard
+  of its primary type one time in ten, otherwise a Stellar shard one time in a hundred. A stonecutter cuts a type's gem
+  into two of its shards, and a gem block into eight. Raid Den pouches carry them as well.
+- **Tera Pouches**, in sixteen colours (a dye, leather and string): use one to put every Tera Shard you carry into it,
+  or to take a type's shards back out. Its tooltip lists what it holds.
+- **Not yet**: Terastallization between players or for trainers' and wild Pokemon, the Tera hat following the head as it
+  turns (it is a model of its own, standing where the head is), Mega Showdown's crystal shader (Bedrock has no pack
+  shaders; a tint of the type's colour stands in) and Mega Showdown's advancements. Ogerpon, Terapagos, Tera
+  Starstorm and Liko's Pendant are below. `node tools/battle_test/run.mjs tera` checks who may
+  Terastallize, what it does, the shards, drops and what the build makes.
+
+## Fusions and Ultra Burst
+Also from Mega Showdown: its fusions and Ultra Burst (`scripts/fusion.js`), under the same licence, and the nine
+Pokemon they need, which Cobblemon has no models for and Mega Showdown does: Reshiram, Zekrom, Kyurem, Solgaleo,
+Lunala, Necrozma, Glastrier, Spectrier and Calyrex, with their models, animations, sizes and riding as Mega Showdown
+gives them. They spawn where Legendary Encounters puts them, and can be given with `/givepokemon` and the like.
+
+- **The fusion items**: the **DNA Splicers** (Kyurem with Zekrom or Reshiram), the **Reins of Unity** (Calyrex with
+  Spectrier or Glastrier), the **N-Lunarizer** (Necrozma with Lunala) and the **N-Solarizer** (Necrozma with Solgaleo).
+  Send both Pokemon out. Use the item on the partner to take it from your party into the item, which turns Charged;
+  then use it on Kyurem, Calyrex or Necrozma to fuse them: Black or White Kyurem, Shadow or Ice Rider Calyrex, Dawn
+  Wings or Dusk Mane Necrozma, with that form's stats, types and ability (Pressure becomes Teravolt, and so on), after
+  Mega Showdown's effect for it (Kyurem's four-second cyclone, Necrozma's prism, Calyrex's ring of light or smoke).
+  A fused Pokemon cannot be traded. Use an empty item on it to split them again: the partner comes back to your party,
+  or the PC when the party is full. Used in the air, a Charged item gives back the Pokemon in it. None of this works on
+  someone else's Pokemon, in battle or in a pasture.
+- **Ultra Burst**: a Dusk Mane or Dawn Wings Necrozma holding the **Ultranecrozium Z**, with a Z-Ring (or the Omni
+  Ring) in your inventory. In battle, the Ultra Burst button beside Back on the move screen toggles it, and it bursts
+  before anyone moves: Cobblemon's line ("Necrozma has regained its true power through Ultra Burst!"), Mega Showdown's
+  particles, Ultra Necrozma's stats and Neuroforce. Once a battle for each side; it stays Ultra if it switches out and
+  back, and is itself again when the battle ends. Then its Photon Geyser becomes the Z-Move Light That Burns the Sky.
+  Out of battle, its interaction wheel (sneak and use it) has Ultra Burst in the lower right, which turns it Ultra and
+  back; taking its Ultranecrozium Z also turns it back.
+- **The recipes**: the DNA Splicers from blaze rods, iron ingots and a netherite ingot; the Reins of Unity from string,
+  a Ghost Gem, an Ice Gem and lapis lazuli; the N-Lunarizer from iron ingots round a Moon Stone with light blue wool
+  and redstone, and the N-Solarizer the same with a Sun Stone and orange wool.
+  Solganium Z, Lunalium Z and Ultranecrozium Z now come with the other signature crystals.
+- **Not yet**: Mega Showdown's other Pokemon without a Cobblemon model (Dialga, Palkia, Zacian and some sixty more), Kyurem's and Ultra Necrozma's own cries, a stored Pokemon coming back when its item burns, and
+  out-of-battle Mega Evolution from the wheel. `node tools/battle_test/run.mjs fusion` checks the items, the forms and
+  abilities, the effects' timings, Ultra Burst and what the build makes.
+
+## Ogerpon and Terapagos
+Also from Mega Showdown, with its models for both: Ogerpon in its four masks and their Terastallized looks, and
+Terapagos in its Normal, Terastal and Stellar Forms. Give them with `/givepokemon ogerpon` or `/givepokemon terapagos`.
+
+- **Ogerpon's masks**: the **Wellspring**, **Hearthflame** and **Cornerstone Masks**. Give one to Ogerpon (the Give button
+  on its Summary) and it takes that mask's look, types and ability (Water Absorb, Mold Breaker, Sturdy) and its Tera
+  Type (Water, Fire, Rock); take it and it is Teal again, Grass, with Defiant. Holding its own mask, Ogerpon's moves are
+  1.2 times as strong, Ivy Cudgel takes the mask's type, and nothing knocks the mask off or swaps it away. When it
+  Terastallizes it takes the mask's Embody Aspect look and raises a stat (Teal Speed, Wellspring Sp. Def, Hearthflame
+  Attack, Cornerstone Defense), and again each time it comes back in. The masks come from the creative inventory, as
+  in Mega Showdown.
+- **Terapagos**: its Tera Type is always Stellar. It turns Terastal as it enters battle (Tera Shift, with Mega
+  Showdown's effect); at full HP its Tera Shell makes any damaging move not very effective. Terastallizing turns it
+  Stellar and clears the weather and terrain (Teraform Zero). As Terapagos-Stellar, Tera Starstorm is Stellar-type,
+  hits every foe beside it, is Physical when its Attack is higher, and its Stellar boost is never spent. With a
+  Terapagos in your party the Tera Orb never runs down.
+- **Fixed Tera Types**: Tera Shards do nothing to Ogerpon or Terapagos.
+- **Liko's Pendant**: string round a **Dormant Crystal** (a glowing crystal from the creative inventory, which sits on whichever face it is placed against). Carried for an
+  hour, it counts down in its tooltip, then is used up and a wild Terapagos appears two blocks before you, hovering,
+  with Mega Showdown's effect and sound.
+- **Not yet**: a Dormant Crystal drops itself whatever tool breaks it (Mega Showdown needs a diamond pickaxe).
+  `node tools/battle_test/run.mjs ogerpon_terapagos` checks the masks, the forms, the abilities, the pendant and what
+  the build makes.
+
+## Fight or Flight
+Wild Pokemon fight back or run, and party Pokemon fight beside their trainer, from a port of
+[Cobblemon Fight or Flight Reborn](https://modrinth.com/mod/cobblemon-fight-or-flight-reborn) by LyquidQrystal (a
+continuation of rufia's Cobblemon Fight or Flight) at its default settings (`scripts/fight_or_flight.js`; a modified
+version of that mod under its MIT licence, which ships as `FIGHT_OR_FLIGHT_LICENSE.txt` in the behavior pack).
+
+- **Fight or run.** Each wild Pokemon has an aggression score: its offence against its defence for its level, its level,
+  its nature (Adamant, Brave and the like push it up, Timid and Calm down), its size, whether a Dark or Ghost type is in
+  the dark or in bright light, and an Intimidate, Unnerve or Pressure Pokemon of the player's nearby. Mankey, Primeape,
+  alphas and anything below y -128 are always aggressive; Slowpoke, Pyukumuku and anything in the Deep Dark never are, and
+  Wimpod always runs. At 20 or more a Pokemon of level 5 or over that is hit, or breaks out of a ball, turns on whoever
+  did it within 20 blocks, with an angry puff over its head and a cry; below 20 it runs from the player (9 blocks off,
+  for 30 seconds), but only while its health is full, so in practice after a failed capture. A Pokemon that is hit and
+  does not fight back now stands its ground rather than panicking, as the mod's defaults have it.
+- **Angry Pokemon cannot be caught.** A ball that hits a wild Pokemon fighting someone bounces off and drops.
+- **Damage.** The mod's formula: the move's power (60 for a wild Pokemon, which uses no move), the attacker's Attack or
+  Special Attack up to 200, Strength and Weakness, STAB, type effectiveness against Pokemon and mobs alike (a quarter to
+  four times, a tenth for no effect), held items (Life Orb, the Choice items, the type boosters) and abilities (Technician,
+  Iron Fist, Tough Claw and the like), between 1 and 50 a hit (1.2 and 60 for a party Pokemon). A Pokemon's Defence or
+  Special Defence takes up to 16 percent off what it is dealt (19.2 for a party Pokemon).
+- **Moves.** A Pokemon fights with its chosen move (its first until another is chosen): a physical one in melee, a
+  special one at range after a two-thirds-of-a-second charge, a status move not at all unless the Poke Staff orders it.
+  Wild alphas use moves too, shoot when their Special Attack is the higher, and pick a damaging move at random every 5
+  seconds (a special one when their Special Attack beats their Attack by more than 30, a physical one the other way
+  round), which players within 8 blocks see over their hotbar; other wild Pokemon strike in melee with power 60. A
+  Choice item locks a Pokemon to its move unless it has Klutz. Each move keeps its own cooldown, longer for a charge or
+  recharge turn. A move's effects come with it: burns, poison, slowness, recoil, draining, stat drops (a Defence drop
+  makes the next hits land harder), healing, a switch move that sends the user back to its ball, and the rest.
+  Normalize, Liquid Voice and the -ate abilities change a move's type, and the -ate ones add a fifth to its power.
+- **How moves land.** The mod's move lists decide the shape:
+  - charge moves (Flare Blitz, Wild Charge and the like) dash at the target from up to 8 blocks and hit what they meet;
+  - Quick Attack and its kind close the gap in one bound;
+  - explosive moves (Explosion, Self-Destruct) blow up around the user;
+  - self-centred area moves (Earthquake, Surf) hit everything around the user, harder at the edge than up close, as the
+    mod's falloff has it;
+  - single bullets (Shadow Ball, Sludge Bomb) burst into an area where they land, tracing ones home in and speed up;
+  - arrows (most special moves) fly as a bolt of particles and hurt whatever they reach first;
+  - beam, sound and magic moves land at once (a sound move draws a sonic boom line);
+  - area moves at the target (Heat Wave, Whirlpool, Twister) leave a zone that hurts for a second and a half, a
+    whirlpool slowing what it catches;
+  - Spikes, Toxic Spikes, Stealth Rock and Sticky Web scatter 6 to 8 pieces in front of the user that hurt (or slow)
+    anything walking over them for 15 seconds.
+  A hit plays its type's impact sound and particles. Rocky Helmet, Rough Skin and Iron Barbs hurt a Pokemon that hits
+  in melee, Shell Bell heals its holder from the damage it deals, Life Orb costs a tenth, and Leftovers, Black Sludge
+  and Sticky Barb tick every 5 seconds. Emergency Exit and Wimp Out send a party Pokemon back to its ball below half health.
+- **Abilities that answer a hit.** The mod's nineteen defensive triggers: Flash Fire, Volt Absorb, Water Absorb, Sap
+  Sipper, Levitate and the like take a tenth from a move of their type and gain Strength or health from it, Dry Skin takes
+  a quarter more from Fire, and Justified, Rattled, Steam Engine and the rest react to the type or move that hit them.
+  A magma cube and other mobs have their own by entity type. Mold Breaker, Turboblaze and Teravolt, and Sunsteel Strike,
+  Moongeist Beam and Photon Geyser, get past the ones the mod marks so.
+- **Health.** A Pokemon's health as an entity is the mod's curve of its HP stat at its spawn level: an HP stat of 20 is
+  8 health, 160 is 40 and 500 is 100, so a wild Pikachu has 13 rather than 42. No Pokemon takes suffocation damage.
+- **Party Pokemon** go for what hurt them, what hurt their trainer, and what their trainer last hit, never a player,
+  another player's Pokemon, a villager or a wild shiny. Hitting another player's Pokemon starts a battle with that player, and hitting a wild one starts a battle with it, as the mod's
+  force-battle settings have it.
+- **Experience from fights.** The party Pokemon that fought a wild one knocked out in the open share the mod's
+  experience for it (a Lucky Egg or Oran Lucky Egg adds half, as does being from another trainer; being ready to evolve
+  adds a fifth, as does friendship of 220 or more), and get its EVs, with a power item adding 8.
+- **The Poke Staff** (`fightorflight:pokestaff`; a stick between a white and a red apricorn) commands the party Pokemon
+  selected in the party overlay, once it is out. Using it while sneaking cycles its mode. In move mode a use picks the
+  next of the four move slots, in command mode the next command (move and attack, move, stay, attack, attack a position,
+  auto battle, no command, clear). In send mode a use hands that over: the Pokemon switches to the chosen move (picking
+  a status move it already has uses it), or takes the command, aimed at the block or the creature looked at within 16
+  blocks. Auto battle has it go for wild Pokemon within 16 blocks that it would fight. The staff's mode, slot and
+  command show over the hotbar while it is held.
+- **The Oran Lucky Egg** (`fightorflight:oran_lucky_egg`; an egg and an Oran Berry) is a held item that adds half to the
+  experience its holder gets from fights.
+- **Settings.** The mod's config file is a world setting here: `/scriptevent cobblemon:fof_config list` shows what has
+  been changed, `cobblemon:fof_config <key>` shows one setting and its default, `cobblemon:fof_config <key> <value>`
+  sets it (numbers, `true`/`false`, or a comma list for the move lists), and `cobblemon:fof_config reset [key]` puts one
+  or all back. The keys are the mod's own (`do_pokemon_attack_unprovoked`, `wild_alpha_switch_move_interval`,
+  `charge_moves` and the rest).
+- A fighting Pokemon does not walk off a ledge it could not climb back up, and a battle takes its anger away. With the
+  mod's off-by-default proactive settings on, a wild Pokemon may also go for an owned Pokemon that knows a taunting move,
+  or attack unprovoked in the dark.
+- **Not carried:** a Pokemon taunting a hostile mob into attacking it, since no script API sets a mob's target, and the
+  mod's scoreboard teams.
+
+For testing, `/execute as <pokemon> run scriptevent cobblemon:fof` logs its aggression, attack mode, move, command and
+anger (see Testing commands for the rest), and `node tools/battle_test/run.mjs fight_or_flight` checks the terms, the
+damage, the type stages, the timing, the ledge check, the move shapes, the staff, the yields, the health curve and the
+settings.
+
+## Raid Dens
+Raid dens out in the world, each holding a boss for up to four players to fight together, from a port of
+[Cobblemon Raid Dens](https://modrinth.com/mod/cobblemonraiddens) by necro50n3 at its default settings
+(`scripts/raid_dens.js`, with its data in `scripts/raid_dens_data.js`; a modified version of that mod under its MIT
+licence, which ships as `RAID_DENS_LICENSE.txt` in the behavior pack). Bedrock packs cannot add a dimension, so the mod's
+raid dimension is a reserved area of the Overworld far out at x and z 1,000,000, at y 280.
+
+- **Dens.** A raid crystal (`cobblemonraiddens:raid_crystal`) generates on the surface in about one chunk in 256 of the
+  Overworld. It holds one of the mod's 942 bosses, tiers 1 to 5 (the mod bundles none for tiers 6 and 7), its tier rolled
+  by the mod's weights and its type and boss at random. It sparkles, chimes every six seconds, and sends up a beam in
+  its type's colour, fainter at the low tiers, as the mod draws it. A den rolls a new boss after two hours unless a raid
+  is under way, and closes after three clears. A crystal found in the world drops nothing when broken; one a player
+  placed drops itself.
+- **Starting and joining.** Using a crystal starts its raid with that player as host and takes them to the arena: the
+  mod's den structure, one slot per raid in a spiral 2,000 blocks apart, with slow falling until it has loaded. Using a
+  den whose raid is under way sends the host a request to accept or deny; a full lobby, an adventure already begun, or a
+  den already cleared by that player is refused. A player left in the arena with no raid is sent back to where they
+  started, and raiders take no damage outside their battles.
+- **The fight.** Each raider fights the boss in a battle of their own, one Pokemon each (no switching; a faint ends that
+  raider's battle and costs a life). The boss's health is one shared pool, its HP times the tier's multiplier (5 at
+  tier 1 up to 30 at tier 7), so every raider's damage counts against it, and its stat stages, status, weather and
+  terrain are kept the same in every battle. The boss's moves are the mod's raid move picker, Wonder Guard and Perish
+  Body are never its ability, and its blacklisted moves are never chosen. A player out of lives is out of the raid, and
+  the raid fails when everyone is out.
+- **Cheers.** Cheer items (`cheer_attack`, `cheer_defense`, `cheer_heal`) used during a raid, with the battle minimised,
+  raise Attack and Special Attack or Defence and Special Defence a stage for every raider's Pokemon, or heal them by half
+  and cure them, up to three each per raid.
+- **Rewards.** On a win every raider is offered the boss to catch, at the tier's reward level and IVs and with its
+  marks: holding any Poke Ball, Catch takes it at the boss's catch rate (a Catching Charm in the offhand raises it and
+  is used up) and Pass declines it; a form closed without a choice asks again. Everyone also gets a Raid Pouch, which
+  opens into the mod's loot for that tier and type (its type's gem, a TM of its type and the rest), the CobbleDollars of
+  the tier (1,000 at tier 1), and charge on any Raid Shard they carry.
+- **Raid Shards.** A shard (`raid_shard`) charges with every raid won, by the tier's energy (none at tier 1, 20 at
+  tier 7); full at 100, used, it becomes a raid crystal to
+  place, a den of its own with a boss rolled for it.
+- **Wishing Pieces** (crafted, as in the mod, in five tier ranges) re-roll a den's boss from that range of tiers, once
+  per den until it resets.
+- **Adventures.** The mod's fifteen adventures (such as Aerodactyl's) need a key (`cobblemonraiddens:raidite`, smelted
+  from raidite ore) and run as a chain of stages: raid battles, a choice the host makes between paths (the first if no
+  choice is made in 17 seconds), rest stops that heal the party, and the final boss.
+- **Not carried:** the mod's boss script engine (it bundles no scripts, so none of its tiers use one), the bucket cycle
+  mode (its bundled buckets have no weight), boss scaling, Tera and Dynamax raid features (every bundled boss is a
+  default one) and raid music.
+
+For testing, `/cobblemon:crd dens <boss>` puts a den of that boss where the command runs (see Commands), `/execute as
+<player> run scriptevent cobblemon:raid use|battle|state` uses the nearest crystal, starts a battle with the boss or logs
+the raid (see Testing commands), and `node tools/battle_test/run.mjs raid_dens` checks the spiral, the tier and boss
+rolls, the boss moves, the shared pool across two battles, lives, the win, the pouch loot, the shards, the charm and the
+generated blocks, items, recipes and particles.
+
+## Capture XP
+Catching a Pokemon pays the party experience as defeating it would, from a port of
+[Cobblemon Capture XP](https://modrinth.com/mod/cobblemon-capture-xp) by timinc (Timothy Metcalfe) at its default
+settings (`scripts/capture_xp.js` and its hooks in `scripts/main.js`; a modified version of that mod under its MIT
+licence, which ships as `CAPTURE_XP_LICENSE.txt` in the behavior pack).
+
+- **In battle**, the Pokemon that faced the one caught get the experience a win against it would give, and any Pokemon
+  holding an Exp. Share half of it. A player in a battle who catches some other Pokemon gets nothing for it, as in the
+  mod.
+- **Out of battle**, the lead (the first party Pokemon able to battle) gets it, and any Exp. Share holder half.
+- The amount is Cobblemon's own experience formula, with its bonuses (another trainer's Pokemon, the Lucky Egg, a level
+  evolution ready, high friendship), its level-ups, new moves and evolutions, and the gym challenge's level cap.
+- **Settings.** The mod's config is a world setting here: `/scriptevent cobblemon:capture_xp_config list` shows what has
+  been changed, `cobblemon:capture_xp_config <key>` shows one setting and its default, `cobblemon:capture_xp_config
+  <key> <value>` sets it, and `cobblemon:capture_xp_config reset [key]` puts one or all back. The keys are the mod's
+  (`inBattleExpMultiplier`, `outOfBattleGrantEvs`, `inBattleAwardExperienceToFaintedPokemon` and the rest), with Tim
+  Core's `forceExpAll`: the Exp. All settings only take effect with it on, since Tim Core's Exp. All item tag is empty
+  and the port has no such item. EVs from catches and experience for fainted Pokemon are off by default, as in the mod.
+
+`node tools/battle_test/run.mjs capture_xp` checks who is paid in and out of battle, the amount against the mod's
+formula, a catch end to end, the settings and the hooks.
+
+## SafePastures
+A pastured Pokemon takes no damage at all, from a port of
+[Cobblemon: SafePastures](https://modrinth.com/mod/cobblemon-safepastures) by chadlymasterson (`scripts/safe_pastures.js`
+and a damage sensor `port.py` writes on every species; a modified version of that mod under its MIT licence, which ships
+as `SAFE_PASTURES_LICENSE.txt` in the behavior pack).
+
+- **No damage in a pasture.** Lava, fire, cactus, drowning, mobs, poison: while a Pokemon is out of a pasture block every
+  hit is blocked, as the mod's mixin cancels it.
+- **The hit's effects go with it.** A blocked hit puts out the Pokemon's fire and clears its status effects, as the mod
+  does. Its air and frozen ticks, which the mod also resets, are not open to scripts; the drowning and freezing they lead
+  to are blocked like any other hit.
+- **Not carried:** the config. Its damage type blacklist is off by default and would have to change the damage sensor at
+  run time; and with `preventPokemonDamageInPasture` off the mod still cancels the hit, only without clearing the
+  effects, so the port's behaviour is the mod's either way.
+
+`node tools/battle_test/run.mjs safe_pastures` checks every species' damage sensor, that only a pastured Pokemon carries
+the component it keys on, the clean-up and the hook.
+
+## PlayerXP
+The player earns experience alongside their Pokemon, from a port of
+[Cobblemon: PlayerXP](https://modrinth.com/mod/cobblemon-playerxp) by chadlymasterson at its default settings
+(`scripts/player_xp.js` and its hooks in `scripts/main.js`; a modified version of that mod under its MIT licence, which
+ships as `PLAYER_XP_LICENSE.txt` in the behavior pack).
+
+- **Catches.** Catching a Pokemon gives 5 experience points per level of the Pokemon caught (60 for a level 12).
+- **Wins.** Winning a battle gives the same for the levels of every Pokemon on the losing side added up: a wild battle,
+  a trainer's and a battle against another player alike. A wild Pokemon caught in battle counts as a win as well as a
+  catch, as Cobblemon has it.
+- **Lucky Egg.** A Lucky Egg anywhere in the inventory gives half as much again.
+- **Exp. Share.** Using an Exp. Share on another player binds them to it, and using it on them again unbinds them; one
+  player per share, named in its lore. While carrying an Exp. Share, the experience is split evenly between the player
+  and the bound players within 35 blocks.
+- **Settings.** The mod's config is a world setting here: `/scriptevent cobblemon:player_xp_config list` shows what has
+  been changed, `cobblemon:player_xp_config <key> [value]` shows or sets one, and `cobblemon:player_xp_config reset
+  [key]` puts one or all back. The keys are the mod's (`baseXP`, `shouldGiveLevels`, `baseLevels`, `xpFromPlayerBattles`,
+  `luckyEggXpMultiplier`, `expShareSize`, `expShareRadius` and the rest).
+- The mod drops an experience orb of the amount at the player's feet; a Bedrock orb's value cannot be set, so the points
+  go straight to the player with the orb's sound.
+
+`node tools/battle_test/run.mjs player_xp` checks the amounts, the Lucky Egg, the levels mode, the Exp. Share's binding,
+the victories and the hooks.
+
+## Size Variations
+Pokemon come in sizes from tiny to huge, from a port of
+[Cobblemon Size Variations](https://modrinth.com/mod/cobblemon-size-variations) by Cudzer at its default settings
+(`scripts/size_variations.js` and its hooks in `scripts/main.js`, with the mod's essences; a modified version of that mod
+under the MIT licence its Modrinth page gives, which ships as `SIZE_VARIATIONS_LICENSE.txt` in the behavior pack).
+
+- **Sizes.** Half the Pokemon that spawn, that a Poke Snack draws, that are chosen as a starter or that the fossil
+  machine revives are resized: to a random size between 0.2 and 2.0 times their usual size, kept as the Pokemon's own
+  size through the PC and evolution. Bulbasaur has a size file of its own, at the same range.
+- **Size category.** The Summary's size icon names the category after Cobblemon's own: Tiny, Small, Average, Big, Large
+  or Huge, in the mod's colours (XXXS to XXXL with the gen9 sizer). A resized Pokemon falls at either end of Cobblemon's
+  own XS to XL, and is resized before its marks are given, so a small one can carry the Mini Mark and a big one the
+  Jumbo Mark.
+- **Shoulders and riding.** A Pokemon bigger than 1.5 will not sit on a shoulder ("This Cobblemon is too chonky to sit
+  on your shoulder!"), and one bigger than 1.8 or smaller than 0.3 cannot be ridden.
+- **Essences.** Used on one of your own Pokemon, the Tiny, Normal and Huge Essences set its size to 0.2, 1 and 2.0, and
+  the Shrink and Growth Essences take 0.1 off or add 0.1, each with the mod's sound; an essence is spent unless you are in
+  creative. The mod ships their recipes switched off (`enableEssenceRecipes`), so they come from the creative inventory
+  or `/give @s cobblemonsizevariation:huge_essence`.
+- **Commands.** `/cobblemon:pokesizer <player|self> [Pokemon or Slot1 to Slot6] [size]`, as the mod's `/pokesizer`:
+  randomizes a party's sizes, or one member's, or sets one to a size between 0.2 and 2.0.
+  `/cobblemon:pokesizercheck <player|self> <Pokemon or Slot1 to Slot6>` tells its size, the mod's `/pokesizer ... check`
+  (a Bedrock command's parameter takes a number or a word, not either).
+- **Settings.** `/scriptevent cobblemon:size_variations_config` lists, shows, sets and resets the mod's config, as for
+  PlayerXP: `sizeModificationChance`, `preventShoulderMountSize`, `preventRidingMinSize`, `preventRidingMaxSize`,
+  `sizingAlgorithm` (`basic` or `gen9`), `biasSizeTowardAverage`, and the sizer's `minSizeModifier` and `maxSizeModifier`.
+- A Pokemon's size changes how it is drawn; its hitbox and its name tag's height stay its species' own, as the port's
+  other size changes (babies, alphas) leave them, since Bedrock's scripts cannot set an entity's scale. The Party and PC screens do not show the
+  category.
+
+`node tools/battle_test/run.mjs size_variations` checks the sizers, the categories, the limits, the essences, the
+command, the settings and the hooks.
+
+## Catch Rate Display
+Holding a Poke Ball shows the chance it catches, from a port of
+[Catch Rate Display](https://modrinth.com/mod/catch-rate-display) by Akkiruk at its default settings
+(`scripts/catch_rate_display.js` and its hooks in `scripts/main.js`; a modified version of that mod under its MIT
+licence, which ships as `CATCH_RATE_DISPLAY_LICENSE.txt` in the behavior pack).
+
+- **The panel.** Hold a Poke Ball in a wild battle, or look at a wild Pokemon within 8 blocks with one in hand, and the
+  mod's catch panel shows above the hotbar, where the mod puts it by default: the Pokemon's name and level, a bar and the chance of a catch (or GUARANTEED),
+  the critical capture chance, the health factor, the status bonus, the ball's multiplier with a filled or empty dot for
+  whether its condition is met and why (Dark area, Bug/Water type, Turn 3 and the rest), and the turn for a Timer or
+  Quick Ball. Out of battle it carries the WILD tag and the out-of-combat 0.5x. The colours are the mod's: green from 75
+  percent, yellow from 50, gold from 25, red below. The resource pack's HUD draws it (`port.py`'s `create_catch_hud`)
+  from a title the script sends.
+- **The odds are the throw's.** The chance comes from the same calculation a thrown ball rolls (`captureRoll`), so what
+  is shown is what happens. As in the mod, the percentage is all four shake checks passing, and the critical capture
+  chance, which grows with the species your Pokedex has caught, is shown beside it.
+- **Unencountered species.** A species your Pokedex has not yet encountered shows only "??? Lv?" and "Not yet
+  encountered".
+- **Command.** The mod's keys are `/cobblemon:catchrate`, which any player can use: `compare` prints its ranked
+  comparison of 24 balls on the Pokemon (the top 12, as the mod's G key shows them), `toggle` turns the panel off and on
+  for you (its K key), and `info` prints the settings, as its `/catchrate info` does.
+- **Settings.** `/scriptevent cobblemon:catch_rate_config` lists, shows, sets and resets the mod's config, as for
+  PlayerXP: `hudEnabled` (the panel for a player who has not toggled it), `showOutOfCombat` and
+  `hideUnencounteredInfo`.
+
+`node tools/battle_test/run.mjs catch_rate_display` checks the formula against the capture roll, each ball's reason,
+the panel, the comparison, the toggle, the settings and the hooks.
+
+## Pokerus
+Pokemon can catch Pokerus, from a port of [Pokerus](https://modrinth.com/mod/pokerus) by timinc at its default settings
+(`scripts/pokerus.js` and its hooks in `scripts/main.js`; a modified version of that mod under its MIT licence, which
+ships as `POKERUS_LICENSE.txt` in the behavior pack).
+
+- **Catching it.** After a wild battle ends with a winner (the wild Pokemon fainted or caught, or your team beaten), there
+  is a 3 in 65,536 chance that one of your party who has never had it is infected. A fled or stopped battle, and a
+  trainer's or another player's, does not count.
+- **Spreading.** After each such battle, a party member that has it passes it, one time in 3, to the member in the slot
+  either side of it that has never had it. You are told in chat when a Pokemon is infected or cured.
+- **The cure.** The strain lasts from 1 to 4 days of your play time (a day is 24,000 ticks, 20 minutes, counted while you
+  are in the world, since Bedrock keeps no play-time statistic). The days are checked after each such battle, and once
+  they run out the Pokemon is cured and can never catch it again.
+- **Marks.** An infected Pokemon carries the mod's "Infected with Pokerus" mark, titled "the Infected", and a cured one
+  "Recovered from Pokerus", titled "the Cured"; each replaces the other and is made the active mark. Both show on the
+  Summary's marks page.
+- **Growth.** A Pokemon that has ever had it, infected or cured, gains twice the EVs from battle. EVs from items and from
+  other ported mods (Capture XP, Fight or Flight) are not doubled, as in the mod.
+- **Settings.** `/scriptevent cobblemon:pokerus_config` lists, shows, sets and resets the mod's config, as for PlayerXP:
+  `wildInfectionChangeNumerator` (the mod's own spelling) and `wildInfectionChanceDenominator`, `chanceToSpread`,
+  `onlyInfectNewIfNobodyOnTeamHas`, `evMultiplier` and `onlyInBattle`. To infect a party Pokemon by hand,
+  `/cobblemon:givemark <player> <slot> pokerus:pokerus` gives it the mark, as Cobblemon's mark command does for the mod, and
+  `/execute as <player> run scriptevent cobblemon:pokerus_clear` takes Pokerus, its marks and its numbers off that
+  player's party again.
+
+`node tools/battle_test/run.mjs pokerus` checks the infection, the spread, the days and the cure, the marks, the EV
+boost, the settings and the hooks.
+
+## Cobbreeding
+Pokemon breed in pastures, from a port of [Cobbreeding](https://modrinth.com/mod/cobbreeding) by Ludichat and Fuzuki at
+its default settings (`scripts/cobbreeding.js` and `scripts/cobbreeding_data.js`, with hooks in `scripts/main.js`; a
+modified version of that mod under its authors' licence, which ships whole as `COBBREEDING_LICENSE.txt` in the behavior
+pack).
+
+- **Switching it on.** The pasture screen has the mod's breeding button above its pasture panel, crossed out while
+  breeding is off, as it is for a pasture just placed. Press it to switch breeding on or off.
+- **Pairs.** Every 2 seconds the pasture looks at its Pokemon. Two that share an egg group, a female and a male, can lay
+  an egg, and so can a Ditto with almost anything; Pokemon in the Undiscovered group (babies, most legendaries) never
+  breed, and two Ditto do not by default. The egg is the first stage of the mother's line (the father's beside a Ditto),
+  in her regional form: a Raichu lays Pichu, a Galarian Meowth a Galarian Meowth, a Sirfetch'd Galarian Farfetch'd. A
+  Ditto and Manaphy lay Phione; Nidoran and Volbeat and Illumise lay either of the pair.
+- **Eggs.** Once a pair is in it, the pasture lays an egg every 8,000 to 14,000 ticks (about 7 to 12 minutes) and holds
+  5. The time counts while the world runs, with the daylight cycle on or off. Its bottom block shows an egg in a nest
+  while it has any; use the bottom to take one. Breaking the pasture loses its eggs, as in
+  the mod.
+- **What an egg carries.** The egg moves either parent knows or can relearn (Volt Tackle for a Pichu when a parent
+  holds a Light Ball), the mother's ability slot (kept 8 times in 10, 6 for a hidden ability, otherwise another of the
+  baby's, hidden ones included), three IVs from the parents (five with a Destiny Knot, the first from a parent's Power
+  item), an Everstone holder's nature, the mother's Poke Ball (a Master or Cherish Ball becomes a Poke Ball), and the
+  mother's species features such as Burmy's cloak, Wooloo's colour and region bias. It is shiny 1 time in 8,192, or 1 in
+  2,048 when the parents' original trainers differ (the Masuda method).
+- **Hatching.** An egg hatches in your inventory after its species' egg cycles times 600 ticks (Pichu's 10 cycles are 5
+  minutes), twice as fast with a Pokemon with Magma Armor, Flame Body or Steam Engine in your party. Its lore shows the
+  species and the time left. It hatches at level 1 with friendship 120, into your party or the PC, about 1 time in 16 as
+  an alpha, sized by Size Variations, and a Wooloo or Mareep already shorn.
+- **Mirror Herb.** A pastured Pokemon holding one learns, every 30 seconds, the egg moves of its own line that the other
+  Pokemon in the pasture know, to relearn from its Summary.
+- **Neutering.** The Summary has the mod's neuter button beside the portrait, crossed out while the Pokemon is kept from
+  breeding. Only its original trainer can press it. `neutered=true` does the same as a property in the give commands.
+- **Commands.** `/cobblemon:givepokemonegg <player> <properties>` gives an egg of those properties (`random` for a two
+  Ditto egg), `/cobblemon:hatchpokemonegg <player>` hatches the egg in that player's hand within a second, and
+  `/cobblemon:cobbreeding info` and `/cobblemon:cobbreeding decrypt [player]` show the mod's version and what is in a held
+  egg.
+- **Settings.** `/scriptevent cobblemon:cobbreeding_config` lists, shows, sets and resets the mod's config:
+  `minBreedingTimeInTicks`, `maxBreedingTimeInTicks`, `mirrorHerbTimeInTicks`, `eggHatchMultiplier`, the shiny methods
+  `masuda`, `crystal` and `always`, `hiddenAbilitiesEnabled`, the `dittoAndDitto...` switches, `pastureInventorySize`,
+  `maxNumberOfActivatedPasturePerPlayer`, `alphaChances` and `inheritAlpha`.
+- **Not ported.** The optional Colored Eggs resource pack (every egg looks the same, as with it off), hoppers pulling eggs
+  from a pasture (a Bedrock custom block has no inventory), the egg encryption (an egg's contents are a dynamic property
+  no player can read, so there is nothing to encrypt) and the config screen.
+
+`node tools/battle_test/run.mjs cobbreeding` checks the pairs and babies, what an egg inherits, laying, hatching, the
+Mirror Herb, the settings and the hooks.
+
+## Alpha Project
+Alphas come with their herds, from a port of [Cobblemon Alpha Project](https://modrinth.com/mod/cobblemon-alpha-project)
+by Cudzer at its default settings (`scripts/alpha_project.js` and its hooks in `scripts/main.js`, with the mod's alpha
+list, dens and Alpha Spawner; a modified version of that mod under the MIT licence its Modrinth page gives, which ships as
+`ALPHA_PROJECT_LICENSE.txt` in the behavior pack). Its alphas are Cobblemon's own: the Alpha Mark, the glowing eyes, the
+size and the alpha moves are Cobblemon 1.8's, so the mod's own eyes, size and "wild might" boost are not ported.
+
+- **Timed spawns.** Every 5 minutes the spawner makes up to 10 tries near a random player. Each passes 1 time in 100 (2
+  in 100 more for each player past the first), picks a spot 30 to 60 blocks away at the player's height, on the ground
+  there, not over lava, fire or a cactus and between y -50 and 200, and brings one of the mod's 361 alphas listed for
+  that biome (one of the 24 underground ones where the sky cannot be seen), or any of them when none is. Then the
+  server is told "An Alpha Pokemon has spawned near somebody!".
+- **The alpha.** It is its species at the level its file gives (Absol 50 to 59), with three random IVs at 31, a tutor
+  move of its species in a random slot, its hidden ability 2 times in 5 and shiny 1 time in 4,096. Unlike Cobblemon's
+  other alphas, it keeps that level rather than matching the nearest player's team.
+- **The herd.** Most alphas bring four herd members, drawn from the alpha's list at their own levels (shiny 1 in 4,096
+  too). They follow their alpha, and run while it battles. A follower follows the nearest wild alpha of the species it
+  herds with, since Bedrock's follow cannot name one entity.
+- **Staying.** The alphas and their herds stay for 5 minutes, then go once no player is within 30 blocks and they are
+  out of battle.
+- **Dens.** Plains and meadows hold the plains den, and anywhere in the Overworld at y 10 holds the underground den,
+  each about once in every 35 by 35 chunks, with a gilded chest of the ruins' loot. The Alpha Spawner in a den turns into
+  an alpha of its biome and its herd when a player who is not in creative or spectator comes within 8 blocks. The
+  Alpha Spawner is in the creative inventory too, and drops nothing when broken.
+- **Command.** `/cobblemon:alphaspawn <pokemon|random> <spawnHerd>`, as the mod's `/alphaspawn`, spawns an alpha of that
+  species (or a random one) where you stand, with its herd or without.
+- **Settings.** `/scriptevent cobblemon:alpha_project_config` lists, shows, sets and resets the mod's config:
+  `doAlphaSpawning`, `retainAlphaStatus` (off, a caught alpha is an alpha no more and keeps the Alpha Mark),
+  `alphaSpawnChance`, `maximumBestIVs`, `doHerdSpawning`, `secondsBetweenSpawns`, `spawnAttempts`,
+  `requiredPlayerAmount`, `shinyOdds`, `minimumSpawnDistance`, `maximumSpawnDistance`, `doSpawnAnnouncementMessage`,
+  `spawnAnnouncementMessage`, `showCoordinatesInAnnouncement`, `spawnBehavior` (`world` or `player`) and
+  `perPlayerSpawnChanceBoost`. The mod reads `doAlphaSpawning` but never uses it; here it switches the timed spawns off.
+- **Not ported.** A spawn try in a chunk Bedrock has not loaded fails (Java loads it to look); the den's bats; an Alpha
+  Spawner item set to one alpha (`AlphaId`, which only a command could give in Java); the mod's own eyes, size and wild
+  might, which Cobblemon's alphas replace. Two alphas (`elektross`, `politoad`) and a few herd members are misspelt in
+  the mod's files, so, as in Java, they never spawn and a herd stops at a misspelt member.
+
+`node tools/battle_test/run.mjs alpha_project` checks the alpha list, the levels, the biome choice, the spawn roll and
+spot, the boosts, the herd, the despawn rule, the settings, the spawning of an alpha and its herd, and the pack.
+
+## Unchained and Counter
+Chains and streaks raise the odds of shinies, perfect IVs and hidden abilities, from a port of
+[Cobblemon Unchained](https://modrinth.com/mod/cobblemon-unchained) by timinc at its default settings, with the
+[Cobblemon Counter](https://modrinth.com/mod/cobblemon-counter) it builds on, in full, and the parts of timinc's Tim Core
+that Unchained uses (`scripts/unchained.js`, `scripts/counter.js` and their hooks in `scripts/main.js`; modified versions
+of those MIT mods, whose licences ship as `UNCHAINED_LICENSE.txt`, `COUNTER_LICENSE.txt` and `TIM_CORE_LICENSE.txt` in
+the behavior pack).
+
+- **Records.** Each player's count of the Pokemon they have captured, knocked out (a wild one fainting in their battle,
+  not a trainer's or a raid's), resurrected (a revived fossil handed over), fished up, hatched and drawn with a Poke
+  Snack, by species and form, and their streak of each: the species and form they have done that to that many times in
+  a row. Anything else starts the streak again at 1. The mod's form overrides count every Unown letter, Blade Aegislash
+  and the like as the species' Normal form.
+- **Chat.** Each record is told as "Knocked out a Pikachu (Count 12/Streak 5)".
+- **The Counter.** Crafted from a stone button, four stone and a redstone, as the mod's. Its lore shows its owner's
+  streaks (Streak Mode), as the mod's tooltip does; used on a Pokemon it shows that species and form's counts instead
+  (Count Mode), and used in the air it goes back.
+- **Boosters.** When one of the player's Pokemon would come to them (a wild spawn near them, an egg, a revived fossil, a
+  bite, a snack's draw, a capture), each of Unchained's 18 boosters for that context adds up the player's points for the
+  species and form and unlocks a boost at its thresholds, as the mod's defaults have them:
+  - hidden ability: a KO streak of the species (any one KO, then 99 points each) or a hatch or revival count gives a
+    boost of 1 out of 5 marbles, one time in five;
+  - perfect IVs: a capture streak of 5, 10, 20 and 30 (hatch and revival streaks for eggs and fossils) makes 1 to 4 of
+    its IVs 31;
+  - shiny: a KO streak of 100, 300 and 500 (75, 150, 300 for fishing; hatch and revival streaks for eggs and fossils)
+    adds 1 to 3 in 8,192 to the shiny odds.
+
+  A boost that lands is told ("Your hunt draws out a shiny Normal Pikachu!"). A Pokemon that already has its hidden
+  ability is given a common one when the hidden roll lands, as Cobblemon's changer does in Java. Activated habitats
+  boost the nearest player who is not in creative or spectator, unless `boostActivatedHabitatSpawns` is off.
+- **Reservations.** A booster with `lockToPlayer` on reserves what it boosted: another player's Poke Balls bounce off
+  it and their attacks do it no harm, and they are told "That Pikachu is reserved for someone else.".
+- **Command.** `/cobblemon:cobbled_counter <get|get_species|get_form|add|reduce|set> <player> <counter type> <count|streak>
+  [species] [form] [score]`, as the mod's `/cobbled_counter`. Anyone may get a score; operators may change one.
+- **Settings.** `/scriptevent cobblemon:counter_config` sets Counter's `ignoreFormFor`, `noBroadcastFor` (lists as JSON),
+  `minimumStreakForBroadcast` and `broadcastLocation` (`CHAT` or `ACTION_BAR`). `/scriptevent cobblemon:unchained_config`
+  sets `boostActivatedHabitatSpawns` and each booster, whole as JSON or one field at a time
+  (`shinySpawnBooster.thresholds {"50":1}`); a booster whose config is not valid is skipped and its reasons are logged.
+- **Not ported, or not the same.** A natural wild spawn boosts the nearest player within 128 blocks (Java knows which
+  player's spawner made it). Raid foes are not counted as KOs. The Counter's lore stands in for its tooltip. A hatch
+  is counted even when the hatched Pokemon cannot be added. The mod's overrides for Unown's "!" and "?" name forms
+  Cobblemon calls Exclamation and Question, so, as in Java, they do not match. The matcher's labels are only
+  legendary, mythical and ultra beast.
+
+`node tools/battle_test/run.mjs unchained` checks the records, streaks, overrides and scores, the chat line, the
+Counter's lines and commands, every booster kind with its points, rolls and messages, the matcher, the reservations,
+the object settings, the hooks and the pack.
+
+## Research Tasks
+Tasks for every species, as Pokemon Legends: Arceus has them, from a port of
+[Cobblemon Research Tasks](https://modrinth.com/mod/zoP5qy7S) by JorgaoMC with its default task set
+(`scripts/research_tasks.js`, the generated `scripts/research_tasks_data.js` and their hooks in `scripts/main.js`; a
+modified version of that mod, MIT as Modrinth lists it, whose licence ships as `RESEARCH_TASKS_LICENSE.txt` in the
+behavior pack).
+
+- **Tasks.** 6,041 of them across all 1,025 species: catch it, evolve into it, knock out Pokemon with it (any, one
+  species or one type), reach a friendship with it, level it up, fish it up and ride it a distance. A knockout counts for
+  the player's Pokemon that dealt the blow, a level-up for each level gained, a friendship task keeps the highest
+  friendship seen on a party member, and riding counts whole blocks moved sideways.
+- **Completion.** Finishing a task says "Completed: Fish up Finneon" over the hotbar, in gold.
+- **The Research Book.** Given once when a player first joins, and crafted from three paper and a Blue Apricorn. It shows
+  the tasks done out of all of them, the ten milestones, every species (forty to a page, searchable by name or Pokedex
+  number) and the last species looked at. A species' page lists its tasks with their progress, and once all of them are
+  done, a button to claim its reward.
+- **Milestones.** Each tenth of all tasks done unlocks a tier of rewards (Ultra Balls, Beast Balls, Master Balls, Rare
+  Candies and more), claimed once each from the book.
+- **Editor.** An operator in creative gets an Edit Tasks button on each species' page: delete a task, add one of the
+  nine kinds, save, and save or load the whole set as a preset (`default_preset` is the mod's own). Presets are kept in
+  the world.
+- **Command.** `/cobblemon:cobblemonresearchtasks <player> <reset|complete> <tasks|rewards|all|species>`, as the mod's
+  command, for operators: `reset tasks` and `reset rewards` clear a player's progress or claims, `complete all` or
+  `complete <species>` finishes their tasks.
+- **Not ported, or not the same.** 37 of the mod's species keys have spaces in them (`cobblemon:mr mime`) and never
+  matched in Java; here every key is matched on its letters and digits, so Mr. Mime, Tapu Koko and the rest have their
+  tasks. The book shows friendship tasks with no amount the way the server counts them, where Java's book showed them
+  done at any friendship. Many of the mod's own titles name a different type than the task counts ("Defeat
+  Fighting-type Pokemon" on a task for another type); the titles are kept as the mod wrote them.
+
+`node tools/battle_test/run.mjs research_tasks` checks every task against the mod's `master_config.json`, the rewards
+and tiers, the key matching, each handler, the labels, the claims, the command, the editor and presets, the hooks and
+the pack.
+
+## PokeNav
+The PokeNav, the PokeFinder and the FishingNav, from a port of
+[Cobblemon PokeNav](https://modrinth.com/mod/cobblemon-pokenav) 2.4.4 by gatekeep06 (`scripts/pokenav.js` and its hooks
+in `scripts/main.js`; a modified version of that mod, under the Mozilla Public License 2.0, whose text and notice ship as
+`POKENAV_LICENSE.txt` in the behavior pack, and `scripts/pokenav.js` is under the same licence).
+
+- **PokeNav.** Nineteen of them: the base one, sixteen dyed, Gholdengo and Wanderer. Crafted from copper, iron, a diamond,
+  redstone, an Electirizer and an Upgrade; any dye recolours one, a dyed one crafts back to the base, an Old PokeNav
+  (5% of fishing treasure) with a diamond, copper and redstone makes a new one, and eight Relic Coins and a Ghost Gem
+  around one make the Gholdengo PokeNav. The Wandering Trader sometimes sells the Wanderer PokeNav for 24 emeralds.
+- **Location.** Using a PokeNav shows what can spawn about the player, by bucket (common, uncommon, rare, ultra-rare,
+  boss), each spawn's chance within its bucket, or with Apply Bucket Chance its real chance, sorted either way. A spawn's
+  page tells its level range, bucket, weight, spawn id, position type, and its conditions and anti-conditions (biomes,
+  light, sky, time, weather, moon, height, nearby and base blocks, structures, what multiplies its weight). The
+  conditions stay hidden ("Not Enough Knowledge") until the spawn is in the player's catalogue. Looking at a Poke Snack
+  while using it shows the snack's draw instead.
+- **Catalogue.** A spawn joins a player's catalogue when its Pokemon spawns about them, when they battle it, and when they
+  fish it up. The Location screen says how many were newly catalogued.
+- **Finder.** Find on a spawn's page shows the best wild Pokemon of that species and form within 64 blocks across and up
+  or down, rated as the mod rates them (shiny 10, one to six perfect stats 1 to 6, a hidden ability 1, an egg move 1, the
+  nearest of the best), with its level, perfect stats, type, ability (marked (!) when hidden) and egg move. "Let's track
+  it down!" points the way to it over the hotbar with its distance until it is gone; using a PokeNav again ends it.
+- **PokeFinder.** Seven colours, crafted from three apricorns of the colour, a compass, copper and an Electirizer. Held in
+  either hand it shows a radar over the hotbar: the heading, the coordinates, and the nearest Pokemon within 64 blocks
+  that pass its filters, each with an arrow from where the player faces and its distance, and a chime when a new one
+  comes into range. Using it opens the filters: names, Pokemon properties (as the PC search takes them), labels (gen1,
+  legendary, starter...), EV yield, uncaught and size (`>1.2`, `0.5-0.8`); a Pokemon passing any one of them shows, and
+  "Ignore owned & pastured Pokemon" leaves out those with an owner. A species' Finder page adds it to the name filter.
+- **FishingNav.** Crafted from prismarine, an Electirizer, a Water Gem, an Upgrade and redstone. It shows what can bite
+  where the bobber is (or where the player stands), by bucket, each with its chance of coming on a reel by the rod's lure,
+  Luck of the Sea and bait.
+- **Command.** `/cobblemon:pokenav catalogue <player> <grant|revoke> <id|species|all> [value]`, and
+  `/cobblemon:pokenav catalogue <player> list`, as the mod's `/pokenav catalogue`, for operators.
+- **Settings.** The mod's server config, `/scriptevent cobblemon:pokenav_config` to list them, `<setting> <value>` to set
+  one, `reset` to put them back: `hideUnknownPokemon`, `hideConditionsOfUnknownSpawns`, `percentageForKnownHerd`,
+  `searchAreaWidth`, `searchAreaHeight`, `pokemonFeatureWeights` and the rest.
+- **Not the same.** Bedrock has no custom screens, so the PokeNav's screens are forms and its radar and tracking arrow are
+  lines over the hotbar rather than a drawn radar and a 3D arrow. The PokeNav has only its Location app in the mod's
+  "Lite" OS, so it opens straight to it. The Location screen samples spots across the spawning zone, so its chances can
+  differ a little between two looks. The PokeFinder's label filter knows species' labels, not forms'.
+
+`node tools/battle_test/run.mjs pokenav` checks the catalogue and its command, the spawn weighing, the conditions, the
+Finder's rating, the PokeFinder's filters, the arrows, the hooks, and the items, recipes, loot and trade port.py writes.
+
+## SimpleTMs
+TMs and TRs for 630 moves, from a port of [SimpleTMs](https://modrinth.com/mod/simpletms-tms-and-trs-for-cobblemon) 2.3.3 by
+Dragomordor (`scripts/simpletms.js` and its hooks in `scripts/main.js`; a modified version of that mod, under the Mozilla
+Public License 2.0, whose text and notice ship as `SIMPLETMS_LICENSE.txt` in the behavior pack, and `scripts/simpletms.js`
+is under the same licence). Its items keep the mod's own `simpletms:` namespace, beside Cobblemon's own TMs and TM
+Machine, as the two sit side by side in Java.
+
+- **TMs and TRs.** `simpletms:tm_<move>` and `simpletms:tr_<move>`, named "TM: Thunderbolt" and "TR: Thunderbolt" on their
+  type's disc. Used on one of your own Pokemon, or in the air to pick one from the party, either teaches its move: not to
+  one that already knows it, and only where some form of the species learns it as a TM, tutor or egg move (the settings
+  can add level-up, legacy and special moves, the Pokemon's own types, or any move). It goes into the moveset when there
+  is room, else among the moves the Pokemon can relearn. A TM has 32 uses and is mended in an anvil with a Block of
+  Diamond (a quarter of its uses each) or another of the same TM; a TR stacks to 16 and is spent. Nothing is used up in
+  creative, and none of them work in battle. Sneaking passes the use on.
+- **Blank TM and TR.** Used the same way, a blank copies one of the Pokemon's moves into that move's TM or TR. A Blank TR
+  is crafted from quartz, iron and a diamond, or from four TRs; a Blank TM from four TMs, or from a Blank TR with an
+  Upgrade and an Echo Shard or a Block of Netherite.
+- **Drops.** A wild Pokemon knocked out in a player's battle against the wild, or killed by a player outside battle, leaves
+  a TR one time in ten and a TM one time in a hundred, of a move from its form's learnset (its level-up moves so far and
+  its TM, tutor and egg moves). After a battle the player picks one of four; outside battle the move is drawn.
+- **Chests.** TMs and TRs of the chest's types turn up in 34 loot tables: the vanilla structures' chests (igloo, temples,
+  strongholds, mansions, villages, bastions and the rest) and Cobblemon's ruins, shipwreck coves and Poke Centers.
+- **TM and TR Cases.** Crafted from chests, leather, diamonds (iron for the TR Case) and a TM or TR. Each holds one TM of
+  every move, its wear kept, or up to 16 TRs of each, for the player who carries it. Used, it lists every move with what
+  it holds, with Put in TMs and TRs (everything of its kind in the inventory), a search (words match the name, `#fire`
+  or `#physical` the type or category), Stored Only and Missing Only, and a Pokemon filter: sneak and use it, or use it
+  on one of your Pokemon, to list only what that Pokemon can learn. Choosing a stored move takes it out.
+- **TM Machine.** Crafted from both cases and a PC. Two blocks tall, it is the same list as a block, TMs and TRs together
+  (one TM and 16 TRs of each move), shared by everyone who uses it, with a TMs Only and TRs Only filter. Broken, it drops
+  what it holds and itself.
+- **Settings.** The mod's config, `/scriptevent cobblemon:simpletms_config` to list them, `<setting> <value>` to set one,
+  `reset` to put them back: `tmMovesLearnable`, `eggMovesLearnable`, `tutorMovesLearnable`, `levelMovesLearnable`,
+  `anyMovesLearnableTMs`, `tmsUsable`, `tmCoolDownTicks`, `dropRateInBattle`, `numberOfMovesToChooseFromInBattle`,
+  `dropFromLevelList` and the rest, with the mod's defaults.
+- **Not the same.** Bedrock has no custom screens or hover text, so the cases and the machine are forms, items go in with
+  one button rather than slot by slot, and each TM's move, type, category, power, accuracy and PP are its lore. The Blank TM
+  from a Blank TR is made in a crafting table, as Bedrock's smithing table takes only armour and tools. The move
+  choice after a battle waits for the battle to end. Three of the mod's moves (Hold Hands, Power Shift, Struggle) are not
+  in the battles, so their TMs and TRs exist but teach nothing. The shipwreck cove's big treasure, which Cobblemon 1.8
+  split into three, takes the mod's pools in each.
+
+`node tools/battle_test/run.mjs simpletms` checks who can learn what, teaching and copying, the drops, the cases' and the
+machine's storage and filters, the hooks, and the items, recipes, loot and block port.py writes.
+
+## TMCraft
+Move items and two villager professions, from a port of [TMCraft](https://github.com/KiwiFlavoredApollo/tm-craft)
+1.4.19+1.8.4 by KiwiFlavoredApollo (`scripts/tmcraft.js`, with each move's data and each species' learnsets in
+`scripts/tmcraft_data.js`, and its hooks in `scripts/main.js`; a modified version of that mod, whose code is under the GNU
+General Public License 3.0 and whose assets are under CC BY-NC-SA 4.0, both texts shipping as `TMCRAFT_LICENSE.txt` in
+the behavior pack, and `scripts/tmcraft.js` is under the GPL too). Its items keep the mod's own `tmcraft:` namespace, beside
+Cobblemon's TMs and SimpleTMs', as they sit side by side in Java.
+
+- **Move items.** Five of each of 929 moves: `tmcraft:tm_<move>`, `egg_`, `tutor_`, `legacy_` and `star_`, named with
+  TMCraft's move number ("TM-85: Thunderbolt"), on their type's disc, egg, book or star, with the move's type, category and
+  power as lore in the mod's colours. Used on one of your own Pokemon, one teaches its move: not to one that knows it or
+  can already relearn it (its level-up moves so far, its moves to relearn, its evolution moves), and only where its form
+  learns the move that way: a TM by level-up or TM, an Egg by level-up or breeding, a Tutor by level-up or tutor, a Legacy
+  as a legacy move, a Star always. The move goes into the moveset when there is room, else among the moves to relearn, with
+  the mod's messages and sounds ("Pikachu successfully learned Thunderbolt", the shield's block sound for a refusal). The
+  item is used up unless the `consumeMoveItemOnUse` rule is off or the player is in creative.
+- **Party list.** The same item used on a block lists the party, each slot LEARNED, ABLE, UNABLE or EMPTY for its move.
+- **Move Recorders.** The TM, Egg, Tutor and Star Move Recorders, used in the air, pick a party Pokemon and then one of its
+  moves; used on one of your own Pokemon, just the move. The recorder becomes that move's item of its kind, and is kept in
+  creative.
+- **Crafting.** A TM is made from a blank disc, a type gem and the mod's ingredient for that move (Thunderbolt's is an
+  Electirizer); the blank discs go from copper up to netherite with the Move Upgrade template and an ingot or gem. A
+  furnace turns a TM, Egg or Tutor item into the Legacy one. Cobblemon's own TMs and SimpleTMs' TMs and TRs craft into
+  TMCraft's TM of the same move, for the moves this port has them for. As in the mod, nothing crafts the recorders, the
+  Star items or the blank eggs, books and stars.
+- **Move Tutor and Pokemon Breeder.** The Move Tutor Table and the Pokemon Breeder Table are job sites: an unemployed
+  adult villager within 48 blocks takes the profession of a table no other villager holds, wears the mod's outfit and
+  trades Tutor or Egg items of the mod's five tiers for emeralds and type gems (each also sells the template at
+  journeyman). They are variants 15 and 16 of Bedrock's villager, added to its behaviour, client entity and render
+  controller.
+- **Not the same.** Bedrock's job sites are fixed, so the script hands a table to a villager every five seconds and keeps
+  who holds which in a world property; a table placed by a command is not tracked, and a villager whose table is broken
+  keeps its profession (the script cannot read its trade experience to tell whether Java would let it go). Zombie
+  villagers do not keep these professions. Teaching is refused in battle. The tables drop themselves without a pickaxe. A
+  recipe asking for any bed takes a red one, Bedrock having one bed item coloured by data, and a tipped arrow is a plain
+  arrow.
+
+`node tools/battle_test/run.mjs tmcraft` checks the item ids and lore, who may learn what for each kind, teaching and the
+rule, the party list, the recorders, the job sites, and the items, villager, trades and recipes port.py writes.
+
+## CobbleCuisine
+Meals with powers, Pokemon treats, a crop and a blender, from a port of
+[CobbleCuisine](https://modrinth.com/mod/cobblecuisine) 2.2.0-alpha1 by Fyre520, tredevelops and EasyMochi
+(`scripts/cobblecuisine.js`, with the items' data in `scripts/cobblecuisine_data.js`, the Mixer's recipes in
+`scripts/pot.js` and its hooks and the Mixer in `scripts/main.js`; MIT on its Modrinth page, the text shipping as
+`COBBLECUISINE_LICENSE.txt` in the behavior pack). Its 192 items and seven Mixers keep the mod's own `cobblecuisine:`
+namespace.
+
+- **Cooking.** Curries, sandwiches, salads, cakes, drinks, sauces, candied and roasted berries are made in Cobblemon's
+  Campfire Pot from the mod's recipes; roasted berries also come out of a furnace or a campfire. Seasonings put in the
+  pot's three seasoning slots add their powers to a meal ("Fire Seasoning Power II", "Seasoned 2/3" in its lore), as
+  MealSeasoningProcessor does.
+- **Meals.** Eating a curry, cake, sandwich, drink or candied berry makes it the active meal for the food's time, plus
+  150 seconds for each Extend seasoning; with `allowMultipleActiveMeals` on, up to `maxActiveMeals` stack. Milk or death
+  ends it. While a meal is active, wild spawns within 80 blocks lean to its types, egg groups, EV yields or herds (Dubious
+  Food stops them), and a wild Pokemon that does appear may take the meal's Tera Type, nature, hidden ability, size, IVs,
+  shininess or alpha status; its catch and EXP powers raise the catch rate and the experience the player's Pokemon gain.
+  `/scriptevent cobblemon:cc_meals` lists the active meals and their powers; `cc_meals clear` ends them.
+- **Treats.** Beans, Poke Puffs, Malasadas and shakes are used on one of your own Pokemon, or used in the air to pick one
+  from the party. They fill it (a full Pokemon refuses them), raise friendship by its nature's liking of the flavour, heal
+  it and grant EVs by the shake's tier and colour; the deluxe shakes do what the mod's do: Dynamax level, clearing EVs,
+  levels, healing with PP, raising PP, and teaching egg moves.
+- **The bean crop.** Short grass drops Bean Seeds; planted on farmland they grow into beans of seven colours, a ripe one dropping a bean and more seeds.
+- **The Mixer.** Seven colours of Mixer, crafted from iron, glass and an apricorn of the colour. Right-clicking one opens its screen: a 2 by 3 grid,
+  three seasoning slots and the result slot, each slot clicked to pick an item up and clicked again to put it down. Start
+  runs it when it has a redstone signal (the `mixerRequiresRedstone` rule); the jar fills over five seconds and the shake,
+  coffee, juice or drink appears in the result slot, with the seasonings' extra EVs and flavour in its lore. Hoppers feed
+  and empty it, and it drops its contents when broken.
+- **Settings.** `/scriptevent cobblemon:cc_config` shows the mod's settings and sets one as `group.field value`, such as
+  `globalSettings.allowMultipleActiveMeals true`.
+- **Not the same.** Bedrock has no static item tooltips, so a meal's or shake's powers show in its lore only once a pot
+  or Mixer has made it. The shakes, and the jar's fill on the Mixer's screen, are not tinted by the result's colour. A meal's leaning keeps a share of the spawns Bedrock's
+  spawn rules make rather than choosing which species spawn. Puffs and Malasadas follow the port's potions and do not
+  revive a fainted Pokemon. The Mixer's screen has no recipe book, and its jar shows the progress when it is opened rather
+  than filling while it stays open. Cobblemon's own furnace recipes that dye from berries lose to the roasted berries,
+  which use the same input.
+
+`node tools/battle_test/run.mjs cobblecuisine` checks the effect mappings, MealLoadout's combine, the spawn multipliers,
+eating and durations, the catch and EXP powers, every kind of treat, the Mixer's recipes and shake blends, the lore round
+trip, the settings and what port.py writes.
+
+## Cobbleloots
+Loot Balls to find in the world, from a port of [Cobbleloots](https://modrinth.com/mod/cobbleloots) 2.5.0-alpha.4 by
+Ripio (`scripts/cobbleloots.js`, with the balls' data in `scripts/cobbleloots_data.js` and its hooks in
+`scripts/main.js`; MIT, the text shipping as `COBBLELOOTS_LICENSE.txt` in the behavior pack). The entity, its items and
+its loot tables keep the mod's own `cobbleloots:` namespace.
+
+- **Loot Balls.** The mod's 22 balls (Poke, Great, Ultra, Master, Azure, Dive, Dusk, Pumpkin, Rainbow and the rest), each
+  with its Poke Ball's look, loot table and XP. Using one plays its opening: it shakes, the lid opens, the first item
+  rises out of it and is given at the halfway point (times the bonus multiplier, rounded up, on a bonus ball), with the
+  fanfare and particles. A ball opens once for each player; with its uses spent it drops itself as a Loot Ball item
+  (`loot_ball_empty_behavior`: `DROP_AUTOMATIC`, `DROP_MANUAL`, `DESTROY` or `KEEP`), which places it again.
+- **Where they turn up.** Chunks get them as they generate (the Overworld, the Nether and the End), a ball spawns near
+  a random player every 5 to 30 minutes (a 1 in 4 chance), and a Poke Rod's catch brings one along now and then (1 in
+  100, more with Luck of the Sea). Which ball is chosen by the mod's rules: dimension, biome, block, fluid, height,
+  light, time of day, weather, date and rod. One in ten is a hidden bonus ball, shown only by its sparks.
+- **Valuables.** Nugget, Big Nugget, Pearl, Big Pearl, Pearl String, Stardust, Star Piece, Comet Shard, Rare Bone and
+  Balm Mushroom, with their rarities and lore.
+- **Creative.** The 50 textured Loot Balls in the creative menu place an empty ball. In creative, using a ball with an
+  empty hand hides or shows it, honeycomb on a hidden one toggles its sparks, any other item becomes its content, and
+  sneaking with an empty hand opens a form for every field (type, variant, texture, uses, multiplier, XP, cooldown,
+  despawn time, content). An empty-hand hit breaks a ball in creative, and a spent one in survival.
+- **Commands.** `/cobbleloots reset loot_ball <all|target|entity|undo> [selector] [player] [true|false]` lets players
+  open balls again (all of them through a world reset that `undo` takes back, the one looked at, or those a selector
+  picks); `/cobbleloots debug weights <source>` and `/cobbleloots debug check <ball> <source>` show the rules at the
+  player's position.
+- **Settings.** `/scriptevent cobblemon:cobbleloots_config` shows the mod's settings and sets one, such as
+  `spawning_chance 0.5`.
+- **Not the same.** Bedrock runs no code when a chunk is generated, so feature rules place an invisible marker (two
+  tries a chunk at the mod's 0.0513) that becomes the ball the first time the chunk ticks near a player, the way the
+  port's wild apricorn trees grow; `generation_chance` can only lower that rate. The mod's archaeology source has no
+  data or trigger upstream and its dowsing machine is not written yet, so neither is here. Bedrock has one banner item
+  coloured by its data, so the Pumpkin and Rainbow balls' banners keep their colour but not their patterns, and their
+  fireworks carry no explosions. A Loot Ball item carries its ball's data, so it does not stack. The light rule reads
+  Bedrock's light level for the block light. A hidden ball is hidden with an invisibility effect too, which is what
+  takes its shadow away.
+
+`node tools/battle_test/run.mjs cobbleloots` checks the balls' data, the rules and weighted choice, the spawn search,
+the uses, openers, cooldowns and world resets, opening, the empty behaviours, the creative actions, placing, and what
+port.py writes.
+
+## Spawn Notification
+Chat messages and sounds for the Pokemon worth knowing about, from a port of
+[Cobblemon Spawn Notification](https://modrinth.com/mod/cobblemon-spawn-notification) 1.8.4-2.3.0 by timinc
+(`scripts/spawn_notification.js`, with the mod's data and text in `scripts/spawn_notification_data.js` and its hooks in
+`scripts/main.js`; MIT, the text shipping as `SPAWN_NOTIFICATION_LICENSE.txt` in the behavior pack).
+
+- **What is told.** A shiny, legendary, mythical, Ultra Beast, paradox or alpha Pokemon, or one from the ultra-rare
+  bucket, is announced in chat to the players in its dimension when it spawns (naturally, from a habitat or by a
+  command), is fished up, finds a snack, is caught, is knocked out in battle, is slain by a player, despawns, is revived
+  from a fossil or hatches: "The Shiny Pikachu spawned in a Plains biome in the Overworld at 120, 64, -38!". The words
+  come from the mod's segments, so a shiny legendary is "The Shiny Legendary Mewtwo", one with six perfect IVs adds
+  "Max IV", and a catch, a fishing, a revival or a hatching says who but not where. A shiny's spawn also plays the wild
+  shiny chime at it, at the mod's volume of 10. Each Pokemon's spawn and its leaving are told once.
+- **Settings.** `/scriptevent cobblemon:spawn_notification_config` shows the mod's settings and sets one: the range and
+  the number of players a message goes to, across dimensions or not, the action bar instead of chat, the colours, the
+  dimension lists, a matcher blacklist, and the situations and segments to leave out, such as
+  `disabledSegments ["spawn_notification:coordinates"]`.
+- **Tim Core.** The matcher the port shares with Unchained now reads Tim Core's `buckets` and `not_buckets` (the bucket a
+  spawn was drawn from: a natural spawn's is that of the spawn PokeNav finds it came by, a fished or snacked one's that
+  of its draw, a habitat's none) and every label a Pokemon's form has (`gen1`, `paradox`, `mega` and the rest).
+- **Not the same.** The text is English only. A biome is named from its Bedrock id. Bedrock cannot tell a `/summon` from
+  a spawn rule's spawn, so a summoned Pokemon that fits one of its species' spawns takes that spawn's bucket.
+
+`node tools/battle_test/run.mjs spawn_notification` checks the data port.py writes, the situations a trigger finds, every
+trigger's message, the colours, the sound, who a message goes to, the settings, and the matcher's buckets and labels.
+
+## Myths and Legends
+Key items that call legendary and mythical Pokemon, from a port of
+[Myths and Legends](https://modrinth.com/mod/cobblemon-myths-and-legends-sidemod) 2.0.0 by D0ctorLeon (Leon Rudolph),
+made with the author's permission (`scripts/myths_and_legends.js`, with the mod's spawns, form changes and text in
+`scripts/myths_and_legends_data.js` and its hooks in `scripts/main.js`). Its licence is the author's own and ships as
+`MYTHS_AND_LEGENDS_LICENSE.txt` in the behavior pack: no server that takes money in any form may use it, and its
+item artwork may not be taken out of it.
+
+- **The items.** 84 key items (orbs, tickets, flutes, bells, masks, tablets and the rest) and the Zygarde Cell, Core and
+  Cube, with the mod's own icons and English names, in the Items tab of the creative inventory. They turn up in chests:
+  one roll at the chest's chance (8% in a dungeon chest, 25% in an ancient city), an ultra rare item 1 in the weights,
+  a rare one 5, a common one 30, any other 10, Zygarde Cells 1 to 16 at a time and Cores 1 to 3.
+- **Spawning.** The mod's 83 spawns for the 44 legendary and mythical Pokemon the port has (MissingMons' among them) join the world's spawns
+  about each player, in the ultra-rare bucket. Each needs items in that player's inventory or off hand (Articuno a
+  Tidal Bell and three Ice Stones in a cold biome), and some a party (Regigigas one of its spawns the five other Regis).
+  When one comes it takes the items it uses up: by default every item it names that does not say otherwise, so the
+  key item goes too. `item_consumption_mode` changes that: 0 nothing, 2 only on a forced spawn, 3 everything, 4 only
+  the items marked to be used up.
+- **Force spawning.** A key item used in the air without sneaking calls one of the spawns that names it, at the first
+  place within 50 blocks that fits, if the player meets that spawn's other conditions (biome, time, party, the other
+  items); then the item cools down for 20 seconds. Vouchers (several uses before the cooldown) and a cooldown shared by
+  every key item are settings, off by default.
+- **Your own switch.** `/cobblemon:mal legendary false` stops every legendary and mythical spawn about you, the mod's
+  and the natural ones; `/cobblemon:mal legendary` turns it back.
+- **Broadcasts.** Off by default; with `isBroadcastEnabled true`, a legendary, mythical or Ultra Beast spawn is told in
+  chat with its place and level ("A wild Mewtwo has spawned! Location: X=120, Y=64, Z=-38 It's a Legendary Pokémon!
+  Level: 70"), to everyone or only the player it came for.
+- **Form changes.** The Teal, Wellspring, Hearthflame and Cornerstone Masks work on Ogerpon as Mega Showdown's do. With
+  the DNA Splicers, Reins of Unity or Necro Prism in hand, the interaction wheel on Kyurem, Calyrex or Necrozma offers
+  Fuse / Unfuse: the partner (Reshiram or Zekrom, Glastrier or Spectrier, Solgaleo or Lunala) leaves the party into
+  it and it takes the fused form, which cannot be traded; unfusing needs a free party place.
+  With a Gracidea in hand, the wheel on Shaymin offers Change Form, which gives it its Sky Forme.
+- **The Zygarde Cube.** Used in the air it shows its charge (95 Cells and 5 Cores, each half of it) and its mode (Off,
+  Collect, Catch), and takes Cells and Cores in or gives them back.
+- **Commands.** `/cobblemon:mal` with `help`, `items`, `party`, `haspokemon <species>`, `legendary [true|false]`, and
+  for operators `forcespawn [key item] [player] [use a voucher] [ignore the cooldown]`, `cooldown check|clear|clearall
+  [item] [player]`, `placeifhas <species> <block> <x> <y> <z> [player]` and `settings`.
+- **Settings.** `/scriptevent cobblemon:mal_config` (or `/cobblemon:mal settings`) shows and sets the mod's options:
+  `item_consumption_mode`, `form_changes`, `enable_force_spawning`, `force_spawning_spawn_pool`,
+  `force_spawn_check_width` and `_height`, `enable_vouchers`, `force_spawn_item_cooldown`, `global_item_cooldown`,
+  `force_spawning_vouchers`, `global_item_vouchers`, `isBroadcastEnabled` and `broadcast.<field>`.
+- **Not the same.** 46 of the Pokemon the mod calls are not in the port yet (Kyogre, Groudon, Dialga, Palkia, Giratina,
+  Zygarde, Urshifu and others), so their spawns, orbs, Reveal Glass and Prison Bottle forms, Zygarde's Cube spawns and
+  Kubfu's evolution wait for them. A script cannot look inside a bundle or a shulker box,
+  so items there do not count. The item descriptions, the spawn debug command, Xaero's waypoints and the settings
+  screen are not ported, and the text is English only. A Pokemon the mod calls by a party requirement is counted by
+  species, whatever its form.
+
+`node tools/battle_test/run.mjs myths_and_legends` checks the data port.py writes, the requirements, the consumption
+modes, the legendary switch, the force spawn's refusals, the cooldowns, the commands, the Cube, the masks and the loot.
+
+## MissingMons
+Pokemon Cobblemon has no model for, and new models for some it has, from a port of
+[MissingMons](https://modrinth.com/mod/missingmons-cobblemon) 3.6.2 by RedRibbon, made with the author's permission.
+port.py downloads the datapack into the git-ignored `java_missingmons/` and lays it over Cobblemon and Mega Showdown,
+as Java does when the datapack is loaded after them. Its licence ships as `MISSINGMONS_LICENSE.txt` in the behavior pack.
+
+- **New Pokemon.** Celebi, Jirachi, Shaymin, Cobalion, Terrakion, Genesect, Nihilego, Buzzwole, Xurkitree, Kartana,
+  Magearna, Marshadow, Stakataka, Blacephalon, Meltan, Melmetal, Kubfu, Pawmi, Pawmo, Pawmot, Scream Tail, Flutter Mane,
+  Chien-Pao, Iron Crown and Pecharunt, with the datapack's models, animations, textures and spawns, and its spawns for
+  Poipole, which Cobblemon models but never spawns.
+- **New looks.** Its own models of Alolan Marowak, Klefki, Rockruff, Lycanroc, Minior, Applin, Flapple, Appletun,
+  Dipplin, Hydrapple, Duraludon, Archaludon and Ogerpon replace Cobblemon's and Mega Showdown's. Minior's core colours
+  show on its core form, and Lycanroc's Midday look is the plain one.
+- **Species data.** Its species additions add forms and evolutions to Cobblemon's and replace any other field they name,
+  as Cobblemon's own additions do. Its spawn pools join Cobblemon's, numbers written as text read as numbers, as Gson
+  reads them (Jirachi's `"maxY": "0"`).
+- **Klefki's keys.** Each of Klefki's four keys is picked at random from the datapack's shapes for it (or the plain key),
+  each on its own, so all four show at once as on Java. A Klefki keeps its keys in its ball and in the PC.
+- **Cosmetics.** The Iono Plushie, Mimikyu Plushie and Chonkkachu Plushie, held in the hand, and Iono's Headband and the
+  Applin Hat, worn on the head, are items with the datapack's models.
+- **Not the same.** A worn cosmetic sits as the datapack's model places it but without its head turn, a held plushie
+  hangs at the hand at the datapack's size, the icons are flat front views of the models, and the text is English only.
+  Two animations open a curve with a Thai letter typed for a digit (Genesect's idle, Iron Crown's walk); the port drops
+  the letter, which Bedrock refuses.
+
+`node tools/battle_test/run.mjs missingmons` checks the licence, the cosmetics, Minior's looks and Klefki's keys.
+
+## Trainer Battle
+Trainers to battle, from a port of [Cobblemon Trainer Battle](https://modrinth.com/mod/cobblemon-trainer-battle) 1.11.13 by
+KiwiFlavoredApollo (`scripts/trainerbattle.js`, with its 3,559 trainer presets in `scripts/trainerbattle_data.js`, and its
+hooks in `scripts/main.js`; a modified version of that mod, under the GNU General Public License 3.0, whose text ships as
+`TRAINER_BATTLE_LICENSE.txt` in the behavior pack, and `scripts/trainerbattle.js` is under the same licence). Its items and
+entities keep the mod's own `cobblemontrainerbattle:` namespace.
+
+- **Trainers.** `cobblemontrainerbattle:trainer` wanders like a mob and despawns like one; using it starts a battle with its
+  trainer. Hit it and it fights back for a while, and each hit gives one of your Pokemon without a status a random one.
+  Beaten, it drops a Trainer Token half the times and leaves. `cobblemontrainerbattle:mannequin` stands still, looks at
+  players near it, cannot be hurt (only `/kill` removes one) and stays after a battle. Each wears its preset's skin, one of
+  the mod's 66.
+- **Presets.** Every team the mod ships: BDSP (706), Inclement Emerald (849), Radical Red (463), Smogon (919), Unbound (376),
+  XY (186) and the 60 gym leaders, Elite Four and champions under `entity/`, with their moves, natures, abilities, IVs,
+  EVs, held items and forms. A team plays at its own levels, or (the champions' and others') at the player's highest level
+  plus the preset's. A trainer that is summoned or spawns with no preset takes a random one; to summon a given one, name
+  it: `/summon cobblemontrainerbattle:trainer "radicalred/leader_brock"` (Bedrock has no NBT for the mod's `Trainer` tag).
+- **Battles.** Before a battle the mod's checks run in its order: already in a battle, a rematch after a win where the
+  preset forbids one, the cooldown, a party able to fight, and the preset's rules (party level and size, and required,
+  forbidden and allowed types, abilities, held items, labels, moves and Pokemon). The trainer plays the mod's Generation
+  5 AI: a move that knocks the player's Pokemon out if any, else the most damaging; on a forced switch, the Pokemon that
+  hits hardest. The mod names a trainer with no display name by its full identifier
+  (`cobblemontrainerbattle:radicalred/leader_brock`), and so does the port. A win runs the preset's victory commands, a
+  loss its defeat commands, and both are counted per trainer. Moving 128 blocks from where the trainer stood, or to
+  another dimension, loses the battle.
+- **Tickets, tokens and VS Seekers.** A ticket used on a block puts its gym leader, Elite Four member or champion there;
+  tickets are crafted from the tokens their trainers drop, as in the mod. A VS Seeker anywhere in a player's inventory
+  brings a trainer of its group near them every 60 seconds, one at a time: Blue all, Red Radical Red, Green Inclement
+  Emerald, Purple Smogon, Pink XY and Yellow BDSP. A dye recolours one.
+- **Rental battles.** `/cobblemon:rentalpokemon random` gives three random Pokemon at level 50, `clone` copies the first
+  three of the party, `showrental` lists them. `/cobblemon:rentalbattle <trainer>` battles a trainer of exactly three, all
+  at 50; a win makes the trainer's three tradable (`showtradable`, then `trade <your slot> <trainer slot>`). The player's
+  own Pokemon sit out: they are put aside and given back when the battle ends, however it ends, and are never changed.
+  A preset whose level mode is flat does the same with clones of the party at 50.
+- **Advancements.** The mod's 69: one per gym leader, Elite Four member and champion beaten, one for killing each
+  champion, and the first trainer met and the first win. Bedrock has no custom advancements, so each is announced in chat and shown on the toast frame, and
+  `/cobblemon:trainerbattleadvancements` lists the tree with what is done.
+- **Commands.** All need operator but the advancements list: `trainerbattle <trainer>`, `trainerbattleother <player>
+  <trainer>`, `rentalbattle`, `rentalbattleother`, `rentalpokemon`, `exportpokemon` and `exportpokemonother`. A trainer is
+  a preset id, with or without the namespace, or `random`. `exportpokemon` writes the party as the mod's Showdown JSON to
+  the server log and into a text box to copy from, since a script cannot write a file.
+- **Settings.** `/scriptevent cobblemon:trainerbattle_config` lists them, `<setting> <value>` sets one, `reset` puts them
+  back: `maximumTrainerCountPerPlayer` (1), `trainerSpawnIntervalInSeconds` (60) and `doTrainerApplyStatusCondition` (true).
+- **Not the same.** 1,518 of the presets' 12,776 team members are left out: 464 name no species even in Java, and 1,054
+  are species the port has no model for yet (Landorus, Heatran, Groudon and others), so some teams are short. The mod's
+  deprecated items and entities (the Neutral and Static trainers, the Poke Ball Engineer, the Poke Ball Box and the filled
+  and empty Poke Balls) are not ported. As in the mod, only its random and Generation 5 AIs are ever used, whatever a
+  preset names. The rental and tradable Pokemon are kept in memory, as the mod keeps them, so a server restart clears
+  them.
+
+`node tools/battle_test/run.mjs trainerbattle` checks the presets, the checks and level modes, the AI, a battle's end, fleeing,
+the rental and flat battles' swapped party, the status on a hit, and the entities and recipes port.py writes.
+
+## Repel
+Blocks that keep wild Pokemon away, from a port of [Cobblemon Repel](https://modrinth.com/mod/cobblemon-repel) 1.8-1.4 by
+deuli (`scripts/repel.js` and its hooks in `scripts/main.js`; a modified version of that mod, under the Apache License 2.0,
+whose text ships as `REPEL_LICENSE.txt` in the behavior pack, and `scripts/repel.js` is under the same licence). Its blocks
+keep the mod's own `cobblemonrepel:` namespace.
+
+- **The Repels.** `cobblemonrepel:repel`, `super_repel` and `max_repel`, spray cans drawn as player heads in the mod's
+  skins: on a floor turned to face you (16 ways, like a mob head), on a wall facing out. While one is placed, Pokemon do
+  not spawn near it: a Repel stops spawns less than 32 blocks from it in any direction, a Super Repel less than 64, and a
+  Max Repel anywhere within 96 blocks across, at any height. That covers natural spawns, herds, the habitat block's spawns
+  and `spawnpokemonfrompool`; fishing and Poke Snacks still bring Pokemon, as in the mod. Pokemon already there stay.
+- **Checking.** Using one in the air says on the action bar whether a Repel is already near you. The tooltip gives the
+  range.
+- **Crafting.** A Repel is any Apricorn over an iron nugget, iron ingots and rotten flesh round any Berry. A Super Repel is
+  a Repel in gold ingots and any two Experience Candies (a Rare Candy counts). A Max Repel is a Super Repel in diamonds and
+  any two evolution items. Cobblemon's item tags (`cobblemon:apricorns`, `berries`, `experience_candies`,
+  `evolution_items`) are on those items for this.
+- **Settings.** The mod's game rules, as commands for operators that show the rule or set it: `/cobblemon:repelrange
+  [0-512]` (32; 0 turns the Repels off), `/cobblemon:superrepelrangemultiplier [1-10]` (2) and
+  `/cobblemon:maxrepelrangemultiplier [1-10]` (3). The Max Repel's reach is the range times the larger multiplier.
+- **Not the same.** Bedrock has no points of interest, so each Repel is noted in the world when it is placed (by a
+  player or a command) and forgotten when it is broken; a Repel the world gained some other way counts once it is placed
+  again. The tooltip is set when the item reaches the inventory, so it shows the range as it was then.
+
+`node tools/battle_test/run.mjs repel` checks the reach of each Repel, the rules and their commands, the placed Repels kept
+by region, the spawn veto and where main.js asks for it, the tooltip, the check in the air, and the blocks, geometry,
+recipes and item tags port.py writes.
 
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
@@ -297,6 +1281,47 @@ python tools/check_block_permutations.py            # the total and the heaviest
     - Cobblemon Pokemon Badges by Jamesssssssssssssss, designs by SireSolo: the eight badge icons and names (All Rights Reserved), read from the mod's jar in the git-ignored `java_badges/`. Credited in the behavior pack's `BADGES_CREDITS.txt`. Which leader gives which badge follows RCT's badge datapack by hd42.
 - https://modrinth.com/mod/cobbledollars
     - CobbleDollars by Harmex, version 2.0.0 Beta-6.1 (All Rights Reserved): the money, the Cobble Merchant, its shop, bank and commands, re-implemented in `scripts/cobbledollars.js` from the mod's decompiled source; its default shop and bank, the merchant's profession texture and the money box texture are read from its jar in the git-ignored `java_cobbledollars/`. Credited in the behavior pack's `COBBLEDOLLARS_CREDITS.txt`.
+- https://modrinth.com/mod/cobblemonraiddens
+    - Cobblemon Raid Dens by necro50n3, MIT: raid dens, raids, their items, loot, den structure and particles, ported in `scripts/raid_dens.js` from the source in the git-ignored `java_raiddens/` (github.com/necro50n3/cobblemon-raiddens), with its textures. Its MIT notice ships as the behavior pack's `RAID_DENS_LICENSE.txt`.
+- https://modrinth.com/mod/cobblemon-capture-xp
+    - Cobblemon Capture XP by timinc (Timothy Metcalfe), MIT: experience for catches, ported in `scripts/capture_xp.js` from the source in the git-ignored `java_capturexp/` (github.com/timinc-cobble/cobblemon-capture-xp). Its MIT notice ships as the behavior pack's `CAPTURE_XP_LICENSE.txt`.
+- https://modrinth.com/mod/cobblemon-safepastures
+    - Cobblemon: SafePastures by chadlymasterson, MIT: no damage to pastured Pokemon, ported in `scripts/safe_pastures.js` and `port.py`'s `add_safe_pastures` from the source in the git-ignored `java_safepastures/` (github.com/chudders1231/SafePastures). Its repository has no LICENSE file; the MIT notice ships as the behavior pack's `SAFE_PASTURES_LICENSE.txt`.
+- https://modrinth.com/mod/cobblemon-playerxp
+    - Cobblemon: PlayerXP by chadlymasterson, MIT: player experience from battles and catches, ported in `scripts/player_xp.js` from the source in the git-ignored `java_playerxp/` (github.com/chudders1231/PlayerXP). Its repository has no LICENSE file; the MIT notice ships as the behavior pack's `PLAYER_XP_LICENSE.txt`.
+- https://modrinth.com/mod/cobblemon-size-variations
+    - Cobblemon Size Variations by Cudzer, MIT on its Modrinth page: Pokemon sizes, the size essences, their textures and sound, ported in `scripts/size_variations.js` from the source in the git-ignored `java_sizevariations/` (github.com/Cudzer/cobblemonsizevariation). The repository's own LICENSE.txt says "All rights reserved"; the notice, which carries the MIT text and says so, ships as the behavior pack's `SIZE_VARIATIONS_LICENSE.txt`.
+- https://modrinth.com/mod/catch-rate-display
+    - Catch Rate Display by Akkiruk, MIT: the catch rate panel and ball comparison, ported in `scripts/catch_rate_display.js` from the source in the git-ignored `java_catchrate/` (github.com/Akkiruk/catchrate-display). Its MIT licence, with a notice, ships as the behavior pack's `CATCH_RATE_DISPLAY_LICENSE.txt`.
+- https://modrinth.com/mod/pokerus
+    - Pokerus by timinc (Timothy Metcalfe), MIT: the infection, its spread and cure, the EV boost and the two marks with their textures, ported in `scripts/pokerus.js` from the source in the git-ignored `java_pokerus/` (github.com/timinc-cobble/cobblemon-pokerus). Its MIT licence, with a notice, ships as the behavior pack's `POKERUS_LICENSE.txt`.
+- https://modrinth.com/mod/cobbreeding
+    - Cobbreeding by Ludichat and Fuzuki, under their own licence (MIT with no use for training machine learning and no unmodified re-upload to monetized platforms): pasture breeding, eggs and hatching, the Mirror Herb, the neuter and breeding buttons, the egg texture and the pasture's egg model (by EikoBiko), ported in `scripts/cobbreeding.js` from the source in the git-ignored `java_cobbreeding/` (gitlab.com/ludichat/Cobbreeding). Its licence, whole, with a notice, ships as the behavior pack's `COBBREEDING_LICENSE.txt`.
+- https://modrinth.com/mod/cobblemon-alpha-project
+    - Cobblemon Alpha Project by Cudzer, MIT on its Modrinth page: the alpha list, the timed spawner, the herds, the two alpha dens and the Alpha Spawner with its texture, ported in `scripts/alpha_project.js` from the source in the git-ignored `java_alphas/` (github.com/Cudzer/cobblemonalphas). The repository's own LICENSE.txt says "All rights reserved"; the notice, which carries the MIT text and says so, ships as the behavior pack's `ALPHA_PROJECT_LICENSE.txt`.
+- https://modrinth.com/mod/cobblemon-unchained
+    - Cobblemon Unchained by timinc (Timothy Metcalfe), MIT: the hidden ability, perfect IV and shiny boosters, ported in `scripts/unchained.js` from the source in the git-ignored `java_unchained/` (github.com/timinc-cobble/cobblemon-unchained). Its MIT licence, with a notice, ships as the behavior pack's `UNCHAINED_LICENSE.txt`.
+- https://modrinth.com/mod/cobblemon-counter
+    - Cobblemon Counter by timinc (Timothy Metcalfe), MIT: the records and streaks, the form overrides, the commands and the Counter with its texture, ported in `scripts/counter.js` from the source in the git-ignored `java_counter/` (github.com/timinc-cobble/cobblemon-counter). Its MIT licence, with a notice, ships as the behavior pack's `COUNTER_LICENSE.txt`.
+    - Tim Core by timinc, MIT: the Pokemon matcher and the reservations Unchained uses, from the git-ignored `java_timcore/` (github.com/timinc-cobble/cobblemon-tim-core). Its MIT licence ships as `TIM_CORE_LICENSE.txt`.
+- https://modrinth.com/mod/zoP5qy7S
+    - Cobblemon Research Tasks 2.0 by JorgaoMC, MIT on its Modrinth page: the task set, the rewards and milestones, the Research Book and its checkmark and gift icons, the task editor and the command, ported in `scripts/research_tasks.js` from the jar in the git-ignored `java_researchtasks/`. The jar's own fabric.mod.json says MPL-2.0; the notice, which carries the MIT text and says so, ships as the behavior pack's `RESEARCH_TASKS_LICENSE.txt`.
+- https://modrinth.com/mod/cobblemon-pokenav
+    - Cobblemon PokeNav 2.4.4 by gatekeep06, MPL-2.0: the PokeNav, PokeFinder and FishingNav items with their icons, recipes and names, the spawn catalogue, the Location, Finder and FishingNav screens, the radar and its filters, the tracking and the command, ported in `scripts/pokenav.js` (under the MPL-2.0 itself) from the source in the git-ignored `java_pokenav/` (github.com/gatekeep06/Cobblenav). The MPL's text, with a notice, ships as the behavior pack's `POKENAV_LICENSE.txt`.
+- https://modrinth.com/mod/simpletms-tms-and-trs-for-cobblemon
+    - SimpleTMs 2.3.3 by Dragomordor, MPL-2.0: the TM, TR, Blank TM and TR, TM and TR Case items and the TM Machine with their icons, model, recipes, loot and names, the learning rules, the drops and the storage, ported in `scripts/simpletms.js` (under the MPL-2.0 itself) from the source in the git-ignored `java_simpletms/` (github.com/Dragomordor/SimpleTMs). The MPL's text, with a notice, ships as the behavior pack's `SIMPLETMS_LICENSE.txt`.
+- https://github.com/KiwiFlavoredApollo/tm-craft
+    - TMCraft 1.4.19+1.8.4 by KiwiFlavoredApollo, code GPL-3.0, assets CC BY-NC-SA 4.0: the move items, blanks, template and recorders with their icons, the Move Tutor and Pokemon Breeder Tables, the two professions' outfits and trades, the recipes and the learning rules, ported in `scripts/tmcraft.js` (under the GPL-3.0 itself) from the jar in the git-ignored `java_tmcraft18/`. Both licences' texts, with a notice, ship as the behavior pack's `TMCRAFT_LICENSE.txt`.
+- https://modrinth.com/mod/cobblecuisine
+    - CobbleCuisine 2.2.0-alpha1 by Fyre520, tredevelops and EasyMochi, MIT on its Modrinth page: the meals, treats, sauces, berries, beans and shakes with their icons, the bean crop, the seven Mixers with their models, screen and recipes, the meal powers, the feeding and the settings, ported in `scripts/cobblecuisine.js` from the source in the git-ignored `java_cobblecuisine/` (github.com/Fyre520/CobbleCuisine-Java). The repository's own LICENSE.txt says "All rights reserved"; the notice, which carries the MIT text and says so, ships as the behavior pack's `COBBLECUISINE_LICENSE.txt`.
+- https://modrinth.com/mod/cobbleloots
+    - Cobbleloots 2.5.0-alpha.4 by Ripio (ResistorCat), MIT: the Loot Ball entity with its model and opening animation, the Pumpkin and Rainbow textures, the fanfare sound, the Loot Ball and valuable items with their names and lore, the loot tables, the generation, spawning and fishing rules, the creative editing, the commands and the settings, ported in `scripts/cobbleloots.js` from the source in the git-ignored `java_cobbleloots/` (github.com/ResistorCat/cobbleloots). Its MIT licence, with a notice, ships as the behavior pack's `COBBLELOOTS_LICENSE.txt`.
+- https://modrinth.com/mod/cobblemon-spawn-notification
+    - Cobblemon Spawn Notification 1.8.4-2.3.0 by timinc (Timothy Metcalfe), MIT: the situations, segments and broadcasts, their English text and the triggers, ported in `scripts/spawn_notification.js` from the source in the git-ignored `java_spawnnotification/` (github.com/timinc-cobble/cobblemon-spawn-notification), with Tim Core's bucket names and `buckets` matcher key. Its MIT licence, with a notice, ships as the behavior pack's `SPAWN_NOTIFICATION_LICENSE.txt`.
+- https://modrinth.com/mod/cobblemon-myths-and-legends-sidemod
+    - Myths and Legends 2.0.0 by D0ctorLeon (Leon Rudolph), with Dawn Felstar, Stardust Hurricane, Rubenimun and Jay Grimalkind, under the author's own licence and ported with the author's permission: the key items, Zygarde Cell, Core and Cube with their icons and names, the spawns, form changes, loot settings and English text, ported in `scripts/myths_and_legends.js` from the jar in the git-ignored `java_mythsandlegends/` (the source is private). The licence, with a notice, ships as the behavior pack's `MYTHS_AND_LEGENDS_LICENSE.txt`.
+- https://modrinth.com/mod/missingmons-cobblemon
+    - MissingMons 3.6.2 by RedRibbon, under the author's own licence and ported with the author's permission: the models, animations, textures, resolvers, posers, species additions, species features and spawn pools of the Pokemon it adds and the ones it remodels, and its five cosmetics, laid over Cobblemon's by port.py from the datapack downloaded into the git-ignored `java_missingmons/`. The licence, with a notice, ships as the behavior pack's `MISSINGMONS_LICENSE.txt`.
 - https://pokemondb.net/sprites/
     - [Spawn Egg] Item textures
 - https://learn.microsoft.com/en-us/minecraft/creator/documents/gettingstarted?view=minecraft-bedrock-stable&tabs=Windows10#installing-extensions
@@ -362,7 +1387,7 @@ podzol), Mojang's bedrock-samples texture lists, block list and item list are fe
 | Generated | From |
 | --- | --- |
 | `entities/<id>.behavior.json` hitbox, scale, health at its lowest spawn level, movement set (walker, bird, hoverer or fish, from `behaviour.moving`; a bird or hoverer takes no fall damage, as checkFallDamage clears a flier's fall distance, so one that flaps up and drops back never dies of it; moving at 0.6125 of its walkSpeed, 0.35 unless said, or for a flier of its flySpeedHorizontal, 0.3: PokemonMoveControl's movement 0.7 times the wander's 0.35 times 2.5; it wanders to a new spot about every 220 ticks, WanderTaskConfig's chance of 1 in 120 a tick after its 100 tick path cooldown, a hoverer within 10 blocks across, 5 up or down and 0 to 6 off the ground, and one swimming under water one tick in 60 within 10 across and 7 up or down; as in Cobblemon's `pokemon_no_underwater.json`, only a Pokemon that cannot breathe under water floats at the surface, while one that can swims under it: a walker with the turtle's amphibious set, and a flier such as Dragonite or the Tynamo line by swapping its flight for that set while its head is under water and nobody rides it, `scripts/main.js`'s `swimOrFly`), fire immunity (Pokemon.isFireImmune: a Fire type, a lava swimmer or `fireImmune`), no freezing in powder snow for an Ice type or a `freezeImmune` species (canFreeze), no lightning damage for a Ground type or a Pokemon with Lightning Rod, Motor Drive or Volt Absorb (thunderHit; the three gain Strength II, Speed II or a heal from the strike and no fire is lit where they stood, `scripts/world.js`), lava walking for the `canWalkOnLava` species and lava pathing for the `canSwimInLava` ones (`add_world_rules`, the strider's components), an ambient cry every 54 seconds (ambientPokemonCryTicks 1080), an animal's experience orbs when a player kills a wild one (dropExperience), a lead for any Pokemon (canBeLeashed; a stranger's lead drops from an owned one), no Name Tag renaming (NameTagItem's CANNOT_HAVE_NAME_TAG holds Pokemon), its wild behaviours (below), its types as `type_family`, and a transformation event for each of its evolutions | `data/cobblemon/species` and `spawn_pool_world` |
-| wild behaviours, `port.py` (`add_wild_behaviours`): Cobblemon's `pokemon_non_party.json` brain, as component groups that come and go with `cobblemon:wild`, so a Pokemon in a party or released has none. Panics (willFlee without willDefendSelf, the default): hurt by a player or mob it runs at 0.7 and then avoids that attacker 9 blocks out for as long as the attacker lives and stays in its dimension (FleeFromAttackerTask renews avoidDurationTicks 600 every tick while HurtBySensor keeps HURT_BY_ENTITY; `scripts/main.js` calms it once the attacker is gone, with a 10 minute timer behind that), and the villager hostiles always. Retaliates (willDefendSelf, and every wild alpha whatever its species does, in a `cobblemon:alpha_retaliates` group `makeAlpha` turns on): it targets whoever hurt it and walks at 0.5 to hit them in melee every second within 0.75 blocks; a battle takes this away until it ends. Herds (herd.toleratedLeaders, a leader named alpha such as "kadabra alpha" only while it is one): a herd spawn's first member leads and the rest follow it, half of any other spawned follow, and a follower goes after the highest tier leader within 16 blocks at 0.4, stopping 6 blocks off (the far edge of the spot FollowHerdLeaderTask walks it to); a follower never leads, and roles stay as spawned, since follow_mob cannot re-elect a leader as FindHerdLeader and MaintainHerdLeader do. Picks up items (itemInteract.desiredItems, and the fox food for a fox): walks at 0.6 to a wanted item within 7 blocks, takes it and eats it 3 seconds later; a fox also raids sweet berry bushes and glow berries. Looks around (moving.canLook): looks at the nearest player or mob within 15 blocks for 4 to 8 seconds (look_at_entities has no type filter). Breaking out of a ball does not make it wary: PokemonBrain.onCaptureFailed sets avoid_target, but no behaviour in 1.8.4 moves a Pokemon into the avoid activity, so the `cobblemon:wary` group (avoiding players for 5 to 20 seconds, 15 blocks off at 0.55) is kept but never sent. Hunts (TargetEntityTaskConfig): Pidgeotto goes for a Magikarp with air above it within 24 blocks, as Seviper and Zangoose go for each other (`PREDATORS`). Not ported: eating grass, the bee pollination, Peaceful-mode rules and pasture behaviours | `behaviours/*.json`, `pokemon_non_party.json`, `pokemon_core.json`, `CombatBehaviour.kt`, `HerdBehaviour.kt`, `ItemBehavior.kt`, `MoveToItemTaskConfig.kt` |
+| wild behaviours, `port.py` (`add_wild_behaviours`): Cobblemon's `pokemon_non_party.json` brain, as component groups that come and go with `cobblemon:wild`, so a Pokemon in a party or released has none. Fight or flight replaces Cobblemon's panicking and retaliating (see Fight or Flight above): `cobblemon:fof_fleeing` runs from players 9 blocks out for 30 seconds, and the script does the fighting. Herds (herd.toleratedLeaders, a leader named alpha such as "kadabra alpha" only while it is one): a herd spawn's first member leads and the rest follow it, half of any other spawned follow, and a follower goes after the highest tier leader within 16 blocks at 0.4, stopping 6 blocks off (the far edge of the spot FollowHerdLeaderTask walks it to); a follower never leads, and roles stay as spawned, since follow_mob cannot re-elect a leader as FindHerdLeader and MaintainHerdLeader do. Picks up items (itemInteract.desiredItems, and the fox food for a fox): walks at 0.6 to a wanted item within 7 blocks, takes it and eats it 3 seconds later; a fox also raids sweet berry bushes and glow berries. Looks around (moving.canLook): looks at the nearest player or mob within 15 blocks for 4 to 8 seconds (look_at_entities has no type filter). Breaking out of a ball provokes it as Fight or Flight does; Cobblemon's own `cobblemon:wary` group (avoiding players for 5 to 20 seconds, 15 blocks off at 0.55) is kept but never sent, since no behaviour in 1.8.4 moves a Pokemon into the avoid activity. Hunts (TargetEntityTaskConfig): Pidgeotto goes for a Magikarp with air above it within 24 blocks, as Seviper and Zangoose go for each other (`PREDATORS`). Not ported: eating grass, the bee pollination, Peaceful-mode rules and pasture behaviours | `behaviours/*.json`, `pokemon_non_party.json`, `pokemon_core.json`, `CombatBehaviour.kt`, `HerdBehaviour.kt`, `ItemBehavior.kt`, `MoveToItemTaskConfig.kt` |
 | drops, `scripts/data.js` (`drops`): a wild Pokemon that dies, or is beaten in battle, drops its held item and its species' drops by Cobblemon's DropTable.getDrops: an amount from the table's range, each attempt taking the first entry in order whose percentage passes (an attempt where none does still counts), each entry at most its maxSelectableTimes, dropped where the Pokemon was in its quantityRange (defaultDropItemMethod ON_ENTITY); a fishing bait's drops reroll rolls the table twice. A wild Pokemon a player kills also drops an animal's experience orbs, 1 to 3 (PokemonEntity.dropExperience, `minecraft:experience_reward`). The Bedrock loot tables (`loot_tables/entities/<id>.json`) are left empty, since a loot table cannot pick the first passing entry attempt by attempt; entries whose item the packs lack are left out, and a vanilla item goes by Bedrock's id (a Lotad's lily pad is `waterlily`, a Dwebble's terracotta `hardened_clay`, a Phantump's jack o'lantern `lit_pumpkin`, a Bramblin's dead bush `deadbush`), every one checked against the server's item catalogs and the packs' items and blocks | the species `drops`, `DropTable.kt`, `ItemDropEntry.kt`, `PokemonServerDelegate.doDeathDrops` |
 | `spawn_rules/<id>.json`: where and how often a Pokemon appears in the wild. Each Cobblemon spawn entry becomes one condition: its biome tags translated to Bedrock biome tags (`BIOME_FILTERS` in `port.py`), surface, underground or underwater from the position type and `canSeeSky`, and the sky light and time of day by Bedrock's brightness, which is not the same thing: Cobblemon's sky light is the open sky over the spot (the SKY layer's raw value), which night does not dim, while Bedrock's brightness is the light there now, which it does (vanilla's cow, 7 to 15, never spawns on the surface at night, its zombie, 0 to 7, does). So a night, midnight or dusk spawn asks for 0 to 7 (the 7 to 7 it was given before let no night spawn through, Abra and Hoothoot among them), a day spawn 8 up, an untimed spawn under the open sky (minSkyLight 8, most of them) no brightness at all, so it comes by night as by day as in Cobblemon, and an untimed land spawn never under it (maxSkyLight 7) spawns underground only. An entry whose preset asks more than biomes (SpawnDetailPreset.apply merges it in: urban's concrete nearby, a pyramid's or redstone's blocks, a nether fossil; 257 entries) is no spawn rule but the script's spawner's, which tests what it needs, so Lillipup, Trubbish and Sigilyph (urban, or a village) no longer spawn in open plains; a preset's biomes join the entry's, so salt's and webs' (other mods' biomes only) leave an entry naming none of its own nowhere. Its anticondition's biomes are left out (Clefairy's spooky ones), isRaining and isThundering go through the weather event described below (the Legendary Encounters datapack's `"weather"` key is no SpawningCondition field, which Cobblemon's loader passes over, so its Zapdos and Rayquaza spawn in any weather, there and here), a slime chunk entry (Ditto's, the Goomy line's) through `cobblemon:spawn_slime_chunk`, on which the script takes the Pokemon away outside one of Bedrock's slime chunks, `minY`/`maxY` as a height filter, and herd size from the species. A Nether biome spawns underground whatever its position type says, because the Nether has no sky and a surface-only rule can never fire there (every vanilla Nether mob spawns underground, Hoglin and Strider included), and a water spawn takes vanilla's density limit so it cannot fill every shore. Weights are normalised rather than carried over: Cobblemon rolls a rarity bucket first (common 94, uncommon 5, rare 0.5, ultra-rare 0.2, boss 0.3 for the alpha herds) and then picks within it by weight, so a raw weight only means anything among the spawns eligible at one spot, while Bedrock makes one weighted pick across the rules that hold there. So a condition's weight is its bucket's share of a spot's pool times its raw weight over the raw weights of its bucket's conditions there (averaged over its biomes), capped at a fifth of the pool. The pool is what vanilla's own spawn rules weigh in that biome, on land or in water (`tools/vanilla_spawn_weights.json`, made by `python tools/vanilla_spawn_weights.py` from Mojang's bedrock-samples, since the Dedicated Server ships none), at least 100, so the Pokemon take about half of a spot's spawn picks and vanilla's mobs keep the rest: Bedrock makes one weighted pick across every rule that holds, vanilla's and the add-on's together, and checks the picked mob's cap only afterwards. With a flat 50,000 a spot, as it was from 7 November 2026, the Nether kept its zombified piglins (weight 100) and its fortress spawns and lost its ghasts (40), endermen (6 and 10), piglins (5 and 15) and soul sand valley skeletons, issue 79: vanilla had 0.1 to 0.4 percent of the Nether's picks, and now has 45 to 52 percent in the nether wastes, soul sand valley and basalt deltas, 15 to 18 percent in the crimson and warped forests (vanilla barely spawns there, 30 and 20), and 36 to 49 percent on overworld land. Within the Pokemon's share, in the plains at noon Rattata is 6.3 percent against Cobblemon's 5.9 (88 of the common bucket's 1,396 there), and the herds' first members 55 percent against Cobblemon's 53 (just under 40 percent over the whole land pool). A species' conditions that come under 1 in one bucket (the rare and ultra-rare ones, the legendaries) are one condition where only their biomes differ, and one still under 1 carries the least weight a rule can, 1, and fires a weight multiplier's event with a top of 1 over its share, so the script keeps that share of its spawns and a legendary comes about as often as in Cobblemon, a few in a million spawns (0.7 to 4 times, against 4 to 72 at a bare 1). A fixed total per species and bucket (common 240), as it was until November 2026, made a Rattata no likelier than a Hawlucha (0.3 percent of the plains each); one total split across buckets by raw weight, before that, handed Tsareena's alpha herd (boss, raw 100) a weight of 60 against 19 for its common spawn (raw 0.1): alpha herds came six times as often as Cobblemon's boss bucket has them and the species was rarely met on its own, which is what issue 61's "too many herds" was. Carried over unchanged, Dratini's two ocean-ruins entries (weight 4500, where the median entry in the game is 16) made it 62 percent of the `water_animal` pool on their own, and the heaviest five species 85 percent of it, which is why the same few Pokemon kept turning up; `check_spawn_balance` now fails the port if any species takes more than a fifth of its pool, or a weight leaves the band from 1 to a fifth of the largest pool (times a multiplier condition's top). A regional form's own entries ("rattata alolan", 47 species) spawn that form: their herd event, `cobblemon:spawn_form_<form>`, sets the form and rolls its gender and shininess again. A wild Pokemon's level is rolled evenly in its natural spawn entries' range (the chosen entry's own levelRange, and a species' natural entries all share one; a herd's, a fishing or a snack-only entry's levels do not widen it), whatever the nearby party: PlayerLevelRangeInfluence narrows it to the player's levels, but PokemonSpawnAction.createEntity rolls levelRange.random() over it, so in Cobblemon 1.8.4 the party changes nothing. A script that spawns a Pokemon (fishing, a Poke Snack, fossils, the starter) sets its own level. Herds (`spawn_pool_world/herds`, PokemonHerdSpawnDetail) spawn as in Cobblemon: a herd's first member, a leader where the herd has one (Charmeleon or Charizard over Charmanders) and otherwise a follower, spawns naturally with the herd's conditions and its share of the herd's weight, and fires `cobblemon:herd_seed`; `scripts/main.js` then rolls one herd level in the herd's range and fills the herd about it to its size (at most 8, maximumSpawnsPerPass), each member by weight up to its maxTimes, at the herd's level clamped to its own range and moved by its offset (`scripts/herds.js`), each on a block of its own within 6 blocks that passes the herd's conditions and its position type (seafloor, surface or submerged as Cobblemon's calculators tell them); a member with its own dropTable drops that instead of its species' table. A seed none of whose herds is allowed where it stands (their biome, height, light or sky) goes. A herd's moon phase (SpawningCondition.moonPhase: Basculin's stripes each under their own moon, Clefable's alpha herd under a full one) a seed's spawn rule cannot test, so a seed with no herd under this moon goes, as Cobblemon would not have spawned it. An entry only a Poke Snack draws (`isPokeSnack`, 577 of them) never spawns singly in the wild, as in Cobblemon, where the species they cover (Pidgey, Starly, Bidoof, Magikarp and 195 more) come in herds. Alpha herds (959 of Cobblemon's 1,107 boss-bucket herds, the rest needing biomes Bedrock has no match for) spawn too, at the boss bucket's 0.3 against common's 94: the first member seeds with an event of its own, so its herd is filled from the alpha herds only, and the leader is made an alpha holding its gem ("venusaur held_item=cobblemon:grass_gem alpha=true"), matching its level to the nearest player as every wild alpha does. An entry naming a species feature's choice spawns that look ("flabebe flower=blue", "vivillon vivillon_wings=polar", "magikarp magikarp_jump=calico-orange-gold"), the property read through the feature's aspect format to the form event that look rolls gender and shininess in: 958 such entries. Cobblemon's weight multipliers (SpawnDetail.weightMultipliers) apply where the script draws a spawn, a Poke Snack's, a rod's and the spawner's for blocks and villages: a snack doubles or adds a quarter to the spawns that favour it, the time of day, thunder and the full moon weigh others, and a rod's lure level takes a fish from 0.6 to 5 times. The natural spawns follow their multipliers too, though a Bedrock spawn rule's weight cannot change with them: a condition with multipliers on the time, the weather, the moon, the biome, blocks nearby, the light or a village or Cobblemon structure spawns as often as they can make it, every multiplier over 1 at once, and its spawn fires `cobblemon:spawn_mult_<n>`, on which the script keeps it in the share the multipliers that hold now give (`scripts/spawn_multipliers.js`), so a Vulpix comes two and a half times as often at twilight as otherwise and a spawn a thunderstorm makes a quarter as likely is thinned to a quarter in one. A condition whose spawn fired an event of its own (a form's, a weather check's, a herd's first member) fires the multiplier's instead, which does what its own did, and the script then answers the original (filling the herd). The same event carries what else a rule cannot test (`scripts/spawn_checks.js`, main.js's `entryHolds`): the condition's anticonditions (SpawnDetail.anticonditions, the spawn's own and one from each of its presets, any one of them holding whole, every field at once, taking the spawn away: the wild preset's village with concrete about it, a cove's floors between its heights, Stonjourner's henge at dusk), its block light (minLight and maxLight: Venonat and Mothim by a light at night, Misdreavus and Morelull in the dark), its x bounds (minX and maxX: Shellos' and Gastrodon's East Sea from x 0, the West Sea west of it) and its own drop table (PokemonSpawnDetail.drops, 39 entries: the Nether's Gastly drops ghast tears and spell tags, the End's Elgyem ender pearls and chorus fruit), which the Pokemon keeps and drops instead of its species'. The natural preset's block beneath (neededBaseBlocks, `#cobblemon:natural`: grass to deepslate, the ores, snow, ice, terracotta, moss and nylium, never farmland) is the rule's `spawns_on_block_filter`, so nothing spawns on a built floor. Not carried: entries for properties the port has no look of its own for (Arbok's patterns), which spawn as the species; the foliage preset's leaves nearby (Burmy, Scatterbug, Caterpie spawn on grass without them); a dusk spawn's hour, which takes the night's dark instead; the time of a spawn underground; a `region_bias` entry marks the Pokemon with its bias (see evolution) | `spawn_pool_world`, `spawning/best-spawner-config.json` |
 | name label, `scripts/main.js`: PokemonRenderer.renderNameTag's label over the Pokemon a player looks at, the name (the nickname, or "???" while that player has not registered the species) and "Lv. N", with "Press Use to battle." under a wild Pokemon until the player's first win. It is the entity's own name tag, which a Pokemon can carry now that it is no longer an NPC; a Name Tag item does not rename it, as NameTagItem's CANNOT_HAVE_NAME_TAG refuses a Pokemon (`allow_name_tag_renaming` off) | `PokemonRenderer.kt`, lang `ui.lv`, `challenge_label` |
@@ -383,12 +1408,12 @@ podzol), Mojang's bedrock-samples texture lists, block list and item list are fe
 | texture layers: one render controller per layer on the variant's geometry, a static emissive texture or animated frames picked by Molang at the resolver's fps (a Charmander's tail flame). An emissive layer (Charizard's flame, Magcargo's lava) is drawn with `entity_emissive_alpha_one_sided` from frames baked per variant: texels under Java's 0.1 alpha cut are cleared to all zero, which that material discards (a transparent texel with colour in it showed solid white on Magcargo's shell), and the rest are the layer over the base by its alpha, glowing by it. `entity_alphablend`, which the other layers still use, writes depth even for clear texels, so a layer drawn with it over the whole model hid the water behind wherever the base is cut out (Charizard's wings and tail fire) | `bedrock/pokemon/resolvers` |
 | sleeping: Cobblemon's DrowsySensor, run by `scripts/main.js` once a second: a Pokemon that can sleep, in one of its `behaviour.resting.times` (read as IntRangesAdapter does, a comma list of names and tick ranges, so Bulbasaur's "night, noon" is night and noon and Vulpix's "167-11833,13702-22299" those two ranges), not in battle, not hurt in the last two seconds (HURT_BY, kept as long as the last damage source, 40 ticks) and not still fleeing or angry at a living attacker (ANGRY_AT, HURT_BY_ENTITY), grows drowsy at its `drowsyChance` (1/30 unless the species says) and then naps (the fox's nap goal, in a group the script adds); it rouses at its `rouseChance` (1/240), when its hours end, or when hurt. A player or mob nearby neither keeps it awake nor wakes it, as in Cobblemon 1.8.4, where SleepDepth's player checks are never called, and the weather does not either (canSleepAt has no weather test); it naps on the ground, out of water. A party Pokemon never naps on its own (`pokemon_sleeps.json`, go_to_sleep's onlyFromStatus), a pastured one does; a napping wild Pokemon carries the Sleep status (GoToSleepTask) into a battle, so it starts asleep and is the easier to catch, and loses it when it wakes, is hurt or breaks out of a ball outside battle (EmptyPokeBallEntity.breakFree, which leaves its nap going). A species with `resting.willSleepOnBed` (305 of them) sleeps on its trainer's bed (`pokemon_sleeps_on_trainer_bed.json`, `scripts/world.js`): while its trainer lies in a bed within 12 blocks it comes to them and, once within reach, settles on the bed's foot and sleeps until they rise or it is hurt. The pose controller enters `sleeping` on `q.is_sleeping` from every state. Not carried: canSleepAt's `light` test, which reads the light the block under the Pokemon gives off (getLightEmission: the usual 0-4 keeps one off glowstone or a sea lantern, 11-15 or 12-15 lets eight species sleep only on such a block), since the Script API reads only the light falling on a block (getLightLevel), nor the one species' `resting.fluids` that lets it sleep in a fluid | `behaviour.resting`, `DrowsySensor.kt`, `RestBehaviour.kt` |
 | battle spacing: a Pokemon is sent out where Cobblemon puts it (ActiveBattlePokemon.getSendOutPosition): its trainer and the other side kept at least 4 blocks plus half of both Pokemon's hitbox widths apart (at their base scale), the Pokemon 40 percent of the way across in a wild battle and 30 otherwise, stepped aside by 0.3 plus its width; a gym trainer's Pokemon is placed the same way from the trainer | species `hitbox`, `baseScale` |
-| battle facing: the two Pokemon in battle turn to face each other at send-out and every turn (LookAtTargetedBattlePokemonTask), and in battle they look at no player, follow nobody and keep that facing (`cobblemon:in_battle`: `body_rotation_blocked`); the following and looking come back when it ends. Idle quirks do not play over a battle pose, and a battle pose's own clips are used where the poser names them (Charizard's `battle_cry`, and `air_physical` and the rest while hovering) | `pokemon_battles.json`, the posers' `namedAnimations` |
+| battle facing: the two Pokemon in battle turn to face each other at send-out and every turn (LookAtTargetedBattlePokemonTask), and in battle they look at no player, follow nobody and keep that facing (`cobblemon:in_battle`: `body_rotation_blocked`); the following and looking come back when it ends, and so does its walking: `cobblemon:battle_end` adds `cobblemon:movable`, the species' own movement, since Bedrock does not restore a base component when the group that replaced it goes (before 1.0.581 a Pokemon run from or broken out of a ball could not move again until its chunk reloaded). Idle quirks do not play over a battle pose, and a battle pose's own clips are used where the poser names them (Charizard's `battle_cry`, and `air_physical` and the rest while hovering) | `pokemon_battles.json`, the posers' `namedAnimations` |
 | hidden parts: a part Cobblemon keeps at scale 0 in every pose outside battle (Greninja's shuriken, kunai, katana and water planes) is hidden by the render controller's `part_visibility` outside battle too, since an animation's scale 0 does not hold at spawn or on a blend; 49 species | the posers' pose animations |
 | quirks: a Pokemon's `*_quirk` animations (stretch, sniff, ear twitch, wing flap) play at random while it stands still | the animation file |
 | `items/<ball>.json`, `entities/<ball>.behavior.json`: all 49 of Cobblemon's balls (Poke, Great, Ultra, Master, the special balls and the ancient Hisuian ones) are throwable items, each with its own icon, projectile, model and texture; the item is `cobblemon:<name>` and its projectile `cobblemon:ball_<name>` (the Poke Ball keeps `cobblemon:poke_ball` for both). Every ball is held as its 3D model (an attachable on the ball's Cobblemon model and texture, one for each filled ball too); the hotbar keeps the icon. A ball that misses drops back as an item, with its tooltip already on so it goes back onto the thrower's stack (the script gives Cobblemon's tooltips as lore, and an item that gets its lore late joins any stack of its kind with room). One that hits a wild Pokemon plays EmptyPokeBallEntity's capture in `main.js`: it bounces up and back off the Pokemon, opens 0.2 s later, and a red beam (PokemonRenderer's recall beam, a `cobblemon:beam` entity pointed and stretched by properties) runs from the ball to the Pokemon, which reddens and shrinks into it (`cobblemon:size` and `cobblemon:red`, read by its render scale and overlay); the ball shuts, falls, bounces on landing and then shakes once per check passed of CobblemonCaptureCalculator (health, half the rate outside battle, the ball, the low-level bonus, four checks of 65536 / (255 / rate)^0.1875), every 1.25 s after the first second, with PokeBallPosableState's bounce, random bob, capture and break animations, sounds and particles on a `cobblemon:capture_ball` entity. Four checks passed and it clicks shut and the Pokemon is yours, as Cobblemon's party.add does: it goes into your party in its ball, or to the first free PC slot when six are already with you, and a catch in battle does the same. The ball's capture effects apply: the Friend Ball starts it at 150 friendship, the Luxury Ball doubles the friendship it earns, the Heal Ball restores it fully, status and PP with the health (Pokemon.heal), where any other ball keeps the status and PP it fought with (filled ball items, `cobblemon:poke_ball_<id>`, from before still place their Pokemon back); otherwise the ball bursts and the Pokemon grows back out. Sending a Pokemon out (the PC, a pasture, a battle) throws its ball to where it stands, which bursts with the ball's own send-out flash and sparkles as the Pokemon grows; recalling one (the PC, a pasture, a battle switch) runs the red beam from the Pokemon to the player's hand as it shrinks away. The flat multipliers come from the lang tooltips, the rules from CatchRateModifiers: the Timer Ball 1 + turn * 1229 / 4096 up to 4x, the Level Ball 2x, 3x and 4x with the thrower's Pokemon strictly above, twice and four times the target's level, the Love Ball 2.5x with a Pokemon of the opposite gender out and 8x when it is the same species, the Heavy Ball 1.5x, 2.5x and 4x from 100, 200 and 300 kg, the Nest Ball (41 - level) / 10 below level 30, the Moon Ball from 12000 ticks 4x under a full moon, 2.5x gibbous and 1.5x at a quarter, the Dusk Ball 3x in light 7 or under and 3.5x in none, the light the greater of the block's and the sky's less the night's darkening (Level.getMaxLocalRawBrightness; the Script API gives no block light of its own, so a light source counts only where it outshines the sky), the Dive Ball 3.5x with the Pokemon's head in water, the Park Ball 2.5x in #cobblemon:is_temperate (the forests, the cherry grove, the plains and the meadow), the Dream Ball 4x on a sleeping Pokemon, a napping one too, the Lure Ball 4x on one fished up, and the Beast Ball 5x on an Ultra Beast and 0.1x on anything else, the one penalty any ball carries. Thrown in the world, Quick, Timer, Level and Love read a battle (BattleModifier) and are 1x; every other rule and Safari's 1.5x hold. A critical capture (CriticalCaptureProvider: likelier the more the player has caught, none up to 30 and two and a half times as likely past 600) is one check and one shake, after the critical animation's own 1.25 s step. An ancient Hisuian ball hops once in place of its shakes, the hop picked by the checks passed as EmptyPokeBallEntity.shakeBall picks it (one check the weird hop, two the big hop, three the middle hop, a catch the small hop, a critical capture counting one), and the catch follows 1.8 s after rather than 1 s. Ancient Feather, Wing and Jet Balls fly at twice the speed and Ancient Heavy, Leaden and Gigaton Balls at six tenths of it (PokeBalls.kt's throwPower 2.5 and 0.75 against 1.25) | species `catchRate`, `weight`, `labels`; `bedrock/poke_balls` models, animations, variations; `textures/poke_balls`, `textures/item/poke_balls`; lang tooltips |
 | hitboxes: each species' collision box is Cobblemon's hitbox, which Bedrock scales by the entity's baseScale as PokemonEntity.getDimensions does (it was scaled twice, so a Pikachu's box was a quarter of its model and hard to click). `/execute as <entity> run scriptevent cobblemon:hitbox` measures the box an entity really has, with rays, for testing | species `hitbox`, `baseScale` |
-| ownership: a successful capture tames the Pokemon (`minecraft:tameable`, set by the script); a released one can be claimed again by interacting with it while holding a Poke Ball. An owned Pokemon follows its owner (at a wolf's pace at least, so a big one with a small walkSpeed, Charizard or Blastoise, keeps up instead of falling behind until it teleports; as move_to_owner for a party Pokemon it sets off once more than 5 blocks away, stops 3 off and teleports past 32, each past half its width), defends its owner if its species does (willDefendOwner, pokemon_owned.json), going for the mob that last hurt them while it lives and is within 32 blocks (DefendOwnerSensor, FOLLOW_RANGE 32), attacks hostile mobs only when pastured with the defend toggle on, and never despawns; its wheel offers Stay and Follow. A Pokemon with Levitate drifts down (PokemonServerDelegate.updateAttributes halves its gravity; slow falling here, `scripts/world.js`). A Pokemon under level 9 is drawn smaller, 0.9 at level 1 growing evenly to full size by level 9 (Pokemon.effectiveScale, babyPokemonSizeMultiplier and babyPokemonLevelDuration; an alpha keeps its own scale). Owned Pokemon take no damage from suffocation or from players, and one that dies anyway (in lava, the void, a mob's attack while fainted) comes back fainted beside its owner, with everything it had, or by its owner when they next join | the wolf's owner behaviours |
+| ownership: a successful capture tames the Pokemon (`minecraft:tameable`, set by the script); a released one can be claimed again by interacting with it while holding a Poke Ball. An owned Pokemon follows its owner (at a wolf's pace at least, so a big one with a small walkSpeed, Charizard or Blastoise, keeps up instead of falling behind until it teleports; as move_to_owner for a party Pokemon it sets off once more than 5 blocks away, stops 3 off and teleports past 32, each past half its width), fights for its trainer whatever its species (Fight or Flight: what hurt it, what hurt its trainer, what its trainer last hit), attacks hostile mobs from a pasture only if its species defends (willDefendOwner, pokemon_owned.json) and the defend toggle is on, and never despawns; its wheel offers Stay and Follow. A Pokemon with Levitate drifts down (PokemonServerDelegate.updateAttributes halves its gravity; slow falling here, `scripts/world.js`). A Pokemon under level 9 is drawn smaller, 0.9 at level 1 growing evenly to full size by level 9 (Pokemon.effectiveScale, babyPokemonSizeMultiplier and babyPokemonLevelDuration; an alpha keeps its own scale). Owned Pokemon take no damage from suffocation or from players, and one that dies anyway (in lava, the void, a mob's attack while fainted) comes back fainted beside its owner, with everything it had, or by its owner when they next join | the wolf's owner behaviours |
 | riding: the 95 species Cobblemon lets you ride (`riding` in the species file with seats and behaviours, as PokemonEntity refuses a ride with no seats) take riders once owned, at the model's `seat_<n>` locators, placed where the rest pose's bone rotations put them (read as written, Corviknight's seat, on a chest tilted back on a tilted torso, sat 1.6 blocks forward, inside its head). Cobblemon carries its rider with the seat locator as the ride clips move it, while a Bedrock seat stays put, so the port draws a flier's model in the air where its seat locator meets the seat, and on land and in water moves the seat instead: the 54 mounts whose walking or swimming ride pose moves the locator by a pixel or more (its clips at their start and its transformed parts) get a rideable for each riding style, in the `cobblemon:seat_land`, `cobblemon:seat_liquid` and `cobblemon:seat_air` groups, which `scripts/main.js` swaps as the style changes, in one event that takes the others away, since a group taken away takes its rideable and the rider with it (`add_ride_seats` in `port.py`). Gyarados' seat, on its head, sits half a block further forward walking, and a block further forward and over half a block lower swimming. Right-click mounts, which PokemonEntity.isRideableFor allows the owner alone (a friend may climb on behind once the owner is aboard, and never drives, as getControllingPassenger and SelectDriverEvent give the owner the reins: a first seat that is not the owner's throws every rider off) and refuses while the owner is in battle, the Pokemon is pastured, on its battle raft, on its way into its ball or under 0.75 of its scale (minimumRidingScale), as `scripts/riding.js` refuses the interaction; sneak dismounts, as Bedrock's engine has it, where Cobblemon's sneak descends and only the send-out key dismounts, so the Party item used while riding gets a passenger off at once and the driver off the selected Pokemon, every rider with them, leaving the Pokemon out where it is (DismountPokemonPacketHandler), and does nothing mid-air on a flier that also walks (enableInFlightDismounting is off by default); a driver who gets off any other way takes the passengers with them. Sneak plus right-click opens the interact wheel, which carries Ride too. Walkers and swimmers steer with the ground controls, and back up at a third of their speed (HorseBehaviour), a boat and a dolphin at a quarter (reverseDriveFactor), a submarine at its strafe speed (jumpExpr). A Pokemon that lives in water (Lapras, the fish) breathes air too, as PokemonEntity does, so one that follows its trainer onto land no longer dries out. Swimmers swim at Cobblemon's speed: PokemonMoveControl moves one at 0.7 times 0.33 (a wander) times its swimSpeed times 2.5 blocks a tick, and a Bedrock swimmer wanders at about 4.3 times the square of its underwater movement value, so that value is the square root of the one over the other (a wild Lapras now swims about 0.1 to 0.25 blocks a tick where it raced at 0.4 to 0.5). `/execute as <entity> run scriptevent cobblemon:speed_probe [value]` logs an entity's speed over ten seconds, for testing. The 43 species Cobblemon flies (an `AIR` riding style, Charizard, Dragonite, Corviknight and the rest) fly the way the vanilla happy ghast does: free camera controls move the mount where the rider looks, holding jump climbs, looking down while moving forward dives and lands, and nothing moves it with no input. On the ground a flier with a land behaviour rides by it instead (RidingController.canTransitionToLand): its `cobblemon:ridden_land` group carries the ground controls, so it walks, sprints and jumps as a horse does, and a second jump within 12 ticks of the first (LocalPlayerMixin's double jump, canTransitionToAir) takes it off, lifted 0.1 blocks a tick, into its `cobblemon:ridden_air` flight group, which it leaves again as soon as it is on the ground, no sooner than ten ticks after the last change; a flier switches to its water behaviour only once its eyes are under (canTransitionToLiquid). While ridden, a flier drops its gravity and its own flight AI (`movement.fly`, `navigation.fly`, kept in a `cobblemon:gravity` group that riding removes), and it takes no fall damage, so a rider who sneaks off in the air (Bedrock's own dismount) leaves it flying. These species are written at entity format 1.26.30, which the flight controls need and which is stricter than the older format (a word for `deals_damage`, `hover_height` as an object, `pushable_by_entity` and `pushable_by_block` for `pushable`). Ridden, a Pokemon plays Cobblemon's ride animations (`ride_ground_run` or `ride_ground_walk` moving, `ride_air_fly` or `ride_air_glide` in the air, `ride_water_swim` in water), falling back to its own walk, fly and swim. The ride stats act on the ride as Cobblemon's ride behaviours use them (`ride_settings`, each expression get_ride_stats between its values at 0 and 100): on land (HorseBehaviour) a mount walks at its walk speed and sprints, on a double tap of forward (the second press within 12 ticks of the first, where Cobblemon allows 7, since Bedrock passes no sprint key from a rider), at its Speed, reaching it in its Acceleration's time, while stamina lasts (its Stamina's seconds, coming back eight times as fast at a walk, the sprint locked until a third is back), and holding jump jumps as high as its Jump allows; in water a boat cruises at its Speed, sprints at its Jump's multiple and leaps out of the water on jump at its Jump's strength (BoatBehaviour's jumpStrengthExpr, 0.8 to 1.6 blocks a tick, scaled to Bedrock's gravity), a dolphin boosts on a double tap while it has a quarter of its stamina, and a submarine holds its breath while its rider's head is under and gives the rider its air while it has any (LivingEntityMixin's conditional water breathing, as the water breathing effect); in the air a bird (BirdBehaviour) speeds up to its Speed in its Acceleration's time, spends stamina flying (half again as fast straight up, half hovering, a quarter gliding, less the steeper the dive), a dive adds speed up to its Jump multiple of its Speed (glideSpeedExpr), and with none left it falls until it lands; a hover (HoverBehaviour: Bronzong, Metagross and the other six) flies for nothing under the height its Jump stat allows (2 to 32 blocks, a ray straight down), spends stamina above it, gets it back in two seconds below, and with none left is pushed down until it has some; a jet (JetBehaviour: Dragonite, Gyarados, Garchomp and the rest) never slows under half its Speed while it flies, boosts to its Jump multiple on a double tap held, spending stamina half again as fast, spends stamina the whole flight, and with none left is slowed to the half and pushed down, up to six blocks a second after seven seconds; a rocket (RocketBehaviour: Blastoise, Golurk) falls unless jump is held, which lifts it, pushes forward at its Acceleration's rate a tick up to its Speed, boosts to five times that on a double tap held with a burst of half a block a tick that costs five percent stamina, and spends stamina only while it lifts or boosts. Unridden, a mount gets back a tenth of its stamina a second. The stamina fills the vanilla jump bar over the hotbar (setRideBar), on the Java client's jump bar art. RideControlsOverlay's hint shows the ride's controls over the hotbar for eight seconds after mounting and again whenever the riding style changes (a flier landing, a swimmer leaving the water), with Cobblemon's key and mouse art (`textures/gui/riding`) as glyphs U+E800 on (`font/glyph_E8.png`, port.py create_ride_glyphs) and the controls the port gives each behaviour: steer, walk, the double-tap sprint, the held jump and a flier's double-jump take-off on land; fly, climb and dive in the air, the hover's height, the jet's and the rocket's boost and the rocket's held lift; go, sprint, turn and jump on a boat; swim, boost and rise in the water; sneak to get off. Cobblemon's own overlay is off by default (displayControlSeconds 0). Bedrock's ridden speeds are set through the movement value (2.2 blocks a tick a point) on land, the underwater movement value (about 4.4) in water, and one of sixteen flying-speed groups in the air; a ridden land mount carries an empty `dash_action`, since without one a press of jump leaves the rider off. `/execute as <player> run scriptevent cobblemon:ride_probe [movement]` logs the ride's speed and `cobblemon:ride_stamina <0-1>` sets its stamina, for testing. Not carried: the fliers' and swimmers' turning and pitch models (Bedrock steers them), and with them the jet's halved handling at no stamina and its forward motion with no input (the free camera moves nothing on its own), the rocket's lift speed by its Jump stat and its slow sink while boosting (the engine climbs at one rate), the flight speeds past 1.2 blocks a tick a jet's or rocket's boost reaches, and a take-off from the water. Each style's ride sounds (RideSoundSettings: wind, water, plumage and the rest) loop while it is ridden, louder with speed, the stereo one for the rider and the mono one for those about | species `riding.behaviours`, `riding.seats`; model `seat_*` locators; `ride_*` animations; vanilla `happy_ghast.json` |
 | `items/evolution/<item>.json`, evolution by item: Cobblemon's 52 evolution items (the stones, trade items and Link Cable) are items, and a right-click with one on an owned Pokemon evolves it when Cobblemon's `item_interact` evolution names that item. Trade evolutions happen in a trade (see trading), and also by right-click: with the item the trade needs held (a Metal Coat for Onix) or else the Link Cable. Day or night and gender requirements are checked. A stone whose result depends on the biome (a Thunder Stone makes an Alolan Raichu on a beach and a Raichu elsewhere; Exeggcute and Petilil the same way) is the script's to pick: the one whose requirements hold where the Pokemon stands, or its region bias's (see evolution). Moon phase, party member, friendship and held-item-on-level-up are not checked. The evolved Pokemon stays the player's: `main.js` notes the owner as the old entity is removed and tames the transformed one back | species `evolutions` (`item_interact`, `trade`, `requiredContext`, `requirements`); `textures/item/evolution` |
 | Pokemon interactions: Cobblemon's `pokemon_interactions` files, where an owner uses an item on their Pokemon for a drop, become entries in the owned Pokemon's `minecraft:interact`: a brush on a Charmander for a Shed Shell, bone meal on an Abomasnow for a spruce sapling, a bucket on a Miltank for Moomoo Milk. Item tags stand as one Bedrock item (`#c:tools/brush` a brush, `#c:fertilizers` bone meal, `#c:tools/shear` shears); a tool takes the file's wear (ShrinkItemEffect's amount: a brush 8, 16 or 32 durability by species, Furfrou's shears 8), anything else is used up, a drop comes from a generated loot table in `loot_tables/interactions` with the file's count or range (set_count: two feathers from a Pidgeot, one or two sugar from an Alcremie), a bucket or bottle turns into what it filled, and the file's cooldown applies. Shed Shell, Moomoo Milk and Revival Herb are items for it. Each plays its sound by Bedrock's name (the brush, bone meal, bucket and bottle). Furfrou wears a dye from the cosmetic option as Cobblemon's dyes.json gives it one, with no look of its own (Cobblemon draws none), and shears on your own Furfrou trim it as furfrou_trim does: eight of the shears' durability, the poodle hair particles in its dye's colour twice, and the dye gone half a second later. An interaction for one form is kept to that form's variants (a Frost Rotom fills a bucket with powder snow, no other Rotom). Shears take Mareep's, Wooloo's and Dubwool's wool (two to four of its colour, grown back when it eats a grass block, about one second in 20: EatGrassTask's 1 in 400 a tick) and a Slowpoke's tail (a Tasty Tail every 1,200 seconds); a dye colours Wooloo, Dubwool and Conkeldurr and a water bucket washes it off. A Mooshtank Miltank (PokemonEntity.mobInteract, `scripts/world.js`) fills a bowl with Mushroom Stew; a brown one fed a flower remembers it (Pokemon.lastFlowerFed) and the next bowl fills with Suspicious Stew carrying that flower's effect (Java 1.21's flowers, the Pep-Up Flower's 10 seconds of Levitation), given when the stew is eaten since a script cannot write a stew's own effect; a lightning strike turns it red to brown or back with the mooshroom's sound (`lightningHit.rotateFeatures`). A female Bouffalant, Gogoat or Skiddo gives milk to a bucket and a male one does not: the script holds the interaction back by the Pokemon's gender, which an entity's interaction cannot test. | `data/cobblemon/pokemon_interactions` |
@@ -444,9 +1469,10 @@ podzol), Mojang's bedrock-samples texture lists, block list and item list are fe
 Movement component sets copy vanilla references (bee for hovering, parrot for flying birds, cod for
 fish, the wolf's walker set). Numbers Cobblemon does not have are derived and marked as such in
 `port.py`. Melee damage is Cobblemon's attackToDamageCurve, ceil(sqrt((Attack - 10) ^ 0.875)) and at least 1: from the
-Pokemon's own Attack stat when the script strikes (defending its trainer or a pasture, hunting), so a level 5 Rattata
-hits for 2 and a level 50 Snorlax for 9, and from the Attack at the species' lowest spawn level (full IVs, neutral
-nature) in the entity's `minecraft:attack`, which a wild Pokemon's retaliation uses.
+Pokemon's own Attack stat when the script strikes (defending a pasture, hunting), so a level 5 Rattata hits for 2 and a
+level 50 Snorlax for 9, and from the Attack at the species' lowest spawn level (full IVs, neutral nature) in the
+entity's `minecraft:attack`. Wild Pokemon fighting back and party Pokemon fighting for their trainer use Fight or
+Flight's formula instead (see Fight or Flight).
 
 The trainer and Professor Sacchi are Bedrock NPCs, so a player with world builder permission gets
 Bedrock's NPC editor instead of their panels, and creative mode grants world builder automatically; test
@@ -585,9 +1611,17 @@ aliases are commands of their own here: `pokegive`, `pokegiveother`, `pokespawn`
 | `givetm <move> [quantity] [player]`, `technicalmachine unlock\|lock <player> <move\|all>`, `technicalmachine check <player>` | TMs, up to 2304 in stacks of 64 (the rest dropped at the player when the inventory is full), and the TM Machine's list; `check` unlocks every TM a Pokemon of the player's party or PC can learn (TmCommand.executeCheck) |
 | `stopbattle [player]`, `spectatebattle <player>` | ends a battle, or follows one in chat |
 | `freezepokemon <seconds>`, `openstarterscreen [player]` | freezes the Pokemon looked at for that long (Cobblemon's FreezePokemonCommand holds its animation at a frame until -1, which a script cannot do to the client's animations); opens the starter screen |
+| `pokesizer <player\|self> [Pokemon or Slot1 to Slot6] [size]`, `pokesizercheck <player\|self> <Pokemon or Slot1 to Slot6>` | Size Variations (`/cobblemon:pokesizer`, as the mod's `/pokesizer`): randomizes a party's sizes, or one member's, or sets one to a size; `pokesizercheck` is its `check`, telling the size |
+| `crd dens <boss\|tier\|random>`, `crd spawnboss <boss>`, `crd resetclears`, `crd refresh`, `crd forceclear`, `crd cycleraids`, `crd leave` | Raid Dens (`/cobblemon:crd`, as the mod's `/crd`): puts a raid crystal holding that boss (or one of that tier, or any) where it runs, spawns a raid boss to look at, resets the clears of the crystal nearby or rolls it a new boss, wins the raid the player is in, rolls every known den again, or leaves a raid |
+| `alphaspawn <pokemon\|random> <spawnHerd>` | Alpha Project (`/cobblemon:alphaspawn`, as the mod's `/alphaspawn`): an alpha of that species, or a random one, where you stand, with its herd or without |
+| `cobbled_counter <get\|get_species\|get_form\|add\|reduce\|set> <player> <counter type> <count\|streak> [species] [form] [score]` | Counter (`/cobblemon:cobbled_counter`, as the mod's `/cobbled_counter`): a player's capture, ko, resurrection, fish, hatch or snack count or streak, overall, for a species or a form; operators may add to, reduce or set one |
+| `cobblemonresearchtasks <player> <reset\|complete> <tasks\|rewards\|all\|species>` | Research Tasks (`/cobblemon:cobblemonresearchtasks`, as the mod's command; operators): resets a player's tasks or claimed rewards, or completes all their tasks or one species' |
+| `pokenav catalogue <player> <grant\|revoke\|list> [id\|species\|all] [value]` | PokeNav (`/cobblemon:pokenav`, as the mod's `/pokenav catalogue`; operators): grants or revokes spawns in a player's catalogue by spawn id, by species, or all of them, or lists the ids in it |
 | `hideparty` | hides or shows the party overlay, as Cobblemon's Hide Party key does (any player) |
+| `catchrate [toggle\|compare\|info]` | Catch Rate Display (any player): turns the catch rate panel off and on, prints the ranked ball comparison on the Pokemon looked at or battled, or prints the settings |
 | `spawnpokemonfrompool [amount]` (`forcespawn`), `checkspawn <bucket>` | spawns from the spawn pool about the player; lists what may spawn there |
 | `dopokemonspawning`, `dopokemonloot`, `battleinvulnerability`, `doshinystarters`, `healershealpc`, `dopokemonpredation`, each `[true\|false]` | Cobblemon's game rules (CobblemonGameRules) as world settings: shows the rule, or sets it |
+| `repelrange [0-512]`, `superrepelrangemultiplier [1-10]`, `maxrepelrangemultiplier [1-10]` | Repel's game rules as world settings: shows the rule, or sets it |
 
 The game rules (`scripts/rules.js`): a Bedrock pack adds no game rule, so each of CobblemonGameRules' is a world dynamic
 property, at Cobblemon's default until its command sets it (spawning, loot and predation on; invulnerability, shiny starters
@@ -623,6 +1657,7 @@ that entity (`/execute as @e[...] run scriptevent ...`). Most log to the server 
 | `cobblemon:set_moves <move ...>` | as a Pokemon: sets its moves |
 | `cobblemon:set_status <status> [seconds]` | as a Pokemon: gives it psn, tox, par, brn, frz or slp |
 | `cobblemon:set_props {json}` | as a Pokemon: sets its dynamic properties from the object, for repairs |
+| `cobblemon:party_rec <slot> [json]` | as a player: logs the record of that party slot (from 0) while it is in its ball, or merges the JSON into it (`{"lv":13,"k":{"cobblemon:friendship":62}}`; a property set to null is removed), for repairs |
 | `cobblemon:add_mark <mark> [active]` | as a Pokemon: gives it a mark |
 | `cobblemon:inspect` | logs an entity's variant and dynamic properties |
 | `cobblemon:hp <type>` | logs the health of that entity type within 16 blocks |
@@ -638,6 +1673,17 @@ that entity (`/execute as @e[...] run scriptevent ...`). Most log to the server 
 | `cobblemon:fish_now` | makes a floating Poke Rod bobber bite at once |
 | `cobblemon:fossil_time <seconds>` | sets how long running fossil machines have left |
 | `cobblemon:pasture_test x y z [owner id] [name]` | as a Pokemon: marks it pastured at that block, defending |
+| `cobblemon:fof [provoke <player> \| target <type> \| move <move> \| status]` | as a Pokemon: logs Fight or Flight's view of it (aggression, attack mode, move, command, anger); `provoke` has that player provoke it as a failed capture does, `target` turns it on the nearest entity of that type within 16 blocks, `move` switches its move as the Poke Staff does, `status` uses its status move. As any other entity it logs its health |
+| `cobblemon:fof_config [list \| <key> [value] \| reset [key]]` | shows or changes Fight or Flight's settings (see Fight or Flight) |
+| `cobblemon:raid use\|battle\|state` | as a player: uses the nearest raid crystal, starts a battle with their raid's boss, or logs their raid (boss, pool, players, the arena slot) |
+| `cobblemon:capture_xp_config [list \| <key> [value] \| reset [key]]` | shows or changes Capture XP's settings (see Capture XP) |
+| `cobblemon:player_xp_config [list \| <key> [value] \| reset [key]]` | shows or changes PlayerXP's settings (see PlayerXP) |
+| `cobblemon:size_variations_config [list \| <key> [value] \| reset [key]]` | shows or changes Size Variations' settings (see Size Variations) |
+| `cobblemon:alpha_project_config [list \| <key> [value] \| reset [key]]` | shows or changes Alpha Project's settings (see Alpha Project) |
+| `cobblemon:alpha_project_spawn` | runs one of Alpha Project's timed spawn rounds now, its chance and spot as they fall |
+| `cobblemon:counter_config [list \| <key> [value] \| reset [key]]` | shows or changes Counter's settings (see Unchained and Counter) |
+| `cobblemon:unchained_config [list \| <key>[.<field>] [value] \| reset [key]]` | shows or changes Unchained's settings and boosters (see Unchained and Counter) |
+| `cobblemon:catch_rate_config [list \| <key> [value] \| reset [key]]` | shows or changes Catch Rate Display's settings (see Catch Rate Display) |
 | `cobblemon:pc_take_test <species> <ball>` | as a player: removes test catches of that species and ball from their PC |
 | `cobblemon:trade_test [species ...]` | as a player: puts a scripted trader in front of them that accepts any trade |
 | `cobblemon:starter [reset]` | opens the starter screen; `reset` lets the player choose again |

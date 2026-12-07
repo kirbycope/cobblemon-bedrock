@@ -1,0 +1,82 @@
+{
+  "format_version": "1.21.50",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "cobbleloots:loot_ball",
+      "is_spawnable": false,
+      "is_summonable": true,
+      "is_experimental": false,
+      "properties": {
+        "cobbleloots:texture": {
+          "type": "int",
+          "range": [
+            0,
+            50
+          ],
+          "default": 0,
+          "client_sync": true
+        },
+        "cobbleloots:invisible": {
+          "type": "bool",
+          "default": false,
+          "client_sync": true
+        },
+        "cobbleloots:opening": {
+          "type": "bool",
+          "default": false,
+          "client_sync": true
+        }
+      }
+    },
+    "components": {
+      "minecraft:type_family": {
+        "family": [
+          "cobbleloots_loot_ball",
+          "inanimate"
+        ]
+      },
+      "minecraft:collision_box": {
+        "width": 0.5,
+        "height": 0.5
+      },
+      "minecraft:health": {
+        "value": 1,
+        "max": 1
+      },
+      "minecraft:damage_sensor": {
+        "triggers": [
+          {
+            "cause": "all",
+            "deals_damage": "no"
+          }
+        ]
+      },
+      "minecraft:fire_immune": true,
+      "minecraft:breathable": {
+        "breathes_air": true,
+        "breathes_water": true
+      },
+      "minecraft:physics": {},
+      "minecraft:pushable": {
+        "is_pushable": false,
+        "is_pushable_by_piston": true
+      },
+      "minecraft:knockback_resistance": {
+        "value": 1.0
+      },
+      "minecraft:inventory": {
+        "container_type": "container",
+        "inventory_size": 1,
+        "private": true
+      },
+      "minecraft:interact": {
+        "interactions": [
+          {
+            "interact_text": "action.interact.open"
+          }
+        ]
+      },
+      "minecraft:persistent": {}
+    }
+  }
+}

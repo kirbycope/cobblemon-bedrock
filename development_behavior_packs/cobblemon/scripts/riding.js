@@ -4,7 +4,7 @@
 // jump that takes a flier off the ground (RidingController, LocalPlayerMixin) and the Party item's dismount
 // (PartySendBinding, DismountPokemonPacketHandler). main.js hands over what it reads through setup(), as a thunk,
 // since the names it needs are defined after the ride tick.
-import { world } from "@minecraft/server";
+import { world, system } from "@minecraft/server";
 
 let env = () => ({});
 export function setup(thunk) { env = thunk; }
@@ -215,6 +215,14 @@ export function refusal(player, target) {
     return null;
 }
 export function canMount(player, target) { return !refusal(player, target); }
+// Size Variations' onAttemptRide (RIDE_EVENT_PRE): a mount bigger than preventRidingMaxSize or smaller than
+// preventRidingMinSize turns the rider away with the mod's message. True when it did
+export function sizeRefused(player, target) {
+    const message = env().sizeRefusal?.(target);
+    if (!message) return false;
+    system.run(() => { try { player.sendMessage(message); } catch (e) { } });
+    return true;
+}
 // getControllingPassenger: the owner drives whatever seat they took (SelectDriverEvent), or nobody does
 export function ownerDrives(mount, driver) { const d = env(); return d.prop(mount, d.OWNER) === driver.id; }
 export function ejectAll(mount) { try { const r = mount.getComponent("minecraft:rideable"); for (const e of r?.getRiders() ?? []) r.ejectRider(e); } catch (e) { } }
@@ -226,7 +234,7 @@ export function onInteract(event) {
     const d = env();
     if (!d.RIDES?.[target?.typeId] || player.isSneaking) return false;
     if (itemStack?.typeId?.startsWith("cobblemon:")) return false;
-    if (!refusal(player, target)) return false;
+    if (!refusal(player, target) && !sizeRefused(player, target)) return false;
     event.cancel = true;
     return true;
 }

@@ -1,0 +1,35 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "cobblemonrepel:super_repel"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "pattern": [
+      "GEG",
+      "GRG",
+      "GEG"
+    ],
+    "key": {
+      "R": {
+        "item": "cobblemonrepel:repel"
+      },
+      "G": {
+        "item": "minecraft:gold_ingot"
+      },
+      "E": {
+        "tag": "cobblemon:experience_candies"
+      }
+    },
+    "result": {
+      "item": "cobblemonrepel:super_repel"
+    },
+    "unlock": [
+      {
+        "item": "cobblemonrepel:repel"
+      }
+    ]
+  }
+}

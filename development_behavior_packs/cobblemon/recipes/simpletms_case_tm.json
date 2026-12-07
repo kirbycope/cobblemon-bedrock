@@ -1,0 +1,39 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "simpletms:case_tm"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "pattern": [
+      "CxC",
+      "LtL",
+      "CxC"
+    ],
+    "key": {
+      "x": {
+        "item": "minecraft:diamond"
+      },
+      "L": {
+        "item": "minecraft:leather"
+      },
+      "C": {
+        "item": "minecraft:chest"
+      },
+      "t": {
+        "tag": "simpletms:tm_items"
+      }
+    },
+    "result": {
+      "item": "simpletms:case_tm",
+      "count": 1
+    },
+    "unlock": [
+      {
+        "item": "minecraft:diamond"
+      }
+    ]
+  }
+}

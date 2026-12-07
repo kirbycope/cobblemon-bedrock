@@ -1,0 +1,45 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "cobblenav:pokenav_item"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "pattern": [
+      "CIC",
+      "EDU",
+      "CRC"
+    ],
+    "key": {
+      "C": {
+        "item": "minecraft:copper_ingot"
+      },
+      "D": {
+        "item": "minecraft:diamond"
+      },
+      "I": {
+        "item": "minecraft:iron_ingot"
+      },
+      "R": {
+        "item": "minecraft:redstone"
+      },
+      "E": {
+        "item": "cobblemon:electirizer"
+      },
+      "U": {
+        "item": "cobblemon:upgrade"
+      }
+    },
+    "result": {
+      "item": "cobblenav:pokenav_item_base",
+      "count": 1
+    },
+    "unlock": [
+      {
+        "item": "minecraft:copper_ingot"
+      }
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "format_version": "1.21.90",
+  "minecraft:item": {
+    "description": {
+      "identifier": "mythsandlegends:griseous_orb",
+      "menu_category": {
+        "category": "items"
+      }
+    },
+    "components": {
+      "minecraft:icon": "mythsandlegends_griseous_orb",
+      "minecraft:display_name": {
+        "value": "item.mythsandlegends:griseous_orb.name"
+      },
+      "minecraft:max_stack_size": 64,
+      "minecraft:rarity": "epic",
+      "minecraft:use_modifiers": {
+        "use_duration": 0.05,
+        "movement_modifier": 1.0
+      },
+      "minecraft:use_animation": "none",
+      "minecraft:cooldown": {
+        "category": "mythsandlegends_griseous_orb",
+        "duration": 0.05
+      }
+    }
+  }
+}

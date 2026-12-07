@@ -1,0 +1,35 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "cobblemon:fightorflight_pokestaff"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "pattern": [
+      "S",
+      "W",
+      "R"
+    ],
+    "key": {
+      "S": {
+        "item": "minecraft:stick"
+      },
+      "W": {
+        "item": "cobblemon:white_apricorn"
+      },
+      "R": {
+        "item": "cobblemon:red_apricorn"
+      }
+    },
+    "result": {
+      "item": "fightorflight:pokestaff"
+    },
+    "unlock": [
+      {
+        "item": "cobblemon:white_apricorn"
+      }
+    ]
+  }
+}

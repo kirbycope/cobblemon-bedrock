@@ -1,0 +1,38 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "cobblemon:mega_showdown_tera_orb"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "pattern": [
+      "BEB",
+      "BGB",
+      "BDB"
+    ],
+    "key": {
+      "B": {
+        "item": "mega_showdown:stellar_tera_shard"
+      },
+      "D": {
+        "item": "cobblemon:upgrade"
+      },
+      "E": {
+        "item": "minecraft:diamond"
+      },
+      "G": {
+        "item": "minecraft:calibrated_sculk_sensor"
+      }
+    },
+    "result": {
+      "item": "mega_showdown:tera_orb"
+    },
+    "unlock": [
+      {
+        "item": "mega_showdown:stellar_tera_shard"
+      }
+    ]
+  }
+}

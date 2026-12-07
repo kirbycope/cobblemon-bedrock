@@ -1,0 +1,822 @@
+{
+ "format_version": "1.12.0",
+ "minecraft:geometry": [
+  {
+   "description": {
+    "identifier": "geometry.cobblemon.terastal_transformation",
+    "texture_width": 256,
+    "texture_height": 256,
+    "visible_bounds_width": 9,
+    "visible_bounds_height": 15,
+    "visible_bounds_offset": [
+     0,
+     -0.5,
+     0
+    ]
+   },
+   "bones": [
+    {
+     "name": "tera_crystal",
+     "pivot": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "name": "tera_terasta_crystals",
+     "pivot": [
+      0,
+      0,
+      0
+     ],
+     "parent": "tera_crystal"
+    },
+    {
+     "name": "tera_total",
+     "parent": "tera_terasta_crystals",
+     "pivot": [
+      0,
+      -67,
+      0
+     ]
+    },
+    {
+     "name": "tera_particles",
+     "parent": "tera_total",
+     "pivot": [
+      0,
+      0,
+      0
+     ],
+     "locators": {
+      "tera_locator": [
+       0,
+       0,
+       0
+      ]
+     }
+    },
+    {
+     "name": "tera_crysta_1",
+     "parent": "tera_total",
+     "pivot": [
+      0,
+      -67,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -8,
+        -83,
+        -8
+       ],
+       "size": [
+        16,
+        80,
+        16
+       ],
+       "uv": [
+        93,
+        81
+       ]
+      },
+      {
+       "origin": [
+        -8,
+        -74,
+        -8
+       ],
+       "size": [
+        16,
+        71,
+        16
+       ],
+       "inflate": 1,
+       "uv": [
+        192,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "tera_crysta_2",
+     "parent": "tera_total",
+     "pivot": [
+      0,
+      -67,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -11.5,
+        -83,
+        -11.5
+       ],
+       "size": [
+        23,
+        64,
+        23
+       ],
+       "uv": [
+        0,
+        81
+       ]
+      },
+      {
+       "origin": [
+        -11.5,
+        -83,
+        -11.5
+       ],
+       "size": [
+        23,
+        64,
+        23
+       ],
+       "inflate": 1,
+       "uv": [
+        164,
+        88
+       ]
+      }
+     ]
+    },
+    {
+     "name": "tera_crysta_3",
+     "parent": "tera_total",
+     "pivot": [
+      0,
+      -67,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -16,
+        -83,
+        -16
+       ],
+       "size": [
+        32,
+        48,
+        32
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -16,
+        -83,
+        -16
+       ],
+       "size": [
+        32,
+        48,
+        32
+       ],
+       "inflate": 1,
+       "uv": [
+        128,
+        176
+       ]
+      }
+     ]
+    },
+    {
+     "name": "tera_crysta_4",
+     "parent": "tera_total",
+     "pivot": [
+      0,
+      -67,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -8,
+        -83,
+        -8
+       ],
+       "size": [
+        16,
+        80,
+        16
+       ],
+       "uv": [
+        93,
+        81
+       ]
+      },
+      {
+       "origin": [
+        -8,
+        -74,
+        -8
+       ],
+       "size": [
+        16,
+        71,
+        16
+       ],
+       "inflate": 1,
+       "uv": [
+        192,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "tera_crysta_5",
+     "parent": "tera_total",
+     "pivot": [
+      0,
+      -67,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -11.5,
+        -83,
+        -11.5
+       ],
+       "size": [
+        23,
+        64,
+        23
+       ],
+       "uv": [
+        0,
+        81
+       ]
+      },
+      {
+       "origin": [
+        -11.5,
+        -83,
+        -11.5
+       ],
+       "size": [
+        23,
+        64,
+        23
+       ],
+       "inflate": 1,
+       "uv": [
+        164,
+        88
+       ]
+      }
+     ]
+    },
+    {
+     "name": "tera_crysta_6",
+     "parent": "tera_total",
+     "pivot": [
+      0,
+      -67,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -16,
+        -83,
+        -16
+       ],
+       "size": [
+        32,
+        48,
+        32
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -16,
+        -83,
+        -16
+       ],
+       "size": [
+        32,
+        48,
+        32
+       ],
+       "inflate": 1,
+       "uv": [
+        128,
+        176
+       ]
+      }
+     ]
+    },
+    {
+     "name": "tera_crysta_7",
+     "parent": "tera_total",
+     "pivot": [
+      0,
+      -67,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -8,
+        -83,
+        -8
+       ],
+       "size": [
+        16,
+        80,
+        16
+       ],
+       "uv": [
+        93,
+        81
+       ]
+      },
+      {
+       "origin": [
+        -8,
+        -74,
+        -8
+       ],
+       "size": [
+        16,
+        71,
+        16
+       ],
+       "inflate": 1,
+       "uv": [
+        192,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "tera_crysta_8",
+     "parent": "tera_total",
+     "pivot": [
+      0,
+      -67,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -11.5,
+        -83,
+        -11.5
+       ],
+       "size": [
+        23,
+        64,
+        23
+       ],
+       "uv": [
+        0,
+        81
+       ]
+      },
+      {
+       "origin": [
+        -11.5,
+        -83,
+        -11.5
+       ],
+       "size": [
+        23,
+        64,
+        23
+       ],
+       "inflate": 1,
+       "uv": [
+        164,
+        88
+       ]
+      }
+     ]
+    },
+    {
+     "name": "tera_crysta_9",
+     "parent": "tera_total",
+     "pivot": [
+      0,
+      -67,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -16,
+        -83,
+        -16
+       ],
+       "size": [
+        32,
+        48,
+        32
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -16,
+        -83,
+        -16
+       ],
+       "size": [
+        32,
+        48,
+        32
+       ],
+       "inflate": 1,
+       "uv": [
+        128,
+        176
+       ]
+      }
+     ]
+    },
+    {
+     "name": "tera_crysta_10",
+     "parent": "tera_total",
+     "pivot": [
+      0,
+      -67,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -16,
+        -83,
+        -16
+       ],
+       "size": [
+        32,
+        48,
+        32
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -16,
+        -83,
+        -16
+       ],
+       "size": [
+        32,
+        48,
+        32
+       ],
+       "inflate": 1,
+       "uv": [
+        128,
+        176
+       ]
+      }
+     ]
+    },
+    {
+     "name": "tera_crysta_11",
+     "parent": "tera_total",
+     "pivot": [
+      0,
+      -67,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -16,
+        -83,
+        -16
+       ],
+       "size": [
+        32,
+        48,
+        32
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -16,
+        -83,
+        -16
+       ],
+       "size": [
+        32,
+        48,
+        32
+       ],
+       "inflate": 1,
+       "uv": [
+        128,
+        176
+       ]
+      }
+     ]
+    },
+    {
+     "name": "tera_crysta_12",
+     "parent": "tera_total",
+     "pivot": [
+      0,
+      -59,
+      1
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -32,
+        -83,
+        1
+       ],
+       "size": [
+        32,
+        48,
+        32
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -32,
+        -131,
+        2
+       ],
+       "size": [
+        31,
+        48,
+        31
+       ],
+       "inflate": 1,
+       "uv": [
+        129,
+        177
+       ]
+      },
+      {
+       "origin": [
+        0,
+        -131,
+        1
+       ],
+       "size": [
+        32,
+        48,
+        32
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        1,
+        -131,
+        2
+       ],
+       "size": [
+        31,
+        48,
+        31
+       ],
+       "inflate": 1,
+       "uv": [
+        130,
+        177
+       ]
+      },
+      {
+       "origin": [
+        -32,
+        -131,
+        -31
+       ],
+       "size": [
+        32,
+        48,
+        32
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -32,
+        -131,
+        -31
+       ],
+       "size": [
+        31,
+        48,
+        31
+       ],
+       "inflate": 1,
+       "uv": [
+        129,
+        177
+       ]
+      },
+      {
+       "origin": [
+        0,
+        -131,
+        -31
+       ],
+       "size": [
+        32,
+        48,
+        32
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        1,
+        -131,
+        -31
+       ],
+       "size": [
+        31,
+        48,
+        31
+       ],
+       "inflate": 1,
+       "uv": [
+        130,
+        177
+       ]
+      },
+      {
+       "origin": [
+        -32,
+        -131,
+        1
+       ],
+       "size": [
+        32,
+        48,
+        32
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        1,
+        -83,
+        -31
+       ],
+       "size": [
+        31,
+        48,
+        31
+       ],
+       "inflate": 1,
+       "uv": [
+        130,
+        177
+       ]
+      },
+      {
+       "origin": [
+        0,
+        -83,
+        -31
+       ],
+       "size": [
+        32,
+        48,
+        32
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -32,
+        -83,
+        -31
+       ],
+       "size": [
+        31,
+        48,
+        31
+       ],
+       "inflate": 1,
+       "uv": [
+        129,
+        177
+       ]
+      },
+      {
+       "origin": [
+        -32,
+        -83,
+        -31
+       ],
+       "size": [
+        32,
+        48,
+        32
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        1,
+        -83,
+        2
+       ],
+       "size": [
+        31,
+        48,
+        31
+       ],
+       "inflate": 1,
+       "uv": [
+        130,
+        177
+       ]
+      },
+      {
+       "origin": [
+        0,
+        -83,
+        1
+       ],
+       "size": [
+        32,
+        48,
+        32
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -32,
+        -83,
+        2
+       ],
+       "size": [
+        31,
+        48,
+        31
+       ],
+       "inflate": 1,
+       "uv": [
+        129,
+        177
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

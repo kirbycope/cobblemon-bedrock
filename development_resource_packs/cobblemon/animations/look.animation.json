@@ -2694,6 +2694,18 @@
     }
    }
   },
+  "animation.0251_celebi.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "1 * math.clamp(query.target_x_rotation, -45, 70)",
+      "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
   "animation.0252_treecko.look": {
    "loop": true,
    "bones": {
@@ -3974,6 +3986,18 @@
     }
    }
   },
+  "animation.0385_jirachi.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "1 * math.clamp(query.target_x_rotation, -45, 70)",
+      "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
   "animation.0387_turtwig.look": {
    "loop": true,
    "bones": {
@@ -4956,6 +4980,18 @@
      "rotation": [
       "math.clamp(query.target_x_rotation, -45, 70)",
       "math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0492_shaymin.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "1 * math.clamp(query.target_x_rotation, -45, 70)",
+      "1 * math.clamp(query.target_y_rotation, -45, 45)",
       0
      ]
     }
@@ -6504,29 +6540,10 @@
   "animation.0633_deino.look": {
    "loop": true,
    "bones": {
-    "head_ai": {
+    "head": {
      "rotation": [
-      "1 * math.clamp(query.target_x_rotation, -45, 70)",
-      "1 * math.clamp(query.target_y_rotation, -45, 45)",
-      0
-     ]
-    }
-   }
-  },
-  "animation.0634_zweilous.look": {
-   "loop": true,
-   "bones": {
-    "head_left": {
-     "rotation": [
-      "1 * math.clamp(query.target_x_rotation, -45, 70)",
-      "1 * math.clamp(query.target_y_rotation, -45, 45)",
-      0
-     ]
-    },
-    "head_right": {
-     "rotation": [
-      "1 * math.clamp(query.target_x_rotation, -45, 70)",
-      "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
       0
      ]
     }
@@ -6535,10 +6552,10 @@
   "animation.0635_hydreigon.look": {
    "loop": true,
    "bones": {
-    "head_ai": {
+    "head": {
      "rotation": [
-      "1 * math.clamp(query.target_x_rotation, -45, 70)",
-      "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
       0
      ]
     }
@@ -6563,6 +6580,78 @@
      "rotation": [
       "1 * math.clamp(query.target_x_rotation, -45, 70)",
       "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0638_cobalion.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0639_terrakion.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0643_reshiram.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0644_zekrom.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0646_kyurem.look": {
+   "loop": true,
+   "bones": {
+    "neck2": {
+     "rotation": [
+      "1 * math.clamp(query.target_x_rotation, -20, 20)",
+      "1 * math.clamp(query.target_y_rotation, -20, 20)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0649_genesect.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
       0
      ]
     }
@@ -7633,7 +7722,7 @@
   "animation.0744_rockruff.look": {
    "loop": true,
    "bones": {
-    "head_ai": {
+    "head": {
      "rotation": [
       "1 * math.clamp(query.target_x_rotation, -45, 70)",
       "1 * math.clamp(query.target_y_rotation, -45, 45)",
@@ -7645,10 +7734,10 @@
   "animation.0745_lycanroc.look": {
    "loop": true,
    "bones": {
-    "head_ai": {
+    "head": {
      "rotation": [
-      "1 * math.clamp(query.target_x_rotation, -25, 25)",
-      "1 * math.clamp(query.target_y_rotation, -40, 40)",
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
       0
      ]
     }
@@ -7923,10 +8012,10 @@
   "animation.0774_minior.look": {
    "loop": true,
    "bones": {
-    "head_ai": {
+    "head": {
      "rotation": [
-      "1 * math.clamp(query.target_x_rotation, -45, 70)",
-      "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
       0
      ]
     }
@@ -8028,6 +8117,114 @@
     }
    }
   },
+  "animation.0791_solgaleo.look": {
+   "loop": true,
+   "bones": {
+    "neck": {
+     "rotation": [
+      "1 * math.clamp(query.target_x_rotation, -45, 70)",
+      "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0792_lunala.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "1 * math.clamp(query.target_x_rotation, -45, 70)",
+      "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0793_nihilego.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0794_buzzwole.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "1 * math.clamp(query.target_x_rotation, -45, 70)",
+      "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0796_xurkitree.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0798_kartana.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "1 * math.clamp(query.target_x_rotation, -45, 70)",
+      "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0800_necrozma.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "1 * math.clamp(query.target_x_rotation, -45, 70)",
+      "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0801_magearna.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "1 * math.clamp(query.target_x_rotation, -45, 70)",
+      "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0802_marshadow.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "1 * math.clamp(query.target_x_rotation, -45, 70)",
+      "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
   "animation.0803_poipole.look": {
    "loop": true,
    "bones": {
@@ -8045,8 +8242,20 @@
    "bones": {
     "head": {
      "rotation": [
-      "math.clamp(query.target_x_rotation, -45, 70)",
-      "math.clamp(query.target_y_rotation, -45, 45)",
+      "1 * math.clamp(query.target_x_rotation, -45, 70)",
+      "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0809_melmetal.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "1 * math.clamp(query.target_x_rotation, -45, 70)",
+      "1 * math.clamp(query.target_y_rotation, -45, 45)",
       0
      ]
     }
@@ -8407,10 +8616,10 @@
   "animation.0840_applin.look": {
    "loop": true,
    "bones": {
-    "head_ai": {
+    "head": {
      "rotation": [
-      "1 * math.clamp(query.target_x_rotation, -45, 70)",
-      "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
       0
      ]
     }
@@ -8419,10 +8628,10 @@
   "animation.0841_flapple.look": {
    "loop": true,
    "bones": {
-    "head_ai": {
+    "head": {
      "rotation": [
-      "1 * math.clamp(query.target_x_rotation, -45, 70)",
-      "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
       0
      ]
     }
@@ -8431,10 +8640,10 @@
   "animation.0842_appletun.look": {
    "loop": true,
    "bones": {
-    "head_ai": {
+    "head": {
      "rotation": [
-      "1 * math.clamp(query.target_x_rotation, -45, 70)",
-      "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
       0
      ]
     }
@@ -8891,8 +9100,8 @@
    "bones": {
     "head": {
      "rotation": [
-      "math.clamp(query.target_x_rotation, -45, 70)",
-      "math.clamp(query.target_y_rotation, -45, 45)",
+      "1 * math.clamp(query.target_x_rotation, -45, 70)",
+      "1 * math.clamp(query.target_y_rotation, -45, 45)",
       0
      ]
     }
@@ -8946,6 +9155,18 @@
     }
    }
   },
+  "animation.0891_kubfu.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "1 * math.clamp(query.target_x_rotation, -45, 70)",
+      "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
   "animation.0893_zarude.look": {
    "loop": true,
    "bones": {
@@ -8959,6 +9180,42 @@
    }
   },
   "animation.0894_regieleki.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0896_glastrier.look": {
+   "loop": true,
+   "bones": {
+    "neck": {
+     "rotation": [
+      "1 * math.clamp(query.target_x_rotation, -45, 70)",
+      "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0897_spectrier.look": {
+   "loop": true,
+   "bones": {
+    "neck": {
+     "rotation": [
+      "1 * math.clamp(query.target_x_rotation, -45, 70)",
+      "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0898_calyrex.look": {
    "loop": true,
    "bones": {
     "head": {
@@ -9188,6 +9445,42 @@
      "rotation": [
       "1 * math.clamp(query.target_x_rotation, -45, 70)",
       "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0921_pawmi.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0922_pawmo.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0923_pawmot.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
       0
      ]
     }
@@ -9795,6 +10088,30 @@
     }
    }
   },
+  "animation.0985_screamtail.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.0987_fluttermane.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
   "animation.0999_gimmighoul.look": {
    "loop": true,
    "bones": {
@@ -9808,6 +10125,18 @@
    }
   },
   "animation.1000_gholdengo.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "1 * math.clamp(query.target_x_rotation, -45, 70)",
+      "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.1002_chienpao.look": {
    "loop": true,
    "bones": {
     "head": {
@@ -9848,8 +10177,8 @@
    "bones": {
     "head": {
      "rotation": [
-      "1 * math.clamp(query.target_x_rotation, -20, 20)",
-      "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
       0
      ]
     }
@@ -9893,13 +10222,25 @@
     }
    }
   },
+  "animation.1017_ogerpon.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
   "animation.1018_archaludon.look": {
    "loop": true,
    "bones": {
-    "head_ai": {
+    "head": {
      "rotation": [
-      "1 * math.clamp(query.target_x_rotation, -12.5, 12.5)",
-      "1 * math.clamp(query.target_y_rotation, -15, 15)",
+      "1 * math.clamp(query.target_x_rotation, -45, 70)",
+      "1 * math.clamp(query.target_y_rotation, -45, 45)",
       0
      ]
     }
@@ -9908,24 +10249,46 @@
   "animation.1019_hydrapple.look": {
    "loop": true,
    "bones": {
-    "main_head_neck_end_bend": {
+    "head": {
      "rotation": [
-      "1 * math.clamp(query.target_x_rotation, -5, 5)",
-      "1 * math.clamp(query.target_y_rotation, -15, 15)",
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
       0
      ]
-    },
-    "main_head_neck_tip": {
+    }
+   }
+  },
+  "animation.1023_iron_crown.look": {
+   "loop": true,
+   "bones": {
+    "head": {
      "rotation": [
-      "1 * math.clamp(query.target_x_rotation, -5, 5)",
-      "1 * math.clamp(query.target_y_rotation, -15, 15)",
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
       0
      ]
-    },
-    "head_ai": {
+    }
+   }
+  },
+  "animation.1024_terapagos.look": {
+   "loop": true,
+   "bones": {
+    "head": {
      "rotation": [
-      "1 * math.clamp(query.target_x_rotation, -15, 15)",
-      "-1 * math.clamp(query.target_y_rotation, -15, 15)",
+      "1 * math.clamp(query.target_x_rotation, -45, 70)",
+      "1 * math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.1025_pecharunt.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
       0
      ]
     }

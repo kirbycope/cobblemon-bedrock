@@ -1,0 +1,106 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "cobblemontrainerbattle:trainer",
+      "materials": {
+        "default": "entity_alphatest"
+      },
+      "textures": {
+        "red_piikapiika": "textures/entity/trainerbattle/red_piikapiika",
+        "leaf_piikapiika": "textures/entity/trainerbattle/leaf_piikapiika",
+        "green_piikapiika": "textures/entity/trainerbattle/green_piikapiika",
+        "champion_cynthia": "textures/entity/trainerbattle/champion_cynthia",
+        "champion_diantha": "textures/entity/trainerbattle/champion_diantha",
+        "champion_terry": "textures/entity/trainerbattle/champion_terry",
+        "champion_wallace": "textures/entity/trainerbattle/champion_wallace",
+        "elite_aaron": "textures/entity/trainerbattle/elite_aaron",
+        "elite_agatha": "textures/entity/trainerbattle/elite_agatha",
+        "elite_bertha": "textures/entity/trainerbattle/elite_bertha",
+        "elite_bruno": "textures/entity/trainerbattle/elite_bruno",
+        "elite_drake": "textures/entity/trainerbattle/elite_drake",
+        "elite_drasna": "textures/entity/trainerbattle/elite_drasna",
+        "elite_flint": "textures/entity/trainerbattle/elite_flint",
+        "elite_glacia": "textures/entity/trainerbattle/elite_glacia",
+        "elite_lance": "textures/entity/trainerbattle/elite_lance",
+        "elite_lorelei": "textures/entity/trainerbattle/elite_lorelei",
+        "elite_lucian": "textures/entity/trainerbattle/elite_lucian",
+        "elite_malva": "textures/entity/trainerbattle/elite_malva",
+        "elite_phoebe": "textures/entity/trainerbattle/elite_phoebe",
+        "elite_sidney": "textures/entity/trainerbattle/elite_sidney",
+        "elite_siebold": "textures/entity/trainerbattle/elite_siebold",
+        "elite_wikstrom": "textures/entity/trainerbattle/elite_wikstrom",
+        "leader_blaine": "textures/entity/trainerbattle/leader_blaine",
+        "leader_brawly": "textures/entity/trainerbattle/leader_brawly",
+        "leader_brock": "textures/entity/trainerbattle/leader_brock",
+        "leader_bugsy": "textures/entity/trainerbattle/leader_bugsy",
+        "leader_byron": "textures/entity/trainerbattle/leader_byron",
+        "leader_candice": "textures/entity/trainerbattle/leader_candice",
+        "leader_chuck": "textures/entity/trainerbattle/leader_chuck",
+        "leader_clair": "textures/entity/trainerbattle/leader_clair",
+        "leader_clemont": "textures/entity/trainerbattle/leader_clemont",
+        "leader_crasher_wake": "textures/entity/trainerbattle/leader_crasher_wake",
+        "leader_erika": "textures/entity/trainerbattle/leader_erika",
+        "leader_falkner": "textures/entity/trainerbattle/leader_falkner",
+        "leader_fantina": "textures/entity/trainerbattle/leader_fantina",
+        "leader_flannery": "textures/entity/trainerbattle/leader_flannery",
+        "leader_gardenia": "textures/entity/trainerbattle/leader_gardenia",
+        "leader_giovanni": "textures/entity/trainerbattle/leader_giovanni",
+        "leader_grant": "textures/entity/trainerbattle/leader_grant",
+        "leader_jasmine": "textures/entity/trainerbattle/leader_jasmine",
+        "leader_juan": "textures/entity/trainerbattle/leader_juan",
+        "leader_koga": "textures/entity/trainerbattle/leader_koga",
+        "leader_korrina": "textures/entity/trainerbattle/leader_korrina",
+        "leader_lt_surge": "textures/entity/trainerbattle/leader_lt_surge",
+        "leader_maylene": "textures/entity/trainerbattle/leader_maylene",
+        "leader_misty": "textures/entity/trainerbattle/leader_misty",
+        "leader_morty": "textures/entity/trainerbattle/leader_morty",
+        "leader_norman": "textures/entity/trainerbattle/leader_norman",
+        "leader_olympia": "textures/entity/trainerbattle/leader_olympia",
+        "leader_pryce": "textures/entity/trainerbattle/leader_pryce",
+        "leader_ramos": "textures/entity/trainerbattle/leader_ramos",
+        "leader_roark": "textures/entity/trainerbattle/leader_roark",
+        "leader_roxanne": "textures/entity/trainerbattle/leader_roxanne",
+        "leader_sabrina": "textures/entity/trainerbattle/leader_sabrina",
+        "leader_tate_and_liza": "textures/entity/trainerbattle/leader_tate_and_liza",
+        "leader_valerie": "textures/entity/trainerbattle/leader_valerie",
+        "leader_viola": "textures/entity/trainerbattle/leader_viola",
+        "leader_volkner": "textures/entity/trainerbattle/leader_volkner",
+        "leader_wattson": "textures/entity/trainerbattle/leader_wattson",
+        "leader_whitney": "textures/entity/trainerbattle/leader_whitney",
+        "leader_winona": "textures/entity/trainerbattle/leader_winona",
+        "leader_wulfric": "textures/entity/trainerbattle/leader_wulfric",
+        "silver_piikapiika": "textures/entity/trainerbattle/silver_piikapiika",
+        "alola_leaf_piikapiika": "textures/entity/trainerbattle/alola_leaf_piikapiika",
+        "black_hilbert_piikapiika": "textures/entity/trainerbattle/black_hilbert_piikapiika"
+      },
+      "geometry": {
+        "default": "geometry.humanoid.customSlim"
+      },
+      "animations": {
+        "base": "animation.humanoid.base_pose",
+        "look": "animation.humanoid.look_at_target.default",
+        "move": "animation.humanoid.move",
+        "bob": "animation.humanoid.bob"
+      },
+      "scripts": {
+        "pre_animation": [
+          "variable.tcos0 = (math.cos(query.modified_distance_moved * 38.17) * query.modified_move_speed) * 57.3;"
+        ],
+        "animate": [
+          "base",
+          "look",
+          "move",
+          "bob"
+        ]
+      },
+      "render_controllers": [
+        "controller.render.cobblemontrainerbattle_skin"
+      ],
+      "spawn_egg": {
+        "base_color": "#d43b2f",
+        "overlay_color": "#ffffff"
+      }
+    }
+  }
+}

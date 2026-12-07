@@ -1,147 +1,35 @@
 {
   "format_version": "1.8.0",
   "animations": {
-    "animation.0635_hydreigon.pose_mount_standing": {
+    "animation.0635_hydreigon.pose_battle_standing": {
       "loop": true,
       "bones": {
-        "head_ai": {
+        "leg_right": {
           "rotation": [
-            "1 * math.clamp(q.target_x_rotation, -45, 70)",
-            "1 * math.clamp(q.target_y_rotation, -45, 45)",
-            "0"
-          ]
-        }
-      }
-    },
-    "animation.0635_hydreigon.pose_standing": {
-      "loop": true,
-      "bones": {
-        "head_ai": {
-          "rotation": [
-            "1 * math.clamp(q.target_x_rotation, -45, 70)",
-            "1 * math.clamp(q.target_y_rotation, -45, 45)",
-            "0"
-          ]
-        }
-      }
-    },
-    "animation.0635_hydreigon.pose_walking": {
-      "loop": true,
-      "bones": {
-        "head_ai": {
-          "rotation": [
-            "1 * math.clamp(q.target_x_rotation, -45, 70)",
-            "1 * math.clamp(q.target_y_rotation, -45, 45)",
-            "0"
-          ]
-        }
-      }
-    },
-    "animation.0635_hydreigon.pose_mount_hover": {
-      "loop": true,
-      "bones": {
-        "body": {
-          "rotation": [
-            "(q.has_rider ? 0 : -math.clamp(math.atan2(q.vertical_speed, q.ground_speed), -45, 45))",
+            "math.cos(q.modified_distance_moved * 38.1704 + 180) * q.modified_move_speed * 80.2141",
             "0",
             "0"
           ]
         },
-        "head_ai": {
+        "leg_left": {
           "rotation": [
-            "1 * math.clamp(q.target_x_rotation, -45, 70)",
-            "1 * math.clamp(q.target_y_rotation, -45, 45)",
-            "0"
-          ]
-        },
-        "hydreigon": {
-          "position": [
-            "0",
-            "(q.has_rider ? -16.12 : 0)",
-            "(q.has_rider ? 6.44 : 0)"
-          ]
-        }
-      }
-    },
-    "animation.0635_hydreigon.pose_hover": {
-      "loop": true,
-      "bones": {
-        "body": {
-          "rotation": [
-            "(q.has_rider ? 0 : -math.clamp(math.atan2(q.vertical_speed, q.ground_speed), -45, 45))",
+            "math.cos(q.modified_distance_moved * 38.1704) * q.modified_move_speed * 80.2141",
             "0",
             "0"
           ]
         },
-        "head_ai": {
+        "arm_right": {
           "rotation": [
-            "1 * math.clamp(q.target_x_rotation, -45, 70)",
-            "1 * math.clamp(q.target_y_rotation, -45, 45)",
-            "0"
-          ]
-        }
-      }
-    },
-    "animation.0635_hydreigon.pose_battle_flying": {
-      "loop": true,
-      "bones": {
-        "head_ai": {
-          "rotation": [
-            "1 * math.clamp(q.target_x_rotation, -45, 70)",
-            "1 * math.clamp(q.target_y_rotation, -45, 45)",
-            "0"
-          ]
-        }
-      }
-    },
-    "animation.0635_hydreigon.pose_fly": {
-      "loop": true,
-      "bones": {
-        "body": {
-          "rotation": [
-            "(q.has_rider ? 0 : -math.clamp(math.atan2(q.vertical_speed, q.ground_speed), -45, 45))",
             "0",
-            "0"
+            "math.cos(q.modified_distance_moved * 38.1704) * q.modified_move_speed * 57.2958 + math.sin((q.life_time * 20) * 3.8388) * 2.8648",
+            "(math.cos((q.life_time * 20) * 5.1566) * 2.8648 + 2.8648)"
           ]
         },
-        "head_ai": {
+        "arm_left": {
           "rotation": [
-            "1 * math.clamp(q.target_x_rotation, -45, 70)",
-            "1 * math.clamp(q.target_y_rotation, -45, 45)",
-            "0"
-          ]
-        },
-        "hydreigon": {
-          "position": [
             "0",
-            "(q.has_rider ? -13.92 : 0)",
-            "(q.has_rider ? 9.79 : 0)"
-          ]
-        }
-      }
-    },
-    "animation.0635_hydreigon.pose_glide": {
-      "loop": true,
-      "bones": {
-        "body": {
-          "rotation": [
-            "(q.has_rider ? 0 : -math.clamp(math.atan2(q.vertical_speed, q.ground_speed), -45, 45))",
-            "0",
-            "0"
-          ]
-        },
-        "head_ai": {
-          "rotation": [
-            "1 * math.clamp(q.target_x_rotation, -45, 70)",
-            "1 * math.clamp(q.target_y_rotation, -45, 45)",
-            "0"
-          ]
-        },
-        "hydreigon": {
-          "position": [
-            "0",
-            "(q.has_rider ? -6.94 : 0)",
-            "(q.has_rider ? 12.52 : 0)"
+            "math.cos(q.modified_distance_moved * 38.1704) * q.modified_move_speed * 57.2958 - math.sin((q.life_time * 20) * 3.8388) * 2.8648",
+            "-(math.cos((q.life_time * 20) * 5.1566) * 2.8648 + 2.8648)"
           ]
         }
       }

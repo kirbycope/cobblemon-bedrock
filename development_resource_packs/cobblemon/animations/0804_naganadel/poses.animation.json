@@ -1,6 +1,18 @@
 {
  "format_version": "1.8.0",
  "animations": {
+  "animation.0804_naganadel.pose_battle_standing": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "1 * math.clamp(q.target_x_rotation, -45, 70)",
+      "1 * math.clamp(q.target_y_rotation, -45, 45)",
+      "0"
+     ]
+    }
+   }
+  },
   "animation.0804_naganadel.pose_standing": {
    "loop": true,
    "bones": {
@@ -10,31 +22,10 @@
       "1 * math.clamp(q.target_y_rotation, -45, 45)",
       "0"
      ]
-    },
-    "wing_left": {
-     "rotation": [
-      "0",
-      "(math.sin((q.life_time - 0) * 400.0000) * 0.40000 + -0.17453) * 57.2958",
-      "0"
-     ]
-    },
-    "wing_right": {
-     "rotation": [
-      "0",
-      "-(math.sin((q.life_time - 0) * 400.0000) * 0.40000 + -0.17453) * 57.2958",
-      "0"
-     ]
-    },
-    "naganadel": {
-     "position": [
-      "0",
-      "-(math.sin((q.life_time - 0) * 400.0000) * -3.00000 + 0.00000)",
-      "0"
-     ]
     }
    }
   },
-  "animation.0804_naganadel.pose_walk": {
+  "animation.0804_naganadel.pose_walking": {
    "loop": true,
    "bones": {
     "head": {
@@ -43,25 +34,28 @@
       "1 * math.clamp(q.target_y_rotation, -45, 45)",
       "0"
      ]
-    },
-    "wing_left": {
+    }
+   }
+  },
+  "animation.0804_naganadel.pose_float": {
+   "loop": true,
+   "bones": {
+    "head": {
      "rotation": [
-      "0",
-      "(math.sin((q.life_time - 0) * 400.0000) * 0.40000 + -0.17453) * 57.2958",
+      "1 * math.clamp(q.target_x_rotation, -45, 70)",
+      "1 * math.clamp(q.target_y_rotation, -45, 45)",
       "0"
      ]
-    },
-    "wing_right": {
+    }
+   }
+  },
+  "animation.0804_naganadel.pose_swim": {
+   "loop": true,
+   "bones": {
+    "head": {
      "rotation": [
-      "0",
-      "-(math.sin((q.life_time - 0) * 400.0000) * 0.40000 + -0.17453) * 57.2958",
-      "0"
-     ]
-    },
-    "naganadel": {
-     "position": [
-      "0",
-      "-(math.sin((q.life_time - 0) * 400.0000) * -3.00000 + 0.00000)",
+      "1 * math.clamp(q.target_x_rotation, -45, 70)",
+      "1 * math.clamp(q.target_y_rotation, -45, 45)",
       "0"
      ]
     }

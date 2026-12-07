@@ -1,0 +1,1503 @@
+{
+  "pools": [
+    {
+      "rolls": {
+        "min": 2,
+        "max": 4
+      },
+      "entries": [
+        {
+          "type": "item",
+          "name": "minecraft:diamond",
+          "functions": [
+            {
+              "function": "set_count",
+              "count": {
+                "min": 1,
+                "max": 3
+              }
+            }
+          ],
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "minecraft:iron_ingot",
+          "functions": [
+            {
+              "function": "set_count",
+              "count": {
+                "min": 1,
+                "max": 5
+              }
+            }
+          ],
+          "weight": 15
+        },
+        {
+          "type": "item",
+          "name": "minecraft:gold_ingot",
+          "functions": [
+            {
+              "function": "set_count",
+              "count": {
+                "min": 2,
+                "max": 7
+              }
+            }
+          ],
+          "weight": 15
+        },
+        {
+          "type": "item",
+          "name": "minecraft:emerald",
+          "functions": [
+            {
+              "function": "set_count",
+              "count": {
+                "min": 1,
+                "max": 3
+              }
+            }
+          ],
+          "weight": 15
+        },
+        {
+          "type": "item",
+          "name": "minecraft:bone",
+          "functions": [
+            {
+              "function": "set_count",
+              "count": {
+                "min": 4,
+                "max": 6
+              }
+            }
+          ],
+          "weight": 25
+        },
+        {
+          "type": "item",
+          "name": "minecraft:spider_eye",
+          "functions": [
+            {
+              "function": "set_count",
+              "count": {
+                "min": 1,
+                "max": 3
+              }
+            }
+          ],
+          "weight": 25
+        },
+        {
+          "type": "item",
+          "name": "minecraft:rotten_flesh",
+          "functions": [
+            {
+              "function": "set_count",
+              "count": {
+                "min": 3,
+                "max": 7
+              }
+            }
+          ],
+          "weight": 25
+        },
+        {
+          "type": "item",
+          "name": "minecraft:leather",
+          "functions": [
+            {
+              "function": "set_count",
+              "count": {
+                "min": 1,
+                "max": 5
+              },
+              "add": false
+            }
+          ],
+          "weight": 20
+        },
+        {
+          "type": "item",
+          "name": "minecraft:horsearmoriron",
+          "weight": 15
+        },
+        {
+          "type": "item",
+          "name": "minecraft:copper_horse_armor",
+          "weight": 15
+        },
+        {
+          "type": "item",
+          "name": "minecraft:horsearmorgold",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "minecraft:horsearmordiamond",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "minecraft:book",
+          "weight": 20,
+          "functions": [
+            {
+              "function": "enchant_randomly"
+            }
+          ]
+        },
+        {
+          "type": "item",
+          "name": "minecraft:golden_apple",
+          "weight": 20
+        },
+        {
+          "type": "item",
+          "name": "minecraft:appleEnchanted",
+          "weight": 2
+        },
+        {
+          "type": "empty",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "rolls": 4,
+      "entries": [
+        {
+          "type": "item",
+          "name": "minecraft:bone",
+          "weight": 10,
+          "functions": [
+            {
+              "function": "set_count",
+              "count": {
+                "min": 1,
+                "max": 8
+              }
+            }
+          ]
+        },
+        {
+          "type": "item",
+          "name": "minecraft:gunpowder",
+          "weight": 10,
+          "functions": [
+            {
+              "function": "set_count",
+              "count": {
+                "min": 1,
+                "max": 8
+              }
+            }
+          ]
+        },
+        {
+          "type": "item",
+          "name": "minecraft:rotten_flesh",
+          "weight": 10,
+          "functions": [
+            {
+              "function": "set_count",
+              "count": {
+                "min": 1,
+                "max": 8
+              }
+            }
+          ]
+        },
+        {
+          "type": "item",
+          "name": "minecraft:string",
+          "weight": 10,
+          "functions": [
+            {
+              "function": "set_count",
+              "count": {
+                "min": 1,
+                "max": 8
+              }
+            }
+          ]
+        },
+        {
+          "type": "item",
+          "name": "minecraft:sand",
+          "weight": 10,
+          "functions": [
+            {
+              "function": "set_count",
+              "count": {
+                "min": 1,
+                "max": 8
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "empty",
+          "weight": 6
+        },
+        {
+          "type": "item",
+          "name": "minecraft:dune_armor_trim_smithing_template",
+          "weight": 1,
+          "functions": [
+            {
+              "function": "set_count",
+              "count": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "rolls": {
+        "min": 1,
+        "max": 2
+      },
+      "entries": [
+        {
+          "type": "item",
+          "name": "simpletms:tr_bulldoze",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_dig",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_drillrun",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_earthquake",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_fissure",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_headlongrush",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_highhorsepower",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_magnitude",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_sandtomb",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_stompingtantrum",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_earthpower",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_mudbomb",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_mudshot",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_mudslap",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_scorchingsands",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_mudsport",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_rototiller",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_sandattack",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_spikes",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_blazekick",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_firefang",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_firelash",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_firepunch",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_flamecharge",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_flamewheel",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_flareblitz",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_heatcrash",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_ragingfury",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_sacredfire",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_temperflare",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_blastburn",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_burningjealousy",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_burnup",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_ember",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_eruption",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_fireblast",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_firepledge",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_firespin",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_flameburst",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_flamethrower",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_heatwave",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_incinerate",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_inferno",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_lavaplume",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_mysticalfire",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_overheat",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_sunnyday",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_willowisp",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_nuzzle",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_spark",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_supercellslam",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_thunderfang",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_thunderpunch",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_wildcharge",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_zingzap",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_chargebeam",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_discharge",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_electroball",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_electroweb",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_paraboliccharge",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_risingvoltage",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_shockwave",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_thunder",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_thunderbolt",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_thundershock",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_voltswitch",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_zapcannon",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_charge",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_eerieimpulse",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_electricterrain",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_electrify",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_iondeluge",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_magneticflux",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_magnetrise",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tr_thunderwave",
+          "weight": 10
+        }
+      ],
+      "conditions": [
+        {
+          "condition": "random_chance",
+          "chance": 0.35
+        }
+      ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "item",
+          "name": "simpletms:tm_bulldoze",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_dig",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_drillrun",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_earthquake",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_fissure",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_headlongrush",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_highhorsepower",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_magnitude",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_sandtomb",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_stompingtantrum",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_earthpower",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_mudbomb",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_mudshot",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_mudslap",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_scorchingsands",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_mudsport",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_rototiller",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_sandattack",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_spikes",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_blazekick",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_firefang",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_firelash",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_firepunch",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_flamecharge",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_flamewheel",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_flareblitz",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_heatcrash",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_ragingfury",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_sacredfire",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_temperflare",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_blastburn",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_burningjealousy",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_burnup",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_ember",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_eruption",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_fireblast",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_firepledge",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_firespin",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_flameburst",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_flamethrower",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_heatwave",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_incinerate",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_inferno",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_lavaplume",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_mysticalfire",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_overheat",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_sunnyday",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_willowisp",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_nuzzle",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_spark",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_supercellslam",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_thunderfang",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_thunderpunch",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_wildcharge",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_zingzap",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_chargebeam",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_discharge",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_electroball",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_electroweb",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_paraboliccharge",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_risingvoltage",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_shockwave",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_thunder",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_thunderbolt",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_thundershock",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_voltswitch",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_zapcannon",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_charge",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_eerieimpulse",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_electricterrain",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_electrify",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_iondeluge",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_magneticflux",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_magnetrise",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "simpletms:tm_thunderwave",
+          "weight": 10
+        }
+      ],
+      "conditions": [
+        {
+          "condition": "random_chance",
+          "chance": 0.08
+        }
+      ]
+    },
+    {
+      "rolls": 1,
+      "conditions": [
+        {
+          "condition": "random_chance",
+          "chance": 0.07
+        }
+      ],
+      "entries": [
+        {
+          "type": "item",
+          "name": "mythsandlegends:adamant_orb",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:aurora_ticket",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:azure_flute",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:blue_orb",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:bonus_disk",
+          "weight": 10
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:clear_bell",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:dna_splicer",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:eon_ticket",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:griseous_orb",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:gs_ball",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:jade_orb",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:liberty_pass",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:lustrous_orb",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:member_card",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:oaks_letter",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:old_sea_map",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:red_orb",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:rusted_shield",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:rusted_sword",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:tidal_bell",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:dr_fujis_diary",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:rainbow_wing",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:silver_wing",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:violet_book",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:scarlet_book",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:cocoon_of_destruction",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:sapling_of_life",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:mystery_box",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:reveal_glass",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:dark_stone",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:light_stone",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:teal_mask",
+          "weight": 30
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:sun_flute",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:moon_flute",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:lunar_feather",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:magma_stone",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:diancies_crown",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:fini_totem",
+          "weight": 30
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:genesect_drive",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:grassland_blade",
+          "weight": 30
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:hoopa_ring",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:ironwill_sword",
+          "weight": 30
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:koko_totem",
+          "weight": 30
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:lele_totem",
+          "weight": 30
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:lillies_bag",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:meloetta_headset",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:necro_prism",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:prison_bottle",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:sacred_sword",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:steam_valve",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:type_null_mask",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:antique_pokeball",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:eternatus_core",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:kubfus_band",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:marshadow_hood",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:plasma_tablet",
+          "weight": 30
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:prismatic_shell",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:reins_of_unity",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:scaly_tablet",
+          "weight": 30
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:scroll_of_water",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:soul_heart",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:zarudes_cape",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:zeraoras_thunderclaw",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:ancient_tablet",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:mythical_pecha_berry",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:scroll_of_darkness",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:azelf_fang",
+          "weight": 30
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:mesprit_plume",
+          "weight": 30
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:stone_tablet",
+          "weight": 30
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:uxie_claw",
+          "weight": 30
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:ice_tablet",
+          "weight": 30
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:steel_tablet",
+          "weight": 30
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:bulu_totem",
+          "weight": 30
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:cavern_shield",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:iceroot_carrot",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:shaderoot_carrot",
+          "weight": 5
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:binding_mochi",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:cornerstone_mask",
+          "weight": 30
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:hearthflame_mask",
+          "weight": 30
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:wellspring_mask",
+          "weight": 30
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:sword_of_ruin",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:tablet_of_ruin",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:goblet_of_ruin",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:beads_of_ruin",
+          "weight": 1
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:zygarde_cell",
+          "weight": 30,
+          "functions": [
+            {
+              "function": "set_count",
+              "count": {
+                "min": 1,
+                "max": 16
+              }
+            }
+          ]
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:zygarde_core",
+          "weight": 5,
+          "functions": [
+            {
+              "function": "set_count",
+              "count": {
+                "min": 1,
+                "max": 3
+              }
+            }
+          ]
+        },
+        {
+          "type": "item",
+          "name": "mythsandlegends:zygarde_cube",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

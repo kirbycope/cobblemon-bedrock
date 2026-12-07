@@ -2378,6 +2378,94 @@
                     "min_dist_from_target": 2.5,
                     "priority": 9
                 }
+            },
+            "tmcraft:movetutor": {
+                "minecraft:behavior.trade_interest": {
+                    "carried_item_switch_time": 2,
+                    "cooldown": 2,
+                    "interest_time": 45,
+                    "within_radius": 6,
+                    "priority": 5,
+                    "remove_item_time": 1
+                },
+                "minecraft:dweller": {
+                    "can_find_poi": true,
+                    "dwelling_type": "village",
+                    "can_migrate": true,
+                    "dweller_role": "inhabitant",
+                    "first_founding_reward": 5,
+                    "update_interval_base": 60,
+                    "update_interval_variant": 40
+                },
+                "minecraft:economy_trade_table": {
+                    "cured_discount": [
+                        -25,
+                        -20
+                    ],
+                    "display_name": "entity.villager.tmcraft.movetutor",
+                    "max_cured_discount": [
+                        -25,
+                        -20
+                    ],
+                    "new_screen": true,
+                    "persist_trades": true,
+                    "table": "trading/economy_trades/tmcraft_movetutor_trades.json"
+                },
+                "minecraft:type_family": {
+                    "family": [
+                        "villager",
+                        "peasant",
+                        "tmcraft_movetutor",
+                        "mob"
+                    ]
+                },
+                "minecraft:variant": {
+                    "value": 15
+                }
+            },
+            "tmcraft:pokemonbreeder": {
+                "minecraft:behavior.trade_interest": {
+                    "carried_item_switch_time": 2,
+                    "cooldown": 2,
+                    "interest_time": 45,
+                    "within_radius": 6,
+                    "priority": 5,
+                    "remove_item_time": 1
+                },
+                "minecraft:dweller": {
+                    "can_find_poi": true,
+                    "dwelling_type": "village",
+                    "can_migrate": true,
+                    "dweller_role": "inhabitant",
+                    "first_founding_reward": 5,
+                    "update_interval_base": 60,
+                    "update_interval_variant": 40
+                },
+                "minecraft:economy_trade_table": {
+                    "cured_discount": [
+                        -25,
+                        -20
+                    ],
+                    "display_name": "entity.villager.tmcraft.pokemonbreeder",
+                    "max_cured_discount": [
+                        -25,
+                        -20
+                    ],
+                    "new_screen": true,
+                    "persist_trades": true,
+                    "table": "trading/economy_trades/tmcraft_pokemonbreeder_trades.json"
+                },
+                "minecraft:type_family": {
+                    "family": [
+                        "villager",
+                        "peasant",
+                        "tmcraft_pokemonbreeder",
+                        "mob"
+                    ]
+                },
+                "minecraft:variant": {
+                    "value": 16
+                }
             }
         },
         "events": {
@@ -2462,7 +2550,9 @@
                         "baby",
                         "child_schedule",
                         "job_specific_goals",
-                        "trade_components"
+                        "trade_components",
+                        "tmcraft:movetutor",
+                        "tmcraft:pokemonbreeder"
                     ]
                 }
             },
@@ -2488,7 +2578,9 @@
                         "baby",
                         "child_schedule",
                         "job_specific_goals",
-                        "trade_components"
+                        "trade_components",
+                        "tmcraft:movetutor",
+                        "tmcraft:pokemonbreeder"
                     ]
                 }
             },
@@ -2564,7 +2656,9 @@
                         "baby",
                         "child_schedule",
                         "job_specific_goals",
-                        "trade_components"
+                        "trade_components",
+                        "tmcraft:movetutor",
+                        "tmcraft:pokemonbreeder"
                     ]
                 }
             },
@@ -2583,7 +2677,9 @@
                         "baby",
                         "child_schedule",
                         "job_specific_goals",
-                        "trade_components"
+                        "trade_components",
+                        "tmcraft:movetutor",
+                        "tmcraft:pokemonbreeder"
                     ]
                 }
             },
@@ -2602,7 +2698,9 @@
                         "baby",
                         "child_schedule",
                         "job_specific_goals",
-                        "trade_components"
+                        "trade_components",
+                        "tmcraft:movetutor",
+                        "tmcraft:pokemonbreeder"
                     ]
                 }
             },
@@ -2621,7 +2719,9 @@
                         "baby",
                         "child_schedule",
                         "job_specific_goals",
-                        "trade_components"
+                        "trade_components",
+                        "tmcraft:movetutor",
+                        "tmcraft:pokemonbreeder"
                     ]
                 }
             },
@@ -2640,7 +2740,9 @@
                         "baby",
                         "child_schedule",
                         "job_specific_goals",
-                        "trade_components"
+                        "trade_components",
+                        "tmcraft:movetutor",
+                        "tmcraft:pokemonbreeder"
                     ]
                 }
             },
@@ -2659,7 +2761,9 @@
                         "baby",
                         "child_schedule",
                         "job_specific_goals",
-                        "trade_components"
+                        "trade_components",
+                        "tmcraft:movetutor",
+                        "tmcraft:pokemonbreeder"
                     ]
                 }
             },
@@ -2678,7 +2782,9 @@
                         "baby",
                         "child_schedule",
                         "job_specific_goals",
-                        "trade_components"
+                        "trade_components",
+                        "tmcraft:movetutor",
+                        "tmcraft:pokemonbreeder"
                     ]
                 }
             },
@@ -2697,7 +2803,9 @@
                         "baby",
                         "child_schedule",
                         "job_specific_goals",
-                        "trade_components"
+                        "trade_components",
+                        "tmcraft:movetutor",
+                        "tmcraft:pokemonbreeder"
                     ]
                 }
             },
@@ -3266,7 +3374,9 @@
                         "baby",
                         "child_schedule",
                         "job_specific_goals",
-                        "trade_components"
+                        "trade_components",
+                        "tmcraft:movetutor",
+                        "tmcraft:pokemonbreeder"
                     ]
                 }
             },
@@ -3302,7 +3412,9 @@
                         "baby",
                         "child_schedule",
                         "job_specific_goals",
-                        "trade_components"
+                        "trade_components",
+                        "tmcraft:movetutor",
+                        "tmcraft:pokemonbreeder"
                     ]
                 }
             },
@@ -3569,7 +3681,9 @@
                         "baby",
                         "child_schedule",
                         "job_specific_goals",
-                        "trade_components"
+                        "trade_components",
+                        "tmcraft:movetutor",
+                        "tmcraft:pokemonbreeder"
                     ]
                 }
             },
@@ -3588,7 +3702,9 @@
                         "baby",
                         "child_schedule",
                         "job_specific_goals",
-                        "trade_components"
+                        "trade_components",
+                        "tmcraft:movetutor",
+                        "tmcraft:pokemonbreeder"
                     ]
                 }
             },
@@ -4439,6 +4555,46 @@
                         "weight": 20
                     }
                 ]
+            },
+            "tmcraft:become_movetutor": {
+                "add": {
+                    "component_groups": [
+                        "tmcraft:movetutor",
+                        "adult",
+                        "make_and_receive_love",
+                        "behavior_non_peasant",
+                        "librarian_schedule"
+                    ]
+                },
+                "remove": {
+                    "component_groups": [
+                        "baby",
+                        "child_schedule",
+                        "job_specific_goals",
+                        "trade_components",
+                        "unskilled"
+                    ]
+                }
+            },
+            "tmcraft:become_pokemonbreeder": {
+                "add": {
+                    "component_groups": [
+                        "tmcraft:pokemonbreeder",
+                        "adult",
+                        "make_and_receive_love",
+                        "behavior_non_peasant",
+                        "librarian_schedule"
+                    ]
+                },
+                "remove": {
+                    "component_groups": [
+                        "baby",
+                        "child_schedule",
+                        "job_specific_goals",
+                        "trade_components",
+                        "unskilled"
+                    ]
+                }
             }
         }
     }
