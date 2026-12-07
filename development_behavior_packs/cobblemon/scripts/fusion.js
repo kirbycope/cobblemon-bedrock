@@ -68,6 +68,10 @@ function formChange(player, e, form) {
     };
 }
 
+// Myths and Legends' form changes (myths_and_legends.js): a form (or the standard one, null) at once, false when the
+// species has no look for it
+export function setForm(player, e, form) { const change = formChange(player, e, form); if (!change) return false; change(); return true; }
+
 // --- effects -----------------------------------------------------------------------------------------------------------
 const later = (seconds, fn) => { if (seconds > 0) system.runTimeout(fn, Math.round(seconds * 20)); else fn(); };
 function cry(e) { try { const c = D.POKEMON[e.typeId]?.cry; if (c && e.isValid) e.dimension.playSound(c, e.location); } catch (err) { } }

@@ -12126,6 +12126,267 @@ def create_cobbleloots():
     print(f"Cobbleloots: {len(kinds)} loot balls, {len(textures)} textures, {len(creative)} creative balls, {len(CL_VALUABLES)} valuables.")
 
 
+# Myths and Legends by D0ctorLeon (Leon Rudolph; https://modrinth.com/mod/cobblemon-myths-and-legends-sidemod), ported
+# with the author's permission: key items that summon legendary and mythical Pokemon, natural spawns that need them in
+# the player's inventory (and some a party), the force spawn a key item gives when used, its cooldowns, the player's
+# own legendary spawning switch, spawn broadcasts, the items' form changes (held, interaction and fusion), the Zygarde
+# Cube and its cells and cores, and the key items in chests. Its licence is custom (MYTHS_AND_LEGENDS_LICENSE.txt) and
+# its source is private, so the jar is read from the git-ignored java_mythsandlegends/, unpacked into res/;
+# scripts/myths_and_legends.js carries its behaviour.
+MAL_FOLDER = f"{pwd}/java_mythsandlegends"
+MAL_JAR = f"{MAL_FOLDER}/MythsAndLegends-mc1.21.1-fabric-2.0.0.jar"
+MAL_RES = f"{MAL_FOLDER}/res"
+MAL_DATA = f"{MAL_RES}/data/mythsandlegends"
+MAL_ASSETS = f"{MAL_RES}/assets/mythsandlegends"
+MAL_LICENCE_URL = "https://gist.githubusercontent.com/D0ctorLeon/5a89ace5690b8c3b398b5b692e9b5e02/raw"
+# Items.KEY_ITEM_NAMES, in the mod's order, then the Zygarde items
+MAL_KEY_ITEMS = ["adamant_orb", "aurora_ticket", "azure_flute", "blue_orb", "bonus_disk", "clear_bell", "dna_splicer", "eon_ticket",
+                 "griseous_orb", "gs_ball", "jade_orb", "liberty_pass", "lustrous_orb", "member_card", "oaks_letter", "old_sea_map",
+                 "red_orb", "rusted_shield", "rusted_sword", "tidal_bell", "dr_fujis_diary", "rainbow_wing", "silver_wing", "violet_book",
+                 "scarlet_book", "cocoon_of_destruction", "sapling_of_life", "mystery_box", "reveal_glass", "dark_stone", "light_stone",
+                 "teal_mask", "sun_flute", "moon_flute", "lunar_feather", "magma_stone", "diancies_crown", "fini_totem", "genesect_drive",
+                 "grassland_blade", "hoopa_ring", "ironwill_sword", "koko_totem", "lele_totem", "lillies_bag", "meloetta_headset",
+                 "necro_prism", "prison_bottle", "sacred_sword", "steam_valve", "type_null_mask", "antique_pokeball", "eternatus_core",
+                 "kubfus_band", "marshadow_hood", "plasma_tablet", "prismatic_shell", "reins_of_unity", "scaly_tablet", "scroll_of_water",
+                 "soul_heart", "zarudes_cape", "zeraoras_thunderclaw", "ancient_tablet", "mythical_pecha_berry", "scroll_of_darkness",
+                 "azelf_fang", "mesprit_plume", "stone_tablet", "uxie_claw", "ice_tablet", "steel_tablet", "bulu_totem", "cavern_shield",
+                 "iceroot_carrot", "shaderoot_carrot", "binding_mochi", "cornerstone_mask", "hearthflame_mask", "wellspring_mask",
+                 "sword_of_ruin", "tablet_of_ruin", "goblet_of_ruin", "beads_of_ruin"]
+MAL_ITEMS = MAL_KEY_ITEMS + ["zygarde_cell", "zygarde_core", "zygarde_cube"]
+# RequirementJson's historical fields: <stone>_requirement items and <species>_in_team_requirement party members
+MAL_OLD_ITEMS = ["fire_stone", "ice_stone", "thunder_stone", "water_stone", "dragon_scale", "electirizer", "magmarizer", "metal_coat",
+                 "protector", "leaf_stone", "moon_stone", "sun_stone", "shiny_stone", "dusk_stone", "dawn_stone", "never_melt_ice"]
+MAL_OLD_PARTY = ["arceus", "articuno", "darkrai", "deoxys", "dialga", "entei", "giratina", "groudon", "hooh", "kyogre", "kyurem", "latias",
+                 "latios", "lugia", "mew", "moltres", "palkia", "raikou", "rayquaza", "suicune", "zamazenta", "zapdos"]
+# LootTableModifier's Java tables as Bedrock names them, where they differ. Left out: the hero of the village gifts
+# and the fisher's village chest, which Bedrock does not have as loot tables, Cobblemon's gilded chests, which Java
+# names by table ids no gilded chest uses (so the mod never fills them), and the archaeology tables, since a brushed
+# block gives only the first item its table rolls (BrushableBlockEntity.unpackLootTable), the vanilla pool's
+MAL_TABLES = {"chests/buried_treasure": "chests/buriedtreasure", "chests/shipwreck_map": "chests/shipwreck",
+              "chests/shipwreck_supply": "chests/shipwrecksupply", "chests/shipwreck_treasure": "chests/shipwrecktreasure",
+              "gameplay/cat_morning_gift": "entities/cat_gift"}
+
+
+def mal_source():
+    """The mod's resources: the jar unpacked into res/ once, and its licence text fetched from the author's gist."""
+    if not os.path.exists(f"{MAL_RES}/fabric.mod.json"):
+        if not os.path.exists(MAL_JAR):
+            raise FileNotFoundError(f"Myths and Legends: put MythsAndLegends-mc1.21.1-fabric-2.0.0.jar from Modrinth in {MAL_FOLDER}")
+        import zipfile
+        with zipfile.ZipFile(MAL_JAR) as jar: jar.extractall(MAL_RES)
+    if not os.path.exists(f"{MAL_FOLDER}/LICENSE_gist.md"):
+        import urllib.request
+        with urllib.request.urlopen(MAL_LICENCE_URL) as page, open(f"{MAL_FOLDER}/LICENSE_gist.md", "wb") as file: file.write(page.read())
+    return MAL_RES
+
+
+def mal_requirements(cond):
+    """RequirementJson.items and party: the items as [id, count, consume flag or None, cost style] (c current, k a key
+    item's old style, x the old custom style) and the party as [species, count]."""
+    items = []
+    def read(entry, field, style):
+        item = entry.get(field) or ""
+        if style != "c" or "amount" in entry: item = item if ":" in item else f"minecraft:{item}"
+        if item.endswith(":none"): return
+        count = int(entry.get("amount", entry.get("count", 1)))
+        consume = entry.get("consume")
+        if style == "c" and "amount" in entry: style = "k"
+        if style == "x" and consume is None: consume = False
+        items.append([item, count, consume, style])
+    if "key_item" in cond:
+        k = str(cond["key_item"]); items.append([k if ":" in k else f"minecraft:{k}", 1, None, "k"])
+    for entry in cond.get("items", []): read(entry, "item", "c")
+    for entry in cond.get("item_requirement", []): read(entry, "id", "x")
+    for entry in cond.get("custom_key_items", []): read(entry, "id", "k")
+    if "custom_secondary_item" in cond: read(cond["custom_secondary_item"], "id", "k")
+    for name in MAL_OLD_ITEMS:
+        if f"{name}_requirement" in cond:
+            items.append([f"cobblemon:{name}", int(str(cond[f"{name}_requirement"]).split(":")[-1]), None, "k"])
+    party = {}
+    for field in ("party", "pokemon_in_party_requirement", "custom_pokemons_in_team"):
+        for entry in cond.get(field, []):
+            species = entry["species"].lower()
+            party[species] = max(party.get(species, 0), int(entry.get("count", 1)))
+    for species in MAL_OLD_PARTY:
+        if str(cond.get(f"{species}_in_team_requirement", "")).split(":")[-1] == "true": party[species] = max(party.get(species, 0), 1)
+    return items, [[s, n] for s, n in party.items()]
+
+
+def mal_spawns():
+    """The mod's spawn pools (spawn_pool_world, which join Cobblemon's world pool) as SPECIAL_SPAWNS entries, for the
+    Pokemon the port has: each with its "items" and "party" requirements, "thunder" for isThundering, "legend" when
+    the Pokemon is legendary or mythical, near and base blocks as the special spawns carry them. Zygarde's, which ask
+    for the Zygarde Cube's charge, are left out with Zygarde. The species each pool names that the port lacks."""
+    presets = {}
+    for path in glob.glob(f"{cobblemonData}/spawn_detail_presets/*.json"):
+        with open(path, encoding="utf-8") as file: presets[os.path.basename(path)[:-len(".json")]] = json.load(file)
+    for path in glob.glob(f"{MAL_DATA}/spawn_detail_presets/*.json"):
+        with open(path, encoding="utf-8") as file: presets[f"mythsandlegends:{os.path.basename(path)[:-len('.json')]}"] = json.load(file)
+    out, missing, events_of = [], set(), {}
+    for path in sorted(glob.glob(f"{MAL_DATA}/spawn_pool_world/**/*.json", recursive=True)):
+        with open(path, encoding="utf-8") as file: pool = json.load(file)
+        if not pool.get("enabled", True): continue
+        for spawn in pool.get("spawns", []):
+            if spawn.get("type", "pokemon") != "pokemon": continue
+            words = spawn.get("pokemon", "").replace("cobblemon:", "", 1).split(" ")
+            pokemon = pokemon_for_species_name(words[0])
+            behavior = pokemon and f"{entitiesBedrock}/{pokemon}.behavior.json"
+            if not pokemon or not os.path.exists(behavior): missing.add(re.sub(r"[^a-z0-9]", "", words[0].lower())); continue
+            cond, anti = merged_spawn_conditions(spawn, {k: v for k, v in presets.items() if k not in SURFACE_PRESETS})
+            if cond.get("zygarde_spawn") or cond.get("consume_charge") or cond.get("required_cells") or cond.get("required_cores"): continue
+            biome = biome_filter_for(cond.get("biomes", ["#cobblemon:is_overworld"]))
+            if not biome: continue
+            low, _, high = str(spawn.get("level", "5-30")).partition("-")
+            entry = {"id": spawn.get("id"), "entity": entity_id(pokemon), "bucket": spawn.get("bucket", "common"), "weight": spawn.get("weight", 1),
+                     "level": [int(low), int(high or low)], "biome": biome, **weight_multipliers(spawn)}
+            not_biome = biome_filter_for(anti.get("biomes", [])) if anti.get("biomes") else None
+            if not_biome: entry["notBiome"] = not_biome
+            for key in ("canSeeSky", "minSkyLight", "maxSkyLight", "timeRange", "moonPhase", "isRaining", "minY", "maxY", "minX", "maxX", "minLight", "maxLight"):
+                if key in cond: entry[key] = cond[key]
+            if "isThundering" in cond: entry["thunder"] = cond["isThundering"]
+            if cond.get("neededNearbyBlocks"):
+                near = bedrock_blocks(cond["neededNearbyBlocks"])
+                if not near: continue
+                entry["near"] = near
+            if cond.get("neededBaseBlocks"):
+                base = bedrock_blocks(cond["neededBaseBlocks"])
+                if not base: continue
+                entry["base"] = base
+            pos = spawn.get("context", spawn.get("spawnablePositionType", "grounded"))
+            if pos != "grounded": entry["pos"] = pos
+            if (drops := entry_drops(spawn.get("drops"))): entry["drops"] = drops
+            if pokemon not in events_of:
+                with open(behavior, encoding="utf-8") as file: events_of[pokemon] = json.load(file)["minecraft:entity"].get("events", {})
+            form = spawn_form(words[1:], events_of[pokemon])
+            if form: entry["event"] = f"cobblemon:spawn_form_{form}"
+            items, party = mal_requirements(cond)
+            if items: entry["items"] = items
+            if party: entry["party"] = party
+            labels = set((species_for(pokemon) or {}).get("labels", []))
+            if labels & {"legendary", "mythical"}: entry["legend"] = True
+            entry["mal"] = True
+            out.append(entry)
+    return out, sorted(missing)
+
+
+def mal_form_aspect(pokemon, form):
+    """A form's name (as the mod names it, any case) as the aspect the port's looks carry: its first aspect, or None for
+    the standard form. False when the species has no such form."""
+    species = species_for(pokemon) or {}
+    if form.lower() in ("normal", "standard", species.get("name", "").lower()): return None
+    for f in species.get("forms", []):
+        if f["name"].lower() == form.lower(): return (f.get("aspects") or [None])[0]
+    return False
+
+
+def mal_transformations():
+    """mal_transformations, for the Pokemon the port has, as {held, interaction, fusion} lists in priority order: each
+    rule's species entity, item, the aspect of its form (None for the standard form), whether the result can be
+    traded, and a fusion's partner entity and species."""
+    rules = {"held": [], "interaction": [], "fusion": []}
+    for path in sorted(glob.glob(f"{MAL_DATA}/mal_transformations/*.json")):
+        with open(path, encoding="utf-8") as file: rule = json.load(file)
+        pokemon = pokemon_for_species_name(rule["pokemon"])
+        if not pokemon or not os.path.exists(f"{entitiesBedrock}/{pokemon}.behavior.json"): continue
+        aspect = mal_form_aspect(pokemon, rule["form"])
+        if aspect is False: print(f"  Myths and Legends: no form {rule['form']} for {rule['pokemon']}"); continue
+        out = {"species": entity_id(pokemon), "name": rule["pokemon"], "item": rule["item"], "form": aspect, "tradable": rule.get("tradable", True),
+               "priority": rule.get("priority", 0)}
+        if rule["type"] == "fusion":
+            partner = pokemon_for_species_name(rule["partner"])
+            if not partner or not os.path.exists(f"{entitiesBedrock}/{partner}.behavior.json"): continue
+            out["partner"] = entity_id(partner); out["partnerName"] = rule["partner"]
+        rules[rule["type"]].append(out)
+    for kind in rules: rules[kind].sort(key=lambda r: r["priority"])
+    return rules
+
+
+def create_myths_and_legends():
+    """The mod's 87 items (KeyItem, the Zygarde Cell, Core and Cube) with their icons and English names; scripts/
+    myths_and_legends_data.js with its spawns, transformations, key items, loot weights and text; the key items in
+    the chests LootTableModifier names; MYTHS_AND_LEGENDS_LICENSE.txt."""
+    print("Creating Myths and Legends...")
+    res = mal_source()
+    with open(f"{MAL_ASSETS}/lang/en_us.json", encoding="utf-8") as file: text = json.load(file)
+    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
+    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
+    fresh(f"{itemsBedrock}/myths_and_legends")
+    langPath = f"{textsBedrock}/en_US.lang"
+    with open(langPath, encoding="utf-8") as file: lang_lines = [l for l in file.read().split("\n") if not l.startswith("item.mythsandlegends:")]
+    for name in MAL_ITEMS:
+        key = f"mythsandlegends_{name}"
+        shutil.copyfile(f"{MAL_ASSETS}/textures/item/{name}.png", f"{texturesItemsBedrock}/{key}.png")
+        itemTextureData["texture_data"][key] = {"textures": [f"textures/items/{key}"]}
+        components = {"minecraft:icon": key, "minecraft:display_name": {"value": f"item.mythsandlegends:{name}.name"},
+                      "minecraft:max_stack_size": 1 if name == "zygarde_cube" else 64,
+                      "minecraft:rarity": "rare" if name == "zygarde_cell" else "epic"}   # Rarity.RARE and EPIC
+        # a key item and the Cube are used in the air (KeyItem.use: the force spawn; the Cube's menu), and Bedrock
+        # reports that only for an item with a use
+        if name != "zygarde_cell" and name != "zygarde_core":
+            components["minecraft:use_modifiers"] = {"use_duration": 0.05, "movement_modifier": 1.0}
+            components["minecraft:use_animation"] = "none"
+            # the force spawn's cooldown on the item (ItemCooldowns), which the script starts by this category
+            if name != "zygarde_cube": components["minecraft:cooldown"] = {"category": key, "duration": 0.05}
+        with open(f"{itemsBedrock}/myths_and_legends/{name}.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                "description": {"identifier": f"mythsandlegends:{name}", "menu_category": {"category": "items"}},
+                "components": components}}, indent=2) + "\n")
+        lang_lines.append(f"item.mythsandlegends:{name}.name={text[f'item.mythsandlegends.{name}']}")
+    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
+    with open(langPath, "w", encoding="utf-8", newline="\n") as file: file.write("\n".join(l for l in lang_lines if l) + "\n")
+    # the chests: one pool a table at its chance, one roll, each item at its rarity's weight (LootTableModifier.
+    # defaultGroup), the cells and cores in their configured counts
+    with open(f"{MAL_DATA}/loot_defaults.json", encoding="utf-8") as file: loot = json.load(file)
+    def weight(item): return 1 if item in loot["ULTRA_RARE_ITEMS"] else 5 if item in loot["RARE_ITEMS"] else 30 if item in loot["COMMON_ITEMS"] else 10
+    counts = {"mythsandlegends:zygarde_cell": (1, 16), "mythsandlegends:zygarde_core": (1, 3)}
+    entries = []
+    for name in MAL_ITEMS:
+        item = f"mythsandlegends:{name}"
+        entry = {"type": "item", "name": item, "weight": weight(item)}
+        if item in counts: entry["functions"] = [{"function": "set_count", "count": {"min": counts[item][0], "max": counts[item][1]}}]
+        entries.append(entry)
+    injected, skipped = 0, []
+    for table, chance in {**loot["common_chest_chances"], **loot["rare_chest_chances"]}.items():
+        ns, path = table.split(":", 1)
+        if ns != "minecraft" or path.startswith("archaeology/") or path.startswith("gameplay/hero_of_the_village/"): skipped.append(table); continue
+        path = MAL_TABLES.get(path, path)
+        target = f"{behaviorPack}/loot_tables/{path}.json"
+        if os.path.exists(target):
+            with open(target, encoding="utf-8") as file: chest = json.load(file)
+        else:
+            try: chest = newest_vanilla_file(f"loot_tables/{path}.json")
+            except FileNotFoundError: skipped.append(table); continue
+        chest["pools"] = [p for p in chest.get("pools", []) if not p.get("entries") or not all(str(e.get("name", "")).startswith("mythsandlegends:") for e in p["entries"])]
+        chest["pools"].append({"rolls": 1, "conditions": [{"condition": "random_chance", "chance": chance}], "entries": entries})
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "w", encoding="utf-8") as file: file.write(json.dumps(chest, indent=2))
+        injected += 1
+    spawns, missing = mal_spawns()
+    rules = mal_transformations()
+    keep = ("commands.mythsandlegends.", "chat.mythsandlegends.", "mythsandlegends.", "force_spawning_disabled", "gui.mythsandlegends.")
+    words = {k: v for k, v in text.items() if k.startswith(keep) and not k.startswith("commands.mythsandlegends.spawn_debug.")}
+    words.update({f"item.{n}": text[f"item.mythsandlegends.{n}"] for n in MAL_ITEMS})
+    words.update({f"desc.{n}": text[f"item.mythsandlegends.{n}.description"] for n in MAL_ITEMS if f"item.mythsandlegends.{n}.description" in text})
+    with open(f"{scriptsBedrock}/myths_and_legends_data.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// generated by port.py from Myths and Legends (D0ctorLeon): its spawns for the Pokemon the port has (MAL_SPAWNS,\n"
+                   "// SPECIAL_SPAWNS' form with their item and party requirements), its form changes (MAL_RULES), its key items and\n"
+                   "// its English text\n")
+        file.write("export const MAL_KEY_ITEMS = " + json.dumps([f"mythsandlegends:{n}" for n in MAL_KEY_ITEMS] + ["mythsandlegends:zygarde_cube"]) + ";\n")
+        file.write("export const MAL_SPAWNS = " + json.dumps(spawns, separators=(",", ":")) + ";\n")
+        file.write("export const MAL_RULES = " + json.dumps(rules, separators=(",", ":")) + ";\n")
+        file.write("export const MAL_TEXT = " + json.dumps(words, ensure_ascii=False, separators=(",", ":")) + ";\n")
+    with open(f"{MAL_FOLDER}/LICENSE_gist.md", encoding="utf-8") as file: licence = file.read()
+    with open(f"{behaviorPack}/MYTHS_AND_LEGENDS_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+        file.write("Myths and Legends, by D0ctorLeon (Leon Rudolph), with contributions from Dawn Felstar, Stardust Hurricane,\n"
+                   "Rubenimun and Jay Grimalkind: https://modrinth.com/mod/cobblemon-myths-and-legends-sidemod\n\n"
+                   "Ported to Bedrock in this pack with the author's permission (December 2026): its item textures, names and\n"
+                   "descriptions, spawn data and loot settings are the mod's own (items/myths_and_legends, scripts/\n"
+                   "myths_and_legends_data.js and the item textures named mythsandlegends_*); scripts/myths_and_legends.js\n"
+                   "re-implements its behaviour. The mod's licence follows.\n\n" + licence)
+    print(f"Myths and Legends: {len(MAL_ITEMS)} items, loot in {injected} tables ({len(skipped)} left out), {len(spawns)} spawns, "
+          f"{sum(len(r) for r in rules.values())} form rules; {len(missing)} species not in the port: {', '.join(missing)}")
+
+
 # Cobblemon Spawn Notification by Timothy Metcalfe (timinc; https://github.com/timinc-cobble/cobblemon-spawn-notification,
 # MIT): chat messages and sounds for the Pokemon worth knowing about (shiny, legendary, mythical, Ultra Beast, paradox,
 # alpha, ultra-rare) as they spawn, are fished up, find a snack, are caught, knocked out, slain, despawn, are revived or
@@ -21418,6 +21679,10 @@ def create_interact_ui():
     icons["follow"] = move.crop((0, 0, move.width, move.height // 2))
     # Mega Showdown's Ultra Burst option (CobbleClientEvents: a Necrozma's wheel)
     icons["ultra"] = Image.open(f"{msdItems}/textures/gui/interact/ultra_burst_wheel.png").convert("RGBA")
+    # Myths and Legends' Fuse / Unfuse and Change Form (CobblemonGuiEventHandler)
+    mal_source()
+    icons["mal_fuse"] = Image.open(f"{MAL_ASSETS}/textures/gui/interact/icon_fuse.png").convert("RGBA")
+    icons["mal_form"] = Image.open(f"{MAL_ASSETS}/textures/gui/interact/icon_change_form.png").convert("RGBA")
     for name, _, (w, h) in WHEEL:
         frames = Image.open(f"{src}/interact_wheel_button_{name}.png").convert("RGBA")
         normal, hover = (frames.crop((0, top, w, top + h)).resize((w * 2, h * 2), Image.NEAREST) for top in (0, h))
@@ -23398,6 +23663,7 @@ def main():
     create_cobblecuisine()   # after the loot injections and create_simpletms, whose village chests it adds to
     create_cobbleloots()   # after create_display_case, whose item entity it scales, and every item its tables name
     create_spawn_notification()
+    create_myths_and_legends()   # after the loot injections and every other chest table it adds to
     create_trainerbattle()   # after every item is written, whose ids its teams and recipes are checked against
     create_repel()   # after every item is written, which its recipes tag
     create_battle_data()

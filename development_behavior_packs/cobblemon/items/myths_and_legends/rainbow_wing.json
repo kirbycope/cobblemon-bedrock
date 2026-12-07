@@ -1,0 +1,28 @@
+{
+  "format_version": "1.21.90",
+  "minecraft:item": {
+    "description": {
+      "identifier": "mythsandlegends:rainbow_wing",
+      "menu_category": {
+        "category": "items"
+      }
+    },
+    "components": {
+      "minecraft:icon": "mythsandlegends_rainbow_wing",
+      "minecraft:display_name": {
+        "value": "item.mythsandlegends:rainbow_wing.name"
+      },
+      "minecraft:max_stack_size": 64,
+      "minecraft:rarity": "epic",
+      "minecraft:use_modifiers": {
+        "use_duration": 0.05,
+        "movement_modifier": 1.0
+      },
+      "minecraft:use_animation": "none",
+      "minecraft:cooldown": {
+        "category": "mythsandlegends_rainbow_wing",
+        "duration": 0.05
+      }
+    }
+  }
+}

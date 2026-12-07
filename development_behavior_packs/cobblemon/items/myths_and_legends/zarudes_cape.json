@@ -1,0 +1,28 @@
+{
+  "format_version": "1.21.90",
+  "minecraft:item": {
+    "description": {
+      "identifier": "mythsandlegends:zarudes_cape",
+      "menu_category": {
+        "category": "items"
+      }
+    },
+    "components": {
+      "minecraft:icon": "mythsandlegends_zarudes_cape",
+      "minecraft:display_name": {
+        "value": "item.mythsandlegends:zarudes_cape.name"
+      },
+      "minecraft:max_stack_size": 64,
+      "minecraft:rarity": "epic",
+      "minecraft:use_modifiers": {
+        "use_duration": 0.05,
+        "movement_modifier": 1.0
+      },
+      "minecraft:use_animation": "none",
+      "minecraft:cooldown": {
+        "category": "mythsandlegends_zarudes_cape",
+        "duration": 0.05
+      }
+    }
+  }
+}

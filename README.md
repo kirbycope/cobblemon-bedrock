@@ -33,7 +33,9 @@ because it includes the Trainer Battle port, which is under that licence. The re
 under its MIT licence (`LICENSE`), and each other ported mod stays under its own licence (Repel's Apache 2.0 among them),
 as its section below says. TMCraft's textures are CC BY-NC-SA 4.0, as Cobblemon's own assets are, so they may not be used
 commercially. CobbleCuisine is MIT on its Modrinth page, while its source repository's own LICENSE.txt says "All
-rights reserved"; the port follows the published licence, and `COBBLECUISINE_LICENSE.txt` says so.
+rights reserved"; the port follows the published licence, and `COBBLECUISINE_LICENSE.txt` says so. Myths and Legends is under its
+author's own licence and is ported with the author's permission; that licence bars any server that takes money in any
+form from using it (`MYTHS_AND_LEGENDS_LICENSE.txt`).
 
 ## Gyms and the Elite Four
 Gym buildings generate in the world, and the Kanto League towers over the End islands. Each has a key trainer from
@@ -1052,6 +1054,56 @@ Chat messages and sounds for the Pokemon worth knowing about, from a port of
 `node tools/battle_test/run.mjs spawn_notification` checks the data port.py writes, the situations a trigger finds, every
 trigger's message, the colours, the sound, who a message goes to, the settings, and the matcher's buckets and labels.
 
+## Myths and Legends
+Key items that call legendary and mythical Pokemon, from a port of
+[Myths and Legends](https://modrinth.com/mod/cobblemon-myths-and-legends-sidemod) 2.0.0 by D0ctorLeon (Leon Rudolph),
+made with the author's permission (`scripts/myths_and_legends.js`, with the mod's spawns, form changes and text in
+`scripts/myths_and_legends_data.js` and its hooks in `scripts/main.js`). Its licence is the author's own and ships as
+`MYTHS_AND_LEGENDS_LICENSE.txt` in the behavior pack: no server that takes money in any form may use it, and its
+item artwork may not be taken out of it.
+
+- **The items.** 84 key items (orbs, tickets, flutes, bells, masks, tablets and the rest) and the Zygarde Cell, Core and
+  Cube, with the mod's own icons and English names, in the Items tab of the creative inventory. They turn up in chests:
+  one roll at the chest's chance (8% in a dungeon chest, 25% in an ancient city), an ultra rare item 1 in the weights,
+  a rare one 5, a common one 30, any other 10, Zygarde Cells 1 to 16 at a time and Cores 1 to 3.
+- **Spawning.** The mod's 60 spawns for the 32 legendary and mythical Pokemon the port has join the world's spawns
+  about each player, in the ultra-rare bucket. Each needs items in that player's inventory or off hand (Articuno a
+  Tidal Bell and three Ice Stones in a cold biome), and some a party (Regigigas one of its spawns the five other Regis).
+  When one comes it takes the items it uses up: by default every item it names that does not say otherwise, so the
+  key item goes too. `item_consumption_mode` changes that: 0 nothing, 2 only on a forced spawn, 3 everything, 4 only
+  the items marked to be used up.
+- **Force spawning.** A key item used in the air without sneaking calls one of the spawns that names it, at the first
+  place within 50 blocks that fits, if the player meets that spawn's other conditions (biome, time, party, the other
+  items); then the item cools down for 20 seconds. Vouchers (several uses before the cooldown) and a cooldown shared by
+  every key item are settings, off by default.
+- **Your own switch.** `/cobblemon:mal legendary false` stops every legendary and mythical spawn about you, the mod's
+  and the natural ones; `/cobblemon:mal legendary` turns it back.
+- **Broadcasts.** Off by default; with `isBroadcastEnabled true`, a legendary, mythical or Ultra Beast spawn is told in
+  chat with its place and level ("A wild Mewtwo has spawned! Location: X=120, Y=64, Z=-38 It's a Legendary Pokémon!
+  Level: 70"), to everyone or only the player it came for.
+- **Form changes.** The Teal, Wellspring, Hearthflame and Cornerstone Masks work on Ogerpon as Mega Showdown's do. With
+  the DNA Splicers, Reins of Unity or Necro Prism in hand, the interaction wheel on Kyurem, Calyrex or Necrozma offers
+  Fuse / Unfuse: the partner (Reshiram or Zekrom, Glastrier or Spectrier, Solgaleo or Lunala) leaves the party into
+  it and it takes the fused form, which cannot be traded; unfusing needs a free party place.
+- **The Zygarde Cube.** Used in the air it shows its charge (95 Cells and 5 Cores, each half of it) and its mode (Off,
+  Collect, Catch), and takes Cells and Cores in or gives them back.
+- **Commands.** `/cobblemon:mal` with `help`, `items`, `party`, `haspokemon <species>`, `legendary [true|false]`, and
+  for operators `forcespawn [key item] [player] [use a voucher] [ignore the cooldown]`, `cooldown check|clear|clearall
+  [item] [player]`, `placeifhas <species> <block> <x> <y> <z> [player]` and `settings`.
+- **Settings.** `/scriptevent cobblemon:mal_config` (or `/cobblemon:mal settings`) shows and sets the mod's options:
+  `item_consumption_mode`, `form_changes`, `enable_force_spawning`, `force_spawning_spawn_pool`,
+  `force_spawn_check_width` and `_height`, `enable_vouchers`, `force_spawn_item_cooldown`, `global_item_cooldown`,
+  `force_spawning_vouchers`, `global_item_vouchers`, `isBroadcastEnabled` and `broadcast.<field>`.
+- **Not the same.** 59 of the Pokemon the mod calls are not in the port yet (Kyogre, Groudon, Dialga, Palkia, Giratina,
+  Zygarde, Meltan, Kubfu and others), so their spawns, orbs, Reveal Glass, Gracidea and Prison Bottle forms, Zygarde's
+  Cube spawns and Meltan's and Kubfu's evolutions wait for them. A script cannot look inside a bundle or a shulker box,
+  so items there do not count. The item descriptions, the spawn debug command, Xaero's waypoints and the settings
+  screen are not ported, and the text is English only. A Pokemon the mod calls by a party requirement is counted by
+  species, whatever its form.
+
+`node tools/battle_test/run.mjs myths_and_legends` checks the data port.py writes, the requirements, the consumption
+modes, the legendary switch, the force spawn's refusals, the cooldowns, the commands, the Cube, the masks and the loot.
+
 ## Trainer Battle
 Trainers to battle, from a port of [Cobblemon Trainer Battle](https://modrinth.com/mod/cobblemon-trainer-battle) 1.11.13 by
 KiwiFlavoredApollo (`scripts/trainerbattle.js`, with its 3,559 trainer presets in `scripts/trainerbattle_data.js`, and its
@@ -1236,6 +1288,8 @@ python tools/check_block_permutations.py            # the total and the heaviest
     - Cobbleloots 2.5.0-alpha.4 by Ripio (ResistorCat), MIT: the Loot Ball entity with its model and opening animation, the Pumpkin and Rainbow textures, the fanfare sound, the Loot Ball and valuable items with their names and lore, the loot tables, the generation, spawning and fishing rules, the creative editing, the commands and the settings, ported in `scripts/cobbleloots.js` from the source in the git-ignored `java_cobbleloots/` (github.com/ResistorCat/cobbleloots). Its MIT licence, with a notice, ships as the behavior pack's `COBBLELOOTS_LICENSE.txt`.
 - https://modrinth.com/mod/cobblemon-spawn-notification
     - Cobblemon Spawn Notification 1.8.4-2.3.0 by timinc (Timothy Metcalfe), MIT: the situations, segments and broadcasts, their English text and the triggers, ported in `scripts/spawn_notification.js` from the source in the git-ignored `java_spawnnotification/` (github.com/timinc-cobble/cobblemon-spawn-notification), with Tim Core's bucket names and `buckets` matcher key. Its MIT licence, with a notice, ships as the behavior pack's `SPAWN_NOTIFICATION_LICENSE.txt`.
+- https://modrinth.com/mod/cobblemon-myths-and-legends-sidemod
+    - Myths and Legends 2.0.0 by D0ctorLeon (Leon Rudolph), with Dawn Felstar, Stardust Hurricane, Rubenimun and Jay Grimalkind, under the author's own licence and ported with the author's permission: the key items, Zygarde Cell, Core and Cube with their icons and names, the spawns, form changes, loot settings and English text, ported in `scripts/myths_and_legends.js` from the jar in the git-ignored `java_mythsandlegends/` (the source is private). The licence, with a notice, ships as the behavior pack's `MYTHS_AND_LEGENDS_LICENSE.txt`.
 - https://pokemondb.net/sprites/
     - [Spawn Egg] Item textures
 - https://learn.microsoft.com/en-us/minecraft/creator/documents/gettingstarted?view=minecraft-bedrock-stable&tabs=Windows10#installing-extensions

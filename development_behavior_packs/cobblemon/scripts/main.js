@@ -62,6 +62,7 @@ import * as tmcraft from "./tmcraft.js";
 import * as cc from "./cobblecuisine.js";
 import * as cl from "./cobbleloots.js";
 import * as sn from "./spawn_notification.js";
+import * as mal from "./myths_and_legends.js";
 import * as trainerbattle from "./trainerbattle.js";
 import * as repel from "./repel.js";
 import { SHOULDER } from "./shoulder.js";
@@ -4361,6 +4362,7 @@ function openWheel(player, target) {
         west: { icon: "ride", tip: "Ride", on: rideable && riding.canMount(player, target), act: () => { if (riding.sizeRefused(player, target)) return; try { target.getComponent("minecraft:rideable").addRider(player); } catch (e) { } } },
         northwest: { icon: "shoulder", tip: "Shoulder", on: canShoulder(target, player), act: () => mountShoulder(target, player) },
         southeast: fusion.wheelOption(player, target),   // Mega Showdown's Ultra Burst, on a Necrozma (fusion.js)
+        southwest: mal.wheelOption(player, target),   // Myths and Legends' Fuse / Unfuse and Change Form, by the item in hand
     };
     // each button's texture is its place, its icon and whether it is offered (the layout adds "_hover")
     const form = new ActionFormData().title("cbm:interact").body("");
@@ -7911,6 +7913,11 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         const said = sn.configure(event.message);
         try { source?.sendMessage?.(said); } catch (err) { }
         console.warn(`[cobblemon] ${said}`);
+    } else if (event.id === "cobblemon:mal_config") {
+        // Myths and Legends' settings: "/scriptevent cobblemon:mal_config [setting[.field] [value] | reset [setting]]"
+        const said = mal.configure(event.message);
+        try { source?.sendMessage?.(said); } catch (err) { }
+        console.warn(`[cobblemon] ${said}`);
     } else if (event.id === "cobblemon:cobbleloots_config") {
         // Cobbleloots' settings: "/scriptevent cobblemon:cobbleloots_config [setting [value] | reset [setting]]"
         const said = cl.configure(event.message);
@@ -11209,13 +11216,14 @@ function placeTest(dim, spot, ground, tags) {
 }
 // the spawns that may come at one spot: the natural ones (WORLD_SPAWNS) and the special ones whose blocks, base or village
 // are there; with spot and position type
-function spawnsAt(dim, where, naturalToo) {
+function spawnsAt(dim, where, naturalToo, extra = []) {
     const { spot, ground, pos } = where;
     let tags = [];
     try { tags = BIOME_TAGS[dim.getBiome(spot).id] ?? []; } catch (e) { return null; }
     const at = { dimension: dim, location: spot, sky: where.sky }, cast = { effects: [], luck: 0, lure: 0 };
     const allowed = (sp) => (sp.pos ?? "grounded") === pos && spawnAllowed(sp, cast, at, tags);
-    const special = SPECIAL_SPAWNS.filter(allowed);
+    // and Myths and Legends' spawns whose items and party the player has (myths_and_legends.js)
+    const special = (extra.length ? SPECIAL_SPAWNS.concat(extra) : SPECIAL_SPAWNS).filter(allowed);
     if (!special.length && !naturalToo) return null;
     const place = placeTest(dim, spot, ground, tags);
     if (!place) return;
@@ -11286,15 +11294,18 @@ function specialSpawn(player) {
     const where = spawnerSpot(dim, { x: Math.floor(player.location.x + Math.cos(angle) * r), y: Math.floor(player.location.y), z: Math.floor(player.location.z + Math.sin(angle) * r) });
     if (!where) return;
     const { spot, ground, pos } = where;
-    const here = spawnsAt(dim, where, false);
+    const here = spawnsAt(dim, where, false, mal.entriesFor(player));
     if (!here) return;
     const { fits, pool, base } = here;
     const { bucket, drawn } = drawSpawn(pool, here) ?? {};
-    if (!fits.includes(drawn) || repel.cancelsSpawn(dim, spot)) return;
+    if (!fits.includes(drawn) || repel.cancelsSpawn(dim, spot) || mal.refuses(player, drawn)) return;
     try {
         const cx = Math.floor(spot.x / 16) * 16, cz = Math.floor(spot.z / 16) * 16;
         if (dim.getEntities({ families: ["pokemon"], location: { x: cx - 16, y: -64, z: cz - 16 }, volume: { x: 48, y: 384, z: 48 } }).length >= POKEMON_PER_AREA) return;
-        pokenav.markSpawn(spawnDrawn(dim, drawn, spot), drawn, player);   // PokeNav's catalogue
+        const spawnedNow = spawnDrawn(dim, drawn, spot);
+        pokenav.markSpawn(spawnedNow, drawn, player);   // PokeNav's catalogue
+        mal.spawned(player, drawn);   // Myths and Legends: the items its spawn consumes
+        system.runTimeout(() => mal.broadcast(spawnedNow, player), 8);
         if (specialLog) console.warn(`[cobblemon] special spawn ${drawn.entity} at ${ground.x} ${ground.y} ${ground.z} (${pos}): ${drawn.near ? "near " + drawn.near.slice(0, 3).join(" ") : ""}${drawn.base ? " on " + base : ""}${drawn.village ? " in a village" : ""}${drawn.structures ? " in " + drawn.structures[0].split("/").pop() : ""} (${bucket}, ${fits.length} of ${pool.length} could come)`);
     } catch (e) { }
 }
@@ -14849,6 +14860,7 @@ function giveHeld(player, target) {
     if (old) giveOrDrop(player, old);
     if (old) fusion.heldTaken(player, target, old);   // an Ultra Necrozma without its Ultranecrozium Z turns back (fusion.js)
     fusion.heldChanged(player, target, old, id);   // and Ogerpon takes its mask's look, or gives it back
+    mal.heldChanged(player, target, old, id);   // Myths and Legends' held item forms
     showHeld(target);
     player.sendMessage(`§a${POKEMON[target.typeId].name} is now holding the ${itemName(id)}.`);
 }
@@ -14863,6 +14875,7 @@ function takeHeld(source) {
     setProp(source, HELD, undefined); giveOrDrop(player, held);
     fusion.heldTaken(player, source, held);   // the same (fusion.js)
     fusion.heldChanged(player, source, held, undefined);
+    mal.heldChanged(player, source, held, undefined);
     player.sendMessage(`§aYou took the ${itemName(held)} from ${POKEMON[source.typeId].name}.`);
 }
 
@@ -15594,6 +15607,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRe
     try { raid.registerRaidCommands(customCommandRegistry, CustomCommandParamType, CommandPermissionLevel.GameDirectors, ok, bad); } catch (e) { console.warn(`[raid dens] commands: ${e}`); }
     try { raid.registerRaidComponents(blockComponentRegistry); } catch (e) { console.warn(`[raid dens] crystal: ${e}`); }
     try { cl.registerCommands(customCommandRegistry, CustomCommandParamType, CommandPermissionLevel.GameDirectors, ok, bad); } catch (e) { console.warn(`[cobbleloots] commands: ${e}`); }
+    try { mal.registerCommands(customCommandRegistry, CustomCommandParamType, ok, bad); } catch (e) { console.warn(`[myths and legends] commands: ${e}`); }
     try { cl.registerComponents(blockComponentRegistry); } catch (e) { console.warn(`[cobbleloots] spot: ${e}`); }
     try { repel.registerRepelComponent(blockComponentRegistry); } catch (e) { console.warn(`[repel] block: ${e}`); }
     registerApricornComponents(blockComponentRegistry);
@@ -15869,6 +15883,8 @@ world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
             if (!entity.isValid || prop(entity, LEVEL) !== undefined || prop(entity, OWNER) !== undefined || entity.getTags().length) return;
             // Cobblemon Repel: a natural spawn near a Repel is cancelled (repel.js)
             if (repel.cancelsSpawn(entity.dimension, entity.location)) { entity.remove(); return; }
+            // Myths and Legends: a legendary or mythical spawn about a player who has turned them off
+            if (mal.refusesWild(entity)) { entity.remove(); return; }
             const cx = Math.floor(entity.location.x / 16) * 16, cz = Math.floor(entity.location.z / 16) * 16;
             const near = entity.dimension.getEntities({ families: ["pokemon"], location: { x: cx - 16, y: -64, z: cz - 16 }, volume: { x: 48, y: 384, z: 48 } });
             if (near.filter((e) => e.id !== entity.id).length >= POKEMON_PER_AREA) { entity.remove(); return; }
@@ -15883,6 +15899,7 @@ world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
                     const player = entity.dimension.getPlayers({ location: entity.location, maxDistance: UNCHAINED_SPAWN_REACH, closest: 1 })[0];
                     if (player) unchainedBoost(player, entityView(entity), "spawn");
                     if (eater?.isValid) cc.onSpawn(eater, ccView(entity));
+                    mal.broadcast(entity, player);   // Myths and Legends' spawn broadcast
                 } catch (e) { }
             }, 2);
         } catch (e) { }
@@ -18949,6 +18966,18 @@ world.afterEvents.entityDie.subscribe(({ deadEntity: e, damageSource }) => {
     else snDespawned(e);
 });
 system.run(() => { try { sn.loadSettings(); } catch (e) { } });
+
+// Myths and Legends (scripts/myths_and_legends.js, with its author's permission): what it reads of the party, the
+// spawner and the forms, its key items and Zygarde Cube used in the air, and its settings
+mal.initMal({ POKEMON, VARIANT_LOOKS, PARTY_SIZE, OWNER, LEVEL, NICK, prop, setProp, variantOf, partyOf, saveParty, slotOf, memberEntity, partySnapshot,
+    addRecord, removeMember, itemName, weatherIn, spawnerSpot, spawnsAt, spawnDrawn, markSpawn: (e, d, p) => pokenav.markSpawn(e, d, p),
+    inBattle: battling, formOf: fusion.formOf, setForm: fusion.setForm, speciesName: (id) => id.slice(id.indexOf("_") + 1).replace(/_/g, "") });
+system.run(() => { try { mal.loadSettings(); } catch (e) { } });
+world.afterEvents.itemUse.subscribe(({ source, itemStack }) => {
+    const id = itemStack?.typeId;
+    if (source?.typeId !== "minecraft:player" || !id?.startsWith("mythsandlegends:")) return;
+    try { mal.useInAir(source, id); } catch (e) { console.warn(`[myths and legends] ${e}`); }
+});
 
 // SimpleTMs (scripts/simpletms.js, MPL-2.0): what it reads of a Pokemon and the party, its items' uses in the air and on
 // a Pokemon, and the knock-outs outside battle (onEntityFainted: a wild Pokemon killed by a player)
