@@ -303,8 +303,8 @@ what it does.
   or to take a type's shards back out. Its tooltip lists what it holds.
 - **Not yet**: Terastallization between players or for trainers' and wild Pokemon, the Tera hat following the head as it
   turns (it is a model of its own, standing where the head is), Mega Showdown's crystal shader (Bedrock has no pack
-  shaders; a tint of the type's colour stands in), Ogerpon, Terapagos, Tera Starstorm and Liko's Pendant (the pack has
-  no model for those species), and Mega Showdown's advancements. `node tools/battle_test/run.mjs tera` checks who may
+  shaders; a tint of the type's colour stands in) and Mega Showdown's advancements. Ogerpon, Terapagos, Tera
+  Starstorm and Liko's Pendant are below. `node tools/battle_test/run.mjs tera` checks who may
   Terastallize, what it does, the shards, drops and what the build makes.
 
 ## Fusions and Ultra Burst
@@ -333,10 +333,33 @@ gives them. They spawn where Legendary Encounters puts them, and can be given wi
   a Ghost Gem, an Ice Gem and lapis lazuli; the N-Lunarizer from iron ingots round a Moon Stone with light blue wool
   and redstone, and the N-Solarizer the same with a Sun Stone and orange wool.
   Solganium Z, Lunalium Z and Ultranecrozium Z now come with the other signature crystals.
-- **Not yet**: Mega Showdown's other Pokemon without a Cobblemon model (Dialga, Palkia, Zacian, Ogerpon, Terapagos and
-  some sixty more), Kyurem's and Ultra Necrozma's own cries, a stored Pokemon coming back when its item burns, and
+- **Not yet**: Mega Showdown's other Pokemon without a Cobblemon model (Dialga, Palkia, Zacian and some sixty more), Kyurem's and Ultra Necrozma's own cries, a stored Pokemon coming back when its item burns, and
   out-of-battle Mega Evolution from the wheel. `node tools/battle_test/run.mjs fusion` checks the items, the forms and
   abilities, the effects' timings, Ultra Burst and what the build makes.
+
+## Ogerpon and Terapagos
+Also from Mega Showdown, with its models for both: Ogerpon in its four masks and their Terastallized looks, and
+Terapagos in its Normal, Terastal and Stellar Forms. Give them with `/givepokemon ogerpon` or `/givepokemon terapagos`.
+
+- **Ogerpon's masks**: the **Wellspring**, **Hearthflame** and **Cornerstone Masks**. Give one to Ogerpon (the Give button
+  on its Summary) and it takes that mask's look, types and ability (Water Absorb, Mold Breaker, Sturdy) and its Tera
+  Type (Water, Fire, Rock); take it and it is Teal again, Grass, with Defiant. Holding its own mask, Ogerpon's moves are
+  1.2 times as strong, Ivy Cudgel takes the mask's type, and nothing knocks the mask off or swaps it away. When it
+  Terastallizes it takes the mask's Embody Aspect look and raises a stat (Teal Speed, Wellspring Sp. Def, Hearthflame
+  Attack, Cornerstone Defense), and again each time it comes back in. The masks come from the creative inventory, as
+  in Mega Showdown.
+- **Terapagos**: its Tera Type is always Stellar. It turns Terastal as it enters battle (Tera Shift, with Mega
+  Showdown's effect); at full HP its Tera Shell makes any damaging move not very effective. Terastallizing turns it
+  Stellar and clears the weather and terrain (Teraform Zero). As Terapagos-Stellar, Tera Starstorm is Stellar-type,
+  hits every foe beside it, is Physical when its Attack is higher, and its Stellar boost is never spent. With a
+  Terapagos in your party the Tera Orb never runs down.
+- **Fixed Tera Types**: Tera Shards do nothing to Ogerpon or Terapagos.
+- **Liko's Pendant**: string round a **Dormant Crystal** (a glowing crystal from the creative inventory, which sits on whichever face it is placed against). Carried for an
+  hour, it counts down in its tooltip, then is used up and a wild Terapagos appears two blocks before you, hovering,
+  with Mega Showdown's effect and sound.
+- **Not yet**: a Dormant Crystal drops itself whatever tool breaks it (Mega Showdown needs a diamond pickaxe).
+  `node tools/battle_test/run.mjs ogerpon_terapagos` checks the masks, the forms, the abilities, the pendant and what
+  the build makes.
 
 ## Fight or Flight
 Wild Pokemon fight back or run, and party Pokemon fight beside their trainer, from a port of

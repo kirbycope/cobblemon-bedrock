@@ -11,8 +11,13 @@
 // Ultra Burst: a Dusk Mane or Dawn Wings Necrozma holding the Ultranecrozium Z, its trainer carrying a Z-Ring, becomes
 // Ultra Necrozma: in battle from a gimmick button, once a battle, until the battle ends; out of battle from its
 // interaction wheel, until the wheel turns it back or its Ultranecrozium Z is taken.
+//
+// Ogerpon and Terapagos: Ogerpon's masks (FormChangeHeldItem) give it their look and Tera Type when held and take them
+// back when taken; Terastallizing, it takes its Embody Aspect look and raises a stat. Terapagos is always Stellar, turns
+// Terastal entering battle (Tera Shift), shrugs off the first hit at full HP (Tera Shell) and turns Stellar when it
+// Terastallizes, clearing the weather and terrain (Teraform Zero). Liko's Pendant, carried for an hour, gives a Terapagos.
 import { system } from "@minecraft/server";
-import { FUSION_ITEMS, FUSION_EFFECTS, ULTRA, FUSION_TEXT } from "./fusion_data.js";
+import { FUSION_ITEMS, FUSION_EFFECTS, ULTRA, FUSION_TEXT, HELD_FORMS, PENDANT } from "./fusion_data.js";
 
 let D;
 export function initFusion(deps) { D = deps; }
@@ -194,15 +199,124 @@ export function ultraBurst(battle, f, other) {
     if (!D.changeForm(battle, f, ULTRA.form, null)) return false;
     f.ability = f.info.ability ?? f.ability;
     battle.ultraUsed = true;
-    (D.realBattle(battle).ultras ??= {})[D.memberKey(f.entity)] = ULTRA.form;
+    keepForm(battle, f);
     D.say(battle, `§e${FUSION_TEXT.ultra.replace("%1$s", f.info.name)}`);
     playEffect(f.entity, "ultra_burst", true, null);
     if (other) D.entryAbility(battle, f, other);
     return true;
 }
-// one that burst earlier in the battle comes back Ultra, quietly
+// the form a Pokemon took for the rest of the battle (Ultra Burst, Embody Aspect, Stellar), which it comes back in
+function keepForm(battle, f) { (D.realBattle(battle).keptForms ??= {})[D.memberKey(f.entity)] = f.form; }
+// one that burst (or Terastallized into another form) earlier in the battle comes back so, quietly
 export function restoreUltra(battle, f) {
-    const form = D?.realBattle(battle).ultras?.[D.memberKey(f?.entity)];
+    const form = D?.realBattle(battle).keptForms?.[D.memberKey(f?.entity)];
     if (!form || f.form === form) return;
     if (D.changeForm(battle, f, form, null)) f.ability = f.info.ability ?? f.ability;
+}
+
+// --- Ogerpon's masks (FormChangeHeldItem) -------------------------------------------------------------------------------
+const OGERPON = "cobblemon:p1017_ogerpon", TERAPAGOS = "cobblemon:p1024_terapagos";
+const heldFormOf = (id, e) => (id && HELD_FORMS[id]?.species === e?.typeId ? HELD_FORMS[id] : null);
+// CobbleEvents.heldItemChange: the item given back reverts its look and Tera Type, then the one given applies its own,
+// at once (the masks name no effect)
+export function heldChanged(player, e, from, to) {
+    if (from === to || !e?.isValid) return;
+    const off = heldFormOf(from, e), on = heldFormOf(to, e);
+    if (!off && !on) return;
+    D.setProp(e, D.TERA_TYPE, on ? on.tera[0] : off.tera[1]);
+    formChange(player, e, on ? on.apply : off.revert)?.();
+}
+// the masks' onTakeItem: nothing takes a mask from Ogerpon (Knock Off, Trick, Thief)
+export const heldFixed = (f) => !!heldFormOf(f?.held, f?.entity);
+// and their onBasePower: Ogerpon holding its own mask hits 1.2 times as hard
+// (f.form is a battle form only; the mask's own look is the Pokemon's variant, read when no battle form is on)
+const lookIn = (f) => f.form ?? (f.entity ? formOf(f.entity) : null) ?? "";
+export const maskBoost = (f) => heldFixed(f) && lookIn(f).includes(HELD_FORMS[f.held].apply);
+// Ivy Cudgel's onPrepareHit: the type of the mask Ogerpon wears, or its own (Grass) with none
+const CUDGEL = { "wellspring-mask": "water", "hearthflame-mask": "fire", "cornerstone-mask": "rock" };
+export const ivyCudgelType = (f) => (f?.entity?.typeId === OGERPON && CUDGEL[lookIn(f).match(/[a-z]+-mask/)?.[0]]) || null;
+// a Tera Type nothing changes (fixTera, the masks' callbacks, TeraShard's refusal): Ogerpon's its mask's, Terapagos's Stellar
+export function fixedTera(e) {
+    if (e?.typeId === TERAPAGOS) return "stellar";
+    if (e?.typeId !== OGERPON) return null;
+    const form = formOf(e) ?? "", mask = Object.values(HELD_FORMS).find((m) => m.species === OGERPON && form.includes(m.apply));
+    return mask ? mask.tera[0] : "grass";
+}
+// TeraHatsLayer and the crystal shader leave Terapagos as it is
+export const teraLookless = (e) => e?.typeId === TERAPAGOS;
+
+// --- in battle ----------------------------------------------------------------------------------------------------------
+const EMBODY = { embodyaspectteal: "spe", embodyaspecthearthflame: "atk", embodyaspectwellspring: "spd", embodyaspectcornerstone: "def" };
+// battle_form ogerpon_embody and terapagos_stellar: the form, its ability, and Mega Showdown's effect for it
+function battleForm(battle, f, form, effect) {
+    if (!D.changeForm(battle, f, form, null)) return false;
+    f.ability = f.info.ability ?? f.ability;
+    keepForm(battle, f);
+    if (effect && f.entity?.isValid) playEffect(f.entity, effect, true, null);
+    return true;
+}
+// Showdown's terastallize: Ogerpon takes its Embody Aspect form (its mask's with embody-aspect) and raises its stat; a
+// Terastal Terapagos turns Stellar; then AfterTerastallization, Teraform Zero
+export function teraForm(battle, f) {
+    const e = f?.entity;
+    if (e?.typeId === OGERPON && !f.transformed) {
+        const mask = lookIn(f).match(/[a-z]+-mask/)?.[0];
+        // a look of two aspects is named by them sorted (port.py's look_combos): cornerstone-mask_embody-aspect
+        if (battleForm(battle, f, mask ? [mask, "embody-aspect"].sort().join("_") : "embody-aspect", "end_rod")) embody(battle, f);
+    } else if (e?.typeId === TERAPAGOS && f.form === "terastal-form" && !f.transformed) {
+        battleForm(battle, f, "stellar-form", "end_rod");
+        if (f.ability === "teraformzero") D.teraformZero(battle, f);
+    }
+}
+// Embody Aspect's onStart: Terastallized Ogerpon raises its stat, entering or Terastallizing
+export function embody(battle, f) {
+    const stat = EMBODY[f?.ability];
+    if (stat && f.tera && f.entity?.typeId === OGERPON) D.boost(battle, f, { [stat]: 1 }, f);
+}
+// Tera Shift (onSwitchIn): Terapagos turns Terastal entering battle, with Mega Showdown's terapagos_effect
+export function teraShift(battle, f) {
+    if (f?.ability !== "terashift" || f.entity?.typeId !== TERAPAGOS || f.transformed || f.form === "terastal-form") return false;
+    D.say(battle, `§7${FUSION_TEXT.ability_generic.replace("%1$s", f.info.name).replace("%2$s", "Tera Shift")}`);
+    return battleForm(battle, f, "terastal-form", "terapagos_effect");
+}
+// Tera Shell (onEffectiveness): at full HP, a damaging move that can hit it is not very effective, once worked out for the
+// whole move (Mold Breaker passes through it, the ability being breakable)
+export function teraShell(battle, d, move, ability, eff) {
+    if (ability !== "terashell" || d?.form !== "terastal-form" || eff === 0 || move.category === "Status" || move.id === "struggle" || d.hp < d.stats.hp) return eff;
+    d.gleam = `§7${FUSION_TEXT.terashell.replace("%1$s", d.info.name)}`;   // said after the move's own line (shellGleam)
+    return 0.5;
+}
+// Tera Shell's -activate line, which Showdown sends after the move's: said once the move's first line is out
+export function shellGleam(battle, d) { if (d?.gleam) { D.say(battle, d.gleam); d.gleam = null; } }
+// Tera Starstorm (onModifyType, onModifyMove): Stellar-type from Terapagos-Stellar, Physical when Terastallized with the
+// higher Attack, and striking every foe beside it
+export function starstorm(a, move) {
+    if (move?.id !== "terastarstorm" || a?.form !== "stellar-form") return null;
+    const st = (k) => a.stats[k] * D.stage(a.stages[k] ?? 0);
+    return { type: "stellar", category: a.tera && st("atk") > st("spa") ? "Physical" : move.category, target: "allAdjacentFoes" };
+}
+
+// --- Liko's Pendant (LikosPendant.inventoryTick) -----------------------------------------------------------------------
+// each second a pendant in a player's inventory counts down (its time left as its lore); at nought it is used up and a
+// wild Terapagos, Stellar and shiny at the shiny rate, appears two blocks before the player, hovering with no AI for a
+// while, with the pendant_effect particle and terapagos_spawn sound
+export function pendantTick(player, slot, stack) {
+    if (!PENDANT || stack?.typeId !== PENDANT.item) return null;
+    const left = Math.max(0, (stack.getDynamicProperty("mega_showdown:pendant_ticks") ?? PENDANT.ticks) - 20);
+    if (left > 0) {
+        stack.setDynamicProperty("mega_showdown:pendant_ticks", left);
+        const m = Math.floor(left / 1200), sec = String(Math.floor((left % 1200) / 20)).padStart(2, "0");
+        stack.setLore([`§f${m > 0 ? `${m}:${sec}` : sec}`]);
+        return stack;
+    }
+    const yaw = (player.getRotation().y * Math.PI) / 180, at = { x: player.location.x - Math.sin(yaw) * 2, y: player.location.y, z: player.location.z + Math.cos(yaw) * 2 };
+    const e = D.spawnWild(player.dimension, PENDANT.species, at);
+    if (e) {
+        try {
+            e.addEffect("levitation", 100, { amplifier: 0, showParticles: false }); e.addEffect("slow_falling", 120, { amplifier: 0, showParticles: false });
+            e.addEffect("slowness", 20000000, { amplifier: 255, showParticles: false });   // setNoAi, as the no_ai property is here (rules.js)
+        } catch (err) { }
+        playEffect(e, "pendant_effect", true, null);
+    }
+    return undefined;   // used up
 }

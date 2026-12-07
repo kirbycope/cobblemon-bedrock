@@ -34,6 +34,8 @@ export function rollTeraType(types, random = Math.random) {
 }
 // Pokemon.teraType: rolled once, when the Pokemon is first seen, and kept from then on, through evolution too
 export function teraTypeOf(entity, types) {
+    const fixed = D.fixedTera?.(entity);   // Ogerpon's its mask's, Terapagos's Stellar (fusion.js)
+    if (fixed) { if (D.prop(entity, TERA_TYPE) !== fixed) D.setProp(entity, TERA_TYPE, fixed); return fixed; }
     const kept = D.prop(entity, TERA_TYPE);
     if (TERA_TYPES.includes(kept)) return kept;
     const rolled = rollTeraType(types ?? D.formTypes(entity));
@@ -63,11 +65,12 @@ function putBack(where, slot, item) { try { if (slot === "Offhand") where.setEqu
 export function hasTeraOrb(player) {
     if (hasOmniRing(player)) return true;
     const orb = teraOrb(player);
-    return !!orb && orbDamage(orb[2]) < 100;
+    if (orb && D.hasTerapagos?.(player)) rechargeTeraOrb(player);   // a Terapagos in the party keeps it full
+    return !!orb && (D.hasTerapagos?.(player) || orbDamage(orb[2]) < 100);
 }
 // the Tera Orb's ten uses: each Terastallization adds 10 damage (an Omni Ring's holder spends nothing)
 function spendOrb(player) {
-    if (hasOmniRing(player)) return;
+    if (hasOmniRing(player) || D.hasTerapagos?.(player)) return;
     const orb = teraOrb(player);
     if (!orb) return;
     try { const d = orb[2].getComponent("minecraft:durability"); d.damage = Math.min(d.maxDurability, d.damage + 10); putBack(orb[0], orb[1], orb[2]); } catch (e) { }
@@ -98,6 +101,7 @@ export function terastallize(battle, f) {
     spendOrb(battle.player);
     D.say(battle, `§d${TERA_TEXT.terastallize.replace("%1$s", f.info.name).replace("%2$s", cap(type))}`);
     teraLook(f.entity, type, true);
+    D.teraForm?.(battle, f);   // Ogerpon's Embody Aspect, Terapagos's Stellar Form (fusion.js)
     return true;
 }
 // the battle state: the Tera Type, the types before (getTypes(false, true), which STAB still counts) and, unless Stellar,
@@ -120,7 +124,7 @@ export function keepTera(f) { if (f?.tera && f.tera !== "stellar") f.info = { ..
 // setType and addType fail on a Terastallized Pokemon (Soak, Conversion, Protean, Color Change, Mimicry, Burn Up and the rest)
 export function typeLocked(f) { return !!f?.tera; }
 export function teraLook(entity, type, play) {
-    if (!entity?.isValid) return;
+    if (!entity?.isValid || D.teraLookless?.(entity)) return;
     const n = TERA_TYPES.indexOf(type) + 1;
     if (!play) { setLook(entity, n, type); return; }
     try { entity.setProperty(PLAY_PROP, true); } catch (e) { }
@@ -147,7 +151,8 @@ export function stabOf(a, type, count = false) {
     const isStab = own || pre;
     if (a.tera === "stellar") {
         const fresh = !(a.stellarBoosted ?? []).includes(type);
-        if (fresh) { if (count) a.stellarBoosted.push(type); return isStab ? 2 : 4915 / 4096; }
+        // Terapagos-Stellar never spends it (modifySTAB)
+        if (fresh) { if (count && a.form !== "stellar-form") a.stellarBoosted.push(type); return isStab ? 2 : 4915 / 4096; }
         return isStab ? 1.5 : 1;
     }
     let stab = isStab ? 1.5 : 1;
@@ -184,7 +189,7 @@ export function teraEffectiveness(move, d, eff) {
 // Showdown's glow particles; fewer say so, and the type it has already does nothing
 export function useTeraShard(player, target, id, itemStack) {
     const type = TERA_SHARDS[id];
-    if (!type || teraTypeOf(target) === type) return { text: null };
+    if (!type || D.fixedTera?.(target) || teraTypeOf(target) === type) return { text: null };   // not Ogerpon or Terapagos
     if ((itemStack?.amount ?? 0) < SHARDS_REQUIRED) return { text: `§c${TERA_TEXT.tera_requirements.replace("%d", SHARDS_REQUIRED)}`, keep: true };
     D.setProp(target, TERA_TYPE, type);
     try {

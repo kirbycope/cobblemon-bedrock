@@ -202,8 +202,9 @@ def spawn_form(words, events):
 
 def load_species_features():
     """Map every aspect a species feature can produce to its feature, and whether a spawn picks it at random. Mega
-    Showdown's mega_evolution is one (choices mega, mega_x, mega_y, mega_z, default none: never picked at spawn)."""
-    for path in glob.glob(f"{cobblemonData}/species_features/*.json") + glob.glob(f"{msdData}/species_features/mega_evolution.json"):
+    Showdown's mega_evolution is one (choices mega, mega_x, mega_y, mega_z, default none: never picked at spawn), and its
+    embody-aspect flag, the aspect Ogerpon's Tera looks and forms are keyed by (Cobblemon's own flag is embody_aspect)."""
+    for path in glob.glob(f"{cobblemonData}/species_features/*.json") + [f"{msdData}/species_features/{n}.json" for n in ("mega_evolution", "embody-aspect")]:
         with open(path, encoding="utf-8") as file: feature = json.load(file)
         name = os.path.basename(path)[:-len(".json")]
         if feature.get("type") == "flag":
@@ -1367,7 +1368,8 @@ def pose_plan(pokemon, pokemonName):
             resolvers = [json.load(open(p, encoding="utf-8")) for p in sorted(glob.glob(f"{species_folder('resolvers', pokemon)}/*.json"))]
         for data in resolvers:
             for v in data.get("variations", []):
-                form = next((a for a in v.get("aspects", []) if a in MSD_LOOK_ASPECTS or (pokemon in MSD_SPECIES and a in feature_aspects)), None)
+                own = sorted(set(v.get("aspects", [])) - VARIANT_ASPECTS)
+                form = "_".join(own) if pokemon in MSD_SPECIES and len(own) > 1 else                     next((a for a in v.get("aspects", []) if a in MSD_LOOK_ASPECTS or (pokemon in MSD_SPECIES and a in feature_aspects)), None)
                 path = msd_poser_path(pokemon, v.get("poser"))
                 if form and path: megas.setdefault(form, path)
         for form, path in megas.items():
@@ -1418,9 +1420,10 @@ msdData = f"{msdResources}/data/cobblemon"
 # Mega Showdown's own Pokemon, which Cobblemon has no models for: the ones its fusions need (the DNA Splicers fuse Kyurem
 # with Reshiram or Zekrom, the Reins of Unity Calyrex with Glastrier or Spectrier, the N-Solarizer and N-Lunarizer
 # Necrozma with Solgaleo or Lunala). Each comes whole from Mega Showdown, as Cobblemon reads it with Mega Showdown
-# installed: models, animations, textures, resolvers and posers, and its species file or species addition
+# installed: models, animations, textures, resolvers and posers, and its species file or species addition. Ogerpon (its
+# masks and Embody Aspect looks) and Terapagos (Terastal and Stellar) come the same way
 MSD_SPECIES = ("0643_reshiram", "0644_zekrom", "0646_kyurem", "0791_solgaleo", "0792_lunala", "0800_necrozma",
-               "0896_glastrier", "0897_spectrier", "0898_calyrex")
+               "0896_glastrier", "0897_spectrier", "0898_calyrex", "1017_ogerpon", "1024_terapagos")
 
 
 def species_folder(kind, pokemon):
@@ -2069,6 +2072,14 @@ FUSION_ITEMS = {
 # writes one (cobblemon:msd_ash, grey flakes drifting down as Java's do)
 FUSION_VANILLA_PARTICLES = {"minecraft:ash": "cobblemon:msd_ash", "minecraft:end_rod": "minecraft:endrod", "minecraft:smoke": "minecraft:basic_smoke_particle"}
 FUSION_VANILLA_SOUNDS = {"minecraft:block.amethyst_block.chime": "chime.amethyst_block"}
+# MegaShowdownItems' form change held items (FormChangeHeldItem) this port has: Ogerpon's masks, each the look it gives
+# (ogre_mask=<choice>, aspect <choice>-mask; teal, the default, is the plain look) and the Tera Type it sets and sets back
+HELD_FORM_ITEMS = {
+    "cornerstone_mask": {"species": "1017_ogerpon", "apply": "cornerstone-mask", "revert": None, "tera": ["rock", "grass"], "tradable": True},
+    "wellspring_mask": {"species": "1017_ogerpon", "apply": "wellspring-mask", "revert": None, "tera": ["water", "grass"], "tradable": True},
+    "hearthflame_mask": {"species": "1017_ogerpon", "apply": "hearthflame-mask", "revert": None, "tera": ["fire", "grass"], "tradable": True},
+}
+LIKOS_PENDANT_TICKS = 72000   # MegaShowdownConfig.likoPendentDuration
 
 
 def fusion_effect_plan(effect, applying):
@@ -2128,6 +2139,24 @@ def create_fusion_items():
         for name in made: file.write(f"item.mega_showdown:{name}.name={names[f'item.mega_showdown.{name}']}" + chr(10))
     # the effects' own sounds (MegaShowdownSounds), and the ones their particles' sound events play (sounds.json), which a
     # Bedrock particle cannot, so fusion.js plays them as the particle starts
+    # Ogerpon's masks (FormChangeHeldItem) and Liko's Pendant (LikosPendant: one to a stack), and the Dormant Crystal its
+    # recipe takes; the masks and the crystal have no recipe or loot in Mega Showdown, only its creative tab
+    held_forms = {}
+    for name, form in HELD_FORM_ITEMS.items():
+        if form["species"] not in have: continue
+        make_plain_msd_item(name, itemTextureData)
+        held_forms[f"mega_showdown:{name}"] = {**form, "species": f"cobblemon:p{form['species']}"}
+        made.append(name)
+    pendant = None
+    if "1024_terapagos" in have:
+        make_plain_msd_item("likos_pendant", itemTextureData, {"minecraft:max_stack_size": 1})
+        made.append("likos_pendant")
+        create_dormant_crystal(names)
+        pendant = {"item": "mega_showdown:likos_pendant", "ticks": LIKOS_PENDANT_TICKS, "species": "cobblemon:p1024_terapagos",
+                   "sound": "mega_showdown.terapagos_spawn"}
+    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
+    with open(f"{textsBedrock}/en_US.lang", "a", encoding="utf-8") as file:
+        for name in made[len(made) - len(held_forms) - (1 if pendant else 0):]: file.write(f"item.mega_showdown:{name}.name={names[f'item.mega_showdown.{name}']}" + chr(10))
     with open(f"{msdItems}/sounds.json", encoding="utf-8") as file: msd_sounds = json.load(file)
     with open(f"{soundsBedrock}/sound_definitions.json", encoding="utf-8") as file: sounds = json.load(file)
     os.makedirs(f"{soundsBedrock}/mega_showdown", exist_ok=True)
@@ -2169,7 +2198,9 @@ def create_fusion_items():
         with open(f"{particlesBedrock}/{os.path.basename(sources[identifier])}", "w", encoding="utf-8") as file: file.write(json.dumps(data, indent="\t"))
         return played
     plans = {}
-    for name in sorted({e for item in FUSION_ITEMS.values() for _, e in item["parts"].values()} | {"ultra_burst"}):
+    # and the Ogerpon and Terapagos phase's: Ogerpon's Embody Aspect (end_rod), Terapagos's Tera Shift (terapagos_effect)
+    # and Liko's Pendant giving Terapagos (pendant_effect)
+    for name in sorted({e for item in FUSION_ITEMS.values() for _, e in item["parts"].values()} | {"ultra_burst", "end_rod", "terapagos_effect", "pendant_effect"}):
         with open(f"{effects_dir}/{name}.json", encoding="utf-8") as file: effect = json.load(file)
         plans[name] = {}
         for applying in (True, False):
@@ -2180,6 +2211,7 @@ def create_fusion_items():
             plan["sounds"] = [snd for snd in plan["sounds"] if not snd[1].startswith("mega_showdown.") or snd[1] in sounds["sound_definitions"]]
             plans[name]["apply" if applying else "revert"] = plan
         plans[name]["pause"] = effect.get("battle_pause_apply", 1)
+    if pendant: add_sound("terapagos_spawn")
     with open(f"{soundsBedrock}/sound_definitions.json", "w") as file: file.write(json.dumps(sounds, indent=4))
     # Java's ash: small grey flakes that drift and fall for about two seconds
     with open(f"{particlesBedrock}/msd_ash.particle.json", "w", encoding="utf-8") as file:
@@ -2198,9 +2230,13 @@ def create_fusion_items():
     text = {k: names[f"message.mega_showdown.{k}"] for k in ("already_fused", "untradable")}
     text["ultra"] = names.get("cobblemon.battle.ultra") or cob_lang.get("cobblemon.battle.ultra", "%1$s has regained its true power through Ultra Burst!")
     text["ultra_burst"] = names["mega_showdown.ui.ultra_burst"]
+    # the Ogerpon and Terapagos phase's: Tera Shell's line (Mega Showdown's), and the line Cobblemon gives an ability with none
+    # of its own (Tera Shift's -activate, Teraform Zero's -ability)
+    text["terashell"] = names.get("cobblemon.battle.activate.terashell", "%1$s made its shell gleam! It's distorting type matchups!")
+    text["ability_generic"] = cob_lang.get("cobblemon.battle.ability.generic", "%1$s's %2$s activated!")
     items = {f"mega_showdown:{n}": {"main": f"cobblemon:p{FUSION_ITEMS[n]['main']}", "parts": {f"cobblemon:p{k}": v for k, v in FUSION_ITEMS[n]["parts"].items() if k in have},
                                      "fusions": FUSION_ITEMS[n]["fusions"], "charged": names[f"item.mega_showdown.{n}.charged"],
-                                     "inactive": names[f"item.mega_showdown.{n}.inactive"]} for n in made}
+                                     "inactive": names[f"item.mega_showdown.{n}.inactive"]} for n in made if n in FUSION_ITEMS}
     with open(f"{scriptsBedrock}/fusion_data.js", "w", encoding="utf-8", newline="\n") as file:
         file.write("// generated by port.py from Mega Showdown (Yajat Kaul): its fusion items (MegaShowdownItems: the Pokemon each fuses\n"
                    "// into, the form each partner gives and its effect, the forms it can undo), each effect's plan in seconds (port.py's\n"
@@ -2209,7 +2245,48 @@ def create_fusion_items():
         file.write("export const FUSION_EFFECTS = " + json.dumps(plans) + ";\n")
         file.write("export const ULTRA = " + json.dumps(ultra) + ";\n")
         file.write("export const FUSION_TEXT = " + json.dumps(text, ensure_ascii=False) + ";\n")
+        file.write("export const HELD_FORMS = " + json.dumps(held_forms) + ";\n")
+        file.write("export const PENDANT = " + json.dumps(pendant) + ";\n")
     print(f"Create fusion items complete: {len(made)} items, {len(copied)} particles.")
+
+
+def make_plain_msd_item(name, itemTextureData, extra=None):
+    """A Mega Showdown item with nothing but its icon and name (its tooltip comes with the general items')."""
+    key = f"mega_showdown_{name}"
+    Image.open(f"{msdItems}/textures/item/{name}.png").convert("RGBA").save(f"{texturesItemsBedrock}/{key}.png")
+    itemTextureData["texture_data"][key] = {"textures": [f"textures/items/{key}"]}
+    with open(f"{itemsBedrock}/mega_showdown/{name}.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+            "description": {"identifier": f"mega_showdown:{name}", "menu_category": {"category": "items"}},
+            "components": {"minecraft:icon": key, "minecraft:display_name": {"value": f"item.mega_showdown:{name}.name"}, **(extra or {})}}}, indent=2))
+
+
+def create_dormant_crystal(names):
+    """The Dormant Crystal (DormantCrystal, a CrystalBlock): Mega Showdown's model, lit at 15, set on the face it is placed
+    against as an amethyst cluster is (its blockstate's x and y turns), mined with a pickaxe, dropping itself."""
+    ASSET_ROOTS["mega_showdown"] = msdItems
+    gid = "geometry.mega_showdown_dormant_crystal"
+    materials = java_block_geometry("mega_showdown:block/dormant_crystal", gid)
+    for m in materials.values(): m["render_method"] = "alpha_test"
+    face = "q.block_state('minecraft:block_face')"
+    turns = {"down": [180, 0, 0], "north": [-90, 0, 0], "south": [90, 0, 0], "west": [90, -90, 0], "east": [90, 90, 0]}   # DormantCrystal's SHAPE_* sides
+    os.makedirs(f"{behaviorPack}/loot_tables/mega_showdown/blocks", exist_ok=True)
+    with open(f"{behaviorPack}/loot_tables/mega_showdown/blocks/dormant_crystal.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"pools": [{"rolls": 1, "entries": [{"type": "item", "name": "mega_showdown:dormant_crystal"}]}]}, indent=2))
+    with open(f"{blocksBedrock}/dormant_crystal.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.21.90", "minecraft:block": {
+            "description": {"identifier": "mega_showdown:dormant_crystal", "menu_category": {"category": "nature"},
+                            "traits": {"minecraft:placement_position": {"enabled_states": ["minecraft:block_face"]}}},
+            "components": {"minecraft:geometry": gid, "minecraft:material_instances": materials, "minecraft:light_emission": 15,
+                           "minecraft:light_dampening": 0, "minecraft:collision_box": {"origin": [-3, 0, -4], "size": [6, 4, 7]},
+                           "minecraft:selection_box": {"origin": [-3, 0, -4], "size": [6, 4, 7]},
+                           "minecraft:destructible_by_mining": {"seconds_to_destroy": 4.5, "item_specific_speeds": [
+                               {"item": {"tags": "q.any_tag('minecraft:is_pickaxe')"}, "destroy_speed": 0.75}]},
+                           "minecraft:loot": "loot_tables/mega_showdown/blocks/dormant_crystal.json"},
+            "permutations": [{"condition": f"{face} == '{side}'", "components": {"minecraft:transformation": {"rotation": turn}}}
+                             for side, turn in turns.items()]}}, indent=2))
+    with open(f"{textsBedrock}/en_US.lang", "a", encoding="utf-8") as file:
+        file.write(f"tile.mega_showdown:dormant_crystal.name={names['block.mega_showdown.dormant_crystal']}" + chr(10))
 
 
 def java_block_geometry(model_ref, gid):
@@ -2674,9 +2751,15 @@ def resolver_variations(pokemon):
             aspects = set(variation.get("aspects", []))
             if aspects <= VARIANT_ASPECTS | set(MSD_LOOK_ASPECTS): raw.append((aspects, variation))
     present = set().union(*[a for a, _ in raw]) if raw else set()
+    # Mega Showdown's own Pokemon may key a look by more than one feature aspect (Ogerpon's Hearthflame Mask with its Tera
+    # look, hearthflame-mask and embody-aspect): each such set is a form of its own, named by its aspects joined with "_"
+    combos = look_combos(pokemon, raw)
+    # and such a Pokemon always has its choice features' default aspect when it has no other choice (Ogerpon's teal-mask),
+    # which its species forms are keyed by (Teal-Tera is embody-aspect and teal-mask)
+    defaults = {feature_aspects[a]["default"] for a in present if pokemon in MSD_SPECIES and feature_aspects.get(a, {}).get("default")}
     # regional forms and feature values (Unown letters, Vivillon wings, Valencian Vileplume) are mutually exclusive looks;
     # the Mega looks come last, so the looks a species had before keep their variant numbers
-    forms = [None] + [f for f in VARIANT_FORMS if f in present] + sorted(a for a in present if a in feature_aspects and a not in VARIANT_ASPECTS and a not in MSD_LOOK_ASPECTS)         + [a for a in MSD_LOOK_ASPECTS if a in present]
+    forms = [None] + [f for f in VARIANT_FORMS if f in present] + sorted(a for a in present if a in feature_aspects and a not in VARIANT_ASPECTS and a not in MSD_LOOK_ASPECTS)         + [a for a in MSD_LOOK_ASPECTS if a in present] + sorted(combos)
     genders = [False, True] if "female" in present else [False]
     shinies = [False, True] if "shiny" in present else [False]
     base_model = geometry_for(pokemon, pokemonName)[len("geometry."):]
@@ -2685,7 +2768,7 @@ def resolver_variations(pokemon):
     for form in forms:
         for female in genders:
             for shiny in shinies:
-                want = {a for a, on in ((form, form), ("female", female), ("shiny", shiny)) if on}
+                want = set(combos.get(form, {form} if form else ())) | {a for a, on in (("female", female), ("shiny", shiny)) if on}
                 model, texture, layers = None, None, {}
                 for aspects, variation in raw:
                     if not aspects <= want: continue
@@ -2700,12 +2783,24 @@ def resolver_variations(pokemon):
                 if plain: texture = _baked_texture(texture, plain)
                 for layer in layers.values():
                     if layer not in plain: layer["frames"] = [_glow_texture(texture, f, layer["emissive"]) for f in layer["frames"]]
-                result.append({"aspects": want, "form": form, "female": female, "shiny": shiny,
+                full = want | {d for d in defaults if not any(feature_aspects.get(a, {}).get("default") == d for a in want)}
+                result.append({"aspects": full, "form": form, "female": female, "shiny": shiny,
                                "model": model or base_model, "texture": texture, "layers": [l for l in layers.values() if l not in plain]})
     if not result:
         result = [{"aspects": set(), "form": None, "female": False, "shiny": False, "model": base_model, "texture": base_texture, "layers": []}]
     _variation_cache[pokemon] = result
     return result
+
+
+def look_combos(pokemon, raw):
+    """{form: aspects} for the looks of one of Mega Showdown's own Pokemon keyed by more than one feature aspect, besides
+    shininess and gender (resolver_variations)."""
+    if pokemon not in MSD_SPECIES: return {}
+    out = {}
+    for aspects, _ in raw:
+        own = sorted(aspects - VARIANT_ASPECTS)
+        if len(own) > 1: out["_".join(own)] = set(own)
+    return out
 
 
 def _layer_names(variations):
@@ -15044,7 +15139,7 @@ BEDROCK_TAGS = {"minecraft:planks", "minecraft:logs", "minecraft:wool", "minecra
 
 def create_recipes():
     print("Creating recipes...")
-    items = defined_items() | {f"cobblemon:{os.path.basename(pth)[:-5]}" for pth in glob.glob(f"{blocksBedrock}/*.json")}         | {f"mega_showdown:{b}" for b in MEGA_BLOCKS + DYNAMAX_BLOCKS + ["pedestal"]}   # Mega Showdown's blocks, the Key Stone block and the Power Spot among them
+    items = defined_items() | {f"cobblemon:{os.path.basename(pth)[:-5]}" for pth in glob.glob(f"{blocksBedrock}/*.json")}         | {f"mega_showdown:{b}" for b in MEGA_BLOCKS + DYNAMAX_BLOCKS + ["pedestal", "dormant_crystal"]}   # Mega Showdown's blocks, the Key Stone block and the Power Spot among them
     tag_cache = {}
     def resolve_tag(tag):
         if tag in tag_cache: return tag_cache[tag]
@@ -15094,7 +15189,9 @@ def create_recipes():
                                                   # the Terastallization phase's: the Tera Orb, the Omni Ring, the pouches and the shards cut from gems
                                                   + [f"{msd_recipes}/tera_orb.json", f"{msd_recipes}/omni_ring.json"] + sorted(glob.glob(f"{msd_recipes}/tera_pouches/*.json"))
                                                   + sorted(glob.glob(f"{msd_recipes}/stonecutter/*_tera_shard.json"))
-                                                  + sorted(glob.glob(f"{msd_recipes}/fusions/*.json"))]
+                                                  + sorted(glob.glob(f"{msd_recipes}/fusions/*.json"))
+                                                  # the Ogerpon and Terapagos phase's: Liko's Pendant, from the Dormant Crystal
+                                                  + [f"{msd_recipes}/likos_pendant.json"]]
     for path, namespace in sources:
         name = os.path.basename(path)[:-len(".json")]
         if namespace != "cobblemon": name = f"mega_showdown_{name}"
@@ -15869,7 +15966,8 @@ def held_item_ids(defined):
     return sorted((item_tag("held/is_held_item") | item_tag("held/visibility/face") | item_tag("held/visibility/hat")) & defined
                   | {i for i in defined if i.endswith("_berry")}
                   | {f"mega_showdown:{s}" for s in mega_stones()} & defined   # Mega Showdown's Mega Stones
-                  | set(msd_item_tag("z_crystal")) & defined)   # and its Z-Crystals
+                  | set(msd_item_tag("z_crystal")) & defined   # and its Z-Crystals
+                  | {f"mega_showdown:{m}" for m in HELD_FORM_ITEMS} & defined)   # and Ogerpon's masks, which Cobblemon draws held as any other
 
 
 def msd_item_tag(name):

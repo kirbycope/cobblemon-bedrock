@@ -376,6 +376,16 @@ const TERRAIN_ABILITIES = { electricsurge: "electric", hadronengine: "electric",
 const TERRAIN_SEEDS = { electric: { def: 1 }, grassy: { def: 1 }, misty: { spd: 1 }, psychic: { spd: 1 } };
 const TERRAIN_PULSE = { electric: "electric", grassy: "grass", misty: "fairy", psychic: "psychic" };
 function terrainOf(battle) { return realBattle(battle)?.terrain?.kind ?? null; }
+// Teraform Zero (onAfterTerastallization): Terapagos-Stellar ends the weather and the terrain, as clearWeather and
+// clearTerrain do (fusion.js calls it)
+function teraformZero(battle, f) {
+    const w = battle.weather?.kind, t = terrainOf(battle);
+    if (!w && !t) return;
+    say(battle, `§7${f.info.name}'s Teraform Zero activated!`);
+    if (w) { say(battle, `§b${WEATHER_TEXT[w][1]}`); battle.weather = null; }
+    if (t) { say(battle, `§a${TERRAIN_TEXT[t][1]}`); realBattle(battle).terrain = null; for (const x of [battle.ally, battle.foe]) if (x) mimicry(battle, x); }
+    battleForms(battle);
+}
 function onGround(battle, f) { return !!(battle && realBattle(battle).gravity > 0) || !!f.ingrain || (!(f.magnetRise > 0) && !(f.telekinesis > 0) && !f.info.types.includes("flying") && f.ability !== "levitate" && held(f) !== "air_balloon" && !f.hiding); }
 function setTerrain(battle, kind, setter) {
     if (terrainOf(battle) === kind) return false;
@@ -788,7 +798,7 @@ function fieldMove(battle, a, d, move) {
         // but for Recycle, which brings back an item used up
         case "trick": case "switcheroo": {
             used();
-            if ((!a.held && !d.held) || d.ability === "stickyhold" || isZCrystal(a.held) || isZCrystal(d.held)) { fail(); return true; }
+            if ((!a.held && !d.held) || d.ability === "stickyhold" || isZCrystal(a.held) || isZCrystal(d.held) || fusion.heldFixed(a) || fusion.heldFixed(d)) { fail(); return true; }
             [a.held, d.held] = [d.held, a.held];
             say(battle, `§7${name} switched items with its target!`);
             if (a.held) say(battle, `§7${name} obtained one ${itemName(a.held)}.`);
@@ -798,7 +808,7 @@ function fieldMove(battle, a, d, move) {
         }
         case "bestow":
             used();
-            if (!a.held || d.held || isZCrystal(a.held)) { fail(); return true; }
+            if (!a.held || d.held || isZCrystal(a.held) || fusion.heldFixed(a)) { fail(); return true; }
             d.held = a.held; a.held = null; say(battle, `§7${d.info.name} received ${itemName(d.held)} from ${name}!`);
             if (a.ability === "unburden") a.unburden = true;
             return true;
@@ -1398,7 +1408,7 @@ const FIELD_TEXT = { gravity: ["Gravity intensified!", "Gravity returned to norm
 // what a damaging move does to items once it has hit (Showdown's onAfterHit and onHit): Knock Off removes the target's,
 // Thief and Covet take it, Incinerate burns a berry, Bug Bite and Pluck eat it; Clear Smog clears the target's stages
 function itemMove(battle, a, d, move) {
-    const name = a.info.name, sticky = (d.ability === "stickyhold" && d.hp > 0) || isZCrystal(d.held);   // a Z-Crystal stays put (zmoves.js)
+    const name = a.info.name, sticky = (d.ability === "stickyhold" && d.hp > 0) || isZCrystal(d.held) || fusion.heldFixed(d);   // a Z-Crystal stays put (zmoves.js), and Ogerpon's mask (fusion.js)
     if (move.id === "knockoff" && d.held && !sticky) {
         say(battle, `§7${name} knocked off ${d.info.name}'s ${itemName(d.held)}!`); d.held = null;
         if (d.ability === "unburden") d.unburden = true;
@@ -1535,7 +1545,7 @@ function movePower(battle, a, d, move) {
         case "venoshock": case "barbbarrage": return d.status === "psn" || d.status === "tox" ? move.power * 2 : move.power;
         case "facade": return a.status ? move.power * 2 : move.power;
         case "brine": return d.hp * 2 <= d.stats.hp ? move.power * 2 : move.power;
-        case "knockoff": return held(d) && !isZCrystal(d.held) ? move.power * 1.5 : move.power;
+        case "knockoff": return held(d) && !isZCrystal(d.held) && !fusion.heldFixed(d) ? move.power * 1.5 : move.power;
         case "acrobatics": return held(a) ? move.power : move.power * 2;
         case "payback": return battle.movedFirst === d ? move.power * 2 : move.power;
         case "boltbeak": case "fishiousrend": return battle.movedFirst !== d ? move.power * 2 : move.power;
@@ -1588,9 +1598,14 @@ function abilityMove(attacker, move) {
     else if (ab === "liquidvoice" && move.flags?.includes("sound")) type = "water";
     const noContact = ab === "longreach" && move.contact;
     if (move.id === "aurawheel" && attacker.form === "hangry-mode") type = "dark";
+    // Ivy Cudgel takes the type of the mask Ogerpon wears (its form's), Tera Starstorm Terapagos-Stellar's (fusion.js)
+    if (move.id === "ivycudgel") type = fusion.ivyCudgelType(attacker);
+    const star = fusion.starstorm(attacker, move);
+    if (star) type = star.type;
     if (!type && !noContact) return move;
     return new Proxy(move, {
-        get: (t, k) => (k === "type" && type ? type : k === "typeBoosted" ? boosted : k === "contact" && noContact ? false : t[k]),
+        get: (t, k) => (k === "type" && type ? type : k === "typeBoosted" ? boosted : k === "contact" && noContact ? false
+            : star && (k === "category" || k === "target") ? star[k] : t[k]),
         set: (t, k, v) => { t[k] = v; return true; },
     });
 }
@@ -2031,6 +2046,8 @@ function runMove(battle, attacker, defender, move, called = false) {
         if (move.id === "flyingpress") eff *= effectiveness("flying", types);
         if (eff === 0 && (atkAb === "scrappy" || atkAb === "mindseye") && (move.type === "normal" || move.type === "fighting")) eff = effectiveness(move.type, types.filter((t) => t !== "ghost"));
         eff = teraEffectiveness(move, defender, eff);   // Stellar Tera Blast at a Terastallized Pokemon
+        defender.gleam = null;
+        eff = fusion.teraShell(battle, defender, move, defAb, eff);   // Terapagos's Tera Shell at full HP (fusion.js)
         const stab = stabOf(attacker, move.type, true);   // once a move, a Stellar type's boost spent by it (tera.js)
         if (eff === 0) { say(battle, `§e${name} used ${move.name}!§r §7It doesn't affect ${defender.info.name}...`); crash(battle, attacker, move); return; }
         if (defAb === "wonderguard" && eff <= 1) { say(battle, `§e${name} used ${move.name}!§r §7${defender.info.name}'s Wonder Guard protects it!`); return; }
@@ -2161,6 +2178,7 @@ function runMove(battle, attacker, defender, move, called = false) {
             const item = held(attacker);
             if (TYPE_ITEMS[item] === move.type) dmg = Math.floor(dmg * 1.2);
             if (item === "life_orb") dmg = Math.floor(dmg * 1.3);
+            if (item && fusion.maskBoost(attacker)) dmg = Math.floor(dmg * 4915 / 4096);   // Ogerpon's own mask (fusion.js)
             if (item === "expert_belt" && eff > 1) dmg = Math.floor(dmg * 1.2);
             if ((item === "muscle_band" && physical) || (item === "wise_glasses" && !physical)) dmg = Math.floor(dmg * 1.1);
             if (battle.spread) dmg = Math.floor(dmg * 0.75);   // a move hitting more than one Pokemon (Showdown's spread modifier)
@@ -2168,6 +2186,7 @@ function runMove(battle, attacker, defender, move, called = false) {
             dmg = Math.max(1, dmg);
             if ((defAb === "disguise" && !defender.busted && !defender.transformed) || (defAb === "iceface" && physical && defender.form !== "noice_face" && !defender.transformed)) {
                 say(battle, h === 0 ? `§e${name} used ${move.name}!§r §7${defAb === "disguise" ? "Its disguise served it as a decoy!" : `${defender.info.name}'s Ice Face took the hit!`}` : "§7The hit was blocked!");
+                fusion.shellGleam(battle, defender);
                 if (defAb === "disguise") { defender.busted = true; hurt(battle, defender, defender.stats.hp / 8, `${defender.info.name}'s disguise was busted!`); }
                 else changeForm(battle, defender, "noice_face");
                 landed++;
@@ -2177,6 +2196,7 @@ function runMove(battle, attacker, defender, move, called = false) {
                 const took = Math.min(dmg, defender.sub);
                 defender.sub -= took; shielded = true;
                 say(battle, h === 0 ? `§e${name} used ${move.name}!§r §7The substitute took damage for ${defender.info.name}!` : `§7Hit ${h + 1}! The substitute took damage!`);
+                fusion.shellGleam(battle, defender);
                 if (defender.sub <= 0) { defender.sub = 0; say(battle, `§7${defender.info.name}'s substitute faded!`); }
                 landed++;
                 if (defender.sub <= 0) break;
@@ -2201,6 +2221,7 @@ function runMove(battle, attacker, defender, move, called = false) {
             }
             if (h === 0) { if (eff > 1) note += " It's super effective!"; else if (eff < 1) note += " It's not very effective..."; }
             say(battle, h === 0 ? `§e${name} used ${move.name}!§r ${dmg} damage.${note}` : `§7Hit ${h + 1}! ${dmg} damage.${note}`);
+            fusion.shellGleam(battle, defender);
             syncHealth(defender);
             total += dealt; landed++;
         }
@@ -2488,7 +2509,12 @@ function freeze(entity, on) {
         clearDynamaxLook(entity);
         clearTeraLook(entity);
         const base = prop(entity, BATTLE_FORM);
-        if (base !== undefined) { setProp(entity, BATTLE_FORM, undefined); try { entity.triggerEvent(`cobblemon:set_variant_${base}`); } catch (e) { } }
+        if (base !== undefined) {
+            setProp(entity, BATTLE_FORM, undefined);
+            try { entity.triggerEvent(`cobblemon:set_variant_${base}`); } catch (e) { }
+            // the event's variant shows a tick later: a recall in this tick (a switch, the battle's end) stores this one
+            pendingVariant.set(entity.id, base); system.run(() => pendingVariant.delete(entity.id));
+        }
     }
     try {
         entity.triggerEvent(on ? "cobblemon:battle_start" : "cobblemon:battle_end");
@@ -2669,7 +2695,9 @@ function changeForm(battle, f, form, text) {
     const n = form === null ? base : looks.findIndex((l) => l[0] === form && l[1] === female && l[2] === shiny);
     if (n < 0 || (f.form ?? null) === form) return false;
     if (prop(e, BATTLE_FORM) === undefined) setProp(e, BATTLE_FORM, cur);
-    try { e.triggerEvent(`cobblemon:set_variant_${n}`); } catch (err) { }
+    // one just out of its ball (an entry ability, a Mega or Ultra Burst restored) changes after its record's variant is on
+    const apply = () => { try { if (e.isValid) e.triggerEvent(`cobblemon:set_variant_${n}`); } catch (err) { } };
+    if (pendingVariant.has(e.id)) system.run(apply); else apply();
     f.form = form;
     f.info = { ...species, ...(species.variants?.[n] ?? {}), name: f.info.name };   // it is still the same Pokemon by name
     f.stats = { ...statsOf(e, f.info, f.level), hp: f.stats.hp };
@@ -2741,6 +2769,8 @@ function burmyCloaks(battle) {
 }
 // what an ability does as its holder comes in (Showdown's onStart and onSwitchIn)
 function entryAbility(battle, f, other) {
+    if (fusion.teraShift(battle, f)) return;   // Terapagos turns Terastal before anything (onSwitchInPriority 2, fusion.js)
+    fusion.embody(battle, f);   // and a Terastallized Ogerpon's Embody Aspect raises its stat
     const name = f.info.name, says = (t) => say(battle, `§7${t}`);
     if (f.ability === "trace" && other.ability && !NO_TRACE.has(other.ability)) {
         f.baseAbility ??= "trace"; f.ability = other.ability;
@@ -8815,7 +8845,7 @@ function describe(record) {
 function snapshot(entity) {
     const species = POKEMON[entity.typeId];
     let variant = 0, hp = 1;
-    try { variant = prop(entity, BATTLE_FORM) ?? entity.getComponent("minecraft:variant")?.value ?? 0; } catch (e) { }
+    try { variant = prop(entity, BATTLE_FORM) ?? variantOf(entity); } catch (e) { }
     try { const h = entity.getComponent(EntityComponentTypes.Health); hp = h.currentValue / h.effectiveMax; } catch (e) { }
     return { t: entity.typeId, v: variant, lv: prop(entity, LEVEL) ?? species.level, xp: prop(entity, EXP) ?? 0,
              mv: prop(entity, MOVESET) ?? null, f: !!prop(entity, FAINTED), hp,
@@ -8846,7 +8876,9 @@ const PC_UI = "textures/ui/cobblemon";
 // a portrait's texture (portrait_code in port.py): "i", the National number and the variant in two base-36 digits each
 const B36 = (n) => n.toString(36).padStart(2, "0").slice(-2);
 const iconOf = (typeId, variant = 0) => (typeId ? `i${B36(Number(typeId.slice("cobblemon:p".length, "cobblemon:p".length + 4)))}${B36(variant ?? 0)}` : "i----");
-const variantOf = (e) => { try { return e?.getComponent("minecraft:variant")?.value ?? 0; } catch (err) { return 0; } };
+// a Pokemon just sent out of its ball takes its record's variant a tick later (sendOutMember); until then that is its variant
+const pendingVariant = new Map();
+const variantOf = (e) => { if (pendingVariant.has(e?.id)) return pendingVariant.get(e.id); try { return e?.getComponent("minecraft:variant")?.value ?? 0; } catch (err) { return 0; } };
 function pcInfo(v, rec, entity) {
     const typeId = rec?.t ?? entity?.typeId, info = POKEMON[typeId];
     for (let i = 0; i < 6; i++) { v[`mark${i}`] = "n"; v[`sv${i}`] = ""; }   // no Pokemon chosen, no markings or stats shown
@@ -13954,11 +13986,13 @@ function sendOutMember(player, slot, at, effect = true) {
     if (rec.f) props[FAINTED] = true;
     delete props["cobblemon:staying"];   // a Pokemon sent out follows its trainer
     for (const [key, value] of Object.entries(props)) setProp(entity, key, value);
+    pendingVariant.set(entity.id, rec.v ?? 0);
     slot.out = entity.id; saveParty(player.id);
     trainerbattle.tagSentOut(player, entity);
     const health = () => { try { const h = entity.getComponent(EntityComponentTypes.Health); if (h) h.setCurrentValue(Math.max(1, Math.round(h.effectiveMax * (rec.hp ?? 1)))); } catch (e) { } };
     health();
     system.run(() => {
+        pendingVariant.delete(entity.id);
         if (!entity.isValid) return;
         try { entity.triggerEvent(`cobblemon:set_variant_${rec.v ?? 0}`); } catch (e) { }
         try { entity.triggerEvent("cobblemon:caught"); entity.getComponent(EntityComponentTypes.Tameable)?.tame(player); } catch (e) { }
@@ -14500,6 +14534,17 @@ function showSummary(source, tab = "i", viewer, selected = 0, side = "p") {
     }).catch(() => { });
 }
 
+// a wild Pokemon of a species at a spot, as PokemonProperties.createEntity makes one (Liko's Pendant's Terapagos): level 1,
+// its shininess its own spawn roll's, kept when doPokemonSpawning is off as a command's is
+function spawnWild(dim, typeId, at) {
+    try {
+        const e = dim.spawnEntity(typeId, at);
+        e.addTag("cobblemon:commanded");
+        system.run(() => { try { applyProps(e, { level: 1 }); } catch (err) { } });
+        return e;
+    } catch (err) { return null; }
+}
+
 // the summary's Give button: whatever the player holds, bar containers, as PokemonEntity.offerHeldItem allows
 function giveHeld(player, target) {
     const inv = player.getComponent(EntityComponentTypes.Inventory)?.container, id = inv?.getItem(player.selectedSlotIndex)?.typeId;
@@ -14508,6 +14553,7 @@ function giveHeld(player, target) {
     setProp(target, HELD, id); consumeHand(player);
     if (old) giveOrDrop(player, old);
     if (old) fusion.heldTaken(player, target, old);   // an Ultra Necrozma without its Ultranecrozium Z turns back (fusion.js)
+    fusion.heldChanged(player, target, old, id);   // and Ogerpon takes its mask's look, or gives it back
     showHeld(target);
     player.sendMessage(`§a${POKEMON[target.typeId].name} is now holding the ${itemName(id)}.`);
 }
@@ -14521,6 +14567,7 @@ function takeHeld(source) {
     if (owner?.id !== player.id) { player.sendMessage("§7That isn't your Pokemon."); return; }
     setProp(source, HELD, undefined); giveOrDrop(player, held);
     fusion.heldTaken(player, source, held);   // the same (fusion.js)
+    fusion.heldChanged(player, source, held, undefined);
     player.sendMessage(`§aYou took the ${itemName(held)} from ${POKEMON[source.typeId].name}.`);
 }
 
@@ -17598,12 +17645,28 @@ raid.start();
 initDynamax({ say, itemName, changeForm, realBattle, POKEMON, MOVES, syncHealth, prop, setProp, boost, inflict, confuse, attract, setWeather, setTerrain,
     sideOf, hurt, opponentsOf, livingIn, trap, held, HAZARDS, nicknameOf });
 initTera({ say, prop, setProp, realBattle, memberKey, isZCrystal, canMega, MOVES, stage,
-    formTypes: (e) => formInfo(e.typeId, variantOf(e))?.types });
+    formTypes: (e) => formInfo(e.typeId, variantOf(e))?.types,
+    // Ogerpon and Terapagos (fusion.js): their fixed Tera Types, their forms on Terastallizing, Terapagos keeping the Orb
+    // charged (PlayerUtils.hasPokemon: in the party) and wearing no Tera hat
+    fixedTera: (e) => fusion.fixedTera(e), teraForm: (battle, f) => fusion.teraForm(battle, f), teraLookless: (e) => fusion.teraLookless(e),
+    hasTerapagos: (player) => partyOf(player.id).some((s) => s.rec?.t === "cobblemon:p1024_terapagos") });
 // the Tera Pouch (tera.js): using it opens it
 world.afterEvents.itemUse.subscribe(({ source, itemStack }) => { if (source?.typeId === "minecraft:player" && isTeraPouch(itemStack?.typeId)) openTeraPouch(source); });
 // Mega Showdown's fusions and Ultra Burst (fusion.js): a fusion item used on a Pokemon, and in the air
 fusion.initFusion({ VARIANT_LOOKS, variantOf, formInfo, prop, setProp, PID, OWNER, PASTURE_AT, POKEMON, slotOf, partyOf, partySnapshot, saveParty,
-    addRecord, removeMember, heldItem, hasZRing, changeForm, realBattle, memberKey, say, entryAbility, inBattle: battling });
+    addRecord, removeMember, heldItem, hasZRing, changeForm, realBattle, memberKey, say, entryAbility, inBattle: battling,
+    TERA_TYPE, boost, stage, teraformZero, spawnWild });
+// Liko's Pendant (fusion.js): each second, every pendant carried counts down, and at nought gives a Terapagos
+system.runInterval(() => {
+    for (const player of world.getAllPlayers()) {
+        const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
+        for (let i = 0; inv && i < inv.size; i++) {
+            const it = inv.getItem(i);
+            if (it?.typeId !== "mega_showdown:likos_pendant") continue;
+            try { inv.setItem(i, fusion.pendantTick(player, i, it)); } catch (e) { }
+        }
+    }
+}, 20);
 world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
     const { player, target, itemStack } = event;
     if (!fusion.isFusionItem(itemStack?.typeId) || !POKEMON[target?.typeId] || player.isSneaking) return;

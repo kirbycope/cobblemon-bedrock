@@ -10001,6 +10001,18 @@
     }
    }
   },
+  "animation.1017_ogerpon.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "math.clamp(query.target_x_rotation, -45, 70)",
+      "math.clamp(query.target_y_rotation, -45, 45)",
+      0
+     ]
+    }
+   }
+  },
   "animation.1018_archaludon.look": {
    "loop": true,
    "bones": {
@@ -10034,6 +10046,18 @@
      "rotation": [
       "1 * math.clamp(query.target_x_rotation, -15, 15)",
       "-1 * math.clamp(query.target_y_rotation, -15, 15)",
+      0
+     ]
+    }
+   }
+  },
+  "animation.1024_terapagos.look": {
+   "loop": true,
+   "bones": {
+    "head": {
+     "rotation": [
+      "1 * math.clamp(query.target_x_rotation, -45, 70)",
+      "1 * math.clamp(query.target_y_rotation, -45, 45)",
       0
      ]
     }
