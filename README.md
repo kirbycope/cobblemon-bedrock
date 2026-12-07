@@ -1026,6 +1026,32 @@ its loot tables keep the mod's own `cobbleloots:` namespace.
 the uses, openers, cooldowns and world resets, opening, the empty behaviours, the creative actions, placing, and what
 port.py writes.
 
+## Spawn Notification
+Chat messages and sounds for the Pokemon worth knowing about, from a port of
+[Cobblemon Spawn Notification](https://modrinth.com/mod/cobblemon-spawn-notification) 1.8.4-2.3.0 by timinc
+(`scripts/spawn_notification.js`, with the mod's data and text in `scripts/spawn_notification_data.js` and its hooks in
+`scripts/main.js`; MIT, the text shipping as `SPAWN_NOTIFICATION_LICENSE.txt` in the behavior pack).
+
+- **What is told.** A shiny, legendary, mythical, Ultra Beast, paradox or alpha Pokemon, or one from the ultra-rare
+  bucket, is announced in chat to the players in its dimension when it spawns (naturally, from a habitat or by a
+  command), is fished up, finds a snack, is caught, is knocked out in battle, is slain by a player, despawns, is revived
+  from a fossil or hatches: "The Shiny Pikachu spawned in a Plains biome in the Overworld at 120, 64, -38!". The words
+  come from the mod's segments, so a shiny legendary is "The Shiny Legendary Mewtwo", one with six perfect IVs adds
+  "Max IV", and a catch, a fishing, a revival or a hatching says who but not where. A shiny's spawn also plays the wild
+  shiny chime at it, at the mod's volume of 10. Each Pokemon's spawn and its leaving are told once.
+- **Settings.** `/scriptevent cobblemon:spawn_notification_config` shows the mod's settings and sets one: the range and
+  the number of players a message goes to, across dimensions or not, the action bar instead of chat, the colours, the
+  dimension lists, a matcher blacklist, and the situations and segments to leave out, such as
+  `disabledSegments ["spawn_notification:coordinates"]`.
+- **Tim Core.** The matcher the port shares with Unchained now reads Tim Core's `buckets` and `not_buckets` (the bucket a
+  spawn was drawn from: a natural spawn's is that of the spawn PokeNav finds it came by, a fished or snacked one's that
+  of its draw, a habitat's none) and every label a Pokemon's form has (`gen1`, `paradox`, `mega` and the rest).
+- **Not the same.** The text is English only. A biome is named from its Bedrock id. Bedrock cannot tell a `/summon` from
+  a spawn rule's spawn, so a summoned Pokemon that fits one of its species' spawns takes that spawn's bucket.
+
+`node tools/battle_test/run.mjs spawn_notification` checks the data port.py writes, the situations a trigger finds, every
+trigger's message, the colours, the sound, who a message goes to, the settings, and the matcher's buckets and labels.
+
 ## Trainer Battle
 Trainers to battle, from a port of [Cobblemon Trainer Battle](https://modrinth.com/mod/cobblemon-trainer-battle) 1.11.13 by
 KiwiFlavoredApollo (`scripts/trainerbattle.js`, with its 3,559 trainer presets in `scripts/trainerbattle_data.js`, and its
@@ -1208,6 +1234,8 @@ python tools/check_block_permutations.py            # the total and the heaviest
     - CobbleCuisine 2.2.0-alpha1 by Fyre520, tredevelops and EasyMochi, MIT on its Modrinth page: the meals, treats, sauces, berries, beans and shakes with their icons, the bean crop, the seven Mixers with their models, screen and recipes, the meal powers, the feeding and the settings, ported in `scripts/cobblecuisine.js` from the source in the git-ignored `java_cobblecuisine/` (github.com/Fyre520/CobbleCuisine-Java). The repository's own LICENSE.txt says "All rights reserved"; the notice, which carries the MIT text and says so, ships as the behavior pack's `COBBLECUISINE_LICENSE.txt`.
 - https://modrinth.com/mod/cobbleloots
     - Cobbleloots 2.5.0-alpha.4 by Ripio (ResistorCat), MIT: the Loot Ball entity with its model and opening animation, the Pumpkin and Rainbow textures, the fanfare sound, the Loot Ball and valuable items with their names and lore, the loot tables, the generation, spawning and fishing rules, the creative editing, the commands and the settings, ported in `scripts/cobbleloots.js` from the source in the git-ignored `java_cobbleloots/` (github.com/ResistorCat/cobbleloots). Its MIT licence, with a notice, ships as the behavior pack's `COBBLELOOTS_LICENSE.txt`.
+- https://modrinth.com/mod/cobblemon-spawn-notification
+    - Cobblemon Spawn Notification 1.8.4-2.3.0 by timinc (Timothy Metcalfe), MIT: the situations, segments and broadcasts, their English text and the triggers, ported in `scripts/spawn_notification.js` from the source in the git-ignored `java_spawnnotification/` (github.com/timinc-cobble/cobblemon-spawn-notification), with Tim Core's bucket names and `buckets` matcher key. Its MIT licence, with a notice, ships as the behavior pack's `SPAWN_NOTIFICATION_LICENSE.txt`.
 - https://pokemondb.net/sprites/
     - [Spawn Egg] Item textures
 - https://learn.microsoft.com/en-us/minecraft/creator/documents/gettingstarted?view=minecraft-bedrock-stable&tabs=Windows10#installing-extensions

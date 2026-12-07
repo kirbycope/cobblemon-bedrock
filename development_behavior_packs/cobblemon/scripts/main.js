@@ -61,6 +61,7 @@ import * as simpletms from "./simpletms.js";
 import * as tmcraft from "./tmcraft.js";
 import * as cc from "./cobblecuisine.js";
 import * as cl from "./cobbleloots.js";
+import * as sn from "./spawn_notification.js";
 import * as trainerbattle from "./trainerbattle.js";
 import * as repel from "./repel.js";
 import { SHOULDER } from "./shoulder.js";
@@ -5335,6 +5336,10 @@ function recordBattleFaint(battle, foe, loser, winners) {
     if (loser === "foe" && !battle.trainer && !battle.gym && foe?.entity && prop(foe.entity, OWNER) === undefined) ctrRecord(battle.player, foe.entity.typeId, variantOf(foe.entity), "ko");
     // Research Tasks' BATTLE_FAINTED: for the species of the player's Pokemon that dealt the knock-out
     rtDefeat(foe);
+    // Spawn Notification's FaintTrigger: a wild Pokemon knocked out, by the player of the battle
+    if (foe?.entity?.isValid && snWild(foe.entity)) {
+        snNotify(foe.entity, "fainted", realBattle(battle).player); setProp(foe.entity, sn.DESPAWN_BROADCASTED, true);
+    }
     // SimpleTMs' onBattleFainted: a wild Pokemon knocked out in a battle of one player against the wild may leave a TM or TR
     const real = realBattle(battle);
     if (loser === "foe" && !real.trainer && !real.gym && !real.pvp && foe?.entity && prop(foe.entity, OWNER) === undefined && real.player?.isValid)
@@ -7901,6 +7906,11 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         const said = cobbreeding.configure(event.message);
         try { source?.sendMessage?.(said); } catch (err) { }
         console.warn(`[cobblemon] ${said}`);
+    } else if (event.id === "cobblemon:spawn_notification_config") {
+        // Spawn Notification's settings: "/scriptevent cobblemon:spawn_notification_config [setting[.field] [value] | reset [setting]]"
+        const said = sn.configure(event.message);
+        try { source?.sendMessage?.(said); } catch (err) { }
+        console.warn(`[cobblemon] ${said}`);
     } else if (event.id === "cobblemon:cobbleloots_config") {
         // Cobbleloots' settings: "/scriptevent cobblemon:cobbleloots_config [setting [value] | reset [setting]]"
         const said = cl.configure(event.message);
@@ -8499,6 +8509,7 @@ function useMachine(block, player) {
                 // FOSSIL_REVIVED: Counter's FossilRevivedHandler, then Unchained's resurrection boosters
                 ctrRecord(player, pokemon.typeId, variantOf(pokemon), "resurrection");
                 unchainedBoost(player, entityView(pokemon), "resurrection");
+                snSpawnedBy(pokemon, "resurrected", player);   // Spawn Notification's ResurrectTrigger
                 // callbacks/fossil_revived/apply_marks: its potential marks are the rare, uncommon and personality marks and
                 // the Revival Mark (1 in 25), rolled as it is handed over
                 setProp(pokemon, POTENTIAL_MARKS, JSON.stringify(revivalPotentialMarks())); applyPotentialMarks(pokemon);
@@ -9725,6 +9736,7 @@ function activateHabitat(key, h, block) {
                 setProp(pokemon, LEVEL, level); setProp(pokemon, EXP, expFor(POKEMON[typeId].expGroup, level));
                 setProp(pokemon, MOVESET, JSON.stringify(movesAt(formInfo(typeId, sp[8] ? variantFor(typeId, { form: sp[8] }) : 0), level)));
                 if (sp[8]) applyProps(pokemon, { form: sp[8] });
+                setProp(pokemon, sn.SPAWNED_IN_BUCKET, "");   // Tim Core's AttachBucket leaves a habitat's spawns without one
                 // a habitat's spawn, with boostActivatedHabitatSpawns, has Unchained's spawn boosters for its cause: the
                 // nearest player within 64 blocks who is not in creative or spectator (ActivatedHabitatSpawning)
                 if (unchained.SETTINGS.boostActivatedHabitatSpawns) {
@@ -10859,6 +10871,7 @@ function snackTick(block) {
             ctrRecord(snacker, pokemon.typeId, variantOf(pokemon), "snack");
             markEntryDrops(pokemon, plan.spawn);
             pokenav.markSpawn(pokemon, plan.spawn, snacker);   // PokeNav's catalogue: the snack's cause
+            snSpawnedBy(pokemon, "snacked", snacker, plan.spawn.bucket);   // Spawn Notification's SNACKED
         } catch (e) { }
     });
     eatSnack(block);
@@ -11531,6 +11544,7 @@ function reel(cast) {
                 // Research Tasks' BOBBER_SPAWN_POKEMON_POST, with the rod's bait (none is cobblemon:empty_bait)
                 rtEvent(player, (d) => research.onFish(d, pokemon.typeId, cast.bait?.id ?? "cobblemon:empty_bait"));
                 pokenav.markSpawn(pokemon, spawn, player);   // PokeNav's catalogue (BOBBER_SPAWN_POKEMON_POST)
+                snSpawnedBy(pokemon, "fished", player, spawn.bucket);   // Spawn Notification's FISHED
                 if ((POKEMON[spawn.entity]?.weight ?? 0) < 900) {   // lighter than 90 kg: pulled to the player
                     const p = player.location, dx = p.x - at.x, dz = p.z - at.z, len = Math.hypot(dx, dz) || 1;
                     pokemon.applyImpulse({ x: (dx / len) * Math.min(1.6, len * 0.12), y: 0.55, z: (dz / len) * Math.min(1.6, len * 0.12) });
@@ -16043,7 +16057,7 @@ system.runInterval(() => {
             if (e.hasTag(alphaProject.TAG) && prop(e, OWNER) === undefined) {   // Alpha Project's AlphaDespawner
                 let near = Infinity;
                 for (const p of players) near = Math.min(near, Math.hypot(p.location.x - e.location.x, p.location.y - e.location.y, p.location.z - e.location.z));
-                if (alphaProject.shouldDespawn(age, busy.has(e.id), near)) { try { e.remove(); } catch (err) { } }
+                if (alphaProject.shouldDespawn(age, busy.has(e.id), near)) { snDespawned(e); try { e.remove(); } catch (err) { } }
                 continue;
             }
             if (age < DESPAWN_MIN_AGE || busy.has(e.id) || prop(e, OWNER) !== undefined || e.hasTag("trainer_pokemon")) continue;
@@ -16052,7 +16066,7 @@ system.runInterval(() => {
             for (const p of players) d = Math.min(d, Math.hypot(p.location.x - e.location.x, p.location.y - e.location.y, p.location.z - e.location.z));
             if (d < DESPAWN_NEAR) continue;
             const share = 1 - (d - DESPAWN_NEAR) / (DESPAWN_FAR - DESPAWN_NEAR);
-            if (d > DESPAWN_FAR || age > DESPAWN_MAX_AGE || age > share * (DESPAWN_MAX_AGE - DESPAWN_MIN_AGE)) { try { e.remove(); } catch (err) { } }
+            if (d > DESPAWN_FAR || age > DESPAWN_MAX_AGE || age > share * (DESPAWN_MAX_AGE - DESPAWN_MIN_AGE)) { snDespawned(e); try { e.remove(); } catch (err) { } }
         }
     }
     for (const id of firstSeen.keys()) if (!alive.has(id)) firstSeen.delete(id);
@@ -16519,6 +16533,8 @@ function caught(ball, pos, player, pokemon, ballId, gone) {
             ctrRecord(player, pokemon.typeId, variantOf(pokemon), "capture");
             rtEvent(player, (d) => research.onCapture(d, pokemon.typeId));   // Research Tasks' POKEMON_CAPTURED
             unchainedBoost(player, entityView(pokemon), "capture");
+            // Spawn Notification's CaptureTrigger, at the player, and its leaving is not told again
+            snNotify(pokemon, "captured", player, player.location); setProp(pokemon, sn.DESPAWN_BROADCASTED, true);
             keepCaught(player, pokemon, ballId, battle?.foe);   // first, so the battle's end does not heal it as a wild one
             if (battle) battle.captured = true;   // a win for CobbleDollars (payCobbleDollars)
             payCaptureXp(player, pokemon, battle, paying);
@@ -17894,6 +17910,7 @@ function cbHatch(player, props) {
         // HATCH_EGG_POST: Counter's EggHatchHandler, then Unchained's egg boosters, on the record before it is kept
         ctrRecord(player, rec.t, rec.v ?? 0, "hatch");
         unchainedBoost(player, recordView(rec), "egg");
+        snHatched(player, rec);   // Spawn Notification's HatchTrigger
         const where = addRecord(player, rec);
         if (!where) { player.sendMessage("§cThe party and the PC are full."); return null; }
         register(player, sp.t, 2, rec.v);
@@ -18338,10 +18355,13 @@ function matchViewOf(rec) {
     try { ivs = JSON.parse(k["cobblemon:ivs"] ?? "{}"); } catch (e) { }
     try { moves = JSON.parse(rec.mv ?? "[]"); } catch (e) { }
     const aspects = [look?.[0], look?.[2] ? "shiny" : null, k["cobblemon:gender"]].filter(Boolean);
-    const labels = [info.legendary && "legendary", info.mythical && "mythical", info.ultraBeast && "ultra_beast"].filter(Boolean);
+    // its form's labels (FormData.labels: gen1, legendary, paradox, mega...), as spawn_notification_data.js has them
+    const own = sn.labelsOf(rec.t, rec.v ?? 0);
+    const labels = own.length ? own : [info.legendary && "legendary", info.mythical && "mythical", info.ultraBeast && "ultra_beast"].filter(Boolean);
     return {
         level: rec.lv ?? 1, ivs, friendship: k["cobblemon:friendship"] ?? info.friendship ?? 50, labels, types: info.types ?? [], primaryType: info.types?.[0],
         secondaryType: info.types?.[1], eggGroups: cobbreeding.groupsOf({ t: rec.t, aspects: look?.[0] ? [look[0]] : [] }), ability: k["cobblemon:ability"] ?? info.ability,
+        bucket: k[sn.SPAWNED_IN_BUCKET] || undefined,
         form: counter.formOf(rec.t, rec.v ?? 0), aspects, moves: Array.isArray(moves) ? moves : [],
         matchesProps: (words) => pcMatches(rec, parseProps(words), { POKEMON, SHINY_VARIANTS, VARIANT_LOOKS, speciesNamed }),
     };
@@ -18842,6 +18862,93 @@ world.afterEvents.entitySpawn.subscribe(({ entity }) => {
     system.runTimeout(() => { try { pokenav.onWildSpawn(entity); } catch (e) { } }, 10);
 });
 system.runInterval(() => pokenav.tickOverlays(), 5);
+
+// Spawn Notification (scripts/spawn_notification.js, MIT): the context of a trigger, and the triggers the hooks above
+// do not call. A wild Pokemon is one with no owner, not a trainer's (Tim Core's IsActuallyWild)
+function snWild(e) {
+    try { return !!POKEMON[e?.typeId] && prop(e, OWNER) === undefined && !e.hasTag("trainer_pokemon"); } catch (err) { return false; }
+}
+const snGameMode = (p) => { try { return String(p.getGameMode()).toLowerCase(); } catch (e) { return ""; } };
+let snSpawnById = null;
+// the bucket a Pokemon spawned from (Tim Core's getBucket): kept on it, or that of the spawn PokeNav found it came by
+function snBucket(e) {
+    const kept = prop(e, sn.SPAWNED_IN_BUCKET);
+    if (kept !== undefined) return kept || undefined;
+    const id = prop(e, pokenav.DETAIL);
+    if (typeof id !== "string") return undefined;
+    snSpawnById ??= new Map([WORLD_SPAWNS, SPECIAL_SPAWNS, FISHING_SPAWNS, SNACK_SPAWNS].flat().filter((sp) => sp?.id).map((sp) => [sp.id, sp]));
+    const bucket = snSpawnById.get(id)?.bucket;
+    if (bucket) setProp(e, sn.SPAWNED_IN_BUCKET, bucket);
+    return bucket;
+}
+function snPokemonOf(view, displayName, typeId, variant, bucket) {
+    const mv = view.matchView();
+    return { matches: (m) => unchained.matcherMatches(m, mv), displayName, formName: counter.formOf(typeId, variant), bucket };
+}
+function snBiomeName(dimension, at) {
+    try { const id = dimension.getBiome(at)?.id; if (id) return itemName(id); } catch (e) { }
+    return undefined;
+}
+function snPlayer(player) { return player?.isValid ? { name: player.name, spectator: snGameMode(player) === "spectator" } : null; }
+// a trigger on a Pokemon in the world: at it, or (at) where its player stands
+function snNotify(e, trigger, player, at) {
+    try {
+        if (!e?.isValid) return;
+        const where = at ?? e.location, dim = e.dimension;
+        const ctx = {
+            pokemon: snPokemonOf(entityView(e), prop(e, NICK) ?? POKEMON[e.typeId]?.name ?? e.typeId, e.typeId, variantOf(e), snBucket(e)),
+            dimension: dim.id, position: { ...where }, player: snPlayer(player), biomeName: snBiomeName(dim, where),
+            // PlayerName: the player, or the nearest within 10 blocks of the Pokemon
+            nearestPlayerName: () => { try { return dim.getPlayers({ location: e.location, maxDistance: 10, closest: 1 })[0]?.name ?? null; } catch (err) { return null; } },
+        };
+        for (const a of sn.notify(ctx, trigger)) if (a.kind === "chat") console.warn(`[cobblemon] Spawn Notification ${trigger}: ${a.situation} to ${a.to.length} player(s)`);
+    } catch (err) { console.warn(`[cobblemon] Spawn Notification ${trigger}: ${err}`); }
+}
+// a spawn the scripts made for a cause (fished, snacked, resurrected): its bucket kept, told, and not told again as spawned
+function snSpawnedBy(e, trigger, player, bucket) {
+    if (bucket !== undefined) setProp(e, sn.SPAWNED_IN_BUCKET, bucket);
+    snNotify(e, trigger, player);
+    setProp(e, sn.SPAWN_BROADCASTED, true);
+}
+// HatchTrigger: the new Pokemon is a record, at the player
+function snHatched(player, rec) {
+    try {
+        const ctx = {
+            pokemon: snPokemonOf(recordView(rec), rec.n ?? POKEMON[rec.t]?.name ?? rec.t, rec.t, rec.v ?? 0, undefined),
+            dimension: player.dimension.id, position: { ...player.location }, player: snPlayer(player), biomeName: snBiomeName(player.dimension, player.location),
+            nearestPlayerName: () => player.name,
+        };
+        sn.notify(ctx, "hatched");
+    } catch (err) { console.warn(`[cobblemon] Spawn Notification hatched: ${err}`); }
+}
+// DespawnTrigger: a wild Pokemon that leaves the world, not told before
+function snDespawned(e) {
+    if (!snWild(e) || prop(e, sn.DESPAWN_BROADCASTED)) return;
+    snNotify(e, "despawned");
+    setProp(e, sn.DESPAWN_BROADCASTED, true);
+}
+// SpawnTriggers and UnnaturalSpawnTrigger: a wild Pokemon that appears, by the spawn rules, a habitat, a command or a
+// chunk loading, not told before; after Unchained's boosters (which may make it shiny) and PokeNav's spawn, whose bucket
+// it reads, have run
+world.afterEvents.entitySpawn.subscribe(({ entity }) => {
+    if (!POKEMON[entity?.typeId]) return;
+    system.runTimeout(() => {
+        try {
+            if (!entity.isValid || !snWild(entity) || prop(entity, sn.SPAWN_BROADCASTED)) return;
+            snNotify(entity, "spawned");
+            setProp(entity, sn.SPAWN_BROADCASTED, true);
+        } catch (e) { }
+    }, 12);
+});
+// DieTrigger, for one a player slew (any Pokemon, as the mod's); one that died otherwise was removed, and DespawnTrigger
+// tells that of a wild one
+world.afterEvents.entityDie.subscribe(({ deadEntity: e, damageSource }) => {
+    if (!POKEMON[e?.typeId]) return;
+    const by = damageSource?.damagingEntity;
+    if (by?.typeId === "minecraft:player") { snNotify(e, "died", by); setProp(e, sn.DESPAWN_BROADCASTED, true); }
+    else snDespawned(e);
+});
+system.run(() => { try { sn.loadSettings(); } catch (e) { } });
 
 // SimpleTMs (scripts/simpletms.js, MPL-2.0): what it reads of a Pokemon and the party, its items' uses in the air and on
 // a Pokemon, and the knock-outs outside battle (onEntityFainted: a wild Pokemon killed by a player)

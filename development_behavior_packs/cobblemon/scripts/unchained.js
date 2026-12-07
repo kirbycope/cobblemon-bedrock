@@ -181,7 +181,7 @@ export function runBooster(name, pokemon, scoreOf, rand = Math.random, settings 
 // Tim Core's PokemonMatcher, for a booster's whitelist and blacklist: words of key=value (a list comma separated), each a
 // condition, all of which must hold; the words no key claims are Cobblemon's Pokemon properties (the species, shiny,
 // level=, form=, gender=, nature=, ability=, ...). view: { level, ivs, friendship, labels, types, primaryType,
-// secondaryType, eggGroups, ability, form, aspects, moves, matchesProps(words) }
+// secondaryType, eggGroups, ability, bucket (the one it spawned from, AttachBucket), form, aspects, moves, matchesProps(words) }
 const RANGES = [
     [["max_ivs", "max_ivs_min"], ["max_ivs_max"], (v) => Object.values(v.ivs ?? {}).filter((n) => n === 31).length],
     [["level_min", "lvl_min"], ["level_max", "lvl_max"], (v) => v.level],
@@ -195,6 +195,7 @@ const SETS = [
     [["secondary_types"], ["not_secondary_types"], null, true, (v) => (v.secondaryType ? [v.secondaryType] : [])],
     [["egg_groups"], ["not_egg_groups"], null, true, (v) => v.eggGroups],
     [["abilities"], ["not_abilities"], null, true, (v) => [v.ability]],
+    [["buckets"], ["not_buckets"], null, true, (v) => (v.bucket ? [v.bucket] : [])],
     [["forms"], ["not_forms"], null, true, (v) => [v.form]],
     [["aspects"], ["not_aspects"], ["any_aspects"], false, (v) => v.aspects],
     [["active_moves"], ["not_active_moves"], ["any_active_moves"], false, (v) => v.moves],
