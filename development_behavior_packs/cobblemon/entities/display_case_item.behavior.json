@@ -64,6 +64,22 @@
         "max": 1
       },
       "minecraft:persistent": {}
+    },
+    "component_groups": {
+      "cobbleloots:small": {
+        "minecraft:scale": {
+          "value": 0.75
+        }
+      }
+    },
+    "events": {
+      "cobbleloots:small": {
+        "add": {
+          "component_groups": [
+            "cobbleloots:small"
+          ]
+        }
+      }
     }
   }
 }

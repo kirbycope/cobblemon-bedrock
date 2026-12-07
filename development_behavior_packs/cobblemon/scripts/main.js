@@ -60,6 +60,7 @@ import * as pokenav from "./pokenav.js";
 import * as simpletms from "./simpletms.js";
 import * as tmcraft from "./tmcraft.js";
 import * as cc from "./cobblecuisine.js";
+import * as cl from "./cobbleloots.js";
 import * as trainerbattle from "./trainerbattle.js";
 import * as repel from "./repel.js";
 import { SHOULDER } from "./shoulder.js";
@@ -2901,7 +2902,7 @@ function nicknameOf(entity) {
 // yet lands in a slot of its own beside the stack it belongs to (a missed Poke Ball, issue 74): once it has its
 // lore it joins any stack of the same item with room, earlier slots first, and keeps its own slot only for the rest
 function withTooltip(item) {
-    const lines = item && (TOOLTIPS[item.typeId] ?? tmLore(item.typeId) ?? simpletms.loreOf(item.typeId) ?? tmcraft.loreOf(item.typeId) ?? trainerbattle.loreOf(item.typeId) ?? repel.loreOf(item.typeId));
+    const lines = item && (TOOLTIPS[item.typeId] ?? tmLore(item.typeId) ?? simpletms.loreOf(item.typeId) ?? tmcraft.loreOf(item.typeId) ?? trainerbattle.loreOf(item.typeId) ?? repel.loreOf(item.typeId) ?? cl.loreOf(item.typeId));
     if (lines && !item.getLore().length) try { item.setLore(lines.map((line) => `§7${line}`)); } catch (e) { }
     return item;
 }
@@ -2922,7 +2923,7 @@ system.runInterval(() => {
         const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
         if (!inv) continue;
         for (let i = 0; i < inv.size; i++) {
-            const item = inv.getItem(i), lines = item && (TOOLTIPS[item.typeId] ?? tmLore(item.typeId) ?? simpletms.loreOf(item.typeId) ?? tmcraft.loreOf(item.typeId) ?? trainerbattle.loreOf(item.typeId) ?? repel.loreOf(item.typeId));
+            const item = inv.getItem(i), lines = item && (TOOLTIPS[item.typeId] ?? tmLore(item.typeId) ?? simpletms.loreOf(item.typeId) ?? tmcraft.loreOf(item.typeId) ?? trainerbattle.loreOf(item.typeId) ?? repel.loreOf(item.typeId) ?? cl.loreOf(item.typeId));
             if (!lines || item.getLore().length) continue;
             try { mergeInto(inv, i, withTooltip(item)); } catch (e) { }
         }
@@ -7900,6 +7901,11 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         const said = cobbreeding.configure(event.message);
         try { source?.sendMessage?.(said); } catch (err) { }
         console.warn(`[cobblemon] ${said}`);
+    } else if (event.id === "cobblemon:cobbleloots_config") {
+        // Cobbleloots' settings: "/scriptevent cobblemon:cobbleloots_config [setting [value] | reset [setting]]"
+        const said = cl.configure(event.message);
+        try { source?.sendMessage?.(said); } catch (err) { }
+        console.warn(`[cobblemon] ${said}`);
     } else if (event.id === "cobblemon:cc_config") {
         // CobbleCuisine's settings: "/scriptevent cobblemon:cc_config [setting[.field] [value] | reset [setting]]"
         const said = cc.configure(event.message);
@@ -11508,6 +11514,8 @@ function reel(cast) {
     // the roll said Pokemon and none could bite here: fishing.no_bite, and the rod is not worn (retrieve returns 0)
     if (cast.noBite) { player.sendMessage(`§c${NO_BITE_TEXT}`); return; }
     damageRod(player);
+    // Cobbleloots' POKEROD_REEL with a catch: now and then a Loot Ball comes up with it
+    try { cl.onFishingSuccess(player, dim, at, cast.rod, cast.luck ?? 0); } catch (e) { }
     if (cast.catch) {
         const { spawn } = cast.catch;
         let pokemon;
@@ -12559,6 +12567,8 @@ system.runInterval(() => {
         let holders = [];
         try { holders = world.getDimension(dim).getEntities({ type: DISPLAY_ITEM }); } catch (e) { continue; }
         for (const holder of holders) {
+            // a loot ball's rising item (cobbleloots.js) is the same entity, in no case; that script removes its own
+            try { if (holder.hasTag("cobbleloots_display")) continue; } catch (e) { continue; }
             let block;
             try { block = holder.dimension.getBlock(holder.location); } catch (e) { continue; }
             if (!block || block.typeId === "cobblemon:display_case" || block.typeId === PEDESTAL) continue;
@@ -15569,6 +15579,8 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRe
     try { cobbleDollars.registerCommands(customCommandRegistry); } catch (e) { console.warn(`[cobbledollars] commands: ${e}`); }
     try { raid.registerRaidCommands(customCommandRegistry, CustomCommandParamType, CommandPermissionLevel.GameDirectors, ok, bad); } catch (e) { console.warn(`[raid dens] commands: ${e}`); }
     try { raid.registerRaidComponents(blockComponentRegistry); } catch (e) { console.warn(`[raid dens] crystal: ${e}`); }
+    try { cl.registerCommands(customCommandRegistry, CustomCommandParamType, CommandPermissionLevel.GameDirectors, ok, bad); } catch (e) { console.warn(`[cobbleloots] commands: ${e}`); }
+    try { cl.registerComponents(blockComponentRegistry); } catch (e) { console.warn(`[cobbleloots] spot: ${e}`); }
     try { repel.registerRepelComponent(blockComponentRegistry); } catch (e) { console.warn(`[repel] block: ${e}`); }
     registerApricornComponents(blockComponentRegistry);
     registerWoodComponents(blockComponentRegistry);
@@ -18007,6 +18019,8 @@ raid.initRaidDens({ POKEMON, MOVES, BALLS, TMS, TM_SPECIES, MOVESET, prop, setPr
     consumeHand, findParty, realBattle, syncHealth, say, endBattle, foeTurn, startBattle, restoreBattle: restore, battles, earn: (p, n) => cobbleDollars.earn(p, n),
     healParty: (player) => { healAround(player.dimension, player.location, player); for (const e of summaryParty(player)) setProp(e, STATUS, undefined); } });
 raid.start();
+// scripts/cobbleloots.js: Cobbleloots' Loot Balls, where they turn up, opening them, the creative editing and /cobbleloots
+cl.start();
 initDynamax({ say, itemName, changeForm, realBattle, POKEMON, MOVES, syncHealth, prop, setProp, boost, inflict, confuse, attract, setWeather, setTerrain,
     sideOf, hurt, opponentsOf, livingIn, trap, held, HAZARDS, nicknameOf });
 initTera({ say, prop, setProp, realBattle, memberKey, isZCrystal, canMega, MOVES, stage,

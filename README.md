@@ -986,6 +986,46 @@ namespace.
 eating and durations, the catch and EXP powers, every kind of treat, the Mixer's recipes and shake blends, the lore round
 trip, the settings and what port.py writes.
 
+## Cobbleloots
+Loot Balls to find in the world, from a port of [Cobbleloots](https://modrinth.com/mod/cobbleloots) 2.5.0-alpha.4 by
+Ripio (`scripts/cobbleloots.js`, with the balls' data in `scripts/cobbleloots_data.js` and its hooks in
+`scripts/main.js`; MIT, the text shipping as `COBBLELOOTS_LICENSE.txt` in the behavior pack). The entity, its items and
+its loot tables keep the mod's own `cobbleloots:` namespace.
+
+- **Loot Balls.** The mod's 22 balls (Poke, Great, Ultra, Master, Azure, Dive, Dusk, Pumpkin, Rainbow and the rest), each
+  with its Poke Ball's look, loot table and XP. Using one plays its opening: it shakes, the lid opens, the first item
+  rises out of it and is given at the halfway point (times the bonus multiplier, rounded up, on a bonus ball), with the
+  fanfare and particles. A ball opens once for each player; with its uses spent it drops itself as a Loot Ball item
+  (`loot_ball_empty_behavior`: `DROP_AUTOMATIC`, `DROP_MANUAL`, `DESTROY` or `KEEP`), which places it again.
+- **Where they turn up.** Chunks get them as they generate (the Overworld, the Nether and the End), a ball spawns near
+  a random player every 5 to 30 minutes (a 1 in 4 chance), and a Poke Rod's catch brings one along now and then (1 in
+  100, more with Luck of the Sea). Which ball is chosen by the mod's rules: dimension, biome, block, fluid, height,
+  light, time of day, weather, date and rod. One in ten is a hidden bonus ball, shown only by its sparks.
+- **Valuables.** Nugget, Big Nugget, Pearl, Big Pearl, Pearl String, Stardust, Star Piece, Comet Shard, Rare Bone and
+  Balm Mushroom, with their rarities and lore.
+- **Creative.** The 50 textured Loot Balls in the creative menu place an empty ball. In creative, using a ball with an
+  empty hand hides or shows it, honeycomb on a hidden one toggles its sparks, any other item becomes its content, and
+  sneaking with an empty hand opens a form for every field (type, variant, texture, uses, multiplier, XP, cooldown,
+  despawn time, content). An empty-hand hit breaks a ball in creative, and a spent one in survival.
+- **Commands.** `/cobbleloots reset loot_ball <all|target|entity|undo> [selector] [player] [true|false]` lets players
+  open balls again (all of them through a world reset that `undo` takes back, the one looked at, or those a selector
+  picks); `/cobbleloots debug weights <source>` and `/cobbleloots debug check <ball> <source>` show the rules at the
+  player's position.
+- **Settings.** `/scriptevent cobblemon:cobbleloots_config` shows the mod's settings and sets one, such as
+  `spawning_chance 0.5`.
+- **Not the same.** Bedrock runs no code when a chunk is generated, so feature rules place an invisible marker (two
+  tries a chunk at the mod's 0.0513) that becomes the ball the first time the chunk ticks near a player, the way the
+  port's wild apricorn trees grow; `generation_chance` can only lower that rate. The mod's archaeology source has no
+  data or trigger upstream and its dowsing machine is not written yet, so neither is here. Bedrock has one banner item
+  coloured by its data, so the Pumpkin and Rainbow balls' banners keep their colour but not their patterns, and their
+  fireworks carry no explosions. A Loot Ball item carries its ball's data, so it does not stack. The light rule reads
+  Bedrock's light level for the block light. A hidden ball is hidden with an invisibility effect too, which is what
+  takes its shadow away.
+
+`node tools/battle_test/run.mjs cobbleloots` checks the balls' data, the rules and weighted choice, the spawn search,
+the uses, openers, cooldowns and world resets, opening, the empty behaviours, the creative actions, placing, and what
+port.py writes.
+
 ## Trainer Battle
 Trainers to battle, from a port of [Cobblemon Trainer Battle](https://modrinth.com/mod/cobblemon-trainer-battle) 1.11.13 by
 KiwiFlavoredApollo (`scripts/trainerbattle.js`, with its 3,559 trainer presets in `scripts/trainerbattle_data.js`, and its
@@ -1166,6 +1206,8 @@ python tools/check_block_permutations.py            # the total and the heaviest
     - TMCraft 1.4.19+1.8.4 by KiwiFlavoredApollo, code GPL-3.0, assets CC BY-NC-SA 4.0: the move items, blanks, template and recorders with their icons, the Move Tutor and Pokemon Breeder Tables, the two professions' outfits and trades, the recipes and the learning rules, ported in `scripts/tmcraft.js` (under the GPL-3.0 itself) from the jar in the git-ignored `java_tmcraft18/`. Both licences' texts, with a notice, ship as the behavior pack's `TMCRAFT_LICENSE.txt`.
 - https://modrinth.com/mod/cobblecuisine
     - CobbleCuisine 2.2.0-alpha1 by Fyre520, tredevelops and EasyMochi, MIT on its Modrinth page: the meals, treats, sauces, berries, beans and shakes with their icons, the bean crop, the seven Mixers with their models, screen and recipes, the meal powers, the feeding and the settings, ported in `scripts/cobblecuisine.js` from the source in the git-ignored `java_cobblecuisine/` (github.com/Fyre520/CobbleCuisine-Java). The repository's own LICENSE.txt says "All rights reserved"; the notice, which carries the MIT text and says so, ships as the behavior pack's `COBBLECUISINE_LICENSE.txt`.
+- https://modrinth.com/mod/cobbleloots
+    - Cobbleloots 2.5.0-alpha.4 by Ripio (ResistorCat), MIT: the Loot Ball entity with its model and opening animation, the Pumpkin and Rainbow textures, the fanfare sound, the Loot Ball and valuable items with their names and lore, the loot tables, the generation, spawning and fishing rules, the creative editing, the commands and the settings, ported in `scripts/cobbleloots.js` from the source in the git-ignored `java_cobbleloots/` (github.com/ResistorCat/cobbleloots). Its MIT licence, with a notice, ships as the behavior pack's `COBBLELOOTS_LICENSE.txt`.
 - https://pokemondb.net/sprites/
     - [Spawn Egg] Item textures
 - https://learn.microsoft.com/en-us/minecraft/creator/documents/gettingstarted?view=minecraft-bedrock-stable&tabs=Windows10#installing-extensions

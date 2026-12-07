@@ -11792,6 +11792,340 @@ def create_cobblecuisine():
     print(f"CobbleCuisine: {len(plain) + len(items)} items, the bean crop, {count} recipes ({len(skipped)} left out: {', '.join(skipped[:8])}).")
 
 
+# Java's sixteen text colours by name, their § codes and RGB, for a text component written as a plain coloured name
+JAVA_COLOURS = {"black": ("0", 0x000000), "dark_blue": ("1", 0x0000AA), "dark_green": ("2", 0x00AA00), "dark_aqua": ("3", 0x00AAAA),
+                "dark_red": ("4", 0xAA0000), "dark_purple": ("5", 0xAA00AA), "gold": ("6", 0xFFAA00), "gray": ("7", 0xAAAAAA),
+                "dark_gray": ("8", 0x555555), "blue": ("9", 0x5555FF), "green": ("a", 0x55FF55), "aqua": ("b", 0x55FFFF),
+                "red": ("c", 0xFF5555), "light_purple": ("d", 0xFF55FF), "yellow": ("e", 0xFFFF55), "white": ("f", 0xFFFFFF)}
+
+
+def java_text_legacy(component):
+    """A Java text component (a string, {"text", "color", "bold", "italic", "extra"} or a list of them) as text with §
+    codes: a named colour by its code, a #RRGGBB one by the nearest of the sixteen (Bedrock has no others)."""
+    if isinstance(component, str): return component
+    if isinstance(component, list): return "".join(java_text_legacy(c) for c in component)
+    out, colour = "", component.get("color")
+    if colour in JAVA_COLOURS: out += "§" + JAVA_COLOURS[colour][0]
+    elif isinstance(colour, str) and colour.startswith("#"):
+        rgb = int(colour[1:], 16)
+        dist = lambda v: sum((((rgb >> s) & 255) - ((v >> s) & 255)) ** 2 for s in (16, 8, 0))
+        out += "§" + min(JAVA_COLOURS.values(), key=lambda c: dist(c[1]))[0]
+    if component.get("bold"): out += "§l"
+    if component.get("italic"): out += "§o"
+    out += component.get("text", "")
+    if out.startswith("§") or component.get("extra"): out += "§r" if component.get("extra") else ""
+    return out + "".join(java_text_legacy(c) for c in component.get("extra", []))
+
+
+# Cobbleloots by Ripio / ResistorCat (https://github.com/ResistorCat/cobbleloots, MIT): Loot Balls, Poke Ball shaped
+# containers found in the world (placed as chunks generate, spawned near players now and then, fished up with Poke
+# Rods), each kind with its own loot table and where it may turn up; bonus balls hidden and doubled; the ten
+# valuables; the creative editing and /cobbleloots. Its source is cloned into the git-ignored java_cobbleloots/;
+# scripts/cobbleloots.js is the port, COBBLELOOTS_LICENSE.txt the notice
+CL_REPO = "https://github.com/ResistorCat/cobbleloots"
+CL_COMMIT = "d0698262127122e5e1edb84f703f13e746cb1593"   # v2.5.0-alpha.4 for Cobblemon 1.7 on Minecraft 1.21.1
+CL_VERSION = "2.5.0-alpha.4"
+CL_FOLDER = f"{pwd}/java_cobbleloots"
+CL_JAVA = "common/src/main/java/dev/ripio/cobbleloots"
+CL_RES = "common/src/main/resources"
+# CobblelootsItemsImpl: the valuables in getValuableItems' order, each with its Rarity (the name's colour)
+CL_VALUABLES = {"nugget": "common", "big_nugget": "uncommon", "pearl": "common", "big_pearl": "uncommon", "pearl_string": "rare",
+                "stardust": "common", "star_piece": "uncommon", "comet_shard": "rare", "rare_bone": "uncommon", "balm_mushroom": "rare"}
+# CobblelootsItems.addCreativeTabItems: the loot balls the creative tab carries, each only a custom texture, Cobblemon's
+# Poke Ball textures by name and then the mod's own two
+CL_CREATIVE_TEXTURES = ["poke", "citrine", "verdant", "azure", "roseate", "slate", "premier", "great", "ultra", "safari", "fast", "level", "lure",
+                        "heavy", "love", "friend", "moon", "sport", "park", "net", "dive", "nest", "repeat", "timer", "luxury", "dusk", "heal",
+                        "quick", "dream", "beast", "master", "cherish", "ancient_poke", "ancient_citrine", "ancient_verdant", "ancient_azure",
+                        "ancient_roseate", "ancient_slate", "ancient_ivory", "ancient_great", "ancient_ultra", "ancient_feather", "ancient_wing",
+                        "ancient_jet", "ancient_heavy", "ancient_leaden", "ancient_gigaton", "ancient_origin"]
+# the Bedrock dimension of each Java one a filter or a config list names
+CL_DIMENSIONS = {"minecraft:overworld": "minecraft:overworld", "minecraft:the_nether": "minecraft:nether", "minecraft:the_end": "minecraft:the_end"}
+# CobblelootsConfig.generation_chance: a chunk's two tries (generation_attempts_per_chunk), each a marker feature at
+# this chance; the script makes the try itself where the marker ticks (cobbleloots.js, generateInChunk)
+CL_GENERATION_CHANCE, CL_GENERATION_ATTEMPTS = 0.0513, 2
+
+
+def cl_source():
+    """The mod's source, cloned once and checked out at CL_COMMIT; its resources folder."""
+    if not os.path.exists(f"{CL_FOLDER}/.git"):
+        subprocess.run(["git", "clone", CL_REPO, CL_FOLDER], check=True)
+    subprocess.run(["git", "-C", CL_FOLDER, "checkout", "-q", CL_COMMIT], check=True)
+    return f"{CL_FOLDER}/{CL_RES}"
+
+
+def cl_model():
+    """CobblelootsLootBallModel.createBodyLayer as Bedrock geometry (64 by 32): the ball's lower half and its inflated
+    shell, and the lid (its upper half, the button and their shell) hinged at the back. Java's model space is turned
+    over (y down, x mirrored) and set 24 pixels up, so a box at (x, y, z) w by h by d is at (-x - w, 24 - y - h, z)."""
+    def box(origin, size, pivot, uv, inflate=0.0):
+        (x, y, z), (w, h, d), (px, py, pz) = origin, size, pivot
+        cube = {"origin": [-(px + x) - w, 24 - (py + y) - h, pz + z], "size": [w, h, d], "uv": uv}
+        if inflate: cube["inflate"] = inflate
+        return cube
+    ball, lid = (0, 24, 0), (0, 20, 4)   # main's offset 24; ball none of its own; lid (0, -4, 4) from the ball
+    # the button's texOffs(-1, -1): box UV off the texture's corner, so each face spelt out (its front the 2 by 2 at 0, 0)
+    button = box((-1, -1, -8.25), (2, 2, 1), lid, [0, 0])
+    button["uv"] = {f: {"uv": [0, 0], "uv_size": [2, 2] if f in ("north", "south") else [1, 2] if f in ("east", "west") else [2, 1]}
+                    for f in ("north", "south", "east", "west", "up", "down")}
+    return {"format_version": "1.12.0", "minecraft:geometry": [{
+        "description": {"identifier": "geometry.cobbleloots_loot_ball", "texture_width": 64, "texture_height": 32,
+                        "visible_bounds_width": 2, "visible_bounds_height": 2, "visible_bounds_offset": [0, 0.5, 0]},
+        "bones": [{"name": "main", "pivot": [0, 0, 0]},
+                  {"name": "ball", "parent": "main", "pivot": [0, 0, 0], "cubes": [
+                      box((-4, -4, -4), (8, 4, 8), ball, [32, 20], 0.25), box((-4, -4, -4), (8, 4, 8), ball, [32, 0])]},
+                  {"name": "lid", "parent": "ball", "pivot": [0, 4, 4], "cubes": [
+                      box((-4, -4, -8), (8, 4, 8), lid, [0, 0]), button, box((-4, -4, -8), (8, 4, 8), lid, [0, 20], 0.25)]}]}]}
+
+
+def cl_rotation(x, y, z):
+    """A Java model part's rotation in degrees as the Bedrock bone's: the turned-over model space mirrors x and y."""
+    return [-x, -y, z]
+
+
+def cl_animation():
+    """CobblelootsLootBallAnimations as one Bedrock animation of 2.5 seconds: the ball's shake (half a second, Catmull-Rom
+    after the first key) and the lid opening to 75 degrees by 0.92 seconds and closing again from 2.25."""
+    def keys(frames):
+        out = {}
+        for t, rot, lerp in frames:
+            v = cl_rotation(*rot)
+            out[f"{t:g}"] = {"post": v, "lerp_mode": "catmullrom"} if lerp == "catmullrom" else v
+        return out
+    shake = [(0, (0, 0, 0), "linear"), (0.125, (-10, 0, 5), "catmullrom"), (0.25, (-2.17, -2.58, -9.78), "catmullrom"),
+             (0.375, (-2.6, -7.16, 0.45), "catmullrom"), (0.5, (0, 0, 0), "catmullrom")]
+    lid = [(0.70833, (0, 0, 0), "linear"), (0.91667, (-75, 0, 0), "catmullrom"), (2.25, (-75, 0, 0), "catmullrom"), (2.5, (0, 0, 0), "catmullrom")]
+    return {"format_version": "1.8.0", "animations": {"animation.cobbleloots.loot_ball.open": {
+        "animation_length": 2.5, "bones": {"ball": {"rotation": keys(shake)}, "lid": {"rotation": keys(lid)}}}}}
+
+
+def cl_biomes(res, ref):
+    """The Bedrock biomes a source filter's biome entry holds in: a biome, a Cobblemon tag, or one of Cobbleloots' own
+    tags (data/cobbleloots/tags/worldgen/biome) through the biomes and Cobblemon tags it lists."""
+    values = []
+    for one in ref if isinstance(ref, list) else [ref]:
+        if one.startswith("#cobbleloots:"):
+            with open(f"{res}/data/cobbleloots/tags/worldgen/biome/{one[len('#cobbleloots:'):]}.json", encoding="utf-8") as file:
+                values += [v if isinstance(v, str) else v.get("id", "") for v in json.load(file)["values"]]
+        else: values.append(one)
+    rule = biome_filter_for(values)
+    return sorted(f"minecraft:{b}" for b, tags in bedrock_biomes().items() if rule and biome_filter_holds(rule, tags))
+
+
+def create_cobbleloots():
+    """Cobbleloots: the Loot Ball entity (its model, the opening animation, Cobblemon's Poke Ball textures and the mod's
+    two), the 22 loot balls' tables and where each may turn up, the generation markers and their feature rules, the
+    loot ball items (the one a ball drops and the creative tab's), the ten valuables, the fanfare, the names, and
+    scripts/cobbleloots_data.js, which carries what the script needs. The licence."""
+    print("Creating Cobbleloots...")
+    res = cl_source()
+    assets, data = f"{res}/assets/cobbleloots", f"{res}/data/cobbleloots"
+    with open(f"{assets}/lang/en_us.json", encoding="utf-8") as file: tl = json.load(file)
+    texts = {}
+    # the entity textures: Cobblemon's Poke Balls (the renderer's default the Strange Ball, first) and the mod's own
+    tex_dir = f"{texturesEntityBedrock}/cobbleloots"
+    fresh(tex_dir)
+    balls = sorted(os.path.basename(p)[:-4] for p in glob.glob(f"{texturesEntityBedrock}/poke_ball/*.png"))
+    textures = {"cobblemon:textures/poke_balls/strange_ball.png": "textures/entity/poke_ball/strange_ball"}
+    textures.update({f"cobblemon:textures/poke_balls/{b}.png": f"textures/entity/poke_ball/{b}" for b in balls})
+    for path in sorted(glob.glob(f"{assets}/textures/loot_ball/*.png")):
+        name = os.path.basename(path)[:-4]
+        shutil.copyfile(path, f"{tex_dir}/{name}.png")
+        textures[f"cobbleloots:textures/loot_ball/{name}.png"] = f"textures/entity/cobbleloots/{name}"
+    tex_index = {k: n for n, k in enumerate(textures)}
+    # the model, the animation and its controller (the opening plays while cobbleloots:opening holds), the render
+    # controller (the texture by cobbleloots:texture; nothing drawn while cobbleloots:invisible holds)
+    os.makedirs(f"{modelsBedrock}/cobbleloots", exist_ok=True)
+    with open(f"{modelsBedrock}/cobbleloots/loot_ball.geo.json", "w", encoding="utf-8") as file: file.write(json.dumps(cl_model(), indent=2))
+    with open(f"{animationsBedrock}/cobbleloots_loot_ball.animation.json", "w", encoding="utf-8") as file: file.write(json.dumps(cl_animation(), indent=2))
+    with open(f"{animationControllersBedrock}/cobbleloots_loot_ball.animation_controllers.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.10.0", "animation_controllers": {"controller.animation.cobbleloots.loot_ball": {
+            "initial_state": "default", "states": {
+                "default": {"transitions": [{"opening": "q.property('cobbleloots:opening')"}]},
+                "opening": {"animations": ["open"], "transitions": [{"default": "!q.property('cobbleloots:opening')"}]}}}}}, indent=2))
+    with open(f"{renderControllersBedrock}/cobbleloots_loot_ball.render_controllers.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.10.0", "render_controllers": {"controller.render.cobbleloots_loot_ball": {
+            "arrays": {"textures": {"Array.skins": [f"Texture.t{n}" for n in range(len(textures))]}},
+            "geometry": "Geometry.default", "materials": [{"*": "Material.default"}],
+            "textures": ["Array.skins[q.property('cobbleloots:texture')]"]}}}, indent=2))
+    with open(f"{entityBedrock}/cobbleloots_loot_ball.entity.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.10.0", "minecraft:client_entity": {"description": {
+            "identifier": "cobbleloots:loot_ball", "materials": {"default": "entity_alphatest"},
+            "textures": {f"t{n}": path for n, path in enumerate(textures.values())},
+            "geometry": {"default": "geometry.cobbleloots_loot_ball"},
+            "animations": {"open": "animation.cobbleloots.loot_ball.open", "controller": "controller.animation.cobbleloots.loot_ball"},
+            "scripts": {"animate": ["controller"]},
+            "render_controllers": [{"controller.render.cobbleloots_loot_ball": "!q.property('cobbleloots:invisible')"}]}}}, indent=2))
+    # the behaviour (CobblelootsLootBall: a 0.5 block living entity, fire immune, breathing under water, not pushed, hurt
+    # by nothing; a player's hit is the script's, entityHitEntity). One slot holds the item a creative player put in
+    with open(f"{entitiesBedrock}/cobbleloots_loot_ball.behavior.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.21.50", "minecraft:entity": {
+            "description": {"identifier": "cobbleloots:loot_ball", "is_spawnable": False, "is_summonable": True, "is_experimental": False,
+                            "properties": {"cobbleloots:texture": {"type": "int", "range": [0, len(textures) - 1], "default": 0, "client_sync": True},
+                                           "cobbleloots:invisible": {"type": "bool", "default": False, "client_sync": True},
+                                           "cobbleloots:opening": {"type": "bool", "default": False, "client_sync": True}}},
+            "components": {
+                "minecraft:type_family": {"family": ["cobbleloots_loot_ball", "inanimate"]},
+                "minecraft:collision_box": {"width": 0.5, "height": 0.5},
+                "minecraft:health": {"value": 1, "max": 1},
+                "minecraft:damage_sensor": {"triggers": [{"cause": "all", "deals_damage": "no"}]},
+                "minecraft:fire_immune": True,
+                "minecraft:breathable": {"breathes_air": True, "breathes_water": True},
+                "minecraft:physics": {}, "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": True},
+                "minecraft:knockback_resistance": {"value": 1.0},
+                "minecraft:inventory": {"container_type": "container", "inventory_size": 1, "private": True},
+                "minecraft:interact": {"interactions": [{"interact_text": "action.interact.open"}]},
+                "minecraft:persistent": {}}}}, indent=2))
+    texts["entity.cobbleloots:loot_ball.name"] = tl["entity.cobbleloots.loot_ball"]
+    # the rising item (CobblelootsLootBallRenderer: the GROUND item at three quarters) is a display case's item entity,
+    # cobbleloots:small its scale
+    path = f"{entitiesBedrock}/display_case_item.behavior.json"
+    with open(path, encoding="utf-8") as file: holder = json.load(file)
+    body = holder["minecraft:entity"]
+    body.setdefault("component_groups", {})["cobbleloots:small"] = {"minecraft:scale": {"value": 0.75}}
+    body.setdefault("events", {})["cobbleloots:small"] = {"add": {"component_groups": ["cobbleloots:small"]}}
+    with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(holder, indent=2))
+    # the loot tables: each ball's, with the shared ones it names converted beside it (convert_loot_table)
+    defined = pack_item_ids()   # the blocks too: the Lure ball's Relic Coin Pouch is one
+    loot_dir = f"{behaviorPack}/loot_tables/cobbleloots"
+    fresh(loot_dir)
+    for rel in [r for r in converted_sets if r.startswith("cobbleloots/")]: converted_sets.discard(rel)
+    for path in sorted(glob.glob(f"{data}/loot_table/loot_ball/*.json")):
+        name = os.path.basename(path)[:-5]
+        with open(path, encoding="utf-8") as file: table = convert_loot_table(json.load(file), defined)
+        os.makedirs(f"{loot_dir}/loot_ball", exist_ok=True)
+        with open(f"{loot_dir}/loot_ball/{name}.json", "w", encoding="utf-8") as file: file.write(json.dumps(table, indent=2))
+    # the loot balls (data/cobbleloots/loot_ball): name, table, texture, XP and each source's rules as the script tests
+    # them, a rule's biomes as the Bedrock biomes it holds in
+    kinds, unplaced = {}, set()
+    for path in sorted(glob.glob(f"{data}/loot_ball/*.json")):
+        name = os.path.basename(path)[:-5]
+        with open(path, encoding="utf-8") as file: ball = json.load(file)
+        sources = {}
+        for source, rules in ball.get("sources", {}).items():
+            out = []
+            for rule in rules:
+                r = {"w": rule.get("weight", 1)}
+                if "biome" in rule:
+                    r["biomes"] = cl_biomes(res, rule["biome"])
+                    if not r["biomes"]: unplaced.add(f"{name} {rule['biome']}")
+                if "dimension" in rule: r["dims"] = [CL_DIMENSIONS.get(d, d) for d in rule["dimension"]]
+                if "fluid" in rule: r["fluid"] = rule["fluid"].lstrip("#")
+                if "light" in rule:
+                    light = rule["light"]
+                    r["light"] = {k: [light.get(k, {}).get("min", 0), light.get(k, {}).get("max", 15)] for k in ("block", "sky")}
+                if "time" in rule: r["time"] = [rule["time"]["value"].get("min", 0), rule["time"]["value"].get("max", 24000), rule["time"].get("period", 0)]
+                if "date" in rule: r["date"] = [rule["date"].get("from", ""), rule["date"].get("to", "")]
+                if "poke_rod" in rule: r["rods"] = rule["poke_rod"]
+                if "weather" in rule: r["weather"] = rule["weather"]
+                if "position" in rule: r["position"] = rule["position"]
+                out.append(r)
+            sources[source] = out
+        kinds[f"cobbleloots:loot_ball/{name}"] = {"name": java_text_legacy(ball.get("name", "")), "table": ball.get("loot_table", "").replace("cobbleloots:", "cobbleloots/"),
+                                                  "texture": tex_index.get(ball.get("texture", ""), 0), "xp": ball.get("xp", 0), "sources": sources}
+    # the items: the Loot Ball (what an emptied ball drops; one to a stack, its ball's data on it), the creative tab's
+    # balls (each a Poke Ball's texture, by that ball's own icon; the mod's two by the loot ball's) and the valuables
+    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
+    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
+    icons = f"{texturesItemsBedrock}/cobbleloots"
+    fresh(icons)
+    for name in ["loot_ball"] + list(CL_VALUABLES):
+        shutil.copyfile(f"{assets}/textures/item/{name}.png", f"{icons}/{name}.png")
+        itemTextureData["texture_data"][f"cobbleloots_{name}"] = {"textures": [f"textures/items/cobbleloots/{name}"]}
+    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
+    folder = f"{itemsBedrock}/cobbleloots"
+    fresh(folder)
+    def write_item(ident, icon, name_key, stack=64, rarity=None):
+        components = {"minecraft:icon": icon, "minecraft:display_name": {"value": name_key}, "minecraft:max_stack_size": stack}
+        if rarity: components["minecraft:rarity"] = rarity
+        with open(f"{folder}/{ident}.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                "description": {"identifier": f"cobbleloots:{ident}", "menu_category": {"category": "items"}},
+                "components": components}}, indent=1) + "\n")
+    write_item("loot_ball", "cobbleloots_loot_ball", "item.cobbleloots:loot_ball.name", stack=1)
+    texts["item.cobbleloots:loot_ball.name"] = tl["item.cobbleloots.loot_ball"]
+    creative = {}
+    for ball in CL_CREATIVE_TEXTURES:
+        key = f"cobblemon:textures/poke_balls/{ball}_ball.png"
+        if key in tex_index: creative[f"cobbleloots:loot_ball_{ball}"] = tex_index[key]
+    for key in [k for k in textures if k.startswith("cobbleloots:")]:
+        creative[f"cobbleloots:loot_ball_{key.rsplit('/', 1)[1][:-4]}"] = tex_index[key]
+    for ident in creative:
+        ball = ident.split(":", 1)[1][len("loot_ball_"):]
+        item_json = f"{itemsBedrock}/{ball}_ball.json"
+        icon = "cobbleloots_loot_ball"
+        if os.path.exists(item_json):
+            with open(item_json, encoding="utf-8") as file: icon = json.load(file)["minecraft:item"]["components"].get("minecraft:icon", icon)
+        write_item(ident.split(":", 1)[1], icon, "item.cobbleloots:loot_ball_custom.name")
+    texts["item.cobbleloots:loot_ball_custom.name"] = tl["item.cobbleloots.loot_ball.custom_texture"]
+    rarity = {"common": None, "uncommon": "uncommon", "rare": "rare"}
+    for name, r in CL_VALUABLES.items():
+        write_item(name, f"cobbleloots_{name}", f"item.cobbleloots:{name}.name", rarity=rarity[r])
+        texts[f"item.cobbleloots:{name}.name"] = tl[f"item.cobbleloots.{name}"]
+    # the messages the script sends, by their Java keys (translated with their %s filled in)
+    for key in ("error.is_opening", "error.already_opened", "error.cooldown", "info.no_loot", "open.success", "open.success.bonus",
+                "set.item", "toggle.visibility", "toggle.sparks"):
+        texts[f"cobbleloots.loot_ball.{key}"] = tl[f"entity.cobbleloots.loot_ball.{key}"]
+    lang_add(texts)
+    # the fanfare (CobblelootsLootBallSounds.getFanfare, a variable range event)
+    os.makedirs(f"{soundsBedrock}/cobbleloots", exist_ok=True)
+    shutil.copyfile(f"{assets}/sounds/loot_ball_open.ogg", f"{soundsBedrock}/cobbleloots/loot_ball_open.ogg")
+    with open(f"{soundsBedrock}/sound_definitions.json", encoding="utf-8") as file: sounds = json.load(file)
+    sounds["sound_definitions"]["cobbleloots.loot_ball_open"] = {"category": "block", "sounds": [{"name": "sounds/cobbleloots/loot_ball_open"}]}
+    with open(f"{soundsBedrock}/sound_definitions.json", "w") as file: file.write(json.dumps(sounds, indent=4))
+    # generation (CobblelootsEventManager.onChunkGenerate): each try is a marker block a feature puts in a new chunk at
+    # generation_chance; the marker's tick (cobbleloots:spot, scripts/cobbleloots.js) makes the try where it is and
+    # goes. On the surface in the Overworld and the End, in open air anywhere in the Nether, whose top is its roof
+    with open(f"{blocksBedrock}/cobbleloots_loot_ball_spot.json", "w", encoding="utf-8", newline="\n") as file:
+        file.write(json.dumps({"format_version": "1.21.90", "minecraft:block": {
+            "description": {"identifier": "cobbleloots:loot_ball_spot", "menu_category": {"category": "none"}},
+            "components": {"minecraft:geometry": "minecraft:geometry.full_block", "minecraft:material_instances": {"*": {"texture": "cobbleloots_spot", "render_method": "alpha_test"}},
+                           "minecraft:collision_box": False, "minecraft:selection_box": False, "minecraft:light_dampening": 0,
+                           "minecraft:destructible_by_mining": {"seconds_to_destroy": 0}, "minecraft:loot": "loot_tables/empty.json",
+                           "minecraft:tick": {"interval_range": [1, 1], "looping": True}, "cobbleloots:spot": {}}}}, indent=2) + "\n")
+    os.makedirs(f"{resourcePack}/textures/blocks/cobbleloots", exist_ok=True)
+    Image.new("RGBA", (16, 16), (0, 0, 0, 0)).save(f"{resourcePack}/textures/blocks/cobbleloots/spot.png")
+    terrainPath = f"{resourcePack}/textures/terrain_texture.json"
+    with open(terrainPath, encoding="utf-8") as file: terrain = json.load(file)
+    terrain["texture_data"]["cobbleloots_spot"] = {"textures": "textures/blocks/cobbleloots/spot"}
+    with open(terrainPath, "w", encoding="utf-8") as file: file.write(json.dumps(terrain, indent=4))
+    for stale in glob.glob(f"{featureRulesBedrock}/cobbleloots_*.json") + glob.glob(f"{featuresBedrock}/cobbleloots_*.json"): os.remove(stale)
+    write_feature("cobbleloots_loot_ball_spot", "minecraft:single_block_feature", {
+        "places_block": "cobbleloots:loot_ball_spot", "enforce_placement_rules": False, "enforce_survivability_rules": False,
+        "may_replace": ["minecraft:air"]})
+    chance = round(1 / CL_GENERATION_CHANCE)
+    for attempt in range(CL_GENERATION_ATTEMPTS):
+        rule = {"description": {"identifier": f"cobblemon:cobbleloots_spot_{attempt + 1}_rule", "places_feature": "cobblemon:cobbleloots_loot_ball_spot"},
+                "conditions": {"placement_pass": "after_surface_pass", "minecraft:biome_filter": _any(_tag("overworld"), _tag("overworld_generation"), _tag("the_end"))},
+                "distribution": {"iterations": 1, "x": {"distribution": "uniform", "extent": [0, 15]}, "y": "query.heightmap(variable.worldx, variable.worldz)",
+                                 "z": {"distribution": "uniform", "extent": [0, 15]}, "scatter_chance": {"numerator": 1, "denominator": chance}}}
+        with open(f"{featureRulesBedrock}/cobbleloots_spot_{attempt + 1}_rule.json", "w") as file: file.write(json.dumps({"format_version": "1.13.0", "minecraft:feature_rules": rule}, indent=2))
+        rule = json.loads(json.dumps(rule))
+        rule["description"]["identifier"] = f"cobblemon:cobbleloots_spot_nether_{attempt + 1}_rule"
+        rule["conditions"]["minecraft:biome_filter"] = _tag("nether")
+        rule["distribution"]["y"] = {"distribution": "uniform", "extent": [1, 120]}
+        with open(f"{featureRulesBedrock}/cobbleloots_spot_nether_{attempt + 1}_rule.json", "w") as file: file.write(json.dumps({"format_version": "1.13.0", "minecraft:feature_rules": rule}, indent=2))
+    # scripts/cobbleloots_data.js
+    with open(f"{scriptsBedrock}/cobbleloots_data.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// generated by port.py (create_cobbleloots) from Cobbleloots' data/cobbleloots/loot_ball: CL_BALLS[id] {name, table, texture,\n"
+                   "// xp, sources {generation, spawning, fishing: [{w, biomes, dims, fluid, light {block, sky}, time [min, max, period],\n"
+                   "// date [from, to], rods}]}}; CL_TEXTURES the entity's textures by their Java paths (cobbleloots:texture);\n"
+                   "// CL_CREATIVE the creative tab's balls and their textures; CL_VALUABLES the valuables' lore\n")
+        file.write("export const CL_BALLS = " + json.dumps(kinds, ensure_ascii=False, separators=(",", ":")) + ";\n")
+        file.write("export const CL_TEXTURES = " + json.dumps(list(textures), separators=(",", ":")) + ";\n")
+        file.write("export const CL_CREATIVE = " + json.dumps(creative, separators=(",", ":")) + ";\n")
+        file.write("export const CL_VALUABLES = " + json.dumps({f"cobbleloots:{n}": ["§o" + tl[f"item.cobbleloots.{n}.desc"], "§6" + tl["item.cobbleloots.valuable.commercial_value"]] for n in CL_VALUABLES},
+                                                                ensure_ascii=False, separators=(",", ":")) + ";\n")
+        file.write("export const CL_LOOT_BALL_LORE = " + json.dumps(tl["item.cobbleloots.loot_ball.tooltip.1"]) + ";\n")
+        file.write("export const CL_CUSTOM_LORE = " + json.dumps(tl["item.cobbleloots.loot_ball.custom_texture.lore"]) + ";\n")
+    write_mit_notice("COBBLELOOTS_LICENSE.txt",
+                     f"scripts/cobbleloots.js in this behavior pack, with its hooks in scripts/main.js, and the cobbleloots: entity, items,\n"
+                     f"loot tables, textures, sound and names in these packs are a port of Cobbleloots {CL_VERSION} by Ripio\n"
+                     "(https://github.com/ResistorCat/cobbleloots, https://modrinth.com/mod/cobbleloots) from Java to Bedrock.\n",
+                     "2026 Ripio (@ResistorCat)")
+    if unplaced: print(f"  Cobbleloots: biome entries no Bedrock biome holds: {sorted(unplaced)}")
+    print(f"Cobbleloots: {len(kinds)} loot balls, {len(textures)} textures, {len(creative)} creative balls, {len(CL_VALUABLES)} valuables.")
+
+
 # Cobblemon Trainer Battle by KiwiFlavoredApollo (https://github.com/KiwiFlavoredApollo/cobblemon-trainer-battle,
 # GPL-3.0-only): trainers to battle (wandering ones a VS Seeker calls, ones a ticket summons, mannequins that stay), its
 # 3,559 trainer teams, the tokens and tickets, rental battles and the battle history. Its source is cloned into the
@@ -14275,6 +14609,9 @@ def loot_number(value, default=1):
 
 
 # Bedrock's potion by its data value, for a Java set_potion as set_data (the vanilla shipwreck tables' 19 and 28)
+# Bedrock's banner item data: its base colour, black 0 to white 15 (the dye order reversed)
+BANNER_DATA = {c: n for n, c in enumerate(("black", "red", "green", "brown", "blue", "purple", "cyan", "light_gray", "gray", "pink",
+    "lime", "yellow", "light_blue", "magenta", "orange", "white"))}
 POTION_DATA = {p: n for n, p in enumerate((
     "water", "mundane", "long_mundane", "thick", "awkward", "night_vision", "long_night_vision", "invisibility", "long_invisibility",
     "leaping", "long_leaping", "strong_leaping", "fire_resistance", "long_fire_resistance", "swiftness", "long_swiftness",
@@ -14340,11 +14677,13 @@ def convert_loot_table(data, items, state=None, silk=False):
         if kind == "empty": return [{"type": "empty", "weight": entry.get("weight", 1)}]
         if kind == "loot_table":
             ref = entry.get("value") or entry.get("name") or ""
-            if not isinstance(ref, str) or not ref.startswith(("cobblemon:", "mega_showdown:")): return []
+            if not isinstance(ref, str) or not ref.startswith(("cobblemon:", "mega_showdown:", "cobbleloots:")): return []
             rel = ref.split(":", 1)[1]
             src = f"{cobblemonData}/loot_table/{rel}.json"
             if ref.startswith("mega_showdown:"):   # Mega Showdown's own sets (any_showdown_held_item), in a folder of their own
                 src, rel = f"{msdResources}/data/mega_showdown/loot_table/{rel}.json", f"mega_showdown/{rel}"
+            elif ref.startswith("cobbleloots:"):   # Cobbleloots' shared tables (loot_ball/shared/medicine_common), the same way
+                src, rel = f"{CL_FOLDER}/{CL_RES}/data/cobbleloots/loot_table/{rel}.json", f"cobbleloots/{rel}"
             if not os.path.exists(src): return []
             if rel not in converted_sets:
                 converted_sets.add(rel)
@@ -14374,8 +14713,15 @@ def convert_loot_table(data, items, state=None, silk=False):
                 damage = function.get("damage", 1)
                 low, high = (damage.get("min", 0), damage.get("max", 1)) if isinstance(damage, dict) else (damage, damage)
                 functions.append({"function": "set_damage", "damage": {"min": min(1.0, max(0.0, float(low))), "max": min(1.0, max(0.0, float(high)))}})
+            # SetNameFunction: its text component as a plain name with its colour (Cobbleloots' named banners and rocket)
+            elif fn == "set_name" and function.get("name"):
+                functions.append({"function": "set_name", "name": java_text_legacy(function["name"])})
             elif fn == "set_components" and "cobblemon:tm_move" in function.get("components", {}):
                 name = f"cobblemon:tm_{function['components']['cobblemon:tm_move'].get('move', '')}"
+        if name.startswith("minecraft:") and name.endswith("_banner") and name.split(":")[1][:-7] in BANNER_DATA:
+            # Bedrock has one banner whose data is its base colour; Java's patterns (banner_patterns) are not carried
+            functions.insert(0, {"function": "set_data", "data": BANNER_DATA[name.split(":")[1][:-7]]})
+            name = "minecraft:banner"
         if name.startswith("minecraft:"): name = bedrock_drop_item(name) or name   # Bedrock's id (cobweb is web)
         if name.startswith("cobblemon:") and name not in items: return []
         out = {"type": "item", "name": name, "weight": entry.get("weight", 1)}
@@ -22980,6 +23326,7 @@ def main():
     create_simpletms()   # after the loot injections and the structures' chests, whose tables it adds to
     create_tmcraft()   # after create_tms and create_simpletms, whose items its recipes turn into, and the villager's gathering
     create_cobblecuisine()   # after the loot injections and create_simpletms, whose village chests it adds to
+    create_cobbleloots()   # after create_display_case, whose item entity it scales, and every item its tables name
     create_trainerbattle()   # after every item is written, whose ids its teams and recipes are checked against
     create_repel()   # after every item is written, which its recipes tag
     create_battle_data()
