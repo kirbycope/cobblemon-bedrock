@@ -12,8 +12,9 @@ import { world, system, EntityComponentTypes, EntityInitializationCause, ItemSta
 import { ActionFormData, FormCancelationReason, MessageFormData, ModalFormData, uiManager } from "@minecraft/server-ui";
 import { SPAWN_MULTIPLIERS } from "./spawn_multipliers.js";
 import { registerDecorComponents, tangleInBush, TERRAIN_PLANTS, litEnough } from "./decor_blocks.js";
-import { POT_SHAPED, POT_SHAPELESS, SEASONINGS, SEASONING_FILTERS, APRIJUICES, ITEM_ICONS, BROTH_INDEX, DYE_COLOURS, SNACK_PALETTE } from "./pot.js";
+import { POT_SHAPED, POT_SHAPELESS, MIXER_RECIPES, SEASONINGS, SEASONING_FILTERS, APRIJUICES, ITEM_ICONS, BROTH_INDEX, DYE_COLOURS, SNACK_PALETTE } from "./pot.js";
 import { POT_LAYOUT } from "./pot_layout.js";
+import { MIXER_LAYOUT } from "./mixer_layout.js";
 import { POKEMON, MOVES, METRONOME_POOL, TYPES, BALLS, ABILITY_NAMES, ABILITY_DESC, MOVE_DESC, NATURES, TIME_RANGES } from "./data.js";
 import { SUMMARY_LAYOUT } from "./summary_layout.js";
 import { NPC_SCENES, NPC_BATTLER } from "./npc_dialogue.js";
@@ -58,6 +59,7 @@ import * as research from "./research_tasks.js";
 import * as pokenav from "./pokenav.js";
 import * as simpletms from "./simpletms.js";
 import * as tmcraft from "./tmcraft.js";
+import * as cc from "./cobblecuisine.js";
 import * as trainerbattle from "./trainerbattle.js";
 import * as repel from "./repel.js";
 import { SHOULDER } from "./shoulder.js";
@@ -95,7 +97,7 @@ import { installWorld, adjustSendOut, sendOutRaft, babyScale, airAbove } from ".
 // the world behaviours (scripts/world.js) run on this file's helpers, wrapped since the consts they read come later
 installWorld({ prop: (e, k) => prop(e, k), setProp: (e, k, v) => setProp(e, k, v), isAlpha: (e) => isAlpha(e), battling: (e) => battling(e),
                natureOf: (e) => natureOf(e), ivsOf: (e) => ivsOf(e), variantOf: (e) => variantOf(e) });
-import { registerItemBehaviours, handBack, regionalFoodInteract } from "./item_behaviours.js";
+import { registerItemBehaviours, handBack, regionalFoodInteract, partySelect } from "./item_behaviours.js";
 import { initBlockLogic, machineSignals, fossilBroken, recallPartyToHealer, healerParticles, REVIVED_LEVEL } from "./block_logic.js";
 import { ruleOn, registerRuleCommands, registerExtraCommands, battleGuard, watchNaturalSpawns, healPcBoxes, PROP_KEYS, PROP_FLAGS, parseExtraProp, parseExtraFlag, extraRecord, extraEntity, pcMatches, canLearn, tmStacks, dexCommand, fillPokecenterChest } from "./rules.js";
 
@@ -3573,12 +3575,16 @@ function seasonResult(recipe, ids) {
     if (recipe.proc.includes("ingredient")) meta.ing = ids.filter((id) => SEASONINGS[id]);
     // BaitSeasoningProcessor: a Poke Bait carries the bait effects of its seasonings
     if (recipe.proc.includes("spawn_bait")) { const bait = ids.filter((id) => BAITS[id]?.length); if (bait.length) meta.bait = bait; }
+    // CobbleCuisine's MealSeasoningProcessor: the meal powers and potency the seasonings give (cobblecuisine.js)
+    if (recipe.proc.includes("cobblecuisine:meal_effects")) { const m = cc.seasonedMeal(ids, SEASONINGS); if (cc.mealLore(m).length) meta.meal = m; }
     return Object.keys(meta).length ? meta : undefined;
 }
 function consumesSeasoning(recipe, id) {
     const s = SEASONINGS[id];
+    if (recipe.proc.includes("cobblecuisine:meal_effects") && cc.consumesSeasoning(id, s)) return true;
+    if (recipe.proc.includes("cobblecuisine:shake_effects") && cc.seasoningStat(id)) return true;
     if (!s) return false;
-    return recipe.proc.some((p) => (p === "ride_boosts" ? Object.keys(s.flavours ?? {}).length : p === "mob_effects" ? !!s.mobEffects : p === "food" ? !!s.food
+    return recipe.proc.some((p) => (p === "ride_boosts" || p === "flavour" ? Object.keys(s.flavours ?? {}).length : p === "mob_effects" ? !!s.mobEffects : p === "food" ? !!s.food
         : p === "spawn_bait" ? !!s.baitEffects?.length || !!BAITS[id]?.length : p === "ingredient" || p === "food_colour"));
 }
 // a slot's item as an ItemStack, with an Aprijuice's name and boosts
@@ -3605,6 +3611,8 @@ function slotStack(s) {
         if (meta.food) lore.push("§7Nutrition:", `§a+${meta.food[0]} Hunger, +${meta.food[1]} Saturation`);
         if (meta.ing?.length) lore.push(`§8Seasonings: ${meta.ing.map((id) => itemName(id)).join(", ")}`);
         if (meta.bait?.length) lore.push(`§8Bait: ${meta.bait.map((id) => itemName(id)).join(", ")}`);
+        if (meta.meal) lore.push(...cc.mealLore(meta.meal));
+        if (meta.shake) lore.push(...cc.shakeExtrasLore(meta.shake.extras, meta.shake.flavour));
         if (meta.ing?.includes("minecraft:sweet_berries") && s[0] === "cobblemon:ponigiri") stack.nameTag = "§rJelly Donut";
         if (lore.length) stack.setLore(lore);
     }
@@ -3637,6 +3645,10 @@ function stackSlot(item) {
         const bait = line.match(/^Bait: (.+)$/);
         if (bait) meta.bait = bait[1].split(", ").map((name) => Object.keys(BAITS).find((id) => itemName(id) === name)).filter(Boolean);
     }
+    const meal = cc.mealFromLore(lore);
+    if (meal) meta.meal = meal;
+    const shake = cc.shakeFromLore(lore);
+    if (Object.keys(shake.extras).length || shake.flavour) meta.shake = { ...(Object.keys(shake.extras).length ? { extras: shake.extras } : {}), ...(shake.flavour ? { flavour: shake.flavour } : {}) };
     if (Object.keys(meta).length) out.push(meta);
     return out;
 }
@@ -3980,6 +3992,239 @@ system.runInterval(() => {
         if (changed) { savePot(block, data); showPotContents(block, data); }
     }
 }, 8);
+// CobbleCuisine's Mixer (MixerBlock, MixerBlockEntity, MixerMenu): six crafting slots (2 by 3, shapeless), three
+// seasoning slots and the result. Its run button starts and stops it; running, with redstone power (mixerRequiresRedstone)
+// and a recipe in the slots whose result fits, it mixes one a tick to 100, then the result goes in (three berries of
+// one colour blend the shake of their ranks, ShakeBlendMath), each crafting slot gives up one (a bucket or bottle left
+// goes to a container beside it, down first, else it drops on top) and each seasoning a processor reads is used up.
+// Kept as a world property per Mixer: { s: [6 crafting, 3 seasoning, result], r: running }. Hoppers fill it from above
+// (a seasoning to the seasoning slots) and the sides, and take the result from below. Broken, it drops what it held.
+const MIXER_COLOURS = ["red", "blue", "green", "yellow", "pink", "white", "black"];
+const mixerColour = (typeId) => (typeId?.startsWith("cobblecuisine:mixer_") && MIXER_COLOURS.includes(typeId.slice(20)) ? typeId.slice(20) : null);
+const MIXER_SITES = "cobblemon:mixer_sites", MIXER_TIME = 100, MIXER_RESULT = 9;
+const mixerKey = (block) => `cobblemon:mixer|${block.dimension.id}|${block.location.x},${block.location.y},${block.location.z}`;
+const mixerProgress = new Map(), mixerOpen = new Map();
+function mixerData(block) {
+    try { return JSON.parse(world.getDynamicProperty(mixerKey(block)) ?? "null") ?? { s: Array(10).fill(null), r: false }; } catch (e) { return { s: Array(10).fill(null), r: false }; }
+}
+function mixerSite(block, on) {
+    const sites = new Set(JSON.parse(world.getDynamicProperty(MIXER_SITES) ?? "[]")), key = mixerKey(block);
+    if (on === sites.has(key)) return;
+    if (on) sites.add(key); else sites.delete(key);
+    world.setDynamicProperty(MIXER_SITES, JSON.stringify([...sites]));
+}
+function saveMixer(block, data) { world.setDynamicProperty(mixerKey(block), data ? JSON.stringify(data) : undefined); }
+// MixerShapelessRecipe.matches: each stack takes the first ingredient left that accepts it, and none may be left over
+function mixerRecipe(ids) {
+    const items = ids.filter(Boolean);
+    return MIXER_RECIPES.find((r) => {
+        const left = [...r.ing];
+        for (const id of items) { const i = left.findIndex((ing) => ing.includes(id)); if (i < 0) return false; left.splice(i, 1); }
+        return !left.length;
+    }) ?? null;
+}
+// the stack the recipe makes from these slots: its result (or the blended shake) with what its seasonings give it
+function mixerResult(recipe, grid, seasoningIds) {
+    const shake = cc.feedKind(recipe.out) === "shake" ? cc.blendShake(grid) : null, out = shake ?? recipe.out;
+    const filter = SEASONING_FILTERS[recipe.tag] ?? [], seasoned = seasoningIds.filter((id) => id && filter.includes(id));
+    let meta = recipe.proc.includes("ride_boosts") && aprijuiceColour(out) ? { boosts: aprijuiceBoosts(aprijuiceColour(out), seasoned) } : seasonResult(recipe, seasoned) ?? {};
+    const sh = cc.shakeSeasoned(recipe.proc, seasoned, SEASONINGS);
+    if (sh) meta = { ...meta, shake: sh };
+    return Object.keys(meta).length ? [out, recipe.n, meta] : [out, recipe.n];
+}
+function mixerPowered(block) {
+    if (!cc.SETTINGS.globalSettings.mixerRequiresRedstone) return true;
+    for (const side of ["above", "below", "north", "south", "east", "west"]) {
+        try { if ((block[side]()?.getRedstonePower() ?? 0) > 0) return true; } catch (e) { }
+    }
+    try { return (block.getRedstonePower() ?? 0) > 0; } catch (e) { return false; }
+}
+function mixerState(block, cooking, hasResult) {
+    try {
+        let p = block.permutation;
+        if (p.getState("cobblemon:cooking") !== cooking) p = p.withState("cobblemon:cooking", cooking);
+        if (p.getState("cobblemon:has_result") !== hasResult) p = p.withState("cobblemon:has_result", hasResult);
+        if (p !== block.permutation) block.setPermutation(p);
+    } catch (e) { }
+}
+// a remainder into a container beside the Mixer (REMAINDER_OUTPUT_ORDER), else dropped on top
+function mixerLeftover(block, id, count) {
+    let left = new ItemStack(id, count);
+    for (const side of ["below", "north", "south", "east", "west", "above"]) {
+        try { const c = block[side]()?.getComponent("minecraft:inventory")?.container; if (c) left = c.addItem(left); } catch (e) { }
+        if (!left) return;
+    }
+    try { const e = block.dimension.spawnItem(left, { x: block.location.x + 0.5, y: block.location.y + 1.1, z: block.location.z + 0.5 }); e.clearVelocity(); e.applyImpulse({ x: 0, y: 0.1, z: 0 }); } catch (e) { }
+}
+function mixerTick(block) {
+    const key = mixerKey(block), data = mixerData(block);
+    let progress = mixerProgress.get(key) ?? 0, cooking = false;
+    const recipe = data.r && mixerPowered(block) ? mixerRecipe(data.s.slice(0, 6).map((s) => s?.[0])) : null;
+    if (recipe) {
+        const made = mixerResult(recipe, data.s.slice(0, 6).map((s) => s?.[0]), data.s.slice(6, 9).map((s) => s?.[0]));
+        const out = data.s[MIXER_RESULT];
+        if (!out || (sameSlot(out, made) && out[1] + made[1] <= maxStack(made[0]))) {
+            cooking = true;
+            progress += 2;
+            if (progress % 20 === 0) playAt(block, "block.brewing_stand.brew");
+            if (progress >= MIXER_TIME) {
+                progress = 0;
+                data.s[MIXER_RESULT] = [made[0], (out?.[1] ?? 0) + made[1], ...made.slice(2)];
+                const remainders = {};
+                for (let n = 0; n < 6; n++) {
+                    const s = data.s[n];
+                    if (!s) continue;
+                    if (REMAINDERS[s[0]]) remainders[REMAINDERS[s[0]]] = (remainders[REMAINDERS[s[0]]] ?? 0) + 1;
+                    data.s[n] = s[1] > 1 ? [s[0], s[1] - 1, ...s.slice(2)] : null;
+                }
+                const filter = SEASONING_FILTERS[recipe.tag] ?? [];
+                for (let n = 6; n < 9; n++) {
+                    const s = data.s[n];
+                    if (!s || !filter.includes(s[0]) || !consumesSeasoning(recipe, s[0])) continue;
+                    if (REMAINDERS[s[0]]) remainders[REMAINDERS[s[0]]] = (remainders[REMAINDERS[s[0]]] ?? 0) + 1;
+                    data.s[n] = s[1] > 1 ? [s[0], s[1] - 1, ...s.slice(2)] : null;
+                }
+                for (const [id, count] of Object.entries(remainders)) mixerLeftover(block, id, count);
+                saveMixer(block, data);
+                playAt(block, "block.brewing_stand.brew");
+            }
+        }
+    }
+    if (!cooking) progress = 0;
+    mixerProgress.set(key, progress);
+    mixerState(block, cooking, !!data.s[MIXER_RESULT]);
+    if (cooking && Math.random() < 0.33) try { block.dimension.spawnParticle("minecraft:bubble_column_up_particle", { x: block.location.x + 0.5, y: block.location.y + 0.8, z: block.location.z + 0.5 }); } catch (e) { }
+    return data;
+}
+// the hoppers: one item each eight ticks, from above (a seasoning to the seasoning slots, else crafting) and the sides
+// (crafting), the result into a hopper below (MixerBlockEntity.canInsert, canExtract)
+function mixerHoppers(block) {
+    let data = null, changed = false;
+    for (const [side, facing, seasoningSlots] of HOPPER_INTO) {
+        let from; try { from = block[side](); } catch (e) { continue; }
+        const container = hopperAt(from);
+        if (!container) continue;
+        try { if (from.permutation.getState("facing_direction") !== facing) continue; } catch (e) { continue; }
+        data ??= mixerData(block);
+        for (let i = 0; i < container.size; i++) {
+            const item = stackSlot(container.getItem(i));
+            if (!item) continue;
+            const slots = seasoningSlots && SEASONINGS[item[0]] ? [6, 7, 8] : [0, 1, 2, 3, 4, 5];
+            const n = slots.find((k) => potFits(data.s[k], item));
+            if (n === undefined) continue;
+            data.s[n] = [item[0], (data.s[n]?.[1] ?? 0) + 1, ...item.slice(2)];
+            container.setItem(i, item[1] > 1 ? slotStack([item[0], item[1] - 1, ...item.slice(2)]) : undefined);
+            changed = true;
+            break;
+        }
+    }
+    const below = hopperAt(block.below());
+    if (below) {
+        data ??= mixerData(block);
+        const out = data.s[MIXER_RESULT];
+        if (out && !below.addItem(slotStack([out[0], 1, ...out.slice(2)]))) { data.s[MIXER_RESULT] = out[1] > 1 ? [out[0], out[1] - 1, ...out.slice(2)] : null; changed = true; }
+    }
+    if (changed) saveMixer(block, data);
+}
+let mixerTicks = 0;
+system.runInterval(() => {
+    mixerTicks += 2;
+    for (const key of JSON.parse(world.getDynamicProperty(MIXER_SITES) ?? "[]")) {
+        const [, dimId, pos] = key.split("|"), [x, y, z] = pos.split(",").map(Number);
+        let block;
+        try { block = world.getDimension(dimId).getBlock({ x, y, z }); } catch (e) { continue; }
+        if (!block) continue;   // not loaded
+        if (!mixerColour(block.typeId)) {
+            // gone some way other than a player breaking it (an explosion): what it held drops there
+            const data = (() => { try { return JSON.parse(world.getDynamicProperty(key) ?? "null"); } catch (e) { return null; } })();
+            for (const s of data?.s ?? []) if (s) try { block.dimension.spawnItem(slotStack(s), { x: x + 0.5, y: y + 0.5, z: z + 0.5 }); } catch (e) { }
+            world.setDynamicProperty(key, undefined);
+            const sites = new Set(JSON.parse(world.getDynamicProperty(MIXER_SITES) ?? "[]")); sites.delete(key);
+            world.setDynamicProperty(MIXER_SITES, JSON.stringify([...sites]));
+            continue;
+        }
+        if (mixerTicks % 8 === 0) mixerHoppers(block);
+        mixerTick(block);
+    }
+}, 2);
+world.afterEvents.playerPlaceBlock.subscribe(({ block }) => { if (mixerColour(block?.typeId)) { saveMixer(block, null); mixerSite(block, true); } });
+world.afterEvents.playerBreakBlock.subscribe(({ block, brokenBlockPermutation }) => {
+    if (!mixerColour(brokenBlockPermutation?.type?.id)) return;
+    const data = mixerData(block), at = { x: block.location.x + 0.5, y: block.location.y + 0.5, z: block.location.z + 0.5 };
+    for (const s of data.s) if (s) try { block.dimension.spawnItem(slotStack(s), at); } catch (e) { }
+    saveMixer(block, null); mixerSite(block, false);
+});
+world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
+    const { block, player, isFirstEvent } = event;
+    if (!mixerColour(block?.typeId) || player.isSneaking) return;
+    event.cancel = true;
+    if (!isFirstEvent) return;
+    system.run(() => { if (block.isValid) { mixerSite(block, true); openMixer(block, player); } });
+});
+// MixerScreen as the form cbm:mixer (port.py's create_mixer_ui): its slots in MixerMenu's order (the result, the
+// six crafting slots, the three seasoning slots), then the inventory, the run button and the result's preview. As
+// with the campfire pot, an inventory slot clicked is picked up, a Mixer slot then takes one of it (a seasoning slot
+// only a seasoning), the picked slot clicked again moves its stack in (quickMoveStack), a Mixer slot clicked with
+// nothing picked goes back to the inventory, and the screen is shown again after every click
+const MIXER_UI_SLOTS = [MIXER_RESULT, 0, 1, 2, 3, 4, 5, 6, 7, 8];
+function openMixer(block, player) {
+    const colour = mixerColour(block.typeId);
+    if (!colour) return;
+    const st = mixerOpen.get(player.id) ?? { picked: null };
+    st.block = block; mixerOpen.set(player.id, st);
+    const data = mixerData(block), inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
+    const progress = mixerProgress.get(mixerKey(block)) ?? 0;
+    const recipe = mixerRecipe(data.s.slice(0, 6).map((s) => s?.[0]));
+    const preview = recipe && !data.s[MIXER_RESULT] ? mixerResult(recipe, data.s.slice(0, 6).map((s) => s?.[0]), data.s.slice(6, 9).map((s) => s?.[0])) : null;
+    const v = { jar: progress > 0 ? `${colour.slice(0, 3)}_mf${String(Math.min(12, Math.floor((progress * 48) / MIXER_TIME / 4))).padStart(2, "0")}` : "nonenone",   // the jar's fill texture, by name
+                sel: st.picked === null ? "s--" : `s${String(st.picked).padStart(2, "0")}`, col: colour.slice(0, 3), title: "Mixer" };   // the screen's textures go by the colour's first three letters
+    const form = new ActionFormData().title("cbm:mixer").body(MIXER_LAYOUT.map(([key, width]) => (width ? padBytes(v[key] ?? "", width) : v[key] ?? "")).join(""));
+    const slotText = (id, count, shown) => !id ? "" : padBytes(count > 1 ? `§r${count}` : "", 5) + (shown ?? itemName(id)).replace(/§./g, "");
+    for (const n of MIXER_UI_SLOTS) { const s = data.s[n]; form.button(slotText(s?.[0], s?.[1] ?? 0, s ? slotStack(s).nameTag : undefined), potIcon(s?.[0])); }
+    for (const slot of POT_INV) { const it = inv?.getItem(slot); form.button(slotText(it?.typeId, it?.amount ?? 0, it?.nameTag), potIcon(it?.typeId)); }
+    const powered = mixerPowered(block);
+    form.button(data.r ? (powered ? "Stop" : "Needs redstone power") : "Start", `${UI}/mixer/${data.r ? (powered ? "run_stop" : "run_nopower") : "run_start"}`);
+    form.button("", preview ? potIcon(preview[0]) : `${UI}/pot/none`);
+    form.show(player).then((r) => {
+        if (r.canceled) { mixerOpen.delete(player.id); return; }
+        if (!block.isValid || !mixerColour(block.typeId)) { mixerOpen.delete(player.id); return; }
+        const pick = r.selection, d = mixerData(block), first = MIXER_UI_SLOTS.length, runAt = first + 36;
+        const invGet = (n) => stackSlot(inv.getItem(POT_INV[n - first]));
+        const invSet = (n, s) => inv.setItem(POT_INV[n - first], s ? slotStack(s) : undefined);
+        const toInventory = (s) => moveInto([...Array(36).keys()].map((i) => i + first), invGet, invSet, s[0], s[1], s[2]);
+        const set = (n, s) => { d.s[n] = s; };
+        if (pick === runAt) {
+            d.r = !d.r;   // MixerMenu.onButtonClick: TOGGLE_RUNNING
+            playAt(block, "random.click");
+        } else if (pick >= first && pick < runAt) {
+            const here = invGet(pick);
+            if (st.picked === pick && here) {
+                let left = moveInto([0, 1, 2, 3, 4, 5], (n) => d.s[n], set, here[0], here[1], here[2]);
+                if (left && SEASONINGS[here[0]]) left = moveInto([6, 7, 8], (n) => d.s[n], set, here[0], left, here[2]);
+                invSet(pick, left ? [here[0], left, here[2]] : null); st.picked = null;
+            } else st.picked = here ? pick : null;
+        } else if (pick < first) {
+            const n = MIXER_UI_SLOTS[pick], held = st.picked !== null ? invGet(st.picked) : null;
+            if (held && n !== MIXER_RESULT && (n < 6 || SEASONINGS[held[0]])) {
+                const there = d.s[n];
+                if (!there) {
+                    d.s[n] = [held[0], 1, ...held.slice(2)]; invSet(st.picked, held[1] > 1 ? [held[0], held[1] - 1, ...held.slice(2)] : null);
+                    if (held[1] > 1) { saveMixer(block, d); system.run(() => openMixer(block, player)); return; }
+                } else if (sameSlot(there, held)) {
+                    const take = Math.min(maxStack(held[0]) - there[1], held[1]);
+                    d.s[n] = [there[0], there[1] + take, ...there.slice(2)]; invSet(st.picked, held[1] - take ? [held[0], held[1] - take, ...held.slice(2)] : null);
+                } else { d.s[n] = held; invSet(st.picked, there); }
+                st.picked = null;
+            } else if (d.s[n]) {
+                const left = toInventory(d.s[n]);
+                d.s[n] = left ? [d.s[n][0], left, ...d.s[n].slice(2)] : null;
+            }
+        }
+        saveMixer(block, d);
+        mixerState(block, (mixerProgress.get(mixerKey(block)) ?? 0) > 0, !!d.s[MIXER_RESULT]);
+        system.run(() => openMixer(block, player));
+    }).catch((err) => { console.warn(`mixer: ${err}`); mixerOpen.delete(player.id); });
+}
 const potProgress = new Map();   // pot key -> progress
 system.runInterval(() => {
     for (const [id, st] of potOpen) {
@@ -5010,6 +5255,8 @@ function fofYield(entity, foe, count) {
 }
 function gainExperience(battle, f, foe, amount) {
     let gain = amount ?? battleExperience(battle, f, foe);
+    // CobbleCuisine's ExpGainPreEvent: the owner's EXP meal multiplies it, and says by how much
+    if (gain > 0 && battle?.player) gain = cc.expFor(battle.player, gain, nicknameOf(f.entity) || f.info.name);
     if (foe) {
         // the foe's EV yield (Generation8EvCalculator); a power item adds 8 to its own stat
         for (const [stat, n] of Object.entries(foe.info.evYield ?? {})) addEvs(f.entity, stat, n, true);
@@ -7653,6 +7900,17 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         const said = cobbreeding.configure(event.message);
         try { source?.sendMessage?.(said); } catch (err) { }
         console.warn(`[cobblemon] ${said}`);
+    } else if (event.id === "cobblemon:cc_config") {
+        // CobbleCuisine's settings: "/scriptevent cobblemon:cc_config [setting[.field] [value] | reset [setting]]"
+        const said = cc.configure(event.message);
+        try { source?.sendMessage?.(said); } catch (err) { }
+        console.warn(`[cobblemon] ${said}`);
+    } else if (event.id === "cobblemon:cc_meals") {
+        // CobbleCuisine: the player's active meals and their powers, or "clear" to end them
+        if (source?.typeId === "minecraft:player") {
+            if (String(event.message ?? "").trim() === "clear") cc.clearMeals(source);
+            try { source.sendMessage(cc.describeMeals(source).join("\n")); } catch (err) { }
+        }
     } else if (event.id === "cobblemon:pokerus_config") {
         // Pokerus's settings: "/scriptevent cobblemon:pokerus_config [setting [value] | reset [setting]]"
         const said = pokerus.configure(event.message);
@@ -10662,6 +10920,10 @@ function fillHerd(seed, eventId) {
         if (near.filter((e) => e.id !== seed.id).length >= POKEMON_PER_AREA) return;
     } catch (e) { return; }
     const { alpha, form } = herdSeedOf(eventId);
+    // CobbleCuisine: an alpha herd about a player whose meal suppresses alphas does not come (AlphaSuppressEvent), and a
+    // herd is kept at its share of the meal's leaning (HerdInfluence and the rest)
+    const eater = cc.nearestPlayer(dim, at);
+    if (eater && ((alpha && cc.suppressesAlpha(eater)) || !cc.keepsSpawn(eater, ccForm(seed.typeId), alpha ? "alpha" : "ordinary"))) { try { seed.remove(); } catch (e) { } return; }
     let tags = [];
     try { tags = BIOME_TAGS[dim.getBiome(at).id] ?? []; } catch (e) { }
     const fits = (h) => herdFirsts(h).filter((m) => m.entity === seed.typeId && (m.event ?? null) === form);
@@ -10687,6 +10949,7 @@ function fillHerd(seed, eventId) {
     // the seed leads its herd (the herd's leader when it has one) and the rest follow it (port.py's herd_role events),
     // rather than each taking a role at even odds
     try { seed.triggerEvent("cobblemon:herd_lead"); } catch (e) { }
+    if (eater) system.run(() => { try { if (seed.isValid && eater.isValid) cc.onSpawn(eater, ccView(seed), true); } catch (e) { } });
     const centre = { x: Math.floor(at.x), y: Math.floor(at.y) - 1, z: Math.floor(at.z) };
     // each member's spot is one the herd could spawn on there (the selection keeps only this detail, so its conditions
     // are tested at every position) and a block of its own (minDistanceBetweenSpawns, 1)
@@ -10714,6 +10977,7 @@ function fillHerd(seed, eventId) {
         system.run(() => {
             try { if (m.event) e.triggerEvent(m.event); setProp(e, LEVEL, lv); dressHerdMember(e, m); } catch (err) { }
             try { e.triggerEvent("cobblemon:herd_follow"); } catch (err) { }
+            try { if (eater?.isValid) cc.onSpawn(eater, ccView(e), false); } catch (err) { }
         });
     }
 }
@@ -11927,9 +12191,10 @@ function heartyGrainsSurvive(inWater, floor) { return (inWater ? GRAINS_WATER_FL
 // in 7 on hydrated)
 const CROP_GROWTH = { "cobblemon:medicinal_leek_block": [3 / 4, false], "cobblemon:hearty_grains_block": [3 / 16, true],
                       "cobblemon:vivichoke_seeds_block": [null, true], "cobblemon:revival_herb": [null, true],
-                      "mega_showdown:max_mushroom": [1 / 5, false] };   // MaxMushroomBlock.randomTick: one in 5, any light
+                      "mega_showdown:max_mushroom": [1 / 5, false],   // MaxMushroomBlock.randomTick: one in 5, any light
+                      "cobblecuisine:bean_crop": [null, true] };   // CobbleCuisine's BeanCropBlock, a CropBlock
 const MINT_CROP = /^cobblemon:(red|blue|cyan|pink|green|white)_mint$/;
-const CROP_MAX_AGE = { "cobblemon:medicinal_leek_block": 3, "cobblemon:hearty_grains_block": 6, "cobblemon:revival_herb": 8, "mega_showdown:max_mushroom": 3 };   // the mints and Vivichoke 7
+const CROP_MAX_AGE = { "cobblemon:medicinal_leek_block": 3, "cobblemon:hearty_grains_block": 6, "cobblemon:revival_herb": 8, "mega_showdown:max_mushroom": 3, "cobblecuisine:bean_crop": 6 };   // the mints and Vivichoke 7
 function cropGrowthChance(block) {
     const [chance, lit] = CROP_GROWTH[block.typeId] ?? [3 / 8, true];
     if (lit && !litEnough(block)) return 0;
@@ -12629,7 +12894,7 @@ world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
         if (crop?.typeId !== block.typeId || crop.permutation.getState("cobblemon:age") >= (CROP_MAX_AGE[block.typeId] ?? 7)) return;
         event.cancel = true;
         system.run(() => {
-            if (!crop.isValid || !growCrop(crop, block.typeId === "cobblemon:hearty_grains_block" ? ri(1, 3) : 1)) return;
+            if (!crop.isValid || !growCrop(crop, block.typeId === "cobblemon:hearty_grains_block" ? ri(1, 3) : block.typeId === "cobblecuisine:bean_crop" ? ri(2, 5) : 1)) return;
             useBoneMeal(player);
             try { block.dimension.spawnParticle("minecraft:crop_growth_emitter", crop.center()); } catch (e) { }
         });
@@ -12893,7 +13158,7 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
         }
     }
     const battleItem = BATTLE_ITEMS[id], trains = MOCHIS[id] || HYPER_CANDIES[id] || id === FRESH_START || PP_RAISE[id];
-    if (!medicine && !battleItem && candy === undefined && !held && !changer && !evItem && !mint && !evBerry && !stash && !trains && !DYNAMAX_ITEMS.has(id) && !isTeraShard(id)) return;
+    if (!medicine && !battleItem && candy === undefined && !held && !changer && !evItem && !mint && !evBerry && !stash && !trains && !DYNAMAX_ITEMS.has(id) && !isTeraShard(id) && !cc.feedKind(id)) return;
     if (prop(target, OWNER) !== player.id) return;   // on a wild Pokemon the item does nothing, and its panel opens
     event.cancel = true;
     // StashHandler.interactMob comes first: the item goes into the stash rather than being held
@@ -12947,6 +13212,11 @@ function useItemOn(player, target, id, itemStack) {
     const changer = id === "cobblemon:ability_capsule" || id === "cobblemon:ability_patch";
     const evItem = EV_ITEMS[id], mint = MINTS[id], evBerry = EV_BERRIES[id], mochi = MOCHIS[id], hyper = HYPER_CANDIES[id];
     const name = nicknameOf(target) || POKEMON[target.typeId].name;
+    // CobbleCuisine's beans, Poke Puffs, malasadas and shakes (cobblecuisine.js)
+    if (cc.feedKind(id)) {
+        if (!cc.feed(player, ccFeeding(target, player), id, itemStack?.getLore?.() ?? [])) player.sendMessage("§7It won't have any effect.");
+        return;
+    }
     // Mega Showdown's Tera Shards (tera.js): fifty of a type's change the Pokemon's Tera Type to it
     if (isTeraShard(id)) {
         const r = useTeraShard(player, target, id, itemStack);
@@ -15576,6 +15846,9 @@ world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
             const cx = Math.floor(entity.location.x / 16) * 16, cz = Math.floor(entity.location.z / 16) * 16;
             const near = entity.dimension.getEntities({ families: ["pokemon"], location: { x: cx - 16, y: -64, z: cz - 16 }, volume: { x: 48, y: 384, z: 48 } });
             if (near.filter((e) => e.id !== entity.id).length >= POKEMON_PER_AREA) { entity.remove(); return; }
+            // CobbleCuisine: a spawn about a player with an active meal is kept at its share of the meal's leaning, or not at all
+            const eater = cc.nearestPlayer(entity.dimension, entity.location);
+            if (eater && !cc.keepsSpawn(eater, ccForm(entity.typeId, variantOf(entity)))) { entity.remove(); return; }
             // a natural spawn kept: Unchained's spawn boosters for the player it spawned about (PlayerSpawner's cause),
             // the nearest, once its wild level is set
             system.runTimeout(() => {
@@ -15583,12 +15856,103 @@ world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
                     if (!entity.isValid || prop(entity, OWNER) !== undefined) return;
                     const player = entity.dimension.getPlayers({ location: entity.location, maxDistance: UNCHAINED_SPAWN_REACH, closest: 1 })[0];
                     if (player) unchainedBoost(player, entityView(entity), "spawn");
+                    if (eater?.isValid) cc.onSpawn(eater, ccView(entity));
                 } catch (e) { }
             }, 2);
         } catch (e) { }
     }, 3);
 });
 const POKEMON_PER_AREA = 9;   // pokemonPerChunk 1.0 over 3 by 3 chunks
+// CobbleCuisine (cobblecuisine.js): a form as its influences read it, and a wild Pokemon as its powers change it
+function ccForm(typeId, variant = 0) {
+    const info = formInfo(typeId, variant) ?? POKEMON[typeId] ?? {}, form = VARIANT_LOOKS[typeId]?.[variant]?.[0];
+    let eggGroups = [];
+    try { eggGroups = cobbreeding.groupsOf({ t: typeId, aspects: form ? [form] : [] }); } catch (e) { }
+    return { types: info.types ?? POKEMON[typeId]?.types ?? [], eggGroups, evYield: info.evYield ?? POKEMON[typeId]?.evYield ?? {} };
+}
+let ccForms;
+cc.init({ allForms: () => (ccForms ??= Object.keys(POKEMON).map((t) => ccForm(t))), NATURES, inBattle: (player) => battles.has(player.id),
+    partySelect: (player, id, title, apply) => partySelect(player, id, title, () => true, apply), feeding: (e, player) => ccFeeding(e, player),
+    consume: (player, bottle) => { consumeHand(player); if (bottle && player.getGameMode?.() !== "Creative") giveOrDrop(player, "minecraft:glass_bottle"); } });
+// a Pokemon as CobbleCuisine's feeding items change it: friendship, health in battle HP, EVs, fullness, the Dynamax Level,
+// levels (as candy gives them), PP and egg moves
+function ccFeeding(e, player) {
+    if (!e?.isValid) return null;
+    const health = () => { try { return e.getComponent(EntityComponentTypes.Health); } catch (err) { return undefined; } };
+    const ppState = () => { const f = fighter(e); return { f, ups: storedObject(e, PP_UPS, () => ({})), left: Object.fromEntries((f?.moves ?? []).map((m) => [m.id, m.left])) }; };
+    return {
+        name: () => nicknameOf(e) || POKEMON[e.typeId]?.name || "Pokemon",
+        nature: () => natureOf(e), fainted: () => !!prop(e, FAINTED),
+        isFull: () => fullnessOf(e) >= maxFullness(e.typeId), feed: (n) => feedPokemon(e, n),
+        friendship: () => friendshipOf(e),
+        addFriendship: (n) => { const before = friendshipOf(e); if (n <= 0 || before >= 255) return false; setProp(e, "cobblemon:friendship", Math.min(255, before + n)); return true; },
+        fullHealth: () => { const h = health(); return !h || prop(e, FAINTED) || h.currentValue >= h.effectiveMax; },
+        heal: (amount) => {
+            const h = health(), f = fighter(e);
+            if (!h || !f || prop(e, FAINTED) || amount <= 0 || h.currentValue >= h.effectiveMax) return false;
+            const per = h.effectiveMax / Math.max(1, f.stats.hp);
+            h.setCurrentValue(Math.min(h.effectiveMax, h.currentValue + Math.max(1, Math.round(amount * per))));
+            return true;
+        },
+        evs: () => evsOf(e), addEvs: (stat, n) => { const added = addEvs(e, stat, n); refreshHealth(e); return added; },
+        clearEvs: () => { setProp(e, "cobblemon:evs", JSON.stringify(Object.fromEntries(STAT_KEYS.map((k) => [k, 0])))); refreshHealth(e); },
+        dmax: () => Math.max(0, Math.min(10, Number(prop(e, DMAX_LEVEL) ?? 0))), setDmax: (n) => setProp(e, DMAX_LEVEL, n),
+        level: () => prop(e, LEVEL) ?? fighter(e)?.level ?? 1,
+        raiseLevels: (n) => {
+            const f = fighter(e);
+            if (!f || n <= 0) return;
+            const group = f.info.expGroup, to = Math.min(100, f.level + n);
+            applyCandy(player, e, expFor(group, to) - Math.max(prop(e, EXP) ?? 0, expFor(group, f.level)));
+        },
+        restorePp: () => {
+            const { f, left } = ppState(), low = (f?.moves ?? []).filter((m) => m.left < m.pp);
+            if (!low.length) return false;
+            for (const m of low) left[m.id] = m.pp;
+            setProp(e, PP_LEFT, JSON.stringify(left));
+            return true;
+        },
+        raisePp: (stages) => {
+            const { f, ups, left } = ppState();
+            let raised = 0;
+            for (const m of f?.moves ?? []) {
+                if ((ups[m.id] ?? 0) >= 3) continue;
+                const share = m.left / Math.max(1, m.pp);
+                ups[m.id] = Math.min(3, (ups[m.id] ?? 0) + stages);
+                left[m.id] = Math.ceil(share * maxPp(m.id, ups[m.id]));
+                raised++;
+            }
+            if (raised) { setProp(e, PP_UPS, JSON.stringify(ups)); setProp(e, PP_LEFT, JSON.stringify(left)); }
+            return raised;
+        },
+        learnEggMoves: (max, rand) => {
+            const egg = [...(formInfo(e.typeId, variantOf(e))?.egg ?? [])].filter((m) => MOVES[m]);
+            for (let i = egg.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [egg[i], egg[j]] = [egg[j], egg[i]]; }
+            let moves = [];
+            try { moves = JSON.parse(prop(e, MOVESET) ?? "[]"); } catch (err) { }
+            const benched = benchedOf(e);
+            let added = 0;
+            for (const m of egg) {
+                if (added >= max) break;
+                if (moves.includes(m) || benched.includes(m)) continue;
+                benched.push(m); added++;
+            }
+            if (added) setProp(e, BENCHED, JSON.stringify(benched));
+            return added;
+        },
+        eatSound: (drink) => { if (drink) try { e.dimension.playSound("random.drink", e.location); } catch (err) { } },
+    };
+}
+function ccView(e) {
+    const v = entityView(e);
+    return {
+        setIvs: v.setIvs, shiny: v.shiny, makeShiny: v.makeShiny, shinyRate: () => SHINY_ODDS,
+        setTera: (t) => setProp(e, "cobblemon:tera_type", t),
+        setNature: (n) => { if (NATURES[n]) setProp(e, "cobblemon:nature", n); },
+        setHiddenAbility: () => { const h = formInfo(e.typeId, variantOf(e))?.hidden ?? POKEMON[e.typeId]?.hidden ?? []; if (h.length) setProp(e, "cobblemon:ability", h[0]); },
+        isAlpha: () => isAlpha(e), makeAlpha: () => makeAlpha(e),
+        sizeRange: () => [SIZE_MIN, SIZE_MAX], setScale: (x) => { setProp(e, SCALE, x); showScale(e); },
+    };
+}
 const UNCHAINED_SPAWN_REACH = 128;   // Bedrock spawns mobs up to 128 blocks from a player
 
 // Sleep (DrowsySensor, RestBehaviour): once a second a Pokemon that can sleep, in one of its sleeping hours, not hurt
@@ -15901,7 +16265,7 @@ function captureRoll(player, pokemon, ballId, battle) {
     try { owned = dexStatus(player, pokemon.typeId) >= 2; } catch (e) { }
     if (mult === Infinity) return owned ? { shakes: 1, caught: true, critical: true } : { shakes: 3, caught: true };
     // the low-level bonus below level 13 and the status bonus; shared with Catch Rate Display, so it shows what is rolled
-    const rate = catchRate.modifiedRate({ maxHp: f.stats.hp, hp: f.hp, catchRate: f.info.catchRate, inBattle: !!battle, mult, level: f.level, status: f.status });
+    const rate = catchRate.modifiedRate({ maxHp: f.stats.hp, hp: f.hp, catchRate: cc.catchRateFor(player, f.info.catchRate), inBattle: !!battle, mult, level: f.level, status: f.status });
     const chance = catchRate.shakeProbability(rate);
     // CriticalCaptureProvider: more likely the more the player has caught; a critical capture is one check, one shake
     if (criticalCapture(player, rate)) return { shakes: 1, caught: Math.floor(Math.random() * 65537) < chance, critical: true };
@@ -15941,7 +16305,7 @@ function catchOdds(player, pokemon, ballId, battle) {
     const f = battle ? battle.foe : fighter(pokemon);
     if (!f) return undefined;
     const ball = BALLS[ballId], mult = battle ? ballMultiplier(battle, ballId) : worldBallMultiplier(player, f, ballId);
-    const rate = mult === Infinity ? Infinity : catchRate.modifiedRate({ maxHp: f.stats.hp, hp: f.hp, catchRate: f.info.catchRate, inBattle: !!battle, mult, level: f.level, status: f.status });
+    const rate = mult === Infinity ? Infinity : catchRate.modifiedRate({ maxHp: f.stats.hp, hp: f.hp, catchRate: cc.catchRateFor(player, f.info.catchRate), inBattle: !!battle, mult, level: f.level, status: f.status });
     const { percent, guaranteed } = catchRate.catchPercent(rate);
     let caught = 0;
     try { caught = caughtSpecies(player); } catch (e) { }

@@ -8,8 +8,10 @@ import { world, system, BlockPermutation } from "@minecraft/server";
 import { ActionFormData } from "@minecraft/server-ui";
 import { POKEMON } from "./data.js";
 import * as ITEMS from "./items.js";
+import { CC_COMPOST } from "./cobblecuisine_data.js";
 
-const COMPOSTABLES = ITEMS.COMPOSTABLES ?? {};   // item id -> chance of raising the composter a level (written by port.py)
+// item id -> chance of raising the composter a level (written by port.py), CobbleCuisine's beans and seeds among them
+const COMPOSTABLES = { ...(ITEMS.COMPOSTABLES ?? {}), ...CC_COMPOST };
 let api = {};
 export function registerItemBehaviours(given) { api = given; }
 const creative = (player) => player.getGameMode?.() === "Creative";
@@ -63,7 +65,7 @@ export function cureWithFood(player, target, id) {
     return true;
 }
 // a party member for an item used in the air, as main.js's PartySelectGUI form lists them
-function partySelect(player, id, title, keep, apply) {
+export function partySelect(player, id, title, keep, apply) {
     const slots = api.partyOf(player.id).filter(keep);
     if (!slots.length) { player.sendMessage("§7You have no Pokemon to use it on."); return; }
     const form = new ActionFormData().title(title).body("§7Use it on which Pokemon?");

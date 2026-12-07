@@ -11455,6 +11455,343 @@ def create_tmcraft():
     print(f"TMCraft: {len(moves)} moves, {added} items, {count} recipes ({len(skipped)} left out: {', '.join(skipped[:8])}{'...' if len(skipped) > 8 else ''}), {len(species_data)} species.")
 
 
+# CobbleCuisine by Fyre520, tredevelops and EasyMochi (https://github.com/Fyre520/CobbleCuisine-Java): Pokemon-themed
+# meals, beans, shakes and treats, the bean crop, the Mixer, and meal powers that sway what spawns. Modrinth lists it as
+# MIT; its repository's LICENSE.txt says "All rights reserved". The port follows Modrinth (COBBLECUISINE_LICENSE.txt
+# says so). Its source is cloned into the git-ignored java_cobblecuisine/; scripts/cobblecuisine.js is the port
+CC_REPO = "https://github.com/Fyre520/CobbleCuisine-Java"
+CC_COMMIT = "2fb85fc65ad4ab31c1ec8317d5750169676eafd3"   # 2.2.0-alpha1 for Cobblemon 1.7 on Minecraft 1.21.1, 2 Nov 2026
+CC_VERSION = "2.2.0-alpha1"
+CC_FOLDER = f"{pwd}/java_cobblecuisine"
+CC_JAVA = "src/main/java/com/fyre/cobblecuisine"
+# each item enum (CobbleCuisineItems.register's order) and what its register() gives every constant: the food
+# (nutrition, saturation, snack: buildFoodComponent), the use action (EAT, DRINK), the stack (SauceType's maxCount 16),
+# and what is left in the hand (ShakeItem and FancyShakeItem.finishUsing give a glass bottle). None: a plain item
+CC_KINDS = {
+    "bean": ("item/food/BeanType.java", (3, 0.25, True), "eat"),
+    "drink": ("item/food/DrinkType.java", (6, 0.5, False), "drink"),
+    "shake": ("item/food/ShakeType.java", None, "drink"),            # deriveNutrition(tier): 2, 4, 8; saturation 0.5
+    "deluxe_shake": ("item/food/FancyShakeType.java", (5, 1.0, False), "drink"),
+    "curry": ("item/food/CurryType.java", (10, 1.0, False), "eat"),
+    "cake": ("item/food/CakeType.java", (6, 0.4, False), "eat"),
+    "malasada": ("item/food/MalasadaType.java", (8, 1.0, True), "eat"),
+    "poke_puff": ("item/food/PokePuffType.java", (8, 1.0, True), "eat"),
+    "sandwich": ("item/food/SandwichType.java", (10, 1.0, False), "eat"),
+    "salad": ("item/food/SaladType.java", (10, 1.0, False), "eat"),
+    "sauce": ("item/food/SauceType.java", None, None),
+    "roasted_berry": ("item/food/RoastedBerryType.java", (5, 1.0, False), "eat"),
+    "food": ("item/food/FoodType.java", None, "eat"),                # its own nutrition and saturation
+    "legacy": ("item/LegacyItemType.java", None, None),
+}
+CC_SHAKE_NUTRITION = {1: 2, 2: 4, 3: 8}
+CC_STATS = {"HP": "hp", "ATTACK": "atk", "DEFENCE": "def", "SPECIAL_ATTACK": "spa", "SPECIAL_DEFENCE": "spd", "SPEED": "spe"}
+# the effect helper's duration in each enum (a number of ticks, or the EffectDuration setting it reads)
+CC_EFFECT_TIME = {"bean": 200, "deluxe_shake": 200, "shake": 200, "malasada": 600, "poke_puff": 300, "curry": "typeBoostEffectDuration",
+                  "cake": "eggBoostEffectDuration", "drink": "yieldBoostEffectDuration", "sandwich": "teraBoostEffectDuration"}
+# CobbleCuisine.onInitialize: CompostingChanceRegistry (the violet and indigo beans are not among them)
+CC_COMPOST = {"cobblecuisine:yellow_bean": 0.5, "cobblecuisine:red_bean": 0.5, "cobblecuisine:blue_bean": 0.5, "cobblecuisine:orange_bean": 0.5,
+              "cobblecuisine:green_bean": 0.5, "cobblecuisine:bean_seeds": 0.25}
+# CobbleCuisineLootInjector: each village house chest's two beans (beanDropRate 0.25, two to five), by Bedrock's table
+CC_VILLAGE_BEANS = {"desert": ("red", "orange"), "plains": ("green", "red"), "savanna": ("yellow", "orange"),
+                    "taiga": ("violet", "green"), "snowy": ("indigo", "blue")}
+CC_BEAN_DROP_RATE, CC_BEAN_SEEDS_DROP_RATE = 0.25, 0.1   # DropRates' defaults
+CC_MIXER_COLOURS = ["red", "blue", "green", "yellow", "pink", "white", "black"]   # CobbleCuisineBlocks' order, MixerBlockEntity.colorIndex
+# each colour's first three letters, which name the Mixer screen's textures: a fixed-width field the form's layout slices
+# without stripping padding (scripts/main.js sends the same code)
+CC_MIXER_CODES = {c: c[:3] for c in CC_MIXER_COLOURS}
+
+
+def cc_source():
+    """The mod's source, cloned once and checked out at CC_COMMIT; its resources folder."""
+    if not os.path.exists(f"{CC_FOLDER}/.git"):
+        subprocess.run(["git", "clone", CC_REPO, CC_FOLDER], check=True)
+    subprocess.run(["git", "-C", CC_FOLDER, "checkout", "-q", CC_COMMIT], check=True)
+    return f"{CC_FOLDER}/src/main/resources"
+
+
+def cc_durations():
+    """CobbleCuisineConfigData.EffectDuration's defaults, {setting: ticks}."""
+    with open(f"{CC_FOLDER}/{CC_JAVA}/config/CobbleCuisineConfigData.java", encoding="utf-8") as file: text = file.read()
+    body = text[text.index("public static class EffectDuration"):]
+    body = body[:body.index("}")]
+    return {k: int(v) for k, v in re.findall(r"public int (\w+) = (\d+);", body)}
+
+
+def cc_items():
+    """Every item the enums register, in CobbleCuisineItems' order: {id: {"kind", "food": [nutrition, saturation, snack]
+    or None, "use": "eat"/"drink"/None, "effect": [effect, ticks] or None, ...}}, plus the kind's own fields (a shake's
+    tier and stat, a deluxe shake's type and colours, a malasada's flavour, a salad's meal effect, a food's being active)."""
+    durations = cc_durations()
+    # CobbleCuisineEffects: each constant's registered effect id (DRAGON is cobblecuisine:dragon_spawn)
+    with open(f"{CC_FOLDER}/{CC_JAVA}/effect/CobbleCuisineEffects.java", encoding="utf-8") as file:
+        effect_ids = dict(re.findall(r"^\t([A-Z0-9_]+)\(\"([a-z0-9_]+)\"", file.read(), re.M))
+    out = {}
+    for kind, (rel, food, use) in CC_KINDS.items():
+        with open(f"{CC_FOLDER}/{CC_JAVA}/{rel}", encoding="utf-8") as file: text = re.sub(r"//.*", "", file.read())
+        body = text[text.index("{", text.index(" enum ")) + 1:]
+        body = body[:body.index(";")]
+        for name, ident, args in re.findall(r"\b([A-Z][A-Z0-9_]*)\(\s*\"([a-z0-9_]+)\"(.*?)\)\s*(?=,|$)", body, re.S):
+            entry = {"kind": kind, "food": list(food) if food else None, "use": use, "effect": None}
+            effect = re.search(r"(CobbleCuisineEffects|StatusEffects)\.(\w+)", args)
+            if effect:
+                time = CC_EFFECT_TIME.get(kind)
+                given = re.search(r"effectDuration\.(\w+)", args)
+                if given: time = given.group(1)
+                # a vanilla effect by its own name (regeneration), CobbleCuisine's as cobblecuisine:<its id>
+                name = effect.group(2).lower() if effect.group(1) == "StatusEffects" else f"cobblecuisine:{effect_ids[effect.group(2)]}"
+                entry["effect"] = [name, durations[time] if isinstance(time, str) else time]
+            if kind == "shake":
+                tier, stat = re.match(r"\s*,\s*(\d+)\s*,\s*Stats\.(\w+)", args).groups()
+                entry.update(tier=int(tier), stat=CC_STATS[stat], food=[CC_SHAKE_NUTRITION[int(tier)], 0.5, False])
+            elif kind == "deluxe_shake":
+                entry["type"] = int(re.match(r"\s*,\s*(\d+)", args).group(1))
+                entry["colours"] = [c.lower() for c in re.findall(r"Colour\.(\w+)", args)]
+            elif kind == "malasada":
+                entry["flavour"] = re.search(r"Flavour\.(\w+)", args).group(1).lower()
+            elif kind == "salad":
+                meal = re.search(r"MealEffectType\.(\w+)", args)
+                entry["meal"] = meal.group(1).lower() if meal else None
+                entry["active"] = bool(meal)
+                # SaladType.register: an active salad's effect is its meal effect for satiatedEffectDuration
+                if meal: entry["effect"] = [f"cobblecuisine:{entry['meal']}", durations["satiatedEffectDuration"]]
+            elif kind == "food":
+                n, s = re.match(r"\s*,\s*(\d+)\s*,\s*([\d.]+)f", args).groups()
+                entry["food"] = [int(n), float(s), False]
+                entry["active"] = not re.search(r",\s*false\s*$", args.strip())
+            out[ident] = entry
+    return out
+
+
+def create_cobblecuisine():
+    """CobbleCuisine's items (beans, curries, cakes, sandwiches, salads, sauces, shakes, drinks, malasadas, Poke Puffs,
+    roasted berries, the candied berries and the legacy items) with their icons, names, food and tags; the bean crop and
+    its seeds; the roasted berries' furnace and campfire recipes; the beans in village house chests; and
+    scripts/cobblecuisine_data.js, which carries what the script needs of each item. The licence."""
+    print("Creating CobbleCuisine...")
+    res = cc_source()
+    assets, data = f"{res}/assets/cobblecuisine", f"{res}/data/cobblecuisine"
+    ASSET_ROOTS["cobblecuisine"] = assets
+    with open(f"{assets}/lang/en_us.json", encoding="utf-8") as file: tl = json.load(file)
+    items = cc_items()
+    # the one-offs (CobbleCuisineItems.register): the seeds, which plant the crop, and the two plain mixes
+    plain = {"bean_seeds": None, "spice_mix": None, "salad_mix": None}
+    # the tags each item is in (data/cobblecuisine/tags/item), followed through the tags they name
+    tag_files = {os.path.relpath(p, f"{data}/tags/item").replace(os.sep, "/")[:-5]: p for p in glob.glob(f"{data}/tags/item/**/*.json", recursive=True)}
+    def members(name, seen=()):
+        with open(tag_files[name], encoding="utf-8") as file: values = json.load(file)["values"]
+        out = []
+        for v in values:
+            v = v.get("id") if isinstance(v, dict) else v
+            if v.startswith("#cobblecuisine:") and v[15:] in tag_files and v[15:] not in seen: out += members(v[15:], seen + (name,))
+            elif not v.startswith("#"): out.append(v)
+        return out
+    tags = {}
+    for name in sorted(tag_files):
+        for ident in members(name):
+            if ident.startswith("cobblecuisine:"): tags.setdefault(ident, []).append(f"cobblecuisine:{name}")
+    # icons: each item model's layer0
+    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
+    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
+    icons = f"{texturesItemsBedrock}/cobblecuisine"
+    fresh(icons)
+    def icon(ident):
+        with open(f"{assets}/models/item/{ident}.json", encoding="utf-8") as file: layer = json.load(file)["textures"]["layer0"]
+        name = layer.split(":", 1)[1].split("/", 1)[1]
+        shutil.copyfile(f"{assets}/textures/item/{name}.png", f"{icons}/{name}.png")
+        itemTextureData["texture_data"][f"cobblecuisine_{name}"] = {"textures": [f"textures/items/cobblecuisine/{name}"]}
+        return f"cobblecuisine_{name}"
+    folder = f"{itemsBedrock}/cobblecuisine"
+    fresh(folder)
+    texts = {}
+    def write_item(ident, entry):
+        components = {"minecraft:icon": icon(ident), "minecraft:display_name": {"value": f"item.cobblecuisine:{ident}.name"},
+                      "minecraft:max_stack_size": 16 if entry and entry["kind"] == "sauce" else 64}
+        if entry and entry["food"]:
+            nutrition, saturation, snack = entry["food"]
+            # alwaysEdible; a snack eats in 16 ticks, any other food in 32 (FoodComponent.getEatTicks)
+            food = {"nutrition": nutrition, "saturation_modifier": saturation, "can_always_eat": True}
+            if entry["kind"] in ("shake", "deluxe_shake"): food["using_converts_to"] = "minecraft:glass_bottle"
+            components["minecraft:food"] = food
+            components["minecraft:use_modifiers"] = {"use_duration": 0.8 if snack else 1.6, "movement_modifier": 0.35}
+            components["minecraft:use_animation"] = entry["use"]
+        if ident == "bean_seeds": components["minecraft:block_placer"] = {"block": "cobblecuisine:bean_crop", "use_on": ["minecraft:farmland"]}
+        if tags.get(f"cobblecuisine:{ident}"): components["minecraft:tags"] = {"tags": tags[f"cobblecuisine:{ident}"]}
+        with open(f"{folder}/{ident}.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                "description": {"identifier": f"cobblecuisine:{ident}", "menu_category": {"category": "items"}}, "components": components}}, indent=1) + "\n")
+        texts[f"item.cobblecuisine:{ident}.name"] = tl[f"item.cobblecuisine.{ident}"]
+    for ident, entry in {**plain, **items}.items(): write_item(ident, entry)
+    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
+    # the bean crop (BeanCropBlock, a CropBlock of ages 0 to 6 on farmland: the crop's settings, no collision, breaking at
+    # once): its age a state the cobblemon:grows component steps (CROP_GROWTH in main.js: the farmland formula, light 9),
+    # each age its own model (blockstates/bean_crop.json) and its loot (loot_table/blocks/bean_crop.json at that age)
+    with open(f"{assets}/blockstates/bean_crop.json", encoding="utf-8") as file: variants = json.load(file)["variants"]
+    with open(f"{data}/loot_table/blocks/bean_crop.json", encoding="utf-8") as file: crop_loot = json.load(file)
+    loot_dir = f"{behaviorPack}/loot_tables/cobblecuisine/blocks"
+    fresh(loot_dir)
+    defined = defined_items()
+    permutations, instances_all = [], []
+    for age in range(7):
+        model = variants[f"age={age}"]["model"]
+        cubes, instances = java_model_cubes(java_model(model))
+        gid = f"geometry.cobblecuisine_bean_crop_{age}"
+        write_block_geometry(gid, cubes)
+        instances_all += instances.values()
+        table = convert_loot_table(crop_loot, defined, {"age": str(age)})
+        # apply_bonus's binomial_with_bonus_count (no Fortune): extra 3 tries at its probability, one seed each
+        for pool in crop_loot["pools"]:
+            if bedrock_conditions(pool.get("conditions", []), {"age": str(age)}, False) is False: continue
+            for entry in pool["entries"]:
+                for fn in entry.get("functions", []):
+                    if fn.get("formula", "").endswith("binomial_with_bonus_count"):
+                        table["pools"] += [{"rolls": 1, "conditions": [{"condition": "random_chance", "chance": fn["parameters"]["probability"]}],
+                                            "entries": [{"type": "item", "name": entry["name"], "weight": 1}]}] * fn["parameters"]["extra"]
+        with open(f"{loot_dir}/bean_crop_{age}.json", "w", encoding="utf-8") as file: file.write(json.dumps(table, indent=2))
+        permutations.append({"condition": f"q.block_state('cobblemon:age') == {age}", "components": {
+            "minecraft:geometry": gid, "minecraft:material_instances": material_instances(instances),
+            "minecraft:selection_box": {"origin": [-8, 0, -8], "size": [16, 2 * (age + 1), 16]},   # CropBlock.AGE_TO_SHAPE
+            "minecraft:loot": f"loot_tables/cobblecuisine/blocks/bean_crop_{age}.json"}})
+    with open(f"{blocksBedrock}/cobblecuisine_bean_crop.json", "w", encoding="utf-8", newline="\n") as file:
+        file.write(json.dumps({"format_version": "1.21.90", "minecraft:block": {
+            "description": {"identifier": "cobblecuisine:bean_crop", "menu_category": {"category": "none"}, "states": {"cobblemon:age": list(range(7))}},
+            "components": {**permutations[0]["components"], "minecraft:collision_box": False,
+                           "minecraft:destructible_by_mining": {"seconds_to_destroy": 0}, "minecraft:light_dampening": 0,
+                           "cobblemon:grows": {}, "minecraft:placement_filter": {"conditions": [{"allowed_faces": ["up"], "block_filter": ["minecraft:farmland"]}]}},
+            "permutations": permutations}}, indent=2) + "\n")
+    texts["tile.cobblecuisine:bean_crop.name"] = tl["block.cobblecuisine.bean_crop"]
+    # the Mixers (MixerBlock): seven colours, Iron Block's settings at strength 5 and 6 needing a pickaxe, a shape of
+    # 1 to 15 by 14.25 high, facing the player who placed it, light 7 (12 while it mixes), the empty, cooking or filled
+    # model (blockstates/mixer_<colour>.json: filled whenever there is a result), dropping itself unless blown up.
+    # scripts/main.js runs it (openMixer, the mixer tick) and the screen is create_mixer_ui's
+    for colour in CC_MIXER_COLOURS:
+        name = f"mixer_{colour}"
+        with open(f"{assets}/blockstates/{name}.json", encoding="utf-8") as file: mvars = json.load(file)["variants"]
+        # its item icon for the screens that list the inventory (item_icons), the mod's textures/item/mixer_<colour>.png
+        os.makedirs(f"{resourcePack}/textures/items/cobblecuisine", exist_ok=True)
+        shutil.copyfile(f"{assets}/textures/item/{name}.png", f"{resourcePack}/textures/items/cobblecuisine/{name}.png")
+        geos, permutations = {}, []
+        for model_kind in ("empty", "cooking", "filled"):
+            cubes, instances = java_model_cubes(java_model(f"cobblecuisine:block/{name}_{model_kind}"))
+            gid = f"geometry.cobblecuisine_{name}_{model_kind}"
+            write_block_geometry(gid, cubes)
+            instances_all += instances.values()
+            geos[model_kind] = (gid, material_instances(instances))
+        for facing in ("north", "east", "south", "west"):
+            for cooking in (False, True):
+                for filled in (False, True):
+                    v = mvars[f"facing={facing},cooking={str(cooking).lower()},has_result={str(filled).lower()}"]
+                    gid, mats = geos[v["model"].rsplit("_", 1)[1]]
+                    permutations.append({"condition": f"q.block_state('minecraft:cardinal_direction') == '{facing}' && q.block_state('cobblemon:cooking') == {str(cooking).lower()} && q.block_state('cobblemon:has_result') == {str(filled).lower()}",
+                                         "components": {"minecraft:geometry": gid, "minecraft:material_instances": mats,
+                                                        "minecraft:transformation": {"rotation": [0, -v.get("y", 0) % 360, 0]}, "minecraft:light_emission": 12 if cooking else 7}})
+        with open(f"{data}/loot_table/blocks/{name}.json", encoding="utf-8") as file: mloot = json.load(file)
+        os.makedirs(f"{behaviorPack}/loot_tables/cobblecuisine/blocks", exist_ok=True)
+        with open(f"{behaviorPack}/loot_tables/cobblecuisine/blocks/{name}.json", "w", encoding="utf-8") as file:
+            file.write(json.dumps(convert_loot_table(mloot, defined | {f"cobblecuisine:{name}"}), indent=2))
+        box = {"origin": [-7, 0, -7], "size": [14, 14.25, 14]}
+        with open(f"{blocksBedrock}/cobblecuisine_{name}.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.21.90", "minecraft:block": {
+                "description": {"identifier": f"cobblecuisine:{name}", "menu_category": {"category": "items"},
+                                "states": {"cobblemon:cooking": [False, True], "cobblemon:has_result": [False, True]},
+                                "traits": {"minecraft:placement_direction": {"enabled_states": ["minecraft:cardinal_direction"]}}},
+                "components": {"minecraft:geometry": geos["empty"][0], "minecraft:material_instances": geos["empty"][1],
+                               "minecraft:collision_box": box, "minecraft:selection_box": box, "minecraft:light_dampening": 0, "minecraft:light_emission": 7,
+                               "minecraft:destructible_by_mining": {"seconds_to_destroy": 5.0 * 1.5, "item_specific_speeds": [
+                                   {"item": {"tags": "q.any_tag('minecraft:is_pickaxe')"}, "destroy_speed": 5.0 * 1.5 / 4}]},
+                               "minecraft:destructible_by_explosion": {"explosion_resistance": 6},
+                               "minecraft:loot": f"loot_tables/cobblecuisine/blocks/{name}.json", "tag:cobblecuisine:mixer": {}},
+                "permutations": permutations}}, indent=2) + "\n")
+        texts[f"tile.cobblecuisine:{name}.name"] = tl[f"block.cobblecuisine.{name}"]
+    rd_terrain(instances_all)
+    write_flipbooks()   # the Mixers' liquid (mixer_liquid_<colour>_animated, two ticks a frame)
+    lang_add(texts)
+    # the recipes: the roasted berries in a furnace (smelting) and on a campfire (campfire_cooking); the pot and Mixer
+    # recipes are the pot's and the Mixer's
+    for stale in glob.glob(f"{behaviorPack}/recipes/cobblecuisine_*.json"): os.remove(stale)
+    defined = defined_items()
+    count, skipped = 0, []
+    for path in sorted(glob.glob(f"{data}/recipe/*.json")):
+        with open(path, encoding="utf-8") as file: recipe = json.load(file)
+        kind = recipe["type"]
+        name = os.path.basename(path)[:-5]
+        if kind == "minecraft:crafting_shaped":
+            # the Mixers: iron ingots round two glass and an apricorn of the colour
+            key = {k: {"item": "minecraft:iron_ingot"} if v.get("tag") == "c:ingots/iron" else {"item": bedrock_item(v["item"])} for k, v in recipe["key"].items()}
+            result = recipe["result"]["id"]
+            if result not in defined | {f"cobblecuisine:mixer_{c}" for c in CC_MIXER_COLOURS}: skipped.append(name); continue
+            with open(f"{behaviorPack}/recipes/cobblecuisine_{name}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"format_version": "1.20.10", "minecraft:recipe_shaped": {
+                    "description": {"identifier": f"cobblecuisine:{name}"}, "tags": ["crafting_table"], "pattern": recipe["pattern"], "key": key,
+                    "result": {"item": result, "count": recipe["result"].get("count", 1)}, "unlock": [{"item": "minecraft:iron_ingot"}]}}, indent=1) + "\n")
+            count += 1
+            continue
+        if kind not in ("minecraft:smelting", "minecraft:campfire_cooking"): continue
+        source, result = bedrock_item(recipe["ingredient"]["item"]), recipe["result"]["id"]
+        if source not in defined or result not in defined: skipped.append(name); continue
+        tags_ = {"minecraft:smelting": ["furnace"], "minecraft:campfire_cooking": ["campfire", "soul_campfire"]}[kind]
+        with open(f"{behaviorPack}/recipes/cobblecuisine_{name}.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.20.10", "minecraft:recipe_furnace": {
+                "description": {"identifier": f"cobblecuisine:{name}"}, "tags": tags_, "input": source, "output": result}}, indent=1) + "\n")
+        count += 1
+    # the beans in the village house chests (CobbleCuisineLootInjector): a pool for each, one roll at beanDropRate,
+    # two to five. A table already carrying them (a single step run again) has them taken out first
+    for biome, beans in CC_VILLAGE_BEANS.items():
+        path = f"{behaviorPack}/loot_tables/chests/village/village_{biome}_house.json"
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as file: table = json.load(file)
+        else: table = newest_vanilla_file(f"loot_tables/chests/village/village_{biome}_house.json")
+        table["pools"] = [p for p in table.get("pools", []) if not all(e.get("name", "").startswith("cobblecuisine:") for e in p.get("entries", []))]
+        table["pools"] += [{"rolls": 1, "conditions": [{"condition": "random_chance", "chance": CC_BEAN_DROP_RATE}],
+                            "entries": [{"type": "item", "name": f"cobblecuisine:{bean}_bean", "weight": 1,
+                                         "functions": [{"function": "set_count", "count": {"min": 2, "max": 5}}]}]} for bean in beans]
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(table, indent=2))
+    # scripts/cobblecuisine_data.js: each item as the script reads it
+    with open(f"{scriptsBedrock}/cobblecuisine_data.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// generated by port.py from CobbleCuisine's item enums: CC_ITEMS[id] {kind, food [nutrition, saturation, snack],\n"
+                   "// use, effect [effect, ticks], and the kind's own fields}; CC_COMPOST the composter chances;\n"
+                   "// CC_BEAN_SEEDS_DROP_RATE the chance short grass drops bean seeds\n")
+        file.write("export const CC_ITEMS = " + json.dumps({f"cobblecuisine:{k}": v for k, v in items.items()}, separators=(",", ":")) + ";\n")
+        file.write("export const CC_COMPOST = " + json.dumps(CC_COMPOST) + ";\n")
+        file.write(f"export const CC_BEAN_SEEDS_DROP_RATE = {CC_BEAN_SEEDS_DROP_RATE};\n")
+        # MealPotencyIngredients: the seasonings that raise a meal's potency (sugar, the fruits, the IV sweets, gold nuggets)
+        potency = {name: sorted({bedrock_item(i) or i for i in cc_tag_values(tag)}) for name, tag in
+                   (("fruits", "minecraft:fruits"), ("iv_sweets", "cobblecuisine:seasoning_groups/iv_sweets"), ("gold_nuggets", "cobblecuisine:seasoning_groups/gold_nuggets"))}
+        potency["sugar"] = ["minecraft:sugar"]
+        file.write("export const CC_POTENCY = " + json.dumps(potency, separators=(",", ":")) + ";\n")
+        # the effect, power and message names (lang/en_us.json), for the lore and the messages
+        file.write("export const CC_TEXT = " + json.dumps({k: v for k, v in tl.items() if k.startswith(("effect.", "message.", "tooltip.", "item.cobblecuisine."))}, ensure_ascii=False, separators=(",", ":")) + ";\n")
+        # CobbleCuisine's own item tags (the feeding kinds, the shake berry colours and ranks) and Cobblemon's vitamins, as
+        # the Bedrock ids in each
+        tag_dir = f"{CC_FOLDER}/src/main/resources/data/cobblecuisine/tags/item"
+        tags = {f"cobblecuisine:{n[:-5]}": sorted({bedrock_item(i) or i for i in cc_tag_values(f"cobblecuisine:{n[:-5]}")})
+                for n in sorted(os.listdir(tag_dir)) if n.endswith(".json")}
+        tags["cobblemon:vitamins"] = sorted({bedrock_item(i) or i for i in cc_tag_values("cobblemon:vitamins")})
+        file.write("export const CC_TAGS = " + json.dumps(tags, separators=(",", ":")) + ";\n")
+    # the licence
+    with open(f"{behaviorPack}/COBBLECUISINE_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+        file.write(f"scripts/cobblecuisine.js and the cobblecuisine: items, blocks, recipes, textures and names in these packs are a port\n"
+                   f"of CobbleCuisine {CC_VERSION} by Fyre520, tredevelops and EasyMochi (https://github.com/Fyre520/CobbleCuisine-Java,\n"
+                   "https://modrinth.com/mod/cobblecuisine) from Java to Bedrock. It is not the official mod.\n\n"
+                   "CobbleCuisine's Modrinth page lists its licence as MIT, below, and the port is offered under it. The LICENSE.txt\n"
+                   "in its source repository says \"All rights reserved\"; the two disagree, and the port follows the published\n"
+                   "licence on its download page.\n\n"
+                   "MIT License\n\nCopyright (c) Fyre520, tredevelops and EasyMochi\n\n"
+                   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated\n"
+                   "documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation\n"
+                   "the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to\n"
+                   "permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\n"
+                   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of\n"
+                   "the Software.\n\n"
+                   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO\n"
+                   "THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n"
+                   "AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,\n"
+                   "TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n"
+                   "SOFTWARE.\n")
+    write_pot_data()   # the pot's recipes and icons again, with CobbleCuisine's items among them
+    print(f"CobbleCuisine: {len(plain) + len(items)} items, the bean crop, {count} recipes ({len(skipped)} left out: {', '.join(skipped[:8])}).")
+
+
 # Cobblemon Trainer Battle by KiwiFlavoredApollo (https://github.com/KiwiFlavoredApollo/cobblemon-trainer-battle,
 # GPL-3.0-only): trainers to battle (wandering ones a VS Seeker calls, ones a ticket summons, mannequins that stay), its
 # 3,559 trainer teams, the tokens and tickets, rental battles and the battle history. Its source is cloned into the
@@ -16269,6 +16606,25 @@ def create_wood_pieces():
     return made
 
 
+def cc_tag_values(tag, seen=None):
+    """An item tag's Java ids as the game has them with CobbleCuisine installed: item_tag_values' (Cobblemon's data and
+    the client jars) with CobbleCuisine's own files for that tag added (data/<ns>/tags/item, none replacing), nested tags
+    followed through both. An empty list when CobbleCuisine is not cloned."""
+    seen = seen if seen is not None else set()
+    tag = tag.lstrip("#")
+    if tag in seen: return []
+    seen.add(tag)
+    out = [v for v in item_tag_values("#" + tag) if not v.startswith("#")]
+    space, name = tag.split(":", 1)
+    path = f"{CC_FOLDER}/src/main/resources/data/{space}/tags/item/{name}.json"
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as file: values = json.load(file).get("values", [])
+        for v in values:
+            v = v.get("id") if isinstance(v, dict) else v
+            out += cc_tag_values(v, seen) if v.startswith("#") else [v]
+    return list(dict.fromkeys(out))
+
+
 def item_tag(path, seen=None):
     """An item tag's values with the tags it names resolved, as a set of item ids."""
     seen = seen or set()
@@ -19567,7 +19923,8 @@ def tm_recipe_icons():
 
 
 POT_COMMON_TAGS = {"c:drinks/milk": ["minecraft:milk_bucket"], "c:foods/bread": ["minecraft:bread"], "c:mushrooms": ["minecraft:brown_mushroom", "minecraft:red_mushroom"],
-                   "c:foods/raw_meat": ["minecraft:beef", "minecraft:porkchop", "minecraft:chicken", "minecraft:mutton", "minecraft:rabbit"]}
+                   "c:foods/raw_meat": ["minecraft:beef", "minecraft:porkchop", "minecraft:chicken", "minecraft:mutton", "minecraft:rabbit"],
+                   "c:foods/cooked_meat": ["minecraft:cooked_beef", "minecraft:cooked_porkchop", "minecraft:cooked_chicken", "minecraft:cooked_mutton", "minecraft:cooked_rabbit"]}
 
 
 ICON_COLOURS = ("white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black")
@@ -19611,6 +19968,9 @@ def item_icons():
         return tex.get("path") if isinstance(tex, dict) else tex
     # the Party item, made later in the run than the screens that read this (create_party_item)
     icons = {"cobblemon:party": "items/party"} if os.path.exists(f"{resourcePack}/textures/items/party.png") else {}
+    # the Mixers, blocks with no item file of their own, by the icons create_cobblecuisine copies from the mod
+    for path in glob.glob(f"{resourcePack}/textures/items/cobblecuisine/mixer_*.png"):
+        icons["cobblecuisine:" + os.path.basename(path)[:-4]] = "items/cobblecuisine/" + os.path.basename(path)[:-4]
     for path in glob.glob(f"{itemsBedrock}/**/*.json", recursive=True):
         with open(path, encoding="utf-8") as file: item = json.load(file)["minecraft:item"]
         icon = item["components"].get("minecraft:icon")
@@ -19677,12 +20037,18 @@ def cooking_recipes():
                 tag = e["tag"]
                 if tag in POT_COMMON_TAGS: out += POT_COMMON_TAGS[tag]
                 elif tag in COMMON_TAGS: out.append(COMMON_TAGS[tag])
+                elif cc and tag.split(":")[0] in ("cobblemon", "cobblecuisine", "minecraft"):
+                    out += sorted(bedrock(i if ":" in i else f"minecraft:{i}") for i in cc_tag_values(tag))
                 elif tag.startswith("cobblemon:"): out += sorted(bedrock(i if ":" in i else f"minecraft:{i}") for i in item_tag(tag.split(":", 1)[1]))
         return sorted(set(out))
+    # CobbleCuisine, where its source is cloned: its pot recipes (recipe, the cooking_pot types), its seasonings and
+    # seasoning filters, and its additions to Cobblemon's and Minecraft's item tags (cc_tag_values)
+    cc = os.path.exists(f"{CC_FOLDER}/src/main/resources/data/cobblecuisine")
+    ccData = f"{CC_FOLDER}/src/main/resources/data/cobblecuisine"
     # the items that unlock a recipe in the recipe book: its advancement's inventory_changed criteria
     # (advancement/recipes/campfire_pot), a recipe with none being always known
     unlocks = {}
-    for path in glob.glob(f"{cobblemonData}/advancement/recipes/campfire_pot/*.json"):
+    for path in glob.glob(f"{cobblemonData}/advancement/recipes/campfire_pot/*.json") + (glob.glob(f"{ccData}/advancement/recipes/campfire_pot/*.json") if cc else []):
         with open(path, encoding="utf-8") as file: adv = json.load(file)
         items = set()
         for crit in adv.get("criteria", {}).values():
@@ -19691,16 +20057,26 @@ def cooking_recipes():
                 for it in (cond.get("items") if isinstance(cond.get("items"), list) else [cond.get("items")]):
                     if not it: continue
                     items.update(accepts({"tag": it[1:]} if it.startswith("#") else {"item": it}))
-        if items: unlocks[os.path.basename(path)[:-5]] = sorted(items)
+        if items: unlocks[("cobblecuisine_" if path.startswith(CC_FOLDER) else "") + os.path.basename(path)[:-5]] = sorted(items)
     shaped, shapeless = [], []
     # and Mega Showdown's Max Honey and Max Soup (its Sweet Max Soup is for Urshifu, which the pack does not have)
-    for path in sorted(glob.glob(f"{cobblemonData}/recipe/campfire_pot/*.json")) + [f"{msdResources}/data/mega_showdown/recipe/cooking_pot/{n}.json" for n in ("max_honey", "max_soup")]:
+    cc_pot = [p for p in sorted(glob.glob(f"{ccData}/recipe/*.json")) if cc and json.load(open(p, encoding="utf-8")).get("type", "").startswith("cobblemon:cooking_pot")]
+    # CobbleCuisine's Mixer recipes (MixerShapelessRecipe: up to six ingredients, shapeless)
+    mixer = []
+    for path in [p for p in sorted(glob.glob(f"{ccData}/recipe/*.json")) if cc and json.load(open(p, encoding="utf-8")).get("type") == "cobblecuisine:mixer_shapeless"]:
         with open(path, encoding="utf-8") as file: r = json.load(file)
         result = r.get("result", {})
-        base = {"id": ("mega_showdown_" if "mega_showdown" in path else "") + os.path.basename(path)[:-5], "out": bedrock(result.get("id") or result.get("item", "")), "n": result.get("count", 1),
+        mixer.append({"id": "cobblecuisine_" + os.path.basename(path)[:-5], "out": bedrock(result.get("id") or result.get("item", "")), "n": result.get("count", 1),
+                      "cat": r.get("category", "misc"), "grp": r.get("group", ""), "tag": r.get("seasoningTag", "cobblemon:empty"),
+                      "proc": r.get("seasoningProcessors", []), "ing": [accepts(i) for i in r.get("ingredients", [])]})
+    for path in sorted(glob.glob(f"{cobblemonData}/recipe/campfire_pot/*.json")) + [f"{msdResources}/data/mega_showdown/recipe/cooking_pot/{n}.json" for n in ("max_honey", "max_soup")] + cc_pot:
+        with open(path, encoding="utf-8") as file: r = json.load(file)
+        result = r.get("result", {})
+        prefix = "mega_showdown_" if "mega_showdown" in path else "cobblecuisine_" if path.startswith(CC_FOLDER) else ""
+        base = {"id": prefix + os.path.basename(path)[:-5], "out": bedrock(result.get("id") or result.get("item", "")), "n": result.get("count", 1),
                 "cat": r.get("category", "misc"), "grp": r.get("group", ""),
                 "tag": r.get("seasoningTag", "cobblemon:empty"), "proc": r.get("seasoningProcessors", []),
-                **({"unlock": unlocks[os.path.basename(path)[:-5]]} if os.path.basename(path)[:-5] in unlocks else {})}
+                **({"unlock": unlocks[prefix + os.path.basename(path)[:-5]]} if prefix + os.path.basename(path)[:-5] in unlocks else {})}
         if r.get("type") == "cobblemon:cooking_pot":
             shaped.append({**base, "rows": r["pattern"], "key": {k: accepts(v) for k, v in r["key"].items()}})
         else:
@@ -19710,14 +20086,38 @@ def cooking_recipes():
     for path in sorted(glob.glob(f"{cobblemonData}/berries/*.json")):
         with open(path, encoding="utf-8") as file: d = json.load(file)
         seasonings[f"cobblemon:{os.path.basename(path)[:-5]}"] = {"flavours": d.get("flavours", {}), "colour": d.get("colour")}
-    for path in sorted(glob.glob(f"{cobblemonData}/seasonings/*.json")):
+    for path in sorted(glob.glob(f"{cobblemonData}/seasonings/*.json")) + (sorted(glob.glob(f"{ccData}/seasonings/*.json")) if cc else []):
         with open(path, encoding="utf-8") as file: d = json.load(file)
         seasonings[bedrock(d["ingredient"])] = {k: v for k, v in d.items() if k != "ingredient"}
     filters = {}
     for path in glob.glob(f"{cobblemonData}/tags/item/recipe_filters/*.json"):
         name = os.path.basename(path)[:-5]
         filters[f"cobblemon:recipe_filters/{name}"] = sorted(bedrock(i if ":" in i else f"minecraft:{i}") for i in item_tag(f"recipe_filters/{name}"))
-    return shaped, shapeless, seasonings, filters
+    for path in glob.glob(f"{ccData}/tags/item/recipe_filters/*.json") if cc else []:
+        name = os.path.basename(path)[:-5]
+        filters[f"cobblecuisine:recipe_filters/{name}"] = sorted({bedrock(i) for i in cc_tag_values(f"cobblecuisine:recipe_filters/{name}")})
+    return shaped, shapeless, seasonings, filters, mixer
+
+
+def write_pot_data():
+    """scripts/pot.js: the campfire pot's recipes, seasonings and seasoning filters (cooking_recipes, CobbleCuisine's
+    among them), the snack palette, the Aprijuice rules, the broths and every item's icon. create_cobblecuisine writes it
+    again once its items have icons."""
+    shaped, shapeless, seasonings, filters, mixer = cooking_recipes()
+    with open(f"{scriptsBedrock}/pot.js", "w", encoding="utf-8") as file:
+        file.write("// generated by port.py: Cobblemon's campfire pot recipes (shaped, shapeless), seasonings and seasoning filters, and every item's icon\n")
+        file.write("export const POT_SHAPED = " + json.dumps(shaped, separators=(",", ":")) + ";\n")
+        file.write("export const POT_SHAPELESS = " + json.dumps(shapeless, separators=(",", ":")) + ";\n")
+        file.write("export const MIXER_RECIPES = " + json.dumps(mixer, separators=(",", ":")) + ";\n")
+        file.write("export const SEASONINGS = " + json.dumps(seasonings, separators=(",", ":")) + ";\n")
+        # the snack's tint: each dye's colour (FoodColourComponent.COLORS) and the palette its blocks are drawn in
+        dyes, palette = snack_palette()
+        file.write("export const DYE_COLOURS = " + json.dumps({k.upper(): v for k, v in dyes.items()}, separators=(",", ":")) + ";\n")
+        file.write("export const SNACK_PALETTE = " + json.dumps(palette, separators=(",", ":")) + ";\n")
+        file.write("export const SEASONING_FILTERS = " + json.dumps(filters, separators=(",", ":")) + ";\n")
+        with open(f"{cobblemonData}/mechanics/aprijuices.json", encoding="utf-8") as mech: file.write("export const APRIJUICES = " + json.dumps(json.load(mech)) + ";\n")
+        file.write("export const BROTH_INDEX = " + json.dumps({f"{first}|{','.join(rest)}": n for n, (first, rest, _) in enumerate(broth_mixes()) if first}) + ";\n")
+        file.write("export const ITEM_ICONS = " + json.dumps(item_icons(), separators=(",", ":")) + ";\n")
 
 
 def create_pot_ui():
@@ -19751,21 +20151,7 @@ def create_pot_ui():
             icon = Image.open(f"{cobblemon}/textures/item/campfire_pots/campfire_pot_{colour}{suffix}.png").convert("RGBA").resize((16, 16))
             for hover, top in (("", 0), ("_hover", 20)):
                 face = button.crop((0, top, 20, top + 20)); face.alpha_composite(icon, (2, 2)); face.save(f"{P}/cook_{colour}_{state}{hover}.png")
-    # the data: recipes, seasonings, the seasoning filters, every item's icon
-    shaped, shapeless, seasonings, filters = cooking_recipes()
-    with open(f"{scriptsBedrock}/pot.js", "w", encoding="utf-8") as file:
-        file.write("// generated by port.py: Cobblemon's campfire pot recipes (shaped, shapeless), seasonings and seasoning filters, and every item's icon\n")
-        file.write("export const POT_SHAPED = " + json.dumps(shaped, separators=(",", ":")) + ";\n")
-        file.write("export const POT_SHAPELESS = " + json.dumps(shapeless, separators=(",", ":")) + ";\n")
-        file.write("export const SEASONINGS = " + json.dumps(seasonings, separators=(",", ":")) + ";\n")
-        # the snack's tint: each dye's colour (FoodColourComponent.COLORS) and the palette its blocks are drawn in
-        dyes, palette = snack_palette()
-        file.write("export const DYE_COLOURS = " + json.dumps({k.upper(): v for k, v in dyes.items()}, separators=(",", ":")) + ";\n")
-        file.write("export const SNACK_PALETTE = " + json.dumps(palette, separators=(",", ":")) + ";\n")
-        file.write("export const SEASONING_FILTERS = " + json.dumps(filters, separators=(",", ":")) + ";\n")
-        with open(f"{cobblemonData}/mechanics/aprijuices.json", encoding="utf-8") as mech: file.write("export const APRIJUICES = " + json.dumps(json.load(mech)) + ";\n")
-        file.write("export const BROTH_INDEX = " + json.dumps({f"{first}|{','.join(rest)}": n for n, (first, rest, _) in enumerate(broth_mixes()) if first}) + ";\n")
-        file.write("export const ITEM_ICONS = " + json.dumps(item_icons(), separators=(",", ":")) + ";\n")
+    write_pot_data()
 
     T = "textures/ui/cobblemon/pot"
     layout = [("prog", 4), ("sel", 3), ("book", 1), ("page", 8), ("search", 20), ("ovl", 4), ("title", 0)]
@@ -19837,6 +20223,103 @@ def create_pot_ui():
     fills = {f"cobblemon_pot_fill_{k}": {"anim_type": "clip", "easing": "linear", "duration": round((22 - k) / 22 * 5, 3), "from": 1 - k / 22, "to": 0}
              for k in range(22)}
     return {"cobblemon_pot": pot, **fills}
+
+
+def create_mixer_ui():
+    """MixerScreen as a form (cbm:mixer): CobbleCuisine's 176 by 174 Mixer GUI in the Mixer's colour, with its title, the
+    result slot at 134, 31, the 2 by 3 grid from 26, 20, the seasoning slots at 80, 20, 98, 38 and 80, 56, the player's
+    inventory from 8, 92 and hotbar at 8, 150, each slot a button showing the item's icon and count; the jar at 111, 12
+    filling from the bottom as it mixes (its 48 pixels in steps of four, the lights under it while it runs), the selected
+    slot's frame, the run button (18 by 18 at 61, 37: start, stop, or stop with no redstone power) and the result's 50
+    percent preview. The recipe panel is not drawn."""
+    src = f"{CC_FOLDER}/src/main/resources/assets/cobblecuisine/textures/gui"
+    if not os.path.exists(src): return {}
+    P = f"{uiTextures}/mixer"
+    fresh(P)
+    for colour in CC_MIXER_COLOURS:
+        gui = Image.open(f"{src}/mixer_{colour}.png").convert("RGBA")
+        code = CC_MIXER_CODES[colour]
+        gui.crop((0, 0, 176, 174)).save(f"{P}/base_{code}.png")
+        jar = gui.crop((176, 0, 240, 64))
+        for k in range(13):
+            out = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+            out.paste(jar.crop((0, 48, 64, 64)), (0, 48))
+            h = k * 4
+            if h: out.paste(jar.crop((0, 48 - h, 64, 48)), (0, 48 - h))
+            out.save(f"{P}/fill_{code}_mf{k:02d}.png")   # named by the jar field whole (red_mf05), a slice from the start of the body
+    # the run button: a vanilla button face with the play or stop glyph (red while it waits for power)
+    def run_face(glyph, colour, hover):
+        img = Image.new("RGBA", (18, 18), (0, 0, 0, 255))
+        d = ImageDraw.Draw(img)
+        d.rectangle((1, 1, 16, 16), fill=(150, 150, 150, 255) if not hover else (170, 180, 220, 255))
+        d.line((1, 1, 16, 1), fill=(220, 220, 220, 255)); d.line((1, 1, 1, 16), fill=(220, 220, 220, 255))
+        d.line((1, 16, 16, 16), fill=(85, 85, 85, 255)); d.line((16, 1, 16, 16), fill=(85, 85, 85, 255))
+        if glyph == "play": d.polygon([(6, 4), (6, 13), (13, 8.5)], fill=colour)
+        else: d.rectangle((5, 5, 12, 12), fill=colour)
+        return img
+    for name, glyph, colour in (("run_start", "play", (255, 255, 255, 255)), ("run_stop", "stop", (255, 255, 255, 255)), ("run_nopower", "stop", (255, 85, 85, 255))):
+        run_face(glyph, colour, False).save(f"{P}/{name}.png"); run_face(glyph, colour, True).save(f"{P}/{name}_hover.png")
+    T, TP = "textures/ui/cobblemon/mixer", "textures/ui/cobblemon/pot"
+    # jar: the fill texture's whole name (red_mf05), or nonenone while it is not mixing. It leads the body so its texture
+    # is a single prefix slice, as the pot's progress is; a path joined from two middle slices showed the missing texture
+    layout = [("jar", 8), ("sel", 3), ("col", 3), ("title", 0)]
+    offsets, at = {}, 0
+    for name, width in layout: offsets[name] = (at, at + width); at += width
+    def field(name):
+        a, b = offsets[name]
+        if b == a: return f"(#form_text - ('%.{a}s' * #form_text))"
+        return f"('%.{b}s' * #form_text)" if a == 0 else f"(('%.{b}s' * #form_text) - ('%.{a}s' * #form_text))"
+    def bound(source, target):
+        return [{"binding_name": "#form_text"}, {"binding_type": "view", "source_property_name": source, "target_property_name": target}]
+    slots = [(134, 31)] + [(26 + col * 18, 20 + row * 18) for row in range(3) for col in range(2)] + [(80, 20), (98, 38), (80, 56)] \
+        + [(8 + j * 18, 92 + i * 18) for i in range(3) for j in range(9)] + [(8 + i * 18, 150) for i in range(9)]
+    col = field("col")
+    controls = [{"base": {"type": "image", "size": [176, 174], "layer": 1, "bindings": bound(f"('{T}/base_' + {col})", "#texture")}},
+                {"title": {"type": "label", "text": "#value", "color": [64 / 255, 64 / 255, 64 / 255], "shadow": False, "size": [176, 10], "offset": [0, 6],
+                           "anchor_from": "top_left", "anchor_to": "top_left", "text_alignment": "center", "layer": 3, "bindings": bound(field("title"), "#value")}},
+                {"jar": {"type": "image", "size": [64, 64], "offset": [111, 12], "anchor_from": "top_left", "anchor_to": "top_left", "layer": 2,
+                         "bindings": bound(f"('{T}/fill_' + {field('jar')})", "#texture") + [
+                             {"binding_type": "view", "source_property_name": f"(not ({field('jar')} = 'nonenone'))", "target_property_name": "#visible"}]}}]
+    for n, (x, y) in enumerate(slots):
+        code = f"s{n:02d}"
+        controls.append({f"sel_{n}": {"type": "image", "texture": f"{TP}/selected", "size": [18, 18], "offset": [x - 1, y - 1], "anchor_from": "top_left",
+                                      "anchor_to": "top_left", "layer": 5, "bindings": bound(f"({field('sel')} = '{code}')", "#visible")}})
+    text = {"binding_name": "#form_button_text", "binding_type": "collection", "binding_collection_name": "form_buttons"}
+    texture = {"binding_name": "#form_button_texture", "binding_type": "collection", "binding_collection_name": "form_buttons"}
+    def slot_face(hover):
+        face = {"type": "panel", "size": ["100%", "100%"], "controls": [
+            {"icon": {"type": "image", "size": [16, 16], "layer": 2, "keep_ratio": False,
+                      "bindings": [texture, {"binding_type": "view", "source_property_name": "#form_button_texture", "target_property_name": "#texture"}]}},
+            {"count": {"type": "label", "text": "#value", "shadow": True, "size": [18, 9], "offset": [1, 0.5], "anchor_from": "bottom_right", "anchor_to": "bottom_right",
+                       "text_alignment": "right", "layer": 4, "bindings": [text, {"binding_type": "view", "source_property_name": "(('%.5s' * #form_button_text) - ' ')", "target_property_name": "#value"}]}}]}
+        if hover:
+            face["controls"] += [{"hover": {"type": "image", "texture": f"{TP}/slot_hover", "size": [16, 16], "layer": 3}},
+                                 java_tooltip("(#form_button_text - ('%.5s' * #form_button_text))", "(not (#form_button_text = ''))", (12, -12))]
+        return face
+    def button(index, offset, size, faces):
+        return {f"button_{index}": {"type": "button", "size": list(size), "offset": list(offset), "anchor_from": "top_left", "anchor_to": "top_left",
+                                    "collection_index": index, "layer": 4, **FORM_BUTTON,
+                                    "bindings": [{"binding_type": "collection_details", "binding_collection_name": "form_buttons"}, *FOCUS_BINDINGS],
+                                    "controls": [{"default": faces(False)}, {"hover": faces(True)}, {"pressed": faces(True)}]}}
+    def run_face_ui(hover):
+        face = {"type": "panel", "size": ["100%", "100%"], "controls": [
+            {"face": {"type": "image", "size": ["100%", "100%"], "layer": 2, "keep_ratio": False,
+                      "bindings": [texture, {"binding_type": "view", "source_property_name": f"(#form_button_texture + '{'_hover' if hover else ''}')", "target_property_name": "#texture"}]}}]}
+        if hover:   # its tooltip: Start, Stop, or that it needs redstone power (gui.cobblecuisine.mixer.*)
+            face["controls"].append(java_tooltip("#form_button_text", "(not (#form_button_text = ''))", (12, -12)))
+        return face
+    buttons = [button(n, (x, y), (16, 16), slot_face) for n, (x, y) in enumerate(slots)]
+    buttons.append(button(len(slots), (61, 37), (18, 18), run_face_ui))
+    buttons.append({"preview": {"type": "image", "size": [16, 16], "offset": [134, 31], "anchor_from": "top_left", "anchor_to": "top_left", "layer": 3,
+                                "alpha": 0.5, "keep_ratio": False, "collection_index": len(slots) + 1,
+                                "bindings": [texture, {"binding_type": "view", "source_property_name": "#form_button_texture", "target_property_name": "#texture"}]}})
+    panel = {"type": "panel", "size": [176, 174], "anchor_from": "center", "anchor_to": "center",
+             "bindings": [{"binding_name": "#title_text"}, {"binding_type": "view", "source_property_name": "(not ((#title_text - 'cbm:mixer') = #title_text))", "target_property_name": "#visible"}],
+             "controls": controls + [{"buttons": {"type": "collection_panel", "size": [176, 174], "collection_name": "form_buttons", "controls": buttons}}]}
+    with open(f"{scriptsBedrock}/mixer_layout.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// generated by port.py: the Mixer form's body fields and widths\n")
+        file.write("export const MIXER_LAYOUT = " + json.dumps(layout) + ";\n")
+    return {"cobblemon_mixer": panel}
 
 
 RB_SLOTS = 20          # RecipeBookPage's 5 by 4 recipe buttons
@@ -20997,7 +21480,7 @@ def create_battle_ui():
                                                                                        {"pokedex@server_form.cobblemon_pokedex": {}}, {"starter@server_form.cobblemon_starter": {}},
                                                                                        {"interact@server_form.cobblemon_interact": {}},
                                                                                        {"dialogue@server_form.cobblemon_dialogue": {}},
-                                                                                       {"tm@server_form.cobblemon_tm": {}}, {"pot@server_form.cobblemon_pot": {}},
+                                                                                       {"tm@server_form.cobblemon_tm": {}}, {"pot@server_form.cobblemon_pot": {}}, {"mixer@server_form.cobblemon_mixer": {}},
                                                                                        {"trade@server_form.cobblemon_trade": {}},
                                                                                        {"challenge@server_form.cobblemon_challenge": {}}]},
         "cobblemon_battle": {"type": "panel", "size": ["100%", "100%"],
@@ -21034,6 +21517,7 @@ def create_battle_ui():
     ui.update(create_dialogue_ui())
     ui.update(create_tm_ui())
     ui.update(create_pot_ui())
+    ui.update(create_mixer_ui())
     ui.update(create_trade_ui())
     ui.update(create_challenge_ui())
     add_focus_links(ui)
@@ -22495,6 +22979,7 @@ def main():
     create_pokenav()   # after the loot and trade injections, whose fishing treasure and Wandering Trader it adds to
     create_simpletms()   # after the loot injections and the structures' chests, whose tables it adds to
     create_tmcraft()   # after create_tms and create_simpletms, whose items its recipes turn into, and the villager's gathering
+    create_cobblecuisine()   # after the loot injections and create_simpletms, whose village chests it adds to
     create_trainerbattle()   # after every item is written, whose ids its teams and recipes are checked against
     create_repel()   # after every item is written, which its recipes tag
     create_battle_data()

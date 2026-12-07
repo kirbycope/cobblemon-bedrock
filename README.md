@@ -32,7 +32,8 @@ The add-on is offered as a whole under the [GNU General Public License 3.0](http
 because it includes the Trainer Battle port, which is under that licence. The rest of this repository's own code stays
 under its MIT licence (`LICENSE`), and each other ported mod stays under its own licence (Repel's Apache 2.0 among them),
 as its section below says. TMCraft's textures are CC BY-NC-SA 4.0, as Cobblemon's own assets are, so they may not be used
-commercially.
+commercially. CobbleCuisine is MIT on its Modrinth page, while its source repository's own LICENSE.txt says "All
+rights reserved"; the port follows the published licence, and `COBBLECUISINE_LICENSE.txt` says so.
 
 ## Gyms and the Elite Four
 Gym buildings generate in the world, and the Kanto League towers over the End islands. Each has a key trainer from
@@ -944,6 +945,47 @@ Cobblemon's TMs and SimpleTMs', as they sit side by side in Java.
 `node tools/battle_test/run.mjs tmcraft` checks the item ids and lore, who may learn what for each kind, teaching and the
 rule, the party list, the recorders, the job sites, and the items, villager, trades and recipes port.py writes.
 
+## CobbleCuisine
+Meals with powers, Pokemon treats, a crop and a blender, from a port of
+[CobbleCuisine](https://modrinth.com/mod/cobblecuisine) 2.2.0-alpha1 by Fyre520, tredevelops and EasyMochi
+(`scripts/cobblecuisine.js`, with the items' data in `scripts/cobblecuisine_data.js`, the Mixer's recipes in
+`scripts/pot.js` and its hooks and the Mixer in `scripts/main.js`; MIT on its Modrinth page, the text shipping as
+`COBBLECUISINE_LICENSE.txt` in the behavior pack). Its 192 items and seven Mixers keep the mod's own `cobblecuisine:`
+namespace.
+
+- **Cooking.** Curries, sandwiches, salads, cakes, drinks, sauces, candied and roasted berries are made in Cobblemon's
+  Campfire Pot from the mod's recipes; roasted berries also come out of a furnace or a campfire. Seasonings put in the
+  pot's three seasoning slots add their powers to a meal ("Fire Seasoning Power II", "Seasoned 2/3" in its lore), as
+  MealSeasoningProcessor does.
+- **Meals.** Eating a curry, cake, sandwich, drink or candied berry makes it the active meal for the food's time, plus
+  150 seconds for each Extend seasoning; with `allowMultipleActiveMeals` on, up to `maxActiveMeals` stack. Milk or death
+  ends it. While a meal is active, wild spawns within 80 blocks lean to its types, egg groups, EV yields or herds (Dubious
+  Food stops them), and a wild Pokemon that does appear may take the meal's Tera Type, nature, hidden ability, size, IVs,
+  shininess or alpha status; its catch and EXP powers raise the catch rate and the experience the player's Pokemon gain.
+  `/scriptevent cobblemon:cc_meals` lists the active meals and their powers; `cc_meals clear` ends them.
+- **Treats.** Beans, Poke Puffs, Malasadas and shakes are used on one of your own Pokemon, or used in the air to pick one
+  from the party. They fill it (a full Pokemon refuses them), raise friendship by its nature's liking of the flavour, heal
+  it and grant EVs by the shake's tier and colour; the deluxe shakes do what the mod's do: Dynamax level, clearing EVs,
+  levels, healing with PP, raising PP, and teaching egg moves.
+- **The bean crop.** Short grass drops Bean Seeds; planted on farmland they grow into beans of seven colours, a ripe one dropping a bean and more seeds.
+- **The Mixer.** Seven colours of Mixer, crafted from iron, glass and an apricorn of the colour. Right-clicking one opens its screen: a 2 by 3 grid,
+  three seasoning slots and the result slot, each slot clicked to pick an item up and clicked again to put it down. Start
+  runs it when it has a redstone signal (the `mixerRequiresRedstone` rule); the jar fills over five seconds and the shake,
+  coffee, juice or drink appears in the result slot, with the seasonings' extra EVs and flavour in its lore. Hoppers feed
+  and empty it, and it drops its contents when broken.
+- **Settings.** `/scriptevent cobblemon:cc_config` shows the mod's settings and sets one as `group.field value`, such as
+  `globalSettings.allowMultipleActiveMeals true`.
+- **Not the same.** Bedrock has no static item tooltips, so a meal's or shake's powers show in its lore only once a pot
+  or Mixer has made it. The shakes, and the jar's fill on the Mixer's screen, are not tinted by the result's colour. A meal's leaning keeps a share of the spawns Bedrock's
+  spawn rules make rather than choosing which species spawn. Puffs and Malasadas follow the port's potions and do not
+  revive a fainted Pokemon. The Mixer's screen has no recipe book, and its jar shows the progress when it is opened rather
+  than filling while it stays open. Cobblemon's own furnace recipes that dye from berries lose to the roasted berries,
+  which use the same input.
+
+`node tools/battle_test/run.mjs cobblecuisine` checks the effect mappings, MealLoadout's combine, the spawn multipliers,
+eating and durations, the catch and EXP powers, every kind of treat, the Mixer's recipes and shake blends, the lore round
+trip, the settings and what port.py writes.
+
 ## Trainer Battle
 Trainers to battle, from a port of [Cobblemon Trainer Battle](https://modrinth.com/mod/cobblemon-trainer-battle) 1.11.13 by
 KiwiFlavoredApollo (`scripts/trainerbattle.js`, with its 3,559 trainer presets in `scripts/trainerbattle_data.js`, and its
@@ -1122,6 +1164,8 @@ python tools/check_block_permutations.py            # the total and the heaviest
     - SimpleTMs 2.3.3 by Dragomordor, MPL-2.0: the TM, TR, Blank TM and TR, TM and TR Case items and the TM Machine with their icons, model, recipes, loot and names, the learning rules, the drops and the storage, ported in `scripts/simpletms.js` (under the MPL-2.0 itself) from the source in the git-ignored `java_simpletms/` (github.com/Dragomordor/SimpleTMs). The MPL's text, with a notice, ships as the behavior pack's `SIMPLETMS_LICENSE.txt`.
 - https://github.com/KiwiFlavoredApollo/tm-craft
     - TMCraft 1.4.19+1.8.4 by KiwiFlavoredApollo, code GPL-3.0, assets CC BY-NC-SA 4.0: the move items, blanks, template and recorders with their icons, the Move Tutor and Pokemon Breeder Tables, the two professions' outfits and trades, the recipes and the learning rules, ported in `scripts/tmcraft.js` (under the GPL-3.0 itself) from the jar in the git-ignored `java_tmcraft18/`. Both licences' texts, with a notice, ship as the behavior pack's `TMCRAFT_LICENSE.txt`.
+- https://modrinth.com/mod/cobblecuisine
+    - CobbleCuisine 2.2.0-alpha1 by Fyre520, tredevelops and EasyMochi, MIT on its Modrinth page: the meals, treats, sauces, berries, beans and shakes with their icons, the bean crop, the seven Mixers with their models, screen and recipes, the meal powers, the feeding and the settings, ported in `scripts/cobblecuisine.js` from the source in the git-ignored `java_cobblecuisine/` (github.com/Fyre520/CobbleCuisine-Java). The repository's own LICENSE.txt says "All rights reserved"; the notice, which carries the MIT text and says so, ships as the behavior pack's `COBBLECUISINE_LICENSE.txt`.
 - https://pokemondb.net/sprites/
     - [Spawn Egg] Item textures
 - https://learn.microsoft.com/en-us/minecraft/creator/documents/gettingstarted?view=minecraft-bedrock-stable&tabs=Windows10#installing-extensions

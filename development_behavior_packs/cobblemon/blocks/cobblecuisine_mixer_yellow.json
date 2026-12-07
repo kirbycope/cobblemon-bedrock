@@ -1,0 +1,711 @@
+{
+  "format_version": "1.21.90",
+  "minecraft:block": {
+    "description": {
+      "identifier": "cobblecuisine:mixer_yellow",
+      "menu_category": {
+        "category": "items"
+      },
+      "states": {
+        "cobblemon:cooking": [
+          false,
+          true
+        ],
+        "cobblemon:has_result": [
+          false,
+          true
+        ]
+      },
+      "traits": {
+        "minecraft:placement_direction": {
+          "enabled_states": [
+            "minecraft:cardinal_direction"
+          ]
+        }
+      }
+    },
+    "components": {
+      "minecraft:geometry": "geometry.cobblecuisine_mixer_yellow_empty",
+      "minecraft:material_instances": {
+        "t0": {
+          "texture": "cobblecuisine_block_mixer_yellow_frame",
+          "render_method": "alpha_test",
+          "ambient_occlusion": false,
+          "face_dimming": false
+        },
+        "t1": {
+          "texture": "cobblecuisine_block_mixer_yellow_glass",
+          "render_method": "alpha_test",
+          "ambient_occlusion": false,
+          "face_dimming": false
+        },
+        "*": {
+          "texture": "cobblecuisine_block_mixer_yellow_frame",
+          "render_method": "alpha_test",
+          "ambient_occlusion": false,
+          "face_dimming": false
+        }
+      },
+      "minecraft:collision_box": {
+        "origin": [
+          -7,
+          0,
+          -7
+        ],
+        "size": [
+          14,
+          14.25,
+          14
+        ]
+      },
+      "minecraft:selection_box": {
+        "origin": [
+          -7,
+          0,
+          -7
+        ],
+        "size": [
+          14,
+          14.25,
+          14
+        ]
+      },
+      "minecraft:light_dampening": 0,
+      "minecraft:light_emission": 7,
+      "minecraft:destructible_by_mining": {
+        "seconds_to_destroy": 7.5,
+        "item_specific_speeds": [
+          {
+            "item": {
+              "tags": "q.any_tag('minecraft:is_pickaxe')"
+            },
+            "destroy_speed": 1.875
+          }
+        ]
+      },
+      "minecraft:destructible_by_explosion": {
+        "explosion_resistance": 6
+      },
+      "minecraft:loot": "loot_tables/cobblecuisine/blocks/mixer_yellow.json",
+      "tag:cobblecuisine:mixer": {}
+    },
+    "permutations": [
+      {
+        "condition": "q.block_state('minecraft:cardinal_direction') == 'north' && q.block_state('cobblemon:cooking') == false && q.block_state('cobblemon:has_result') == false",
+        "components": {
+          "minecraft:geometry": "geometry.cobblecuisine_mixer_yellow_empty",
+          "minecraft:material_instances": {
+            "t0": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t1": {
+              "texture": "cobblecuisine_block_mixer_yellow_glass",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "*": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            }
+          },
+          "minecraft:transformation": {
+            "rotation": [
+              0,
+              0,
+              0
+            ]
+          },
+          "minecraft:light_emission": 7
+        }
+      },
+      {
+        "condition": "q.block_state('minecraft:cardinal_direction') == 'north' && q.block_state('cobblemon:cooking') == false && q.block_state('cobblemon:has_result') == true",
+        "components": {
+          "minecraft:geometry": "geometry.cobblecuisine_mixer_yellow_filled",
+          "minecraft:material_instances": {
+            "t0": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t1": {
+              "texture": "cobblecuisine_block_mixer_liquid_white",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t2": {
+              "texture": "cobblecuisine_block_mixer_yellow_glass",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "*": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            }
+          },
+          "minecraft:transformation": {
+            "rotation": [
+              0,
+              0,
+              0
+            ]
+          },
+          "minecraft:light_emission": 7
+        }
+      },
+      {
+        "condition": "q.block_state('minecraft:cardinal_direction') == 'north' && q.block_state('cobblemon:cooking') == true && q.block_state('cobblemon:has_result') == false",
+        "components": {
+          "minecraft:geometry": "geometry.cobblecuisine_mixer_yellow_cooking",
+          "minecraft:material_instances": {
+            "t0": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t1": {
+              "texture": "cobblecuisine_block_mixer_liquid_white_animated",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t2": {
+              "texture": "cobblecuisine_block_mixer_yellow_glass",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "*": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            }
+          },
+          "minecraft:transformation": {
+            "rotation": [
+              0,
+              0,
+              0
+            ]
+          },
+          "minecraft:light_emission": 12
+        }
+      },
+      {
+        "condition": "q.block_state('minecraft:cardinal_direction') == 'north' && q.block_state('cobblemon:cooking') == true && q.block_state('cobblemon:has_result') == true",
+        "components": {
+          "minecraft:geometry": "geometry.cobblecuisine_mixer_yellow_filled",
+          "minecraft:material_instances": {
+            "t0": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t1": {
+              "texture": "cobblecuisine_block_mixer_liquid_white",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t2": {
+              "texture": "cobblecuisine_block_mixer_yellow_glass",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "*": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            }
+          },
+          "minecraft:transformation": {
+            "rotation": [
+              0,
+              0,
+              0
+            ]
+          },
+          "minecraft:light_emission": 12
+        }
+      },
+      {
+        "condition": "q.block_state('minecraft:cardinal_direction') == 'east' && q.block_state('cobblemon:cooking') == false && q.block_state('cobblemon:has_result') == false",
+        "components": {
+          "minecraft:geometry": "geometry.cobblecuisine_mixer_yellow_empty",
+          "minecraft:material_instances": {
+            "t0": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t1": {
+              "texture": "cobblecuisine_block_mixer_yellow_glass",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "*": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            }
+          },
+          "minecraft:transformation": {
+            "rotation": [
+              0,
+              270,
+              0
+            ]
+          },
+          "minecraft:light_emission": 7
+        }
+      },
+      {
+        "condition": "q.block_state('minecraft:cardinal_direction') == 'east' && q.block_state('cobblemon:cooking') == false && q.block_state('cobblemon:has_result') == true",
+        "components": {
+          "minecraft:geometry": "geometry.cobblecuisine_mixer_yellow_filled",
+          "minecraft:material_instances": {
+            "t0": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t1": {
+              "texture": "cobblecuisine_block_mixer_liquid_white",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t2": {
+              "texture": "cobblecuisine_block_mixer_yellow_glass",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "*": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            }
+          },
+          "minecraft:transformation": {
+            "rotation": [
+              0,
+              270,
+              0
+            ]
+          },
+          "minecraft:light_emission": 7
+        }
+      },
+      {
+        "condition": "q.block_state('minecraft:cardinal_direction') == 'east' && q.block_state('cobblemon:cooking') == true && q.block_state('cobblemon:has_result') == false",
+        "components": {
+          "minecraft:geometry": "geometry.cobblecuisine_mixer_yellow_cooking",
+          "minecraft:material_instances": {
+            "t0": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t1": {
+              "texture": "cobblecuisine_block_mixer_liquid_white_animated",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t2": {
+              "texture": "cobblecuisine_block_mixer_yellow_glass",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "*": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            }
+          },
+          "minecraft:transformation": {
+            "rotation": [
+              0,
+              270,
+              0
+            ]
+          },
+          "minecraft:light_emission": 12
+        }
+      },
+      {
+        "condition": "q.block_state('minecraft:cardinal_direction') == 'east' && q.block_state('cobblemon:cooking') == true && q.block_state('cobblemon:has_result') == true",
+        "components": {
+          "minecraft:geometry": "geometry.cobblecuisine_mixer_yellow_filled",
+          "minecraft:material_instances": {
+            "t0": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t1": {
+              "texture": "cobblecuisine_block_mixer_liquid_white",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t2": {
+              "texture": "cobblecuisine_block_mixer_yellow_glass",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "*": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            }
+          },
+          "minecraft:transformation": {
+            "rotation": [
+              0,
+              270,
+              0
+            ]
+          },
+          "minecraft:light_emission": 12
+        }
+      },
+      {
+        "condition": "q.block_state('minecraft:cardinal_direction') == 'south' && q.block_state('cobblemon:cooking') == false && q.block_state('cobblemon:has_result') == false",
+        "components": {
+          "minecraft:geometry": "geometry.cobblecuisine_mixer_yellow_empty",
+          "minecraft:material_instances": {
+            "t0": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t1": {
+              "texture": "cobblecuisine_block_mixer_yellow_glass",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "*": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            }
+          },
+          "minecraft:transformation": {
+            "rotation": [
+              0,
+              180,
+              0
+            ]
+          },
+          "minecraft:light_emission": 7
+        }
+      },
+      {
+        "condition": "q.block_state('minecraft:cardinal_direction') == 'south' && q.block_state('cobblemon:cooking') == false && q.block_state('cobblemon:has_result') == true",
+        "components": {
+          "minecraft:geometry": "geometry.cobblecuisine_mixer_yellow_filled",
+          "minecraft:material_instances": {
+            "t0": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t1": {
+              "texture": "cobblecuisine_block_mixer_liquid_white",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t2": {
+              "texture": "cobblecuisine_block_mixer_yellow_glass",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "*": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            }
+          },
+          "minecraft:transformation": {
+            "rotation": [
+              0,
+              180,
+              0
+            ]
+          },
+          "minecraft:light_emission": 7
+        }
+      },
+      {
+        "condition": "q.block_state('minecraft:cardinal_direction') == 'south' && q.block_state('cobblemon:cooking') == true && q.block_state('cobblemon:has_result') == false",
+        "components": {
+          "minecraft:geometry": "geometry.cobblecuisine_mixer_yellow_cooking",
+          "minecraft:material_instances": {
+            "t0": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t1": {
+              "texture": "cobblecuisine_block_mixer_liquid_white_animated",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t2": {
+              "texture": "cobblecuisine_block_mixer_yellow_glass",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "*": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            }
+          },
+          "minecraft:transformation": {
+            "rotation": [
+              0,
+              180,
+              0
+            ]
+          },
+          "minecraft:light_emission": 12
+        }
+      },
+      {
+        "condition": "q.block_state('minecraft:cardinal_direction') == 'south' && q.block_state('cobblemon:cooking') == true && q.block_state('cobblemon:has_result') == true",
+        "components": {
+          "minecraft:geometry": "geometry.cobblecuisine_mixer_yellow_filled",
+          "minecraft:material_instances": {
+            "t0": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t1": {
+              "texture": "cobblecuisine_block_mixer_liquid_white",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t2": {
+              "texture": "cobblecuisine_block_mixer_yellow_glass",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "*": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            }
+          },
+          "minecraft:transformation": {
+            "rotation": [
+              0,
+              180,
+              0
+            ]
+          },
+          "minecraft:light_emission": 12
+        }
+      },
+      {
+        "condition": "q.block_state('minecraft:cardinal_direction') == 'west' && q.block_state('cobblemon:cooking') == false && q.block_state('cobblemon:has_result') == false",
+        "components": {
+          "minecraft:geometry": "geometry.cobblecuisine_mixer_yellow_empty",
+          "minecraft:material_instances": {
+            "t0": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t1": {
+              "texture": "cobblecuisine_block_mixer_yellow_glass",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "*": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            }
+          },
+          "minecraft:transformation": {
+            "rotation": [
+              0,
+              90,
+              0
+            ]
+          },
+          "minecraft:light_emission": 7
+        }
+      },
+      {
+        "condition": "q.block_state('minecraft:cardinal_direction') == 'west' && q.block_state('cobblemon:cooking') == false && q.block_state('cobblemon:has_result') == true",
+        "components": {
+          "minecraft:geometry": "geometry.cobblecuisine_mixer_yellow_filled",
+          "minecraft:material_instances": {
+            "t0": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t1": {
+              "texture": "cobblecuisine_block_mixer_liquid_white",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t2": {
+              "texture": "cobblecuisine_block_mixer_yellow_glass",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "*": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            }
+          },
+          "minecraft:transformation": {
+            "rotation": [
+              0,
+              90,
+              0
+            ]
+          },
+          "minecraft:light_emission": 7
+        }
+      },
+      {
+        "condition": "q.block_state('minecraft:cardinal_direction') == 'west' && q.block_state('cobblemon:cooking') == true && q.block_state('cobblemon:has_result') == false",
+        "components": {
+          "minecraft:geometry": "geometry.cobblecuisine_mixer_yellow_cooking",
+          "minecraft:material_instances": {
+            "t0": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t1": {
+              "texture": "cobblecuisine_block_mixer_liquid_white_animated",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t2": {
+              "texture": "cobblecuisine_block_mixer_yellow_glass",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "*": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            }
+          },
+          "minecraft:transformation": {
+            "rotation": [
+              0,
+              90,
+              0
+            ]
+          },
+          "minecraft:light_emission": 12
+        }
+      },
+      {
+        "condition": "q.block_state('minecraft:cardinal_direction') == 'west' && q.block_state('cobblemon:cooking') == true && q.block_state('cobblemon:has_result') == true",
+        "components": {
+          "minecraft:geometry": "geometry.cobblecuisine_mixer_yellow_filled",
+          "minecraft:material_instances": {
+            "t0": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t1": {
+              "texture": "cobblecuisine_block_mixer_liquid_white",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "t2": {
+              "texture": "cobblecuisine_block_mixer_yellow_glass",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            },
+            "*": {
+              "texture": "cobblecuisine_block_mixer_yellow_frame",
+              "render_method": "alpha_test",
+              "ambient_occlusion": false,
+              "face_dimming": false
+            }
+          },
+          "minecraft:transformation": {
+            "rotation": [
+              0,
+              90,
+              0
+            ]
+          },
+          "minecraft:light_emission": 12
+        }
+      }
+    ]
+  }
+}
