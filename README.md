@@ -31,7 +31,8 @@ battle screen opened) and toggles with a pointer or the controller's secondary b
 The add-on is offered as a whole under the [GNU General Public License 3.0](https://www.gnu.org/licenses/gpl-3.0.html),
 because it includes the Trainer Battle port, which is under that licence. The rest of this repository's own code stays
 under its MIT licence (`LICENSE`), and each other ported mod stays under its own licence (Repel's Apache 2.0 among them),
-as its section below says.
+as its section below says. TMCraft's textures are CC BY-NC-SA 4.0, as Cobblemon's own assets are, so they may not be used
+commercially.
 
 ## Gyms and the Elite Four
 Gym buildings generate in the world, and the Kanto League towers over the End islands. Each has a key trainer from
@@ -903,6 +904,46 @@ Machine, as the two sit side by side in Java.
 `node tools/battle_test/run.mjs simpletms` checks who can learn what, teaching and copying, the drops, the cases' and the
 machine's storage and filters, the hooks, and the items, recipes, loot and block port.py writes.
 
+## TMCraft
+Move items and two villager professions, from a port of [TMCraft](https://github.com/KiwiFlavoredApollo/tm-craft)
+1.4.19+1.8.4 by KiwiFlavoredApollo (`scripts/tmcraft.js`, with each move's data and each species' learnsets in
+`scripts/tmcraft_data.js`, and its hooks in `scripts/main.js`; a modified version of that mod, whose code is under the GNU
+General Public License 3.0 and whose assets are under CC BY-NC-SA 4.0, both texts shipping as `TMCRAFT_LICENSE.txt` in
+the behavior pack, and `scripts/tmcraft.js` is under the GPL too). Its items keep the mod's own `tmcraft:` namespace, beside
+Cobblemon's TMs and SimpleTMs', as they sit side by side in Java.
+
+- **Move items.** Five of each of 929 moves: `tmcraft:tm_<move>`, `egg_`, `tutor_`, `legacy_` and `star_`, named with
+  TMCraft's move number ("TM-85: Thunderbolt"), on their type's disc, egg, book or star, with the move's type, category and
+  power as lore in the mod's colours. Used on one of your own Pokemon, one teaches its move: not to one that knows it or
+  can already relearn it (its level-up moves so far, its moves to relearn, its evolution moves), and only where its form
+  learns the move that way: a TM by level-up or TM, an Egg by level-up or breeding, a Tutor by level-up or tutor, a Legacy
+  as a legacy move, a Star always. The move goes into the moveset when there is room, else among the moves to relearn, with
+  the mod's messages and sounds ("Pikachu successfully learned Thunderbolt", the shield's block sound for a refusal). The
+  item is used up unless the `consumeMoveItemOnUse` rule is off or the player is in creative.
+- **Party list.** The same item used on a block lists the party, each slot LEARNED, ABLE, UNABLE or EMPTY for its move.
+- **Move Recorders.** The TM, Egg, Tutor and Star Move Recorders, used in the air, pick a party Pokemon and then one of its
+  moves; used on one of your own Pokemon, just the move. The recorder becomes that move's item of its kind, and is kept in
+  creative.
+- **Crafting.** A TM is made from a blank disc, a type gem and the mod's ingredient for that move (Thunderbolt's is an
+  Electirizer); the blank discs go from copper up to netherite with the Move Upgrade template and an ingot or gem. A
+  furnace turns a TM, Egg or Tutor item into the Legacy one. Cobblemon's own TMs and SimpleTMs' TMs and TRs craft into
+  TMCraft's TM of the same move, for the moves this port has them for. As in the mod, nothing crafts the recorders, the
+  Star items or the blank eggs, books and stars.
+- **Move Tutor and Pokemon Breeder.** The Move Tutor Table and the Pokemon Breeder Table are job sites: an unemployed
+  adult villager within 48 blocks takes the profession of a table no other villager holds, wears the mod's outfit and
+  trades Tutor or Egg items of the mod's five tiers for emeralds and type gems (each also sells the template at
+  journeyman). They are variants 15 and 16 of Bedrock's villager, added to its behaviour, client entity and render
+  controller.
+- **Not the same.** Bedrock's job sites are fixed, so the script hands a table to a villager every five seconds and keeps
+  who holds which in a world property; a table placed by a command is not tracked, and a villager whose table is broken
+  keeps its profession (the script cannot read its trade experience to tell whether Java would let it go). Zombie
+  villagers do not keep these professions. Teaching is refused in battle. The tables drop themselves without a pickaxe. A
+  recipe asking for any bed takes a red one, Bedrock having one bed item coloured by data, and a tipped arrow is a plain
+  arrow.
+
+`node tools/battle_test/run.mjs tmcraft` checks the item ids and lore, who may learn what for each kind, teaching and the
+rule, the party list, the recorders, the job sites, and the items, villager, trades and recipes port.py writes.
+
 ## Trainer Battle
 Trainers to battle, from a port of [Cobblemon Trainer Battle](https://modrinth.com/mod/cobblemon-trainer-battle) 1.11.13 by
 KiwiFlavoredApollo (`scripts/trainerbattle.js`, with its 3,559 trainer presets in `scripts/trainerbattle_data.js`, and its
@@ -1079,6 +1120,8 @@ python tools/check_block_permutations.py            # the total and the heaviest
     - Cobblemon PokeNav 2.4.4 by gatekeep06, MPL-2.0: the PokeNav, PokeFinder and FishingNav items with their icons, recipes and names, the spawn catalogue, the Location, Finder and FishingNav screens, the radar and its filters, the tracking and the command, ported in `scripts/pokenav.js` (under the MPL-2.0 itself) from the source in the git-ignored `java_pokenav/` (github.com/gatekeep06/Cobblenav). The MPL's text, with a notice, ships as the behavior pack's `POKENAV_LICENSE.txt`.
 - https://modrinth.com/mod/simpletms-tms-and-trs-for-cobblemon
     - SimpleTMs 2.3.3 by Dragomordor, MPL-2.0: the TM, TR, Blank TM and TR, TM and TR Case items and the TM Machine with their icons, model, recipes, loot and names, the learning rules, the drops and the storage, ported in `scripts/simpletms.js` (under the MPL-2.0 itself) from the source in the git-ignored `java_simpletms/` (github.com/Dragomordor/SimpleTMs). The MPL's text, with a notice, ships as the behavior pack's `SIMPLETMS_LICENSE.txt`.
+- https://github.com/KiwiFlavoredApollo/tm-craft
+    - TMCraft 1.4.19+1.8.4 by KiwiFlavoredApollo, code GPL-3.0, assets CC BY-NC-SA 4.0: the move items, blanks, template and recorders with their icons, the Move Tutor and Pokemon Breeder Tables, the two professions' outfits and trades, the recipes and the learning rules, ported in `scripts/tmcraft.js` (under the GPL-3.0 itself) from the jar in the git-ignored `java_tmcraft18/`. Both licences' texts, with a notice, ship as the behavior pack's `TMCRAFT_LICENSE.txt`.
 - https://pokemondb.net/sprites/
     - [Spawn Egg] Item textures
 - https://learn.microsoft.com/en-us/minecraft/creator/documents/gettingstarted?view=minecraft-bedrock-stable&tabs=Windows10#installing-extensions

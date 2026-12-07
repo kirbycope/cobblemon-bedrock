@@ -57,6 +57,7 @@ import * as unchained from "./unchained.js";
 import * as research from "./research_tasks.js";
 import * as pokenav from "./pokenav.js";
 import * as simpletms from "./simpletms.js";
+import * as tmcraft from "./tmcraft.js";
 import * as trainerbattle from "./trainerbattle.js";
 import * as repel from "./repel.js";
 import { SHOULDER } from "./shoulder.js";
@@ -2898,7 +2899,7 @@ function nicknameOf(entity) {
 // yet lands in a slot of its own beside the stack it belongs to (a missed Poke Ball, issue 74): once it has its
 // lore it joins any stack of the same item with room, earlier slots first, and keeps its own slot only for the rest
 function withTooltip(item) {
-    const lines = item && (TOOLTIPS[item.typeId] ?? tmLore(item.typeId) ?? simpletms.loreOf(item.typeId) ?? trainerbattle.loreOf(item.typeId) ?? repel.loreOf(item.typeId));
+    const lines = item && (TOOLTIPS[item.typeId] ?? tmLore(item.typeId) ?? simpletms.loreOf(item.typeId) ?? tmcraft.loreOf(item.typeId) ?? trainerbattle.loreOf(item.typeId) ?? repel.loreOf(item.typeId));
     if (lines && !item.getLore().length) try { item.setLore(lines.map((line) => `§7${line}`)); } catch (e) { }
     return item;
 }
@@ -2919,7 +2920,7 @@ system.runInterval(() => {
         const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
         if (!inv) continue;
         for (let i = 0; i < inv.size; i++) {
-            const item = inv.getItem(i), lines = item && (TOOLTIPS[item.typeId] ?? tmLore(item.typeId) ?? simpletms.loreOf(item.typeId) ?? trainerbattle.loreOf(item.typeId) ?? repel.loreOf(item.typeId));
+            const item = inv.getItem(i), lines = item && (TOOLTIPS[item.typeId] ?? tmLore(item.typeId) ?? simpletms.loreOf(item.typeId) ?? tmcraft.loreOf(item.typeId) ?? trainerbattle.loreOf(item.typeId) ?? repel.loreOf(item.typeId));
             if (!lines || item.getLore().length) continue;
             try { mergeInto(inv, i, withTooltip(item)); } catch (e) { }
         }
@@ -18496,6 +18497,42 @@ world.afterEvents.entityDie.subscribe(({ deadEntity: e, damageSource }) => {
     if (by?.typeId !== "minecraft:player" || !POKEMON[e?.typeId] || prop(e, OWNER) !== undefined) return;
     try { simpletms.onWildKnockedOut(by, e, false); } catch (err) { console.warn(`[cobblemon] SimpleTMs: ${err}`); }
 });
+
+// TMCraft (scripts/tmcraft.js, GPL-3.0): what it reads of a Pokemon and the party, its move items on a Pokemon and on a
+// block, its recorders in the air and on a Pokemon, and its tables, which villagers take as their job sites
+system.run(() => {
+    try {
+        tmcraft.init({
+            MOVES, party: summaryParty, movesOf: (e) => (fighter(e)?.moves ?? []).map((m) => m.id), benchedOf,
+            setMoves: (e, ids) => setProp(e, MOVESET, JSON.stringify(ids)), setBenched: (e, ids) => setProp(e, BENCHED, JSON.stringify(ids)),
+            speciesName: (e) => POKEMON[e.typeId]?.name ?? "Pokemon", variantOf, nicknameOf, levelOf: (e) => prop(e, LEVEL) ?? POKEMON[e.typeId]?.level ?? 1,
+            accessibleMoves, ruleOn, inBattle: (player) => battles.has(player.id), isMine: (e, player) => prop(e, OWNER) === player.id,
+        });
+    } catch (e) { console.warn(`[cobblemon] TMCraft: ${e}`); }
+});
+world.afterEvents.itemUse.subscribe(({ source: player, itemStack }) => {
+    if (player?.isValid && tmcraft.recorderOf(itemStack?.typeId)) tmcraft.useInAir(player, itemStack.typeId);
+});
+world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
+    const { player, target, itemStack } = event, id = itemStack?.typeId;
+    if (!tmcraft.isTmcraft(id) || !POKEMON[target?.typeId] || player.isSneaking) return;   // sneaking passes to the wheel
+    if (!tmcraft.moveItem(id) && !tmcraft.recorderOf(id)) return;
+    event.cancel = true;
+    system.run(() => { if (target.isValid && player.isValid) tmcraft.useOnPokemon(player, target, id); });
+});
+// the before event: the after one fires only when the block itself did something, which grass with a plain item does not
+world.beforeEvents.playerInteractWithBlock.subscribe(({ player, itemStack, isFirstEvent }) => {
+    const id = itemStack?.typeId;
+    if (isFirstEvent && tmcraft.moveItem(id)) system.run(() => { if (player.isValid) tmcraft.listParty(player, id); });
+});
+world.afterEvents.playerPlaceBlock.subscribe(({ block }) => { if (tmcraft.professionOf(block?.typeId)) tmcraft.onPlaced(block); });
+world.afterEvents.playerBreakBlock.subscribe(({ block, brokenBlockPermutation }) => {
+    if (tmcraft.professionOf(brokenBlockPermutation?.type?.id)) tmcraft.onBroken(block.dimension.id, block.location);
+});
+world.afterEvents.entityDie.subscribe(({ deadEntity: e }) => {
+    try { if (e?.typeId === "minecraft:villager_v2") tmcraft.onVillagerDied(e.id); } catch (err) { }
+});
+system.runInterval(() => { try { tmcraft.tickSites(); } catch (e) { console.warn(`[cobblemon] TMCraft: ${e}`); } }, 100);
 
 // Cobblemon Trainer Battle (scripts/trainerbattle.js, GPL-3.0): what it reads of the party and the battles, the
 // trainers and mannequins used, hit, hurt and killed, the tickets, the VS Seekers' spawner and the flee check

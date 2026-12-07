@@ -15,6 +15,7 @@ export const RULES = {
     battleInvulnerability: [false, "Whether a player in a battle takes no damage"],
     doShinyStarters: [false, "Whether the starter a player chooses is shiny"],
     healersHealPC: [false, "Whether a Healing Machine heals the PC's Pokemon along with the party"],
+    consumeMoveItemOnUse: [true, "Whether a TMCraft move item is used up when it teaches its move (TMCraft's ModGameRule)"],
 };
 const ruleKey = (name) => `cobblemon:rule_${name.toLowerCase()}`;
 export function ruleOn(name) {

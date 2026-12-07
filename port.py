@@ -11131,6 +11131,330 @@ def create_simpletms():
     print(f"SimpleTMs: {len(moves)} moves ({2 * len(moves) + 4} items), {count} recipes, {injected} loot tables, {len(species_data)} species.")
 
 
+# TMCraft by KiwiFlavoredApollo (https://github.com/KiwiFlavoredApollo/tm-craft, code GPL-3.0-only, assets CC BY-NC-SA
+# 4.0): five items a move (TM, Egg, Tutor, Legacy and Star Moves), each teaching its move to one's own Pokemon that
+# learns it that way, the Move Recorders that copy a Pokemon's move into one, the Blank Discs, Eggs, Books and Stars,
+# the Move Upgrade Smithing Template, and the Move Tutor and Pokemon Breeder villagers with their job site tables. The
+# repository's master is the Cobblemon 1.5.2 build; the Cobblemon 1.8.4 build (1.4.19+1.8.4, which adds the Legacy Move
+# items) is published only as a jar, so it is read from that jar unpacked into the git-ignored java_tmcraft18/res, its
+# classes decompiled beside it (Vineflower 1.11.1) for what only the code says: the trades below, from
+# MoveTutorTradeOffer and PokemonBreederTradeOffer. scripts/tmcraft.js carries its behaviour.
+TMC_JAR = "https://cdn.modrinth.com/data/HU6mkUZs/versions/aZiPJqde/tmcraft-1.4.19%2B1.8.4.jar"
+TMC_VERSION = "1.4.19+1.8.4"
+TMC_FOLDER = f"{pwd}/java_tmcraft18"
+TMC_FAMILIES = ["tm", "egg", "tutor", "legacy", "star"]   # TMMoveItem, EggMoveItem, TutorMoveItem, LegacyMoveItem, StarMoveItem
+TMC_METALS = ["copper", "iron", "gold", "emerald", "diamond", "netherite"]   # MiscItemGroup's order
+# the trades by villager level (TradeLevel NOVICE 1 to MASTER 5): (emeralds, type gems, villager XP, the moves one is
+# drawn from); each offer takes the emeralds and the move's type gem (TypeGemMap) for the move's item, 10 uses, a
+# 0.05 price multiplier. The Journeyman also sells the Move Upgrade Smithing Template for 22 emeralds (8 XP)
+TMC_TRADES = {
+    "movetutor": [
+        (6, 1, 2, ["fakeout", "twister", "dualchop", "bind", "zippyzap", "terrainpulse"]),
+        (10, 1, 6, ["feintattack", "ominouswind", "suckerpunch", "ancientpower", "signalbeam", "relicsong", "secretsword", "covet", "risingvoltage", "knockoff"]),
+        (16, 1, 8, ["aquatail", "floatyfall", "splishysplash", "bouncybubble", "buzzybuzz", "sizzlyslide", "baddybad", "sappyseed", "freezyfrost", "sparklyswirl", "glitzyglow"]),
+        (16, 1, 8, ["hypnosis", "roleplay", "magnetrise", "synthesis", "gastroacid", "block", "healbell", "magiccoat", "stringshot", "worryseed", "afteryou", "laserfocus", "corrosivegas"]),
+        (22, 3, 8, ["lastresort", "dragonascent", "volttackle", "steelroller"])],
+    "pokemonbreeder": [
+        (6, 1, 2, ["tidyup", "chillyreception", "shedtail", "powertrip", "astonish", "iceball", "lick"]),
+        (10, 1, 6, ["fakeout", "aquajet", "bulletpunch", "shadowsneak", "confusion", "poisonfang", "clearsmog", "lastrespects", "bite", "ancientpower",
+                    "wingattack", "feintattack", "flamewheel", "rollingkick", "shadowpunch", "barbbarrage", "sludge", "aurorabeam", "octazooka", "nightslash",
+                    "chipaway", "smellingsalts", "freezedry", "crushclaw", "partingshot"]),
+        (16, 1, 8, ["slam", "firstimpression", "sparklingaria", "dragonhammer", "dragonrush", "crosschop", "hammerarm"]),
+        (16, 1, 8, ["grasswhistle", "ingrain", "bellydrum", "mist", "flail", "foresight", "mirrorcoat", "yawn", "refresh", "mudsport", "aquaring", "lifedew",
+                    "mefirst", "finalgambit", "disable", "switcheroo", "rototiller", "venomdrench", "present", "wish", "tickle", "healpulse", "hypnosis",
+                    "howl", "memento", "teeterdance", "strengthsap", "wideguard", "morningsun", "assist", "odorsleuth", "punishment", "simplebeam",
+                    "meditate", "mindreader", "barrier", "powertrick", "guardsplit", "psychoshift", "acupressure", "autotomize", "trumpcard",
+                    "perishsong", "entrainment", "powersplit", "metalburst", "stuffcheeks", "craftyshield"]),
+        (22, 3, 8, ["petaldance", "powerwhip", "thrash", "synchronoise", "ragingfury", "burnup", "lastresort", "boomburst", "waterspout", "headsmash"])]}
+TMC_SELLS = {"movetutor": "tutor", "pokemonbreeder": "egg"}   # TutorMoveItem, EggMoveItem
+TMC_TABLES = {"movetutor": "move_tutor_table", "pokemonbreeder": "pokemon_breeder_table"}   # the POI's block
+# the professions' villager_v2 variants (Bedrock's own run 0 unskilled to 14 nitwit) and names (Java names them by the
+# key entity.minecraft.villager.tmcraft.<profession>, which the mod's lang leaves untranslated)
+TMC_PROFESSIONS = {"movetutor": (15, "Move Tutor"), "pokemonbreeder": (16, "Pokémon Breeder")}
+TMC_LEVEL_XP = [0, 10, 70, 150, 250]   # VillagerData's xp to reach each level, Bedrock's tiers' total_exp_required alike
+# the client's vanilla resource pack, for villager_v2's client entity and render controller, which take the professions
+VANILLA_CLIENT_RP = "C:/XboxGames/Minecraft for Windows/Content/data/resource_packs/vanilla"
+
+
+def tmc_source():
+    """The 1.8.4 jar, downloaded once and unpacked into java_tmcraft18/res."""
+    import urllib.request, zipfile
+    jar = f"{TMC_FOLDER}/tmcraft-{TMC_VERSION}.jar"
+    if not os.path.exists(jar):
+        os.makedirs(TMC_FOLDER, exist_ok=True)
+        urllib.request.urlretrieve(TMC_JAR, jar)
+    if not os.path.exists(f"{TMC_FOLDER}/res/fabric.mod.json"):
+        with zipfile.ZipFile(jar) as archive: archive.extractall(f"{TMC_FOLDER}/res")
+    return f"{TMC_FOLDER}/res"
+
+
+def tmc_vanilla_rp(archive, name):
+    """A file of the client's vanilla resource pack, kept in its __brarchive (entity/villager_v2.entity.json), as bytes."""
+    path = f"{VANILLA_CLIENT_RP}/__brarchive/{archive}.brarchive"
+    if not os.path.exists(path): return None
+    return brarchive_entries(path).get(name)
+
+
+def create_tmcraft():
+    """TMCraft's items (the five move items for each move of its tags, the blanks, the template, the recorders) with
+    their icons, names and tags; the Move Tutor and Pokemon Breeder Tables; the recipes; the two professions on Bedrock's
+    villager_v2 (its behaviour's groups and events, its client entity's textures, the trade tables); scripts/tmcraft_data.js
+    (each move's type, category, power and number, and each species' learnset by category, per form); the licences."""
+    print("Creating TMCraft...")
+    res = tmc_source()
+    assets, data = f"{res}/assets/tmcraft", f"{res}/data/tmcraft"
+    ASSET_ROOTS["tmcraft"] = assets
+    tag = lambda name: [v.split(":", 1)[1] for v in json.load(open(f"{data}/tags/item/{name}.json", encoding="utf-8"))["values"]]
+    moves = [i[len("tm_"):] for i in tag("tm_moves")]
+    for family in TMC_FAMILIES:
+        assert [i.split("_", 1)[1] for i in tag(f"{family}_moves")] == moves, f"TMCraft: the {family} moves differ from the TM moves"
+    # each move item's icon is its family's disc of the move's type (models/item/<family>_<move>.json), which is the type
+    # its item registers with
+    kind = {}
+    for m in moves:
+        with open(f"{assets}/models/item/tm_{m}.json", encoding="utf-8") as file: layer = json.load(file)["textures"]["layer0"]
+        kind[m] = re.match(r"tmcraft:item/tm_(\w+)_type$", layer).group(1)
+    # the move's number, name, category and power (MoveTemplate: num, displayName, damageCategory, power)
+    import zipfile
+    with zipfile.ZipFile(f"{cobblemonData}/showdown.zip") as archive: text = archive.read("data/moves.js").decode("utf-8")
+    nums = {k: int(v) for k, v in re.findall(r"^  (\w+): \{\s*num: (-?\d+)", text, re.M)}
+    with open(f"{res}/moves.json", encoding="utf-8") as file: nums.update({m["move"]: int(m["id"]) for m in json.load(file)})   # TMCraft's own list
+    battle = showdown_moves()
+    # showdown_moves reads bare keys only; moves.js quotes the one starting with a digit ("10000000voltthunderbolt")
+    for key, body in re.findall(r'^  "(\w+)": \{(.*?)^  \},?', text, re.S | re.M):
+        if key in battle: continue
+        field = lambda name, default: (re.search(rf"^    {name}: ([^,\n]+)", body, re.M) or [None, default])[1].strip().strip('"')
+        battle[key] = {"name": field("name", key), "category": field("category", "Status"), "power": int(field("basePower", "0"))}
+    names = {m: lang.get(f"cobblemon.move.{m}", (battle.get(m) or {}).get("name", m)) for m in moves}
+    with open(f"{assets}/lang/en_us.json", encoding="utf-8") as file: tl = json.load(file)
+    # icons
+    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
+    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
+    icons = f"{texturesItemsBedrock}/tmcraft"
+    fresh(icons)
+    used = {f"{f}_{t}_type" for f in TMC_FAMILIES for t in set(kind.values())} | {f"{metal}_blank_{b}" for metal in TMC_METALS for b in ("disc", "egg", "book", "star")} \
+        | {"move_upgrade_smithing_template"} | {f"{f}_move_recorder" for f in ("tm", "egg", "tutor", "star")}
+    for name in sorted(used):
+        shutil.copyfile(f"{assets}/textures/item/{name}.png", f"{icons}/{name}.png")
+        itemTextureData["texture_data"][f"tmcraft_{name}"] = {"textures": [f"textures/items/tmcraft/{name}"]}
+    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
+    # the items: a move item is a plain item of 64 (new Item.Settings()), as are the blanks, the template and recorders
+    folder = f"{itemsBedrock}/tmcraft"
+    fresh(folder)
+    tags = {}
+    for name in ("blank_discs", "blank_eggs", "blank_books", "blank_stars") + tuple(f"{f}_moves" for f in TMC_FAMILIES):
+        for ident in tag(name): tags.setdefault(ident, []).append(f"tmcraft:{name}")
+    use = {"minecraft:use_modifiers": {"use_duration": 0.05, "movement_modifier": 1.0}, "minecraft:use_animation": "none"}
+    def item(ident, icon, used_in_air=False):
+        components = {"minecraft:icon": f"tmcraft_{icon}", "minecraft:display_name": {"value": f"item.tmcraft:{ident}.name"}, "minecraft:max_stack_size": 64}
+        if used_in_air: components.update(use)
+        if tags.get(ident): components["minecraft:tags"] = {"tags": tags[ident]}
+        with open(f"{folder}/{ident}.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                "description": {"identifier": f"tmcraft:{ident}", "menu_category": {"category": "items"}}, "components": components}}, indent=1) + "\n")
+    texts = {}
+    for family in TMC_FAMILIES:
+        form = tl[f"item.tmcraft.{family}_move_item"].replace("%1$d", "{0}").replace("%2$s", "{1}")   # TM-%1$d: %2$s
+        for m in moves:
+            item(f"{family}_{m}", f"{family}_{kind[m]}_type")
+            texts[f"item.tmcraft:{family}_{m}.name"] = form.format(nums.get(m, 0), names[m])
+    for metal in TMC_METALS:
+        for b in ("disc", "egg", "book", "star"):
+            item(f"{metal}_blank_{b}", f"{metal}_blank_{b}")
+            texts[f"item.tmcraft:{metal}_blank_{b}.name"] = tl[f"item.tmcraft.{metal}_blank_{b}"]
+    item("move_upgrade_smithing_template", "move_upgrade_smithing_template")
+    texts["item.tmcraft:move_upgrade_smithing_template.name"] = tl["item.tmcraft.move_upgrade_smithing_template"]
+    for f in ("tm", "egg", "tutor", "star"):
+        item(f"{f}_move_recorder", f"{f}_move_recorder", True)
+        texts[f"item.tmcraft:{f}_move_recorder.name"] = tl[f"item.tmcraft.{f}_move_recorder"]
+    # the tables (MoveTutorTable, PokemonBreederTable): plain blocks with Cobblestone's settings (2 to mine, 6 against
+    # explosions, a pickaxe's work), dropping themselves (their loot tables, surviving the explosion)
+    instances_all = []
+    for profession, table in TMC_TABLES.items():
+        cubes, instances = java_model_cubes(java_model(f"tmcraft:block/{table}"))
+        write_block_geometry(f"geometry.tmcraft_{table}", cubes)
+        instances_all += instances.values()
+        block = {"format_version": "1.21.90", "minecraft:block": {
+            "description": {"identifier": f"tmcraft:{table}", "menu_category": {"category": "items"}},
+            "components": {"minecraft:geometry": f"geometry.tmcraft_{table}", "minecraft:material_instances": material_instances(instances),
+                           "minecraft:destructible_by_mining": {"seconds_to_destroy": 2.0},
+                           "minecraft:destructible_by_explosion": {"explosion_resistance": 6},
+                           "minecraft:loot": f"loot_tables/tmcraft/blocks/{table}.json", "tag:tmcraft:job_site": {}}}}
+        with open(f"{blocksBedrock}/tmcraft_{table}.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(block, indent=2) + "\n")
+        os.makedirs(f"{behaviorPack}/loot_tables/tmcraft/blocks", exist_ok=True)
+        with open(f"{behaviorPack}/loot_tables/tmcraft/blocks/{table}.json", "w", encoding="utf-8") as file:
+            file.write(json.dumps({"pools": [{"rolls": 1, "entries": [{"type": "item", "name": f"tmcraft:{table}"}]}]}, indent=2))
+        texts[f"tile.tmcraft:{table}.name"] = tl[f"block.tmcraft.{table}"]
+    rd_terrain(instances_all)
+    lang_add(texts)
+    # the recipes: the crafting ones as they are, a smithing_transform as a crafting one of its three parts (Bedrock's
+    # smithing table takes only armour and tools as the base, as for SimpleTMs' Blank TM), a smelting one as a furnace
+    # recipe. The Cobblemon TMs (recipe/cobblemon) give the port's cobblemon:tm_<move> where there is one, and SimpleTMs'
+    # (recipe/simpletms, loaded when SimpleTMs is) the port has too
+    for stale in glob.glob(f"{behaviorPack}/recipes/tmcraft_*.json"): os.remove(stale)
+    items = defined_items() | {f"tmcraft:{t}" for t in TMC_TABLES.values()}
+    count, skipped = 0, []
+    # a Written Book is Bedrock's own minecraft:written_book, and a Tipped Arrow is Bedrock's arrow of a potion, which a
+    # recipe cannot ask for as any potion: a plain arrow stands in
+    extra = {"minecraft:written_book": "minecraft:written_book", "minecraft:tipped_arrow": "minecraft:arrow"}
+    def to_bedrock(i): return extra.get(i) or bedrock_item(i)
+    def ingredient(i):
+        # a tag Bedrock's recipes know stays one; any other is its first item the pack has, as create_recipes does
+        if "tag" not in i: return {"item": to_bedrock(i["item"])}
+        if i["tag"] in BEDROCK_TAGS: return {"tag": i["tag"]}
+        if i["tag"] == "minecraft:beds": return {"item": "minecraft:bed", "data": 14}   # Bedrock's one bed item, its colour the data (red, the tag's first)
+        first = next((b for b in map(to_bedrock, item_tag_values("#" + i["tag"])) if b and (b.startswith("minecraft:") or b in items)), None)
+        return {"item": first} if first else None
+    for path in sorted(glob.glob(f"{data}/recipe/**/*.json", recursive=True)):
+        rel = os.path.relpath(path, f"{data}/recipe").replace(os.sep, "/")[:-len(".json")]
+        name = rel.replace("/", "_")
+        with open(path, encoding="utf-8") as file: recipe = json.load(file)
+        ident = f"tmcraft:{name}"
+        result_id = recipe["result"]["id"]
+        if result_id == "cobblemon:technical_machine": result_id = f"cobblemon:tm_{recipe['result']['components']['cobblemon:tm_move']['move']}"
+        result = {"item": to_bedrock(result_id), "count": recipe["result"].get("count", 1)}
+        kind_ = recipe["type"].split(":")[-1]
+        if kind_ == "smelting":
+            parts = [recipe["ingredient"]["item"]]
+            body = {"minecraft:recipe_furnace": {"description": {"identifier": ident}, "tags": ["furnace"], "input": to_bedrock(parts[0]), "output": result["item"]}}
+        elif kind_ == "crafting_shaped":
+            parts = [v["item"] for v in recipe["key"].values() if "item" in v]
+            body = {"minecraft:recipe_shaped": {"description": {"identifier": ident}, "tags": ["crafting_table"], "pattern": recipe["pattern"],
+                                                "key": {k: ingredient(v) for k, v in recipe["key"].items()}, "result": result, "unlock": [{"item": to_bedrock(parts[0])}]}}
+        elif kind_ == "crafting_shapeless":
+            parts = [i["item"] for i in recipe["ingredients"] if "item" in i]
+            body = {"minecraft:recipe_shapeless": {"description": {"identifier": ident}, "tags": ["crafting_table"],
+                                                   "ingredients": [ingredient(i) for i in recipe["ingredients"]], "result": result, "unlock": [{"item": to_bedrock(parts[0])}]}}
+        elif kind_ == "smithing_transform":
+            parts = [recipe[k]["item"] for k in ("template", "base", "addition")]
+            body = {"minecraft:recipe_shapeless": {"description": {"identifier": ident}, "tags": ["crafting_table"],
+                                                   "ingredients": [{"item": to_bedrock(p)} for p in parts], "result": result, "unlock": [{"item": to_bedrock(parts[1])}]}}
+        else:
+            skipped.append(name); continue
+        missing = [p for p in parts + [result_id] if not to_bedrock(p) or (to_bedrock(p) not in items and not to_bedrock(p).startswith("minecraft:"))]
+        inner = next(iter(body.values()))
+        if missing or None in list(inner.get("key", {}).values()) + inner.get("ingredients", []): skipped.append(name); continue
+        with open(f"{behaviorPack}/recipes/tmcraft_{name}.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.20.10", **body}, indent=1) + "\n")
+        count += 1
+    # the professions on villager_v2 (VillagerProfession movetutor and pokemonbreeder, with no secondary job sites or
+    # gatherable items): each a component group like the librarian's, with its own variant, family and trade table, and
+    # an event that makes an unskilled adult one, as minecraft:become_librarian does
+    path = f"{entitiesBedrock}/villager_v2.json"
+    if not os.path.exists(path):
+        text = newest_vanilla_text("entities/villager_v2.json")
+        if text is None: raise FileNotFoundError("TMCraft: no vanilla villager_v2.json")
+        with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(json.loads(strip_json_comments(text)), indent=4))
+    with open(path, encoding="utf-8") as file: villager = json.load(file)
+    entity = villager["minecraft:entity"]
+    os.makedirs(f"{behaviorPack}/trading/economy_trades", exist_ok=True)
+    for profession, (variant, shown) in TMC_PROFESSIONS.items():
+        group = json.loads(json.dumps(entity["component_groups"]["librarian"]))
+        group["minecraft:variant"] = {"value": variant}
+        group["minecraft:type_family"] = {"family": ["villager", "peasant", f"tmcraft_{profession}", "mob"]}
+        group["minecraft:economy_trade_table"].update({"display_name": f"entity.villager.tmcraft.{profession}", "table": f"trading/economy_trades/tmcraft_{profession}_trades.json"})
+        group.get("minecraft:dweller", {}).pop("preferred_profession", None)
+        entity["component_groups"][f"tmcraft:{profession}"] = group
+        become = json.loads(json.dumps(entity["events"]["minecraft:become_librarian"]))
+        become["add"]["component_groups"] = [f"tmcraft:{profession}" if g == "librarian" else g for g in become["add"]["component_groups"]]
+        off = become.setdefault("remove", {}).setdefault("component_groups", [])
+        off[:] = [g for g in off if not g.startswith("tmcraft:")] + ["unskilled"]
+        entity["events"][f"tmcraft:become_{profession}"] = become
+        texts_ = {f"entity.villager.tmcraft.{profession}": shown}
+        lang_add(texts_)
+        tiers = []
+        for level, (emeralds, gems, xp, offers) in enumerate(TMC_TRADES[profession]):
+            trades = [{"wants": [{"item": "minecraft:emerald", "quantity": emeralds, "price_multiplier": 0.05},
+                                 {"item": f"cobblemon:{kind[m]}_gem", "quantity": gems}],
+                       "gives": [{"item": f"tmcraft:{TMC_SELLS[profession]}_{m}", "quantity": 1}], "trader_exp": xp, "max_uses": 10, "reward_exp": True}
+                      for m in offers if f"tmcraft:{TMC_SELLS[profession]}_{m}" in items and f"cobblemon:{kind[m]}_gem" in items]
+            groups = [{"num_to_select": 1, "trades": trades}]
+            if level == 2:
+                groups.append({"num_to_select": 1, "trades": [{"wants": [{"item": "minecraft:emerald", "quantity": 22, "price_multiplier": 0.05}],
+                                                                "gives": [{"item": "tmcraft:move_upgrade_smithing_template", "quantity": 1}],
+                                                                "trader_exp": 8, "max_uses": 10, "reward_exp": True}]})
+            tiers.append({"total_exp_required": TMC_LEVEL_XP[level], "groups": groups})
+        with open(f"{behaviorPack}/trading/economy_trades/tmcraft_{profession}_trades.json", "w", encoding="utf-8") as file:
+            file.write(json.dumps({"tiers": tiers}, indent=2))
+    # any other profession taken (a vanilla job site claimed, a cure) puts these off
+    for name, event in entity["events"].items():
+        if name.startswith("minecraft:become_") and isinstance(event, dict) and "add" in event:
+            off = event.setdefault("remove", {}).setdefault("component_groups", [])
+            off += [f"tmcraft:{p}" for p in TMC_PROFESSIONS if f"tmcraft:{p}" not in off]
+    with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(villager, indent=4))
+    # villager_v2's client entity and its masked render controller, with the two professions' textures (VillagerProfession
+    # layers, drawn over the villager and its biome as Bedrock's own professions are) after Bedrock's fifteen
+    raw_entity, raw_controller = tmc_vanilla_rp("entity", "villager_v2.entity.json"), tmc_vanilla_rp("render_controllers", "villager_v2.render_controllers.json")
+    if raw_entity and raw_controller:
+        client = json.loads(strip_json_comments(raw_entity.decode("utf-8")))
+        desc = client["minecraft:client_entity"]["description"]
+        os.makedirs(f"{resourcePack}/textures/entity/villager2/professions/tmcraft", exist_ok=True)
+        for profession in TMC_PROFESSIONS:
+            shutil.copyfile(f"{assets}/textures/entity/villager/profession/{profession}.png", f"{resourcePack}/textures/entity/villager2/professions/tmcraft/{profession}.png")
+            desc["textures"][f"tmcraft_{profession}"] = f"textures/entity/villager2/professions/tmcraft/{profession}"
+        desc["scripts"]["pre_animation"] = [re.sub(r"num_professions = \d+", f"num_professions = {16 + len(TMC_PROFESSIONS) - 1}", s) for s in desc["scripts"]["pre_animation"]]
+        with open(f"{entityBedrock}/villager_v2.entity.json", "w", encoding="utf-8") as file: file.write(json.dumps(client, indent=4))
+        controllers = json.loads(strip_json_comments(raw_controller.decode("utf-8")))
+        masked = controllers["render_controllers"]["controller.render.villager_v2_masked"]["arrays"]["textures"]["Array.professions"]
+        masked += [f"Texture.tmcraft_{p}" for p in TMC_PROFESSIONS]
+        os.makedirs(f"{resourcePack}/render_controllers", exist_ok=True)
+        with open(f"{resourcePack}/render_controllers/villager_v2.render_controllers.json", "w", encoding="utf-8") as file: file.write(json.dumps(controllers, indent=4))
+    else:
+        print("  TMCraft: no vanilla villager_v2 client entity in the client's pack; the professions draw as unskilled")
+    # scripts/tmcraft_data.js: each move as [id, type, category, power, number]; each species' learnsets by form, its
+    # moves among TMCraft's by Learnset category (l level-up at any level, t TM, u tutor, e egg, g legacy), and which form
+    # each of the entity's variants is, as SimpleTMs' data (MoveTeachingItem reads pokemon.form's own learnset)
+    index = {m: n for n, m in enumerate(moves)}
+    def learnset(entry):
+        out = {"l": [], "t": [], "u": [], "e": [], "g": []}
+        for line in entry.get("moves", []):
+            head, _, move = line.partition(":")
+            if move not in index: continue
+            key = "l" if head.isdigit() else {"tm": "t", "tutor": "u", "egg": "e", "legacy": "g"}.get(head)
+            if key and index[move] not in out[key]: out[key].append(index[move])
+        return {k: v for k, v in out.items() if v}
+    species_data = {}
+    for pokemon in pokemons:
+        species = species_for(pokemon)
+        if not species: continue
+        forms, own = [learnset(species)], {}
+        for f, form in enumerate(species.get("forms", [])):
+            if form.get("moves") and form["moves"] != species.get("moves"):
+                own[f] = len(forms); forms.append(learnset(form))
+        variants = {}
+        for n, variation in enumerate(resolver_variations(pokemon)):
+            listed = species.get("forms", [])
+            form = next((f for f in reversed(range(len(listed))) if listed[f].get("aspects") and set(listed[f]["aspects"]) <= variation["aspects"]), None)
+            if form is None: form = next((f for f in reversed(range(len(listed))) if variation["form"] and variation["form"] in listed[f].get("aspects", [])), None)
+            if form in own: variants[n] = own[form]
+        entry = {"f": forms}
+        if variants: entry["v"] = variants
+        species_data[entity_id(pokemon)] = entry
+    move_rows = [[m, kind[m], (battle.get(m) or {}).get("category", "Status").lower(), (battle.get(m) or {}).get("power", 0), nums.get(m, 0)] for m in moves]
+    with open(f"{scriptsBedrock}/tmcraft_data.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// generated by port.py from TMCraft's items and Cobblemon's species: TC_MOVES [id, type, category, power, number];\n"
+                   "// TC_SPECIES[entity] {f: learnsets by form (the species' own first) as move indexes by category, v: variant -> form};\n"
+                   "// TC_TABLES the job site block of each profession, TC_PROFESSIONS its villager_v2 variant\n")
+        file.write("export const TC_MOVES = " + json.dumps(move_rows, separators=(",", ":")) + ";\n")
+        file.write("export const TC_SPECIES = " + json.dumps(species_data, separators=(",", ":")) + ";\n")
+        file.write("export const TC_TABLES = " + json.dumps({p: f"tmcraft:{t}" for p, t in TMC_TABLES.items()}) + ";\n")
+        file.write("export const TC_PROFESSIONS = " + json.dumps({p: v for p, (v, _) in TMC_PROFESSIONS.items()}) + ";\n")
+    # the licences: the code GPL-3.0 (LICENSE_tmcraft), the assets CC BY-NC-SA 4.0 (LICENSE)
+    with open(f"{res}/LICENSE_tmcraft", encoding="utf-8") as file: gpl = file.read()
+    with open(f"{res}/LICENSE", encoding="utf-8") as file: ccbyncsa = file.read()
+    with open(f"{behaviorPack}/TMCRAFT_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+        file.write(f"scripts/tmcraft.js in this behavior pack is a modified version of TMCraft {TMC_VERSION} by KiwiFlavoredApollo, ported from\n"
+                   "Java to Bedrock's scripting API (source: https://github.com/KiwiFlavoredApollo/tm-craft; the Cobblemon 1.8 build from its\n"
+                   "Modrinth jar, https://modrinth.com/mod/tmcraft). It is not the official mod. It is the port's source code and is\n"
+                   "licensed under the GNU General Public License, version 3 only, below; the rest of the add-on keeps its own licence.\n\n"
+                   "TMCraft's item and block textures, its villager profession textures, its recipes and names (the tmcraft: items,\n"
+                   "blocks, recipes and lang lines in these packs) are KiwiFlavoredApollo's assets, used under the Creative Commons\n"
+                   "Attribution-NonCommercial-ShareAlike 4.0 International licence, below. They are unchanged but for being moved\n"
+                   "into Bedrock's formats, and remain under that licence.\n\n" + gpl + "\n\n" + ccbyncsa)
+    added = len(os.listdir(folder)) + len(TMC_TABLES)
+    print(f"TMCraft: {len(moves)} moves, {added} items, {count} recipes ({len(skipped)} left out: {', '.join(skipped[:8])}{'...' if len(skipped) > 8 else ''}), {len(species_data)} species.")
+
+
 # Cobblemon Trainer Battle by KiwiFlavoredApollo (https://github.com/KiwiFlavoredApollo/cobblemon-trainer-battle,
 # GPL-3.0-only): trainers to battle (wandering ones a VS Seeker calls, ones a ticket summons, mannequins that stay), its
 # 3,559 trainer teams, the tokens and tickets, rental battles and the battle history. Its source is cloned into the
@@ -22170,6 +22494,7 @@ def main():
     create_research_tasks()   # after every item and block is written, whose ids its rewards are checked against
     create_pokenav()   # after the loot and trade injections, whose fishing treasure and Wandering Trader it adds to
     create_simpletms()   # after the loot injections and the structures' chests, whose tables it adds to
+    create_tmcraft()   # after create_tms and create_simpletms, whose items its recipes turn into, and the villager's gathering
     create_trainerbattle()   # after every item is written, whose ids its teams and recipes are checked against
     create_repel()   # after every item is written, which its recipes tag
     create_battle_data()
