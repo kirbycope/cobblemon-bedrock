@@ -10,7 +10,9 @@ import { queue, checkProperty } from "./stub_server.mjs";
 export { checkProperty };
 
 const here = dirname(fileURLToPath(import.meta.url));
-const scripts = join(here, "..", "..", "development_behavior_packs", "cobblemon", "scripts");
+// COBBLEMON_SCRIPTS points the tests at another copy of the scripts, such as Cobblemon's own built without the add-ons
+// (tools/split/build_vanilla.py scripts)
+const scripts = process.env.COBBLEMON_SCRIPTS ?? join(here, "..", "..", "development_behavior_packs", "cobblemon", "scripts");
 const copy = mkdtempSync(join(tmpdir(), "cobblemon-battle-"));
 cpSync(scripts, copy, { recursive: true });
 writeFileSync(join(copy, "package.json"), JSON.stringify({ type: "module" }));   // the scripts are ES modules

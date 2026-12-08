@@ -137,7 +137,7 @@ function fake(typeId) {
     check("the timed spawner counts down secondsBetweenSpawns and stops with doAlphaSpawning off", main.includes("if (alphaProject.SETTINGS.doAlphaSpawning) apAttemptSpawn();"));
     check("a herd member runs while its alpha battles", main.includes('m.triggerEvent(flee ? "cobblemon:ap_herd_flee" : "cobblemon:ap_herd_calm")'));
     check("the despawner holds its alphas and herds to the AlphaDespawner's rule", main.includes("alphaProject.shouldDespawn(age, busy.has(e.id), near)"));
-    check("their level is their file's: the alpha level matching passes them by", main.includes("e.hasTag(alphaProject.TAG) || battleOf(e)"));
+    check("their level is their file's: the alpha level matching passes them by", main.includes("if (e.hasTag(alphaProject.TAG)) continue;"));
     check("/alphaspawn and the settings event", main.includes('add("alphaspawn"') && main.includes('"cobblemon:alpha_project_config"') && main.includes("alphaProject.loadSettings()"));
     check("the spawner block's component", main.includes('registerCustomComponent("cobblemon:alpha_spawner"'));
     const bp = "development_behavior_packs/cobblemon/";

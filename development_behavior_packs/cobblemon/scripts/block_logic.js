@@ -336,7 +336,7 @@ function releaseWild(tank, st) {
         if (!e.isValid) return;
         D.rollAlpha(e, 20);
         rollShiny(e, 100);
-        D.resizeVariation?.(e);   // Size Variations' onFossilRevived
+        D.resizeVariation?.(e);   // Size Variations' onFossilRevived   // #part cobblemonsizevariation
     });
     playSound(tank, "cobblemon.block.fossil_machine.retrieve_pokemon");
     return true;

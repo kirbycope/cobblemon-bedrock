@@ -178,5 +178,5 @@ check("the drop roll: a TM below rate x fraction (1%), a TR below the rate (10%)
     check("no event before a placement is used (Bedrock has none)", !read(`${BP}/scripts/simpletms.js`).includes("beforeEvents.playerPlaceBlock"));
     check("main.js hands SimpleTMs what it reads and routes its items", main.includes("simpletms.init(") && main.includes("simpletms.useItem(player, id)") && main.includes("simpletms.useOnPokemon(player, target, id)"));
     check("knock-outs in a wild battle and outside battle", main.includes("simpletms.onWildKnockedOut(real.player, foe.entity, true)") && main.includes("simpletms.onWildKnockedOut(by, e, false)"));
-    check("its lore and its settings", main.includes("simpletms.loreOf(item.typeId)") && main.includes("cobblemon:simpletms_config"));
+    check("its lore and its settings", main.includes("simpletms.loreOf(typeId)") && main.includes("cobblemon:simpletms_config"));
 }

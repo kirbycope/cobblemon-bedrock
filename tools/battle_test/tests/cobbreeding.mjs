@@ -179,7 +179,7 @@ check("five egg moves for four slots fill all four", C.applyEggMoves(["a"], ["b"
     check("and the pasture pass runs on it", read("development_behavior_packs/cobblemon/scripts/main.js").includes("const now = cbGameTime(cobbreeding.PASTURE_TICKS)"));
 
     const main = read("development_behavior_packs/cobblemon/scripts/main.js");
-    check("the pasture's bottom gives an egg before the screen opens", main.includes("if (player && !cbCollectEgg(block, player)) openPasture(block, player);"));
+    check("the pasture's bottom gives an egg before the screen opens", /if \(cbCollectEgg\(block, player\)\) return;[^\n]*\n\s*openPasture\(block, player\);/.test(main));
     check("breaking a pasture clears its breeding", main.includes("cbPastureBroken(keyOf(block.dimension, bottom.location));"));
     check("the pasture screen's breeding toggle is button 66, the Summary's neuter toggle 87 + SWAP_ROWS", main.includes("if (pick === 66) { cbToggleBreeding(block, player);")
         && main.includes("if (pick === 87 + SWAP_ROWS) {") && main.includes("cobbreeding.TEXT.notOt"));

@@ -111,7 +111,7 @@ check("the placement turn is RotationPropertyHelper.fromYaw: facing north 0, eas
     check("but not a fished one (reel) or a Poke Snack's (snackTick)", body("reel") !== null && body("snackTick") !== null
         && !body("reel").includes("repel.") && !body("snackTick").includes("repel."));
     check("the tooltip, the block component, the commands and the check in the air are wired",
-        main.includes("repel.loreOf(item.typeId)") && main.includes("repel.registerRepelComponent(blockComponentRegistry)")
+        main.includes("repel.loreOf(typeId)") && main.includes("repel.registerRepelComponent(blockComponentRegistry)")
         && main.includes("repel.registerRepelCommands(add, ok, bad, later, P)") && main.includes("repel.initRepel()"));
 }
 

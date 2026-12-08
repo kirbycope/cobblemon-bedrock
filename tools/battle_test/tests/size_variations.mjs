@@ -112,7 +112,8 @@ check("anything else is not an essence", V.essenceUse("cobblemon:rare_candy", 1,
         && main.includes("resizeVariation(entity);   // Size Variations' onStarterChosen") && main.includes("resizeVariation(pokemon);   // Size Variations' onFossilRevived")
         && read("development_behavior_packs/cobblemon/scripts/block_logic.js").includes("D.resizeVariation?.(e);"));
     check("the shoulder and the ride ask the mod's limits", main.includes("sizeVar.shoulderRefusal(scaleOf(target))") && main.includes("riding.sizeRefused(player, target)")
-        && main.includes("sizeRefusal: (t) => sizeVar.rideRefusal(scaleOf(t))") && read("development_behavior_packs/cobblemon/scripts/riding.js").includes("!refusal(player, target) && !sizeRefused(player, target)"));
+        && main.includes("rideRefusal = (t) => sizeVar.rideRefusal(scaleOf(t));") && main.includes("sizeRefusal: rideRefusal")
+        && read("development_behavior_packs/cobblemon/scripts/riding.js").includes("!refusal(player, target) && !sizeRefused(player, target)"));
     check("the settings answer /scriptevent cobblemon:size_variations_config and the command is pokesizer", main.includes('"cobblemon:size_variations_config"')
         && main.includes('add("pokesizer"') && main.includes('{ type: P.Float, name: "size" }') && main.includes('add("pokesizercheck"') && main.includes("sizeVar.loadSettings()"));
     const entities = "development_behavior_packs/cobblemon/entities/";

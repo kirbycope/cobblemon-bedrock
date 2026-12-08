@@ -115,8 +115,12 @@ check("the HUD is on unless the player turned it off", C.hudOn(undefined) && !C.
     check("a setting is changed and saved", C.configure("showOutOfCombat false", {}, save).includes("now false") && saved.showOutOfCombat === false && !C.SETTINGS.showOutOfCombat);
     check("reset puts it back", C.configure("reset", { ...saved }, save).includes("back to its default") && C.SETTINGS.showOutOfCombat === true);
     const main = read("development_behavior_packs/cobblemon/scripts/main.js");
-    const rollAt = main.indexOf("function captureRoll("), roll = main.slice(rollAt, main.indexOf("\n}\n", rollAt));
-    check("captureRoll uses the same rate and probability the panel shows", roll.includes("catchRate.modifiedRate(") && roll.includes("catchRate.shakeProbability("));
+    // Cobblemon's own formula (main.js, which rolls the throw) and the mod's copy (which the panel shows) agree
+    const grid = [];
+    for (const level of [1, 5, 12, 13, 50]) for (const status of [null, "par", "slp", "frz", "brn"]) for (const share of [1, 0.5, 0.01]) for (const inBattle of [true, false])
+        grid.push({ maxHp: 100, hp: Math.max(1, Math.round(100 * share)), catchRate: 45, inBattle, mult: 1.5, level, status });
+    check("captureRoll's rate and probability are the ones the panel shows", grid.every((g) => near(M.modifiedCatchRate(g), C.modifiedRate(g))
+        && M.shakeProbability(M.modifiedCatchRate(g)) === C.shakeProbability(C.modifiedRate(g))));
     check("the command's chat lines double their percent signs, which chat would drop", /add\("catchrate"[\s\S]{0,900}replace\(\/%\/g, "%%"\)/.test(main));
     check("the panel runs every 5 ticks, the command is open to every player, the settings answer their scriptevent",
         /catchPanel\(player\)[\s\S]{0,700}\}, 5\);/.test(main) && /add\("catchrate"[\s\S]{0,1200}CommandPermissionLevel\.Any\)/.test(main)

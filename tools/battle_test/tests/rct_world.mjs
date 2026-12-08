@@ -5,7 +5,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { M, check } from "../harness.mjs";
+import { M, mon, battle, check } from "../harness.mjs";
 import { system } from "../stub_server.mjs";
 
 // the harness copies the scripts to a temporary folder (an ES module package) and main.js imports its modules from
@@ -224,4 +224,21 @@ W.initRctWorld({ party: () => [], levelOf: () => 1, series: M.rctSeries, levelCa
         const gated = RCT_LOOT.tables[table].flatMap((p) => p.entries).filter((e) => e.d).map((e) => e.i);
         check("the gated item drops on the first defeat and not the third", first.some(([i]) => gated.includes(i)) && !third.some(([i]) => gated.includes(i)), `${first.map((d) => d[0])} | ${third.map((d) => d[0])}`);
     }
+}
+{
+    // RCT's onExperienceGained: past the level cap the gain is cut to what reaches it, and the message says that much
+    const a = mon("Raticate", { level: 14 }), p = player("radicalred"), lines = [];
+    p.sendMessage = (t) => lines.push(String(t).replace(/§./g, ""));
+    p.location = { x: 0, y: 0, z: 0 }; p.getComponent = () => ({ container: { size: 0, addItem() { } } }); p.onScreenDisplay = { setActionBar() { } };
+    const b = battle(a, mon("Pidgey", { level: 5 }), { player: p });
+    M.gainExperience(b, a, null, 5000);
+    const expOf = (f) => M.prop(f.entity, "cobblemon:exp") ?? 0, allowed = M.expFor("medium_fast", 15) - M.expFor("medium_fast", 14);
+    check("the level cap stops the gain at the cap", expOf(a) === M.expFor("medium_fast", 15) && a.level === 15, `${expOf(a)} Lv ${a.level}`);
+    check("and the gain said is the part let through", lines.some((l) => l.includes("level cap (Lv. 15)")) && lines.some((l) => l.includes(`gained ${allowed} Exp. Points`)), lines.join(" / "));
+}
+{
+    // the trainer table is port.py's compact form, decoded by rct_trainers.js itself ("dbl" becomes doubles); RCT's full
+    // set has 50 doubles trainers, and among the 14 gym and League trainers Lorelei is the one
+    const marked = GYM_TRAINER_IDS.filter((id) => RCT_TRAINERS[id]?.doubles).length;
+    check("Lorelei is the gym trainer who fights a Double Battle (RCT's GEN_9_DOUBLES)", marked === 1 && RCT_TRAINERS.elite_four_lorelei_004e?.doubles === true, String(marked));
 }

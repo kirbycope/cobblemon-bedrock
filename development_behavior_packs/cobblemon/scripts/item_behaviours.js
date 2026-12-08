@@ -8,10 +8,11 @@ import { world, system, BlockPermutation } from "@minecraft/server";
 import { ActionFormData } from "@minecraft/server-ui";
 import { POKEMON } from "./data.js";
 import * as ITEMS from "./items.js";
-import { CC_COMPOST } from "./cobblecuisine_data.js";
+import { CC_COMPOST } from "./cobblecuisine_data.js";   // #part cobblecuisine
 
-// item id -> chance of raising the composter a level (written by port.py), CobbleCuisine's beans and seeds among them
-const COMPOSTABLES = { ...(ITEMS.COMPOSTABLES ?? {}), ...CC_COMPOST };
+// item id -> chance of raising the composter a level (written by port.py)
+const COMPOSTABLES = { ...(ITEMS.COMPOSTABLES ?? {}) };
+Object.assign(COMPOSTABLES, CC_COMPOST);   // CobbleCuisine's beans and seeds   // #part cobblecuisine
 let api = {};
 export function registerItemBehaviours(given) { api = given; }
 const creative = (player) => player.getGameMode?.() === "Creative";

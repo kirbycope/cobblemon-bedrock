@@ -1,0 +1,223 @@
+{
+  "_comment": "The parts cobblemon-bedrock is split into: Cobblemon itself (vanilla) and one add-on per Java mod or datapack ported. 'order' is the order the add-ons are extracted in, most depended on first. 'modules' are the scripts of the current single pack that belong to the add-on, 'tests' its files in tools/battle_test/tests, 'namespaces' its content identifiers' namespaces, 'java' its git-ignored source clones and 'data' the source folders committed in this repository. Code of an add-on that still lives in a Cobblemon script is marked there with '// #part <id>' (see tools/split/parts.py).",
+  "vanilla": {
+    "name": "Cobblemon",
+    "source": "https://gitlab.com/cable-mc/cobblemon",
+    "license": "MIT (this port's code); Cobblemon's assets CC BY-NC-SA 4.0",
+    "java": ["java"]
+  },
+  "parts": {
+    "tim_core": {
+      "order": 1, "name": "Tim Core", "author": "timinc (Timothy Metcalfe)", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblemon-tim-core",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": [], "namespaces": ["tim_core"], "java": ["java_timcore"], "data": []
+    },
+    "rctmod": {
+      "order": 2, "name": "Radical Cobblemon Trainers", "author": "HDainester", "license": "MCOML",
+      "source": "https://gitlab.com/srcmc/rct/mod",
+      "requires": [], "suggests": [],
+      "modules": ["rct_trainers.js", "rct_world.js"],
+      "tests": ["rct_world.mjs", "trainer_ai.mjs", "trainer_switch.mjs", "trainer_moves.mjs", "trainer_loot.mjs"],
+      "namespaces": ["rctmod"], "java": ["java_rct"], "data": ["rct_trainers"]
+    },
+    "cobbled_counter": {
+      "order": 3, "name": "Counter", "author": "timinc (Timothy Metcalfe)", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblemon-counter",
+      "requires": [], "suggests": [],
+      "modules": ["counter.js", "counter_data.js"], "tests": [], "namespaces": [], "java": ["java_counter"], "data": []
+    },
+    "cobblemonpokemonbadges": {
+      "order": 4, "name": "Cobblemon Pokemon Badges", "author": "Jamesssssssssssssss (designs by SireSolo)", "license": "All Rights Reserved (ported with credit)",
+      "source": "https://modrinth.com/mod/cobblemon-pokemon-badges",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": [], "namespaces": ["cobblemonpokemonbadges"], "java": ["java_badges"], "data": []
+    },
+    "cobblefurnies": {
+      "order": 5, "name": "CobbleFurnies", "author": "LunazStudios", "license": "MIT (art All Rights Reserved, ported with credit)",
+      "source": "https://modrinth.com/mod/cobblefurnies",
+      "requires": [], "suggests": [],
+      "modules": ["furniture.js", "furniture_data.js"], "tests": ["furniture.mjs"], "namespaces": ["cobblefurnies"],
+      "java": ["java_cobblefurnies"], "data": []
+    },
+    "mega_showdown": {
+      "order": 6, "name": "Mega Showdown", "author": "Yajat Kaul", "license": "see MEGA_SHOWDOWN_LICENSE.txt; assets CC BY-NC-SA 4.0",
+      "source": "https://modrinth.com/mod/cobblemon-mega-showdown",
+      "requires": [], "suggests": [],
+      "modules": ["mega.js", "mega_data.js", "zmoves.js", "zmove_data.js", "tera.js", "tera_data.js", "dynamax.js", "dynamax_data.js", "fusion.js", "fusion_data.js"],
+      "tests": ["mega.mjs", "mega_world.mjs", "zmoves.mjs", "tera.mjs", "dynamax.mjs", "fusion.mjs", "ogerpon_terapagos.mjs"],
+      "namespaces": ["mega_showdown"], "java": ["java_megashowdown"], "data": []
+    },
+    "spawn_notification": {
+      "order": 7, "name": "Spawn Notification", "author": "timinc (Timothy Metcalfe)", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblemon-spawn-notification",
+      "requires": ["tim_core"], "suggests": [],
+      "modules": ["spawn_notification.js", "spawn_notification_data.js"], "tests": ["spawn_notification.mjs"], "namespaces": [],
+      "java": ["java_spawnnotification"], "data": []
+    },
+    "cobbledollars": {
+      "order": 8, "name": "CobbleDollars", "author": "Harmex", "license": "All Rights Reserved (ported with credit)",
+      "source": "https://modrinth.com/mod/cobbledollars",
+      "requires": [], "suggests": ["radical_gyms"],
+      "modules": ["cobbledollars.js", "cobbledollars_data.js"], "tests": ["cobbledollars.mjs"], "namespaces": ["cobbledollars"],
+      "java": ["java_cobbledollars"], "data": []
+    },
+    "radical_gyms": {
+      "order": 9, "name": "Radical Gyms and Structures", "author": "JayOnline", "license": "MIT",
+      "source": "https://modrinth.com/datapack/radical-gyms-cobblemon",
+      "requires": ["rctmod", "cobblefurnies"], "suggests": [],
+      "modules": ["gyms.js"], "tests": [], "namespaces": [], "java": [], "data": ["radical_gyms"]
+    },
+    "simpletms": {
+      "order": 10, "name": "SimpleTMs", "author": "Dragomordor", "license": "MPL-2.0",
+      "source": "https://modrinth.com/mod/simpletms-tms-and-trs-for-cobblemon",
+      "requires": [], "suggests": [],
+      "modules": ["simpletms.js", "simpletms_data.js"], "tests": ["simpletms.mjs"], "namespaces": ["simpletms"], "java": ["java_simpletms"], "data": []
+    },
+    "unchained": {
+      "order": 11, "name": "Unchained", "author": "timinc (Timothy Metcalfe)", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblemon-unchained",
+      "requires": ["tim_core", "cobbled_counter"], "suggests": [],
+      "modules": ["unchained.js"], "tests": ["unchained.mjs"], "namespaces": [], "java": ["java_unchained"], "data": []
+    },
+    "rct_badges": {
+      "order": 12, "name": "RCT Badges", "author": "hd42", "license": "LGPL-3.0-or-later",
+      "source": "https://modrinth.com/datapack/rct-badges-cobblemonpokemonbadges",
+      "requires": ["rctmod", "cobblemonpokemonbadges"], "suggests": [],
+      "modules": [], "tests": [], "namespaces": [], "java": [], "data": []
+    },
+    "capture_xp": {
+      "order": 13, "name": "Capture XP", "author": "timinc (Timothy Metcalfe)", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblemon-capture-xp",
+      "requires": [], "suggests": [],
+      "modules": ["capture_xp.js"], "tests": ["capture_xp.mjs"], "namespaces": [], "java": ["java_capturexp"], "data": []
+    },
+    "pokerus": {
+      "order": 14, "name": "Pokerus", "author": "timinc (Timothy Metcalfe)", "license": "MIT",
+      "source": "https://modrinth.com/mod/pokerus",
+      "requires": [], "suggests": [],
+      "modules": ["pokerus.js"], "tests": ["pokerus.mjs"], "namespaces": [], "java": ["java_pokerus"], "data": []
+    },
+    "playerxp": {
+      "order": 15, "name": "PlayerXP", "author": "chadlymasterson", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblemon-playerxp",
+      "requires": [], "suggests": [],
+      "modules": ["player_xp.js"], "tests": ["player_xp.mjs"], "namespaces": [], "java": ["java_playerxp"], "data": []
+    },
+    "safepastures": {
+      "order": 16, "name": "SafePastures", "author": "chadlymasterson", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblemon-safepastures",
+      "requires": [], "suggests": [],
+      "modules": ["safe_pastures.js"], "tests": ["safe_pastures.mjs"], "namespaces": [], "java": ["java_safepastures"], "data": []
+    },
+    "catchrate_display": {
+      "order": 17, "name": "Catch Rate Display", "author": "Akkiruk", "license": "MIT",
+      "source": "https://modrinth.com/mod/catch-rate-display",
+      "requires": [], "suggests": [],
+      "modules": ["catch_rate_display.js"], "tests": ["catch_rate_display.mjs"], "namespaces": [], "java": ["java_catchrate"], "data": []
+    },
+    "cobblemonsizevariation": {
+      "order": 18, "name": "Size Variations", "author": "Cudzer", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblemon-size-variations",
+      "requires": [], "suggests": [],
+      "modules": ["size_variations.js"], "tests": ["size_variations.mjs"], "namespaces": ["cobblemonsizevariation"],
+      "java": ["java_sizevariations", "java_sizevariations_wiki"], "data": []
+    },
+    "cobblemonresearchtasks": {
+      "order": 19, "name": "Research Tasks", "author": "JorgaoMC", "license": "MIT",
+      "source": "https://modrinth.com/mod/zoP5qy7S",
+      "requires": [], "suggests": [],
+      "modules": ["research_tasks.js", "research_tasks_data.js"], "tests": ["research_tasks.mjs"], "namespaces": ["cobblemonresearchtasks"],
+      "java": ["java_researchtasks"], "data": []
+    },
+    "cobblenav": {
+      "order": 20, "name": "PokeNav", "author": "gatekeep06", "license": "MPL-2.0",
+      "source": "https://modrinth.com/mod/cobblemon-pokenav",
+      "requires": [], "suggests": [],
+      "modules": ["pokenav.js", "pokenav_data.js"], "tests": ["pokenav.mjs"], "namespaces": ["cobblenav"], "java": ["java_pokenav", "java_pokenav_wiki"], "data": []
+    },
+    "legendary_encounters": {
+      "order": 21, "name": "Legendary Encounters", "author": "Yagiz (kurbagayagiz)", "license": "MIT",
+      "source": "https://www.curseforge.com/minecraft/data-packs/cobblemon-legendary-encounters",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": [], "namespaces": [], "java": [], "data": ["legendary_encounters"]
+    },
+    "pastureloot": {
+      "order": 22, "name": "Pasture Loot", "author": "DrEmixam", "license": "DrEmixam's Lab License",
+      "source": "https://modrinth.com/mod/cobblemon-pasture-loot",
+      "requires": [], "suggests": [],
+      "modules": ["pasture_loot.js"], "tests": ["pasture_loot.mjs"], "namespaces": [], "java": ["java_pastureloot"], "data": []
+    },
+    "cobbreeding": {
+      "order": 23, "name": "Cobbreeding", "author": "Ludichat and Fuzuki", "license": "Cobbreeding's own licence",
+      "source": "https://modrinth.com/mod/cobbreeding",
+      "requires": [], "suggests": [],
+      "modules": ["cobbreeding.js", "cobbreeding_data.js"], "tests": ["cobbreeding.mjs"], "namespaces": ["cobbreeding"], "java": ["java_cobbreeding"], "data": []
+    },
+    "cobblemonalphas": {
+      "order": 24, "name": "Alpha Project", "author": "Cudzer", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblemon-alpha-project",
+      "requires": [], "suggests": [],
+      "modules": ["alpha_project.js", "alpha_project_data.js"], "tests": ["alpha_project.mjs"], "namespaces": ["cobblemonalphas"], "java": ["java_alphas"], "data": []
+    },
+    "tmcraft": {
+      "order": 25, "name": "TMCraft", "author": "KiwiFlavoredApollo", "license": "GPL-3.0 (assets CC BY-NC-SA 4.0)",
+      "source": "https://github.com/KiwiFlavoredApollo/tm-craft",
+      "requires": [], "suggests": ["simpletms"],
+      "modules": ["tmcraft.js", "tmcraft_data.js"], "tests": ["tmcraft.mjs"], "namespaces": ["tmcraft"], "java": ["java_tmcraft", "java_tmcraft18"], "data": []
+    },
+    "cobblecuisine": {
+      "order": 26, "name": "CobbleCuisine", "author": "Fyre520, tredevelops and EasyMochi", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblecuisine",
+      "requires": [], "suggests": [],
+      "modules": ["cobblecuisine.js", "cobblecuisine_data.js", "mixer_layout.js"], "tests": ["cobblecuisine.mjs"], "namespaces": ["cobblecuisine"],
+      "java": ["java_cobblecuisine"], "data": []
+    },
+    "cobbleloots": {
+      "order": 27, "name": "Cobbleloots", "author": "Ripio (ResistorCat)", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobbleloots",
+      "requires": [], "suggests": [],
+      "modules": ["cobbleloots.js", "cobbleloots_data.js"], "tests": ["cobbleloots.mjs"], "namespaces": ["cobbleloots"], "java": ["java_cobbleloots"], "data": []
+    },
+    "cobblemontrainerbattle": {
+      "order": 28, "name": "Trainer Battle", "author": "Cobblemon Trainer Battle's authors", "license": "GPL-3.0",
+      "source": "https://modrinth.com/mod/cobblemon-trainer-battle",
+      "requires": [], "suggests": [],
+      "modules": ["trainerbattle.js", "trainerbattle_data.js"], "tests": ["trainerbattle.mjs"], "namespaces": ["cobblemontrainerbattle"],
+      "java": ["java_trainerbattle"], "data": []
+    },
+    "cobblemonraiddens": {
+      "order": 29, "name": "Raid Dens", "author": "necro50n3", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblemonraiddens",
+      "requires": [], "suggests": ["mega_showdown", "cobbledollars"],
+      "modules": ["raid_dens.js", "raid_dens_data.js"], "tests": ["raid_dens.mjs"], "namespaces": ["cobblemonraiddens"],
+      "java": ["java_raiddens", "java_raiddens_wiki"], "data": []
+    },
+    "fightorflight": {
+      "order": 30, "name": "Fight or Flight", "author": "LyquidQrystal (continuing rufia's mod)", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblemon-fight-or-flight-reborn",
+      "requires": [], "suggests": [],
+      "modules": ["fight_or_flight.js", "fight_or_flight_data.js"], "tests": ["fight_or_flight.mjs", "fight_or_flight_full.mjs"],
+      "namespaces": ["fightorflight"], "java": ["java_fightorflight"], "data": []
+    },
+    "mythsandlegends": {
+      "order": 31, "name": "Myths and Legends", "author": "D0ctorLeon (Leon Rudolph)", "license": "the author's own licence, ported with permission",
+      "source": "https://modrinth.com/mod/cobblemon-myths-and-legends-sidemod",
+      "requires": [], "suggests": ["mega_showdown", "spawn_notification"],
+      "modules": ["myths_and_legends.js", "myths_and_legends_data.js"], "tests": ["myths_and_legends.mjs"], "namespaces": ["mythsandlegends"],
+      "java": ["java_mythsandlegends"], "data": []
+    },
+    "missingmons": {
+      "order": 32, "name": "MissingMons", "author": "RedRibbon", "license": "the author's own licence, ported with permission",
+      "source": "https://modrinth.com/mod/missingmons-cobblemon",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": ["missingmons.mjs"], "namespaces": ["missingmons"], "java": ["java_missingmons"], "data": []
+    },
+    "cobblemonrepel": {
+      "order": 33, "name": "Repel", "author": "Cobblemon Repel's authors", "license": "Apache-2.0",
+      "source": "https://modrinth.com/mod/cobblemon-repel",
+      "requires": [], "suggests": [],
+      "modules": ["repel.js"], "tests": ["repel.mjs"], "namespaces": ["cobblemonrepel"], "java": ["java_repel"], "data": []
+    }
+  }
+}

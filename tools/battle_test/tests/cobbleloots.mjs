@@ -164,5 +164,5 @@ check("cl: the marker ticks to the script", "cobbleloots:spot" in json(`${BP}/bl
 check("cl: the display case's item scales to three quarters", json(`${BP}/entities/display_case_item.behavior.json`)["minecraft:entity"].events["cobbleloots:small"] !== undefined);
 const main = readFileSync(new URL(`${BP}/scripts/main.js`, root), "utf-8");
 check("cl: main.js starts it, registers the spot and commands, hooks fishing and lore", /cl\.start\(\)/.test(main) && /cl\.registerComponents/.test(main) && /cl\.registerCommands/.test(main)
-    && /cl\.onFishingSuccess\(player, dim, at, cast\.rod/.test(main) && (main.match(/cl\.loreOf/g) ?? []).length === 2);
+    && /cl\.onFishingSuccess\(player, dim, at, cast\.rod/.test(main) && (main.match(/cl\.loreOf/g) ?? []).length === 1 && (main.match(/addonLore\(item\.typeId\)/g) ?? []).length === 2);
 check("cl: the licence", readFileSync(new URL(`${BP}/COBBLELOOTS_LICENSE.txt`, root), "utf-8").includes("Copyright (c) 2026 Ripio (@ResistorCat)"));

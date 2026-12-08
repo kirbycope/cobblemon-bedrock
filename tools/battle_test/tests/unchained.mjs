@@ -242,7 +242,7 @@ flush();
     check("every context records and boosts", ["\"capture\");", "\"resurrection\");", "\"hatch\");", "\"fish\");", "\"snack\");", "\"ko\");"].every((s) => main.includes(`ctrRecord(`) && main.includes(s))
         && ["\"capture\");", "\"resurrection\");", "\"egg\");", "\"fish\");", "\"snack\");", "\"spawn\");"].every((s) => main.includes(`unchainedBoost(`) && main.includes(s)));
     check("the command, the settings events and the reservations are wired", main.includes('add("cobbled_counter"') && main.includes('"cobblemon:counter_config"') && main.includes('"cobblemon:unchained_config"')
-        && main.includes("counter.loadSettings(); unchained.loadSettings();") && main.includes("reservedForOther(target, player)"));
+        && main.includes("counter.loadSettings();") && main.includes("unchained.loadSettings();") && main.includes("reservedForOther(target, player)"));
     check("a use of the Counter looks where the player does, since a usable item's press on a Pokemon arrives as a use", /itemUse\.subscribe\(\(\{ source: player, itemStack \}\) => \{\s+if \(itemStack\?\.typeId !== counter\.ITEM[\s\S]{0,200}getEntitiesFromViewDirection/.test(main));
     const item = JSON.parse(read("development_behavior_packs/cobblemon/items/counter/counter.json"));
     check("the Counter item stacks to one and shows its icon", item["minecraft:item"].description.identifier === "cobblemon:counter" && item["minecraft:item"].components["minecraft:max_stack_size"] === 1

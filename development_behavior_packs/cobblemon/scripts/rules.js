@@ -5,7 +5,9 @@
 // arguments and aliases main.js's registerCommands lacked. main.js hands the functions it needs in an api object, so
 // this module holds no copy of its data.
 import { world, system, CustomCommandParamType } from "@minecraft/server";
-import { TERA_TYPES } from "./tera_data.js";
+
+// TeraTypes: the eighteen elemental types and Stellar, which TeraTypeProperty accepts
+const TERA_TYPES = ["normal", "fire", "water", "electric", "grass", "ice", "fighting", "poison", "ground", "flying", "psychic", "bug", "rock", "ghost", "dragon", "dark", "steel", "fairy", "stellar"];
 
 // CobblemonGameRules: the rule, its Cobblemon default and what it gates here. mobTargetInBattle is not among them: a
 // script cannot tell Bedrock's own mobs to leave a battling player alone (TargetingConditionsMixin has no counterpart)
