@@ -5,6 +5,11 @@
             "initial_state": "spawn",
             "states": {
                 "standing": {
+                    "animations": [
+                        {
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
                     "transitions": [
                         {
                             "walking": "v.pose == 1"
@@ -13,6 +18,11 @@
                     "blend_transition": 0.5
                 },
                 "walking": {
+                    "animations": [
+                        {
+                            "ground_walk": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
                     "transitions": [
                         {
                             "standing": "v.pose == 0"

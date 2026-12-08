@@ -80,12 +80,14 @@ ASSET_ROOTS = {"cobblemon": cobblemon, "cobblefurnies": cobblefurnies}
 SPARSE_PATHS = ["common/src/main"]
 
 
-# the parts this run generates besides Cobblemon itself (tools/split/parts.json): every one unless PORT_PARTS names
-# some, as a comma list, or is "vanilla" for none. Cobblemon on its own is PORT_PARTS=vanilla
+# the parts this run generates besides Cobblemon itself (tools/split/parts.json): none by default, since the committed
+# packs are Cobblemon Vanilla; PORT_PARTS=all for every one (the legacy run EX is composed from, docs/split_ex.md), or a
+# comma list of some. An extracted add-on is generated into its own packs whatever this says.
 def _wanted_parts():
-    value = os.environ.get("PORT_PARTS", "all").strip()
-    if value in ("", "all"): return None
-    return set() if value == "vanilla" else {p.strip() for p in value.split(",") if p.strip()}
+    value = os.environ.get("PORT_PARTS", "vanilla").strip()
+    if value == "all": return None
+    if value in ("", "vanilla"): return set()
+    return {p.strip() for p in value.split(",") if p.strip()}
 
 
 PARTS = _wanted_parts()

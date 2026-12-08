@@ -189,7 +189,7 @@
     "animation.0445_garchomp.pose_surface_swimming": {
       "loop": true,
       "bones": {
-        "body_": {
+        "body": {
           "position": [
             "0",
             "-26",
@@ -215,7 +215,7 @@
             "0"
           ]
         },
-        "body_": {
+        "body": {
           "position": [
             "0",
             "-26",
@@ -279,7 +279,7 @@
             "0"
           ]
         },
-        "body_": {
+        "body": {
           "position": [
             "0",
             "10",
@@ -312,7 +312,7 @@
             "0"
           ]
         },
-        "body_": {
+        "body": {
           "position": [
             "0",
             "10",
@@ -338,7 +338,7 @@
             "0"
           ]
         },
-        "body_": {
+        "body": {
           "position": [
             "0",
             "10",
@@ -364,7 +364,7 @@
             "0"
           ]
         },
-        "body_": {
+        "body": {
           "position": [
             "0",
             "10",
@@ -376,39 +376,6 @@
             "(q.has_rider ? -0.85 : 0)",
             "(q.has_rider ? 24.89 : 0)",
             "(q.has_rider ? 10.8 : 0)"
-          ]
-        }
-      }
-    },
-    "animation.0445_garchomp.mega_z_pose_walking": {
-      "loop": true,
-      "bones": {
-        "leg_right1": {
-          "rotation": [
-            "math.cos(q.modified_distance_moved * 38.1704 + 180) * q.modified_move_speed * 80.2141",
-            "0",
-            "0"
-          ]
-        },
-        "leg_left1": {
-          "rotation": [
-            "math.cos(q.modified_distance_moved * 38.1704) * q.modified_move_speed * 80.2141",
-            "0",
-            "0"
-          ]
-        },
-        "arm_right": {
-          "rotation": [
-            "0",
-            "math.cos(q.modified_distance_moved * 38.1704) * q.modified_move_speed * 57.2958 + math.sin((q.life_time * 20) * 3.8388) * 2.8648",
-            "(math.cos((q.life_time * 20) * 5.1566) * 2.8648 + 2.8648)"
-          ]
-        },
-        "arm_left": {
-          "rotation": [
-            "0",
-            "math.cos(q.modified_distance_moved * 38.1704) * q.modified_move_speed * 57.2958 - math.sin((q.life_time * 20) * 3.8388) * 2.8648",
-            "-(math.cos((q.life_time * 20) * 5.1566) * 2.8648 + 2.8648)"
           ]
         }
       }

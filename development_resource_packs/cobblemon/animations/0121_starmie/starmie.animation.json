@@ -5,7 +5,7 @@
       "loop": true,
       "animation_length": 2,
       "bones": {
-        "body_": {
+        "body": {
           "rotation": [
             "0.5+math.sin(q.anim_time*90*4-90)*0.5",
             0,
@@ -150,7 +150,7 @@
             0
           ]
         },
-        "body_": {
+        "body": {
           "rotation": [
             -0.5,
             "math.sin(q.anim_time*90*4)*18",
@@ -287,7 +287,7 @@
       "loop": true,
       "animation_length": 2,
       "bones": {
-        "body_": {
+        "body": {
           "rotation": [
             -85,
             "0+math.mod(q.anim_time*2, 1)*360",
@@ -340,7 +340,7 @@
             0
           ]
         },
-        "body_": {
+        "body": {
           "rotation": [
             "1-math.sin(q.anim_time*90*2-90)*1.5",
             0,
@@ -400,7 +400,7 @@
       "loop": true,
       "animation_length": 2,
       "bones": {
-        "body_": {
+        "body": {
           "rotation": [
             -87.5,
             "0+math.mod(q.anim_time*2, 1)*360",
@@ -453,7 +453,7 @@
             0
           ]
         },
-        "body_": {
+        "body": {
           "rotation": [
             "7.5-math.sin(q.anim_time*90*4-90)*1.5",
             0,
@@ -547,7 +547,7 @@
     "animation.starmie.sleep": {
       "loop": true,
       "bones": {
-        "body_": {
+        "body": {
           "rotation": [
             -90,
             "0+math.cos(query.anim_time*90*1)*-2",
@@ -667,7 +667,7 @@
       "loop": true,
       "animation_length": 2,
       "bones": {
-        "body_": {
+        "body": {
           "rotation": [
             "2.5+math.sin(q.anim_time*90*4-90)*1.5",
             0,
@@ -802,7 +802,7 @@
     "animation.starmie.special": {
       "animation_length": 3,
       "bones": {
-        "body_": {
+        "body": {
           "rotation": {
             "0.0": [
               0,
@@ -2196,7 +2196,7 @@
     "animation.starmie.water_special": {
       "animation_length": 3,
       "bones": {
-        "body_": {
+        "body": {
           "rotation": {
             "0.0": [
               0,
@@ -3343,7 +3343,7 @@
     "animation.starmie.recoil": {
       "animation_length": 1,
       "bones": {
-        "body_": {
+        "body": {
           "rotation": {
             "0.0": {
               "post": [
@@ -3871,7 +3871,7 @@
       "loop": "hold_on_last_frame",
       "animation_length": 3,
       "bones": {
-        "body_": {
+        "body": {
           "rotation": {
             "0.0": {
               "post": [
@@ -5019,7 +5019,7 @@
     "animation.starmie.cry": {
       "animation_length": 1.25,
       "bones": {
-        "body_": {
+        "body": {
           "rotation": {
             "0.0": [
               0,
@@ -5398,7 +5398,7 @@
     "animation.starmie.surfacewater_location": {
       "loop": true,
       "bones": {
-        "body_": {
+        "body": {
           "position": [
             0,
             -9,

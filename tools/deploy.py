@@ -1,16 +1,21 @@
 """Point the local Bedrock Dedicated Server's world at the current packs and restart it.
 
-    python tools/deploy.py                 sync the world's pack lists to the manifests, restart BDS
-    python tools/deploy.py --no-restart    only sync the pack lists
+    python tools/deploy.py                 compose Cobblemon EX (tools/split/compose_ex.py), point the world at it, restart BDS
+    python tools/deploy.py --no-compose    the same with the build/ex already there
+    python tools/deploy.py --vanilla       point the world at the committed packs instead: Cobblemon Vanilla and every
+                                           extracted add-on's own packs (tools/split/parts.json); refused for a world
+                                           that plays EX, whose data stays under EX's UUIDs (set BDS_WORLD)
+    python tools/deploy.py --no-restart    only point the world and sync its pack lists
 
-The packs reach the world through junctions (see README), so their files are already there; what
-changes is the version in each manifest, which port.py bumps on every run. The world's
-world_behavior_packs.json and world_resource_packs.json must name that version, and the client
-caches the pack the server sent it by version, so a stale entry means the client keeps rendering
-last time's pack.
+The packs reach the world through junctions in its behavior_packs and resource_packs folders, so their files are
+already there; this sets where each junction leads and writes world_behavior_packs.json and world_resource_packs.json
+to the version in each manifest, which port.py bumps on every run. The client caches the pack the server sent it by
+version, so a stale entry means the client keeps rendering last time's pack. Junctions this world no longer uses are
+unlinked (the link only).
 """
 import json
 import os
+import stat
 import subprocess
 import sys
 import time
@@ -21,21 +26,61 @@ WORLD = os.path.join(BDS, "worlds", os.environ.get("BDS_WORLD", "cobblemon"))
 BRIDGE_PACK = "fa013817-66f2-4a5f-a724-1347f912bd40"
 
 
-def manifest(kind):
-    with open(os.path.join(REPO, f"development_{kind}_packs", "cobblemon", "manifest.json"), encoding="utf-8") as file:
+def manifest(path):
+    with open(os.path.join(path, "manifest.json"), encoding="utf-8") as file:
         header = json.load(file)["header"]
     return {"pack_id": header["uuid"], "version": header["version"]}
 
 
-def sync():
-    behavior = [manifest("behavior")]
+def packs(vanilla):
+    """{name: (behavior pack folder, resource pack folder)}, the add-ons ahead of Cobblemon, since the resource pack listed
+    first wins a collision."""
+    if not vanilla:
+        ex = os.path.join(REPO, "build", "ex")
+        return {"cobblemon": tuple(os.path.join(ex, f"development_{k}_packs", "cobblemon") for k in ("behavior", "resource"))}
+    with open(os.path.join(REPO, "tools", "split", "parts.json"), encoding="utf-8") as file:
+        parts = json.load(file)["parts"]
+    names = [pid for pid, part in parts.items() if part.get("extracted")] + ["cobblemon"]
+    return {name: tuple(os.path.join(REPO, f"development_{k}_packs", name) for k in ("behavior", "resource")) for name in names}
+
+
+def is_junction(path):
+    return os.path.exists(path) and bool(os.lstat(path).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def link(path, target):
+    if is_junction(path):
+        if os.path.normcase(os.readlink(path).removeprefix("\\\\?\\")) == os.path.normcase(target): return
+        os.rmdir(path)   # the link only
+    elif os.path.exists(path):
+        sys.exit(f"{path} is a folder, not a junction; move it aside first")
+    subprocess.run(["cmd", "/c", "mklink", "/J", path, target], check=True, capture_output=True)
+
+
+def point(chosen):
+    """Every junction this repository's packs left in the world that the chosen set does not use is unlinked."""
+    for i, kind in enumerate(("behavior", "resource")):
+        folder = os.path.join(WORLD, f"{kind}_packs")
+        for name in os.listdir(folder):
+            path = os.path.join(folder, name)
+            if name not in chosen and is_junction(path) and os.path.normcase(REPO) in os.path.normcase(os.readlink(path)):
+                os.rmdir(path)
+        for name, dirs in chosen.items():
+            if not os.path.isdir(dirs[i]): sys.exit(f"no {dirs[i]}: build it first")
+            link(os.path.join(folder, name), dirs[i])
+
+
+def sync(chosen):
+    point(chosen)
+    behavior = [manifest(dirs[0]) for dirs in chosen.values()]
     world_bp = os.path.join(WORLD, "world_behavior_packs.json")
     if os.path.exists(world_bp):
         with open(world_bp, encoding="utf-8") as file:
             behavior += [p for p in json.load(file) if p["pack_id"] == BRIDGE_PACK]
+    resource = [manifest(dirs[1]) for dirs in chosen.values()]
     with open(world_bp, "w", encoding="utf-8") as file: file.write(json.dumps(behavior, indent=2))
-    with open(os.path.join(WORLD, "world_resource_packs.json"), "w", encoding="utf-8") as file: file.write(json.dumps([manifest("resource")], indent=2))
-    print("world packs:", behavior, [manifest("resource")])
+    with open(os.path.join(WORLD, "world_resource_packs.json"), "w", encoding="utf-8") as file: file.write(json.dumps(resource, indent=2))
+    print("world packs:", behavior, resource)
 
 
 def running():
@@ -73,5 +118,16 @@ def restart():
 
 
 if __name__ == "__main__":
-    sync()
+    vanilla = "--vanilla" in sys.argv
+    world_bp = os.path.join(WORLD, "world_behavior_packs.json")
+    if vanilla and os.path.exists(world_bp):
+        with open(os.path.join(REPO, "tools", "split", "parts.json"), encoding="utf-8") as file:
+            ex_uuid = json.load(file)["ex"]["uuids"]["behavior_header"]
+        with open(world_bp, encoding="utf-8") as file:
+            if any(p["pack_id"] == ex_uuid for p in json.load(file)):
+                sys.exit(f"{WORLD} plays Cobblemon EX; Vanilla's packs have other UUIDs, so its data would not follow. "
+                         "Use another world (BDS_WORLD) for Vanilla.")
+    if not vanilla and "--no-compose" not in sys.argv:
+        subprocess.run([sys.executable, os.path.join(REPO, "tools", "split", "compose_ex.py")], check=True)
+    sync(packs(vanilla))
     if "--no-restart" not in sys.argv: restart()

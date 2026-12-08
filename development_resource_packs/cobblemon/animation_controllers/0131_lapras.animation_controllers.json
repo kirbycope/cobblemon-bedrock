@@ -783,53 +783,6 @@
                 }
             }
         },
-        "controller.animation.lapras.pose_gmax": {
-            "initial_state": "spawn",
-            "states": {
-                "standing": {
-                    "animations": [
-                        {
-                            "lapras_gmax__ground_idle": "1 - (v.primary_w ?? 0)"
-                        },
-                        {
-                            "gmax_pose_standing": "1 - (v.primary_w ?? 0)"
-                        }
-                    ],
-                    "transitions": [
-                        {
-                            "walking": "v.pose_gmax == 1"
-                        }
-                    ],
-                    "blend_transition": 0.5
-                },
-                "walking": {
-                    "animations": [
-                        {
-                            "lapras_gmax__ground_walk": "1 - (v.primary_w ?? 0)"
-                        },
-                        {
-                            "gmax_pose_walking": "1 - (v.primary_w ?? 0)"
-                        }
-                    ],
-                    "transitions": [
-                        {
-                            "standing": "v.pose_gmax == 0"
-                        }
-                    ],
-                    "blend_transition": 0.5
-                },
-                "spawn": {
-                    "transitions": [
-                        {
-                            "standing": "v.pose_gmax == 0"
-                        },
-                        {
-                            "walking": "v.pose_gmax == 1"
-                        }
-                    ]
-                }
-            }
-        },
         "controller.animation.lapras.quirk": {
             "initial_state": "wait",
             "states": {

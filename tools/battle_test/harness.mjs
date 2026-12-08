@@ -25,12 +25,14 @@ export const F = await import(pathToFileURL(join(copy, "fishing.js")).href);   /
 // one of the hand-written modules beside main.js (block_logic.js, riding.js...), from the same ES-module copy, since a
 // .js module cannot be imported straight from the scripts folder (no package.json there marks it a module)
 export const mod = (name) => import(pathToFileURL(join(copy, name)).href);
-// one of an extracted add-on's scripts, from its own pack (development_behavior_packs/<id>/scripts), copied the same way
+// one of an extracted add-on's scripts, copied the same way: from scripts/addons/<id> when the scripts are EX's
+// (tools/split/compose_ex.py puts each add-on's there), else from its own pack (development_behavior_packs/<id>/scripts)
 const addonCopies = new Map();
 export function addonMod(id, name) {
     if (!addonCopies.has(id)) {
         const to = mkdtempSync(join(tmpdir(), `cobblemon-${id}-`));
-        cpSync(join(here, "..", "..", "development_behavior_packs", id, "scripts"), to, { recursive: true });
+        const inEx = join(scripts, "addons", id);
+        cpSync(existsSync(inEx) ? inEx : join(here, "..", "..", "development_behavior_packs", id, "scripts"), to, { recursive: true });
         writeFileSync(join(to, "package.json"), JSON.stringify({ type: "module" }));
         addonCopies.set(id, to);
     }

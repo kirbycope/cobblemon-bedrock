@@ -8,54 +8,6 @@
         "conditions": [
             {
                 "minecraft:weight": {
-                    "default": 3
-                },
-                "minecraft:biome_filter": {
-                    "test": "has_biome_tag",
-                    "operator": "==",
-                    "value": "nether"
-                },
-                "minecraft:spawns_underground": {},
-                "minecraft:herd": {
-                    "min_size": 1,
-                    "max_size": 1,
-                    "event": "cobblemon:spawn_form_core-form",
-                    "event_skip_count": 0
-                }
-            },
-            {
-                "minecraft:weight": {
-                    "default": 1
-                },
-                "minecraft:biome_filter": {
-                    "any_of": [
-                        {
-                            "test": "has_biome_tag",
-                            "operator": "==",
-                            "value": "mesa"
-                        },
-                        {
-                            "test": "has_biome_tag",
-                            "operator": "==",
-                            "value": "desert"
-                        }
-                    ]
-                },
-                "minecraft:spawns_on_surface": {},
-                "minecraft:brightness_filter": {
-                    "min": 0,
-                    "max": 7,
-                    "adjust_for_weather": true
-                },
-                "minecraft:herd": {
-                    "min_size": 1,
-                    "max_size": 1,
-                    "event": "cobblemon:spawn_form_core-form_yellow-core",
-                    "event_skip_count": 0
-                }
-            },
-            {
-                "minecraft:weight": {
                     "default": 1
                 },
                 "minecraft:biome_filter": {
@@ -229,144 +181,6 @@
                     "default": 1
                 },
                 "minecraft:biome_filter": {
-                    "test": "has_biome_tag",
-                    "operator": "==",
-                    "value": "savanna"
-                },
-                "minecraft:spawns_on_surface": {},
-                "minecraft:brightness_filter": {
-                    "min": 0,
-                    "max": 7,
-                    "adjust_for_weather": true
-                },
-                "minecraft:herd": {
-                    "min_size": 1,
-                    "max_size": 1,
-                    "event": "cobblemon:spawn_mult_1",
-                    "event_skip_count": 0
-                }
-            },
-            {
-                "minecraft:weight": {
-                    "default": 1
-                },
-                "minecraft:biome_filter": {
-                    "test": "has_biome_tag",
-                    "operator": "==",
-                    "value": "jungle"
-                },
-                "minecraft:spawns_on_surface": {},
-                "minecraft:brightness_filter": {
-                    "min": 0,
-                    "max": 7,
-                    "adjust_for_weather": true
-                },
-                "minecraft:herd": {
-                    "min_size": 1,
-                    "max_size": 1,
-                    "event": "cobblemon:spawn_mult_2",
-                    "event_skip_count": 0
-                }
-            },
-            {
-                "minecraft:weight": {
-                    "default": 1
-                },
-                "minecraft:biome_filter": {
-                    "any_of": [
-                        {
-                            "any_of": [
-                                {
-                                    "test": "has_biome_tag",
-                                    "operator": "==",
-                                    "value": "river"
-                                },
-                                {
-                                    "test": "has_biome_tag",
-                                    "operator": "==",
-                                    "value": "swamp"
-                                },
-                                {
-                                    "test": "has_biome_tag",
-                                    "operator": "==",
-                                    "value": "mangrove_swamp"
-                                }
-                            ]
-                        },
-                        {
-                            "any_of": [
-                                {
-                                    "test": "has_biome_tag",
-                                    "operator": "==",
-                                    "value": "beach"
-                                },
-                                {
-                                    "test": "has_biome_tag",
-                                    "operator": "==",
-                                    "value": "shore"
-                                }
-                            ]
-                        }
-                    ]
-                },
-                "minecraft:spawns_on_surface": {},
-                "minecraft:brightness_filter": {
-                    "min": 0,
-                    "max": 7,
-                    "adjust_for_weather": true
-                },
-                "minecraft:herd": {
-                    "min_size": 1,
-                    "max_size": 1,
-                    "event": "cobblemon:spawn_mult_3",
-                    "event_skip_count": 0
-                }
-            },
-            {
-                "minecraft:weight": {
-                    "default": 1
-                },
-                "minecraft:biome_filter": {
-                    "any_of": [
-                        {
-                            "test": "has_biome_tag",
-                            "operator": "==",
-                            "value": "frozen_peaks"
-                        },
-                        {
-                            "all_of": [
-                                {
-                                    "test": "has_biome_tag",
-                                    "operator": "==",
-                                    "value": "ice_plains"
-                                },
-                                {
-                                    "test": "has_biome_tag",
-                                    "operator": "==",
-                                    "value": "mutated"
-                                }
-                            ]
-                        }
-                    ]
-                },
-                "minecraft:spawns_on_surface": {},
-                "minecraft:brightness_filter": {
-                    "min": 0,
-                    "max": 7,
-                    "adjust_for_weather": true
-                },
-                "minecraft:herd": {
-                    "min_size": 1,
-                    "max_size": 1,
-                    "event": "cobblemon:spawn_mult_4",
-                    "event_skip_count": 0
-                }
-            },
-            {
-                "minecraft:weight": {
-                    "default": 1
-                },
-                "minecraft:biome_filter": {
                     "any_of": [
                         {
                             "test": "has_biome_tag",
@@ -528,7 +342,7 @@
                 "minecraft:herd": {
                     "min_size": 1,
                     "max_size": 1,
-                    "event": "cobblemon:spawn_mult_5",
+                    "event": "cobblemon:spawn_mult_1",
                     "event_skip_count": 0
                 }
             }

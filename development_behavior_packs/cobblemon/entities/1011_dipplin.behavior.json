@@ -59,38 +59,6 @@
                     "default": 1.0,
                     "client_sync": true
                 },
-                "cobblemon:dynamax": {
-                    "type": "int",
-                    "range": [
-                        0,
-                        2
-                    ],
-                    "default": 0,
-                    "client_sync": true
-                },
-                "cobblemon:tera": {
-                    "type": "int",
-                    "range": [
-                        0,
-                        19
-                    ],
-                    "default": 0,
-                    "client_sync": true
-                },
-                "cobblemon:tera_rgb": {
-                    "type": "int",
-                    "range": [
-                        0,
-                        16777215
-                    ],
-                    "default": 0,
-                    "client_sync": true
-                },
-                "cobblemon:tera_play": {
-                    "type": "bool",
-                    "default": false,
-                    "client_sync": true
-                },
                 "cobblemon:red": {
                     "type": "float",
                     "range": [
@@ -237,10 +205,10 @@
                 "minecraft:behavior.follow_owner": {
                     "priority": 5,
                     "speed_multiplier": 1.4,
-                    "start_distance": 5.12,
+                    "start_distance": 5.18,
                     "stop_distance": 3,
                     "can_teleport": true,
-                    "max_distance": 32.12
+                    "max_distance": 32.18
                 }
             },
             "cobblemon:captured": {
@@ -525,15 +493,15 @@
                 ]
             },
             "minecraft:collision_box": {
-                "width": 0.5,
-                "height": 0.5
+                "width": 0.6,
+                "height": 0.9
             },
             "minecraft:scale": {
-                "value": 0.5
+                "value": 0.6
             },
             "minecraft:health": {
-                "value": 21,
-                "max": 21
+                "value": 79,
+                "max": 79
             },
             "minecraft:attack": {
                 "damage": 6
@@ -621,18 +589,6 @@
             },
             "minecraft:damage_sensor": {
                 "triggers": [
-                    {
-                        "on_damage": {
-                            "filters": {
-                                "test": "has_component",
-                                "subject": "self",
-                                "value": "minecraft:home"
-                            },
-                            "event": "cobblemon:pasture_safe",
-                            "target": "self"
-                        },
-                        "deals_damage": false
-                    },
                     {
                         "cause": "lightning",
                         "deals_damage": false,
@@ -985,8 +941,7 @@
                         "cobblemon:herd_follower"
                     ]
                 }
-            },
-            "cobblemon:pasture_safe": {}
+            }
         }
     }
 }

@@ -59,38 +59,6 @@
                     "default": 1.0,
                     "client_sync": true
                 },
-                "cobblemon:dynamax": {
-                    "type": "int",
-                    "range": [
-                        0,
-                        2
-                    ],
-                    "default": 0,
-                    "client_sync": true
-                },
-                "cobblemon:tera": {
-                    "type": "int",
-                    "range": [
-                        0,
-                        19
-                    ],
-                    "default": 0,
-                    "client_sync": true
-                },
-                "cobblemon:tera_rgb": {
-                    "type": "int",
-                    "range": [
-                        0,
-                        16777215
-                    ],
-                    "default": 0,
-                    "client_sync": true
-                },
-                "cobblemon:tera_play": {
-                    "type": "bool",
-                    "default": false,
-                    "client_sync": true
-                },
                 "cobblemon:red": {
                     "type": "float",
                     "range": [
@@ -432,51 +400,6 @@
                         "target": "self"
                     }
                 }
-            },
-            "cobblemon:ap_herd_follower": {
-                "minecraft:behavior.follow_mob": {
-                    "priority": 6,
-                    "search_range": 24,
-                    "stop_distance": 3,
-                    "speed_multiplier": 3.43,
-                    "filters": {
-                        "all_of": [
-                            {
-                                "any_of": [
-                                    {
-                                        "all_of": [
-                                            {
-                                                "test": "is_family",
-                                                "subject": "other",
-                                                "value": "species_butterfree"
-                                            },
-                                            {
-                                                "test": "bool_property",
-                                                "subject": "other",
-                                                "domain": "cobblemon:alpha",
-                                                "value": true
-                                            }
-                                        ]
-                                    }
-                                ]
-                            },
-                            {
-                                "test": "is_family",
-                                "subject": "other",
-                                "operator": "!=",
-                                "value": "owned"
-                            }
-                        ]
-                    }
-                }
-            },
-            "cobblemon:ap_herd_fleeing": {
-                "minecraft:behavior.move_to_random_block": {
-                    "priority": 1,
-                    "block_distance": 12,
-                    "within_radius": 1,
-                    "speed_multiplier": 5.71
-                }
             }
         },
         "components": {
@@ -509,8 +432,8 @@
                 "value": 0.8
             },
             "minecraft:health": {
-                "value": 9,
-                "max": 9
+                "value": 26,
+                "max": 26
             },
             "minecraft:attack": {
                 "damage": 1
@@ -575,18 +498,6 @@
             },
             "minecraft:damage_sensor": {
                 "triggers": [
-                    {
-                        "on_damage": {
-                            "filters": {
-                                "test": "has_component",
-                                "subject": "self",
-                                "value": "minecraft:home"
-                            },
-                            "event": "cobblemon:pasture_safe",
-                            "target": "self"
-                        },
-                        "deals_damage": false
-                    },
                     {
                         "cause": "lightning",
                         "deals_damage": false,
@@ -712,9 +623,7 @@
                     "component_groups": [
                         "cobblemon:wild",
                         "cobblemon:wary",
-                        "cobblemon:fof_fleeing",
-                        "cobblemon:ap_herd_follower",
-                        "cobblemon:ap_herd_fleeing"
+                        "cobblemon:fof_fleeing"
                     ]
                 },
                 "add": {
@@ -729,9 +638,7 @@
                         "cobblemon:wild",
                         "cobblemon:released",
                         "cobblemon:wary",
-                        "cobblemon:fof_fleeing",
-                        "cobblemon:ap_herd_follower",
-                        "cobblemon:ap_herd_fleeing"
+                        "cobblemon:fof_fleeing"
                     ]
                 },
                 "add": {
@@ -774,9 +681,7 @@
                     "component_groups": [
                         "cobblemon:wild",
                         "cobblemon:wary",
-                        "cobblemon:fof_fleeing",
-                        "cobblemon:ap_herd_follower",
-                        "cobblemon:ap_herd_fleeing"
+                        "cobblemon:fof_fleeing"
                     ]
                 },
                 "add": {
@@ -833,9 +738,7 @@
                         "cobblemon:wild",
                         "cobblemon:in_battle",
                         "cobblemon:wary",
-                        "cobblemon:fof_fleeing",
-                        "cobblemon:ap_herd_follower",
-                        "cobblemon:ap_herd_fleeing"
+                        "cobblemon:fof_fleeing"
                     ]
                 },
                 "add": {
@@ -900,28 +803,6 @@
                 "remove": {
                     "component_groups": [
                         "cobblemon:wary"
-                    ]
-                }
-            },
-            "cobblemon:pasture_safe": {},
-            "cobblemon:ap_herd_follow": {
-                "add": {
-                    "component_groups": [
-                        "cobblemon:ap_herd_follower"
-                    ]
-                }
-            },
-            "cobblemon:ap_herd_flee": {
-                "add": {
-                    "component_groups": [
-                        "cobblemon:ap_herd_fleeing"
-                    ]
-                }
-            },
-            "cobblemon:ap_herd_calm": {
-                "remove": {
-                    "component_groups": [
-                        "cobblemon:ap_herd_fleeing"
                     ]
                 }
             }

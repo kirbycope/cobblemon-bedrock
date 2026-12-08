@@ -11,8 +11,8 @@ moves, and EX is today's single pack under its new name.
 | Output | Where | UUIDs | How it is made |
 | --- | --- | --- | --- |
 | Vanilla | `development_*_packs/cobblemon`, committed | Vanilla's (`parts.json` "vanilla") | `PORT_PARTS=vanilla python port.py`, then `build_vanilla.py scripts --out .` writes the stripped scripts from `src/` |
-| An extracted add-on | `development_*_packs/<id>`, committed | its own | cut from a traced full run (below); its scripts from `addons/<id>/scripts` |
-| The legacy run | the worktree `C:\GitHub\cobblemon-trace`, never committed | whatever the run writes | `prep_worktree.py` at HEAD, then `port.py` with `PORT_PARTS` = Cobblemon and every add-on not yet extracted |
+| An extracted add-on | `development_*_packs/<id>`, committed | its own | cut from a traced full run (below); its scripts are hand-written in its own pack's `scripts/` |
+| The legacy run | the worktree `C:\GitHub\cobblemon-legacy`, never committed | whatever the run writes | `git worktree add ../cobblemon-legacy HEAD`, then `PORT_PARTS=all python port.py` there (an extracted add-on's step writes into its own pack, so the run holds Cobblemon and every add-on not yet extracted) |
 | Cobblemon EX | `build/ex`, git-ignored | today's (`parts.json` "ex") | `tools/split/compose_ex.py`: the legacy run, `src/`, and every extracted add-on's pack, merged |
 
 The legacy run shrinks as add-ons leave it. When the last one has left, EX is Vanilla plus every add-on's pack, and the
@@ -86,21 +86,24 @@ From the full trace (`trace_full/steps.jsonl`, files written by Cobblemon's own 
   header UUID, so existing worlds keep the add-ons' data as well as Cobblemon's.
 - It runs `refs.py` on the result, so a merge that lost a definition fails.
 
-A legacy run takes about 39 minutes, so `compose_ex.py` reuses the worktree's last run when HEAD's `port.py`,
-`src/` and `PORT_PARTS` match the ones it was made from, and says it is stale otherwise.
+A legacy run takes about 39 minutes, so `compose_ex.py` reuses the worktree's last run and prints how many commits it is
+behind HEAD and whether `port.py` or `parts.json` changed since, which is when it needs running again. `src/` is read
+from this repository, so an edit to a hand-written script needs no new legacy run.
 
 ## Tests
 
-- The core tests run on Vanilla's scripts (`run.mjs --vanilla`), as now.
-- A not yet extracted add-on's tests run on `src/scripts/`, which holds their code; `run.mjs` reads the scripts from
-  there instead of the pack, so they need no build first.
-- An extracted add-on's tests run on EX's scripts (in-process) and on Vanilla's scripts with the add-on as a separate
-  module over the simulated bus (`tests/api.mjs`'s bus).
+- `node tools/battle_test/run.mjs` runs on the committed packs: Cobblemon's tests on Vanilla, and each extracted
+  add-on's tests on its own pack over the simulated bus (`harness.mjs`'s `addonMod`). A test of an add-on not yet
+  extracted is skipped, since Vanilla lacks its code.
+- `node tools/battle_test/run.mjs --ex` runs every test on `build/ex`: the scripts and every pack file a test reads come
+  from there, and an extracted add-on's scripts from `scripts/addons/<id>/`, in the one script context.
 
 ## The live world
 
-`worlds/issue79` loads the committed packs by junction. From the flip on it points at `build/ex` instead, so it keeps
-every add-on; `tools/deploy.py` composes EX before a restart. EX keeps today's UUIDs, so the world's data stays.
+`worlds/issue79` loads its packs by junction. From the flip on they lead to `build/ex`, so it keeps every add-on:
+`python tools/deploy.py` composes EX, points the junctions there and restarts the server, and `--no-compose` reuses the
+last `build/ex`. EX keeps today's UUIDs, so the world's data stays. `python tools/deploy.py --vanilla` points the same
+world at the committed packs instead, Vanilla and each extracted add-on's pair, the add-ons listed first.
 
 ## Resource packs across packs
 

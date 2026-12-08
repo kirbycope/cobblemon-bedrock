@@ -4,58 +4,56 @@
         "controller.animation.hydrapple.pose": {
             "initial_state": "spawn",
             "states": {
-                "battle_idle": {
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "battle_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
                     "transitions": [
                         {
                             "standing": "v.pose == 1"
                         },
                         {
                             "walking": "v.pose == 2"
-                        },
-                        {
-                            "sleeping": "v.pose == 3"
                         }
                     ],
                     "blend_transition": 0.5
                 },
                 "standing": {
+                    "animations": [
+                        {
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
                     "transitions": [
                         {
-                            "battle_idle": "v.pose == 0"
+                            "battle_standing": "v.pose == 0"
                         },
                         {
                             "walking": "v.pose == 2"
-                        },
-                        {
-                            "sleeping": "v.pose == 3"
                         }
                     ],
                     "blend_transition": 0.5
                 },
                 "walking": {
-                    "transitions": [
+                    "animations": [
                         {
-                            "battle_idle": "v.pose == 0"
-                        },
-                        {
-                            "standing": "v.pose == 1"
-                        },
-                        {
-                            "sleeping": "v.pose == 3"
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
                         }
                     ],
-                    "blend_transition": 0.5
-                },
-                "sleeping": {
                     "transitions": [
                         {
-                            "battle_idle": "v.pose == 0"
+                            "battle_standing": "v.pose == 0"
                         },
                         {
                             "standing": "v.pose == 1"
-                        },
-                        {
-                            "walking": "v.pose == 2"
                         }
                     ],
                     "blend_transition": 0.5
@@ -63,16 +61,13 @@
                 "spawn": {
                     "transitions": [
                         {
-                            "battle_idle": "v.pose == 0"
+                            "battle_standing": "v.pose == 0"
                         },
                         {
                             "standing": "v.pose == 1"
                         },
                         {
                             "walking": "v.pose == 2"
-                        },
-                        {
-                            "sleeping": "v.pose == 3"
                         }
                     ]
                 }

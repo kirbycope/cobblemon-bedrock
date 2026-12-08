@@ -59,38 +59,6 @@
                     "default": 1.0,
                     "client_sync": true
                 },
-                "cobblemon:dynamax": {
-                    "type": "int",
-                    "range": [
-                        0,
-                        2
-                    ],
-                    "default": 0,
-                    "client_sync": true
-                },
-                "cobblemon:tera": {
-                    "type": "int",
-                    "range": [
-                        0,
-                        19
-                    ],
-                    "default": 0,
-                    "client_sync": true
-                },
-                "cobblemon:tera_rgb": {
-                    "type": "int",
-                    "range": [
-                        0,
-                        16777215
-                    ],
-                    "default": 0,
-                    "client_sync": true
-                },
-                "cobblemon:tera_play": {
-                    "type": "bool",
-                    "default": false,
-                    "client_sync": true
-                },
                 "cobblemon:red": {
                     "type": "float",
                     "range": [
@@ -236,10 +204,10 @@
                 "minecraft:behavior.follow_owner": {
                     "priority": 5,
                     "speed_multiplier": 1.4,
-                    "start_distance": 5.25,
+                    "start_distance": 5.24,
                     "stop_distance": 3,
                     "can_teleport": true,
-                    "max_distance": 32.25
+                    "max_distance": 32.24
                 }
             },
             "cobblemon:captured": {
@@ -341,18 +309,6 @@
             "cobblemon:variant_3": {
                 "minecraft:variant": {
                     "value": 3
-                }
-            },
-            "cobblemon:shoulder": {
-                "minecraft:type_family": {
-                    "family": [
-                        "mob",
-                        "pokemon",
-                        "npc",
-                        "rock",
-                        "owned",
-                        "parrot_tame"
-                    ]
                 }
             },
             "cobblemon:pasture_conflict": {
@@ -520,15 +476,15 @@
                 ]
             },
             "minecraft:collision_box": {
-                "width": 1,
-                "height": 1
+                "width": 0.8,
+                "height": 1.2
             },
             "minecraft:scale": {
-                "value": 0.5
+                "value": 0.6
             },
             "minecraft:health": {
-                "value": 8,
-                "max": 8
+                "value": 16,
+                "max": 16
             },
             "minecraft:attack": {
                 "damage": 1
@@ -616,18 +572,6 @@
             },
             "minecraft:damage_sensor": {
                 "triggers": [
-                    {
-                        "on_damage": {
-                            "filters": {
-                                "test": "has_component",
-                                "subject": "self",
-                                "value": "minecraft:home"
-                            },
-                            "event": "cobblemon:pasture_safe",
-                            "target": "self"
-                        },
-                        "deals_damage": false
-                    },
                     {
                         "cause": "lightning",
                         "deals_damage": false,
@@ -1056,26 +1000,6 @@
             },
             "cobblemon:spawn_mult_2": {},
             "cobblemon:spawn_mult_3": {},
-            "cobblemon:spawn_mult_4": {},
-            "cobblemon:shoulder_on": {
-                "add": {
-                    "component_groups": [
-                        "cobblemon:shoulder"
-                    ]
-                }
-            },
-            "cobblemon:shoulder_off": {
-                "remove": {
-                    "component_groups": [
-                        "cobblemon:shoulder"
-                    ]
-                },
-                "add": {
-                    "component_groups": [
-                        "cobblemon:owned"
-                    ]
-                }
-            },
             "cobblemon:conflict_on": {
                 "add": {
                     "component_groups": [
@@ -1138,8 +1062,7 @@
                         "cobblemon:herd_follower"
                     ]
                 }
-            },
-            "cobblemon:pasture_safe": {}
+            }
         }
     }
 }

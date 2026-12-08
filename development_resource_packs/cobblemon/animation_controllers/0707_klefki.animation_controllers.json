@@ -4,58 +4,127 @@
         "controller.animation.klefki.pose": {
             "initial_state": "spawn",
             "states": {
-                "battle_idle": {
-                    "transitions": [
-                        {
-                            "standing": "v.pose == 1"
-                        },
-                        {
-                            "walking": "v.pose == 2"
-                        },
-                        {
-                            "sleeping": "v.pose == 3"
-                        }
-                    ],
-                    "blend_transition": 0.5
-                },
                 "standing": {
+                    "animations": [
+                        {
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
                     "transitions": [
                         {
-                            "battle_idle": "v.pose == 0"
+                            "battle_idle": "v.pose == 1"
                         },
                         {
-                            "walking": "v.pose == 2"
+                            "walk": "v.pose == 2"
                         },
                         {
-                            "sleeping": "v.pose == 3"
+                            "shoulderleft": "v.pose == 3"
+                        },
+                        {
+                            "shoulderright": "v.pose == 4"
                         }
                     ],
                     "blend_transition": 0.5
                 },
-                "walking": {
+                "battle_idle": {
+                    "animations": [
+                        {
+                            "battle_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_battle_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
                     "transitions": [
                         {
-                            "battle_idle": "v.pose == 0"
+                            "standing": "v.pose == 0"
                         },
                         {
-                            "standing": "v.pose == 1"
+                            "walk": "v.pose == 2"
                         },
                         {
-                            "sleeping": "v.pose == 3"
+                            "shoulderleft": "v.pose == 3"
+                        },
+                        {
+                            "shoulderright": "v.pose == 4"
                         }
                     ],
                     "blend_transition": 0.5
                 },
-                "sleeping": {
+                "walk": {
+                    "animations": [
+                        {
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_walk": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
                     "transitions": [
                         {
-                            "battle_idle": "v.pose == 0"
+                            "standing": "v.pose == 0"
                         },
                         {
-                            "standing": "v.pose == 1"
+                            "battle_idle": "v.pose == 1"
                         },
                         {
-                            "walking": "v.pose == 2"
+                            "shoulderleft": "v.pose == 3"
+                        },
+                        {
+                            "shoulderright": "v.pose == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "shoulderleft": {
+                    "animations": [
+                        {
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_shoulderleft": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose == 0"
+                        },
+                        {
+                            "battle_idle": "v.pose == 1"
+                        },
+                        {
+                            "walk": "v.pose == 2"
+                        },
+                        {
+                            "shoulderright": "v.pose == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "shoulderright": {
+                    "animations": [
+                        {
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_shoulderright": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose == 0"
+                        },
+                        {
+                            "battle_idle": "v.pose == 1"
+                        },
+                        {
+                            "walk": "v.pose == 2"
+                        },
+                        {
+                            "shoulderleft": "v.pose == 3"
                         }
                     ],
                     "blend_transition": 0.5
@@ -63,16 +132,19 @@
                 "spawn": {
                     "transitions": [
                         {
-                            "battle_idle": "v.pose == 0"
+                            "standing": "v.pose == 0"
                         },
                         {
-                            "standing": "v.pose == 1"
+                            "battle_idle": "v.pose == 1"
                         },
                         {
-                            "walking": "v.pose == 2"
+                            "walk": "v.pose == 2"
                         },
                         {
-                            "sleeping": "v.pose == 3"
+                            "shoulderleft": "v.pose == 3"
+                        },
+                        {
+                            "shoulderright": "v.pose == 4"
                         }
                     ]
                 }

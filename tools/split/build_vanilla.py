@@ -36,6 +36,7 @@ import refs  # noqa: E402
 SOURCE_SCRIPTS = os.path.join(ROOT, "src", "scripts")
 if not os.path.isdir(SOURCE_SCRIPTS):
     SOURCE_SCRIPTS = os.path.join(ROOT, "development_behavior_packs", "cobblemon", "scripts")
+COBBLEMON_ONLY_STEPS = {"copy_animations", "copy_models", "copy_textures", "copy_particles", "create_model_blocks"}
 IMPORT = re.compile(r"""^\s*import\s[^;]*?from\s+["'](\./[^"']+)["']""", re.M)
 
 
@@ -141,6 +142,14 @@ def build_packs(source, out):
         written = set(json.load(file))
     with open(static_path, encoding="utf-8") as file:
         static = set(json.load(file))
+    # a file the Cobblemon run made but the trace did not see it write: these steps make Cobblemon's files alone, from
+    # its own assets whatever PORT_PARTS says, and the trace (size and mtime) misses a copy2 over a file with the same
+    # bytes and mtime, and create_model_blocks skips a block already there
+    with open(os.path.join(source, "trace_full", "files.json"), encoding="utf-8") as file:
+        full_writers = json.load(file)
+    with open(os.path.join(source, "trace_vanilla", "steps.jsonl"), encoding="utf-8") as file:
+        ran = {json.loads(line)["step"] for line in file if line.strip()}
+    unseen = lambda rel: bool(full_writers.get(rel)) and all(s.lstrip("-") in COBBLEMON_ONLY_STEPS and s.lstrip("-") in ran for s in full_writers[rel])
     if not build_scripts(out):
         return False
     scripts_rel = f"{PACKS['behavior']}/scripts/"
@@ -161,7 +170,7 @@ def build_packs(source, out):
                     if relative in written and name not in addon_modules():
                         shutil.copyfile(full, os.path.join(out, relative))
                     continue
-                if relative not in written and (relative not in static or ADDON_STATIC.match(relative)):
+                if relative not in written and not unseen(relative) and (relative not in static or ADDON_STATIC.match(relative)):
                     skipped += 1
                     continue
                 egg = SPAWN_EGG.match(relative)

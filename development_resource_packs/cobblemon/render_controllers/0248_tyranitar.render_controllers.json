@@ -17,17 +17,13 @@
                 "textures": {
                     "Array.skin": [
                         "Texture.v0",
-                        "Texture.v1",
-                        "Texture.v2",
-                        "Texture.v3"
+                        "Texture.v1"
                     ]
                 },
                 "geometries": {
                     "Array.geo": [
                         "Geometry.g_tyranitar",
-                        "Geometry.g_tyranitar",
-                        "Geometry.g_tyranitar_mega",
-                        "Geometry.g_tyranitar_mega"
+                        "Geometry.g_tyranitar"
                     ]
                 }
             },
@@ -496,133 +492,11 @@
                         "Texture.held_448",
                         "Texture.held_449",
                         "Texture.held_450",
-                        "Texture.held_451",
-                        "Texture.held_452",
-                        "Texture.held_453",
-                        "Texture.held_454",
-                        "Texture.held_455",
-                        "Texture.held_456",
-                        "Texture.held_457",
-                        "Texture.held_458",
-                        "Texture.held_459",
-                        "Texture.held_460",
-                        "Texture.held_461",
-                        "Texture.held_462",
-                        "Texture.held_463",
-                        "Texture.held_464",
-                        "Texture.held_465",
-                        "Texture.held_466",
-                        "Texture.held_467",
-                        "Texture.held_468",
-                        "Texture.held_469",
-                        "Texture.held_470",
-                        "Texture.held_471",
-                        "Texture.held_472",
-                        "Texture.held_473",
-                        "Texture.held_474",
-                        "Texture.held_475",
-                        "Texture.held_476",
-                        "Texture.held_477",
-                        "Texture.held_478",
-                        "Texture.held_479",
-                        "Texture.held_480",
-                        "Texture.held_481",
-                        "Texture.held_482",
-                        "Texture.held_483",
-                        "Texture.held_484",
-                        "Texture.held_485",
-                        "Texture.held_486",
-                        "Texture.held_487",
-                        "Texture.held_488",
-                        "Texture.held_489",
-                        "Texture.held_490",
-                        "Texture.held_491",
-                        "Texture.held_492",
-                        "Texture.held_493",
-                        "Texture.held_494",
-                        "Texture.held_495",
-                        "Texture.held_496",
-                        "Texture.held_497",
-                        "Texture.held_498",
-                        "Texture.held_499",
-                        "Texture.held_500",
-                        "Texture.held_501",
-                        "Texture.held_502",
-                        "Texture.held_503",
-                        "Texture.held_504",
-                        "Texture.held_505",
-                        "Texture.held_506",
-                        "Texture.held_507",
-                        "Texture.held_508",
-                        "Texture.held_509",
-                        "Texture.held_510",
-                        "Texture.held_511",
-                        "Texture.held_512",
-                        "Texture.held_513",
-                        "Texture.held_514",
-                        "Texture.held_515",
-                        "Texture.held_516",
-                        "Texture.held_517",
-                        "Texture.held_518",
-                        "Texture.held_519",
-                        "Texture.held_520",
-                        "Texture.held_521",
-                        "Texture.held_522",
-                        "Texture.held_523",
-                        "Texture.held_524",
-                        "Texture.held_525",
-                        "Texture.held_526",
-                        "Texture.held_527",
-                        "Texture.held_528",
-                        "Texture.held_529",
-                        "Texture.held_530",
-                        "Texture.held_531",
-                        "Texture.held_532",
-                        "Texture.held_533",
-                        "Texture.held_534",
-                        "Texture.held_535",
-                        "Texture.held_536",
-                        "Texture.held_537",
-                        "Texture.held_538",
-                        "Texture.held_539",
-                        "Texture.held_540",
-                        "Texture.held_541",
-                        "Texture.held_542",
-                        "Texture.held_543",
-                        "Texture.held_544",
-                        "Texture.held_545",
-                        "Texture.held_546",
-                        "Texture.held_547",
-                        "Texture.held_548",
-                        "Texture.held_549",
-                        "Texture.held_550",
-                        "Texture.held_551",
-                        "Texture.held_552",
-                        "Texture.held_553",
-                        "Texture.held_554",
-                        "Texture.held_555",
-                        "Texture.held_556",
-                        "Texture.held_557",
-                        "Texture.held_558",
-                        "Texture.held_559",
-                        "Texture.held_560",
-                        "Texture.held_561",
-                        "Texture.held_562",
-                        "Texture.held_563",
-                        "Texture.held_564",
-                        "Texture.held_565",
-                        "Texture.held_566",
-                        "Texture.held_567",
-                        "Texture.held_568",
-                        "Texture.held_569",
-                        "Texture.held_570",
-                        "Texture.held_571"
+                        "Texture.held_451"
                     ]
                 },
                 "geometries": {
                     "Array.geo": [
-                        "Geometry.g_tyranitar_held",
-                        "Geometry.g_tyranitar_held",
                         "Geometry.g_tyranitar_held",
                         "Geometry.g_tyranitar_held"
                     ]
@@ -637,13 +511,13 @@
                     "*": false
                 },
                 {
-                    "held_item": "q.property('cobblemon:held_index') > 0 && (q.property('cobblemon:held_index') < 300 || q.property('cobblemon:held_index') >= 317)"
+                    "held_item": "q.property('cobblemon:held_index') > 0 && (q.property('cobblemon:held_index') < 180 || q.property('cobblemon:held_index') >= 197)"
                 },
                 {
-                    "held_item_face": "q.property('cobblemon:held_index') >= 300 && q.property('cobblemon:held_index') < 307"
+                    "held_item_face": "q.property('cobblemon:held_index') >= 180 && q.property('cobblemon:held_index') < 187"
                 },
                 {
-                    "held_item_hat": "q.property('cobblemon:held_index') >= 307 && q.property('cobblemon:held_index') < 317"
+                    "held_item_hat": "q.property('cobblemon:held_index') >= 187 && q.property('cobblemon:held_index') < 197"
                 }
             ]
         },
@@ -661,9 +535,7 @@
                 "geometries": {
                     "Array.geo": [
                         "Geometry.g_tyranitar",
-                        "Geometry.g_tyranitar",
-                        "Geometry.g_tyranitar_mega",
-                        "Geometry.g_tyranitar_mega"
+                        "Geometry.g_tyranitar"
                     ]
                 }
             }

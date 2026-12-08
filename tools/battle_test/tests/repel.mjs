@@ -15,6 +15,7 @@ const tellCore = (repels) => core.request("cobblemonrepel", "rule.spawn_exclusio
 const root = new URL("../../../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf-8");
 const json = (path) => JSON.parse(read(path));
+const EX = !!process.env.COBBLEMON_EX;   // run.mjs --ex: the packs read are build/ex's
 
 // a dimension whose blocks are a map of "x,y,z" -> type; an unlisted spot is air, a spot in `unloaded` throws
 function dimension(id = "minecraft:overworld", blocks = {}, unloaded = new Set()) {
@@ -207,9 +208,14 @@ check("the placement turn is RotationPropertyHelper.fromYaw: facing north 0, eas
     const bpm = json(`${BP}/manifest.json`), rpm = json(`${RP}/manifest.json`), core = json(`${CORE}/manifest.json`);
     check("its own manifests: Cobblemon Repel, its own UUIDs, Cobblemon's version, scripts/main.js, its resource pack",
         bpm.header.name === "Cobblemon Repel" && bpm.header.uuid === "3faa5c82-fa4e-4629-9f21-b195ee03b25b" && rpm.header.uuid === "11d99146-c64e-4ea2-ba0c-87ebe78146a1"
-        && bpm.header.version.join() === core.header.version.join() && bpm.modules.some((m) => m.type === "script" && m.entry === "scripts/main.js")
+        && (EX || bpm.header.version.join() === core.header.version.join()) && bpm.modules.some((m) => m.type === "script" && m.entry === "scripts/main.js")
         && bpm.dependencies.some((d) => d.uuid === rpm.header.uuid) && bpm.header.description.endsWith(bpm.header.version.join(".")));
     const coreLang = read("development_resource_packs/cobblemon/texts/en_US.lang"), terrain = read("development_resource_packs/cobblemon/textures/terrain_texture.json");
-    check("Cobblemon's packs hold none of it", !coreLang.includes("cobblemonrepel") && !terrain.includes("cobblemonrepel")
-        && !existsSync(new URL(`${CORE}/blocks/cobblemonrepel_repel.json`, root)) && !existsSync(new URL(`${CORE}/REPEL_LICENSE.txt`, root)));
+    if (EX)   // EX is Cobblemon with every add-on merged in: its packs hold Repel's, scripts and all
+        check("EX holds all of it", coreLang.includes("tile.cobblemonrepel:repel.name=Repel") && terrain.includes("cobblemonrepel")
+            && existsSync(new URL(`${CORE}/blocks/cobblemonrepel_repel.json`, root)) && existsSync(new URL(`${CORE}/scripts/addons/cobblemonrepel/main.js`, root))
+            && read(`${CORE}/scripts/ex.js`).includes('import "./addons/cobblemonrepel/main.js"'));
+    else
+        check("Cobblemon's packs hold none of it", !coreLang.includes("cobblemonrepel") && !terrain.includes("cobblemonrepel")
+            && !existsSync(new URL(`${CORE}/blocks/cobblemonrepel_repel.json`, root)) && !existsSync(new URL(`${CORE}/REPEL_LICENSE.txt`, root)));
 }

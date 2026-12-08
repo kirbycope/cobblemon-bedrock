@@ -1,70 +1,70 @@
 {
-	"format_version": 2,
-	"header": {
-		"name": "Cobblemon",
-		"description": "Cobblemon Behavior Pack 1.0.638",
-		"uuid": "891b54b5-04fa-e63d-22be-a1ccbc41fc5d",
-		"version": [
-			1,
-			0,
-			638
-		],
-		"min_engine_version": [
-			1,
-			16,
-			0
-		]
-	},
-	"metadata": {
-		"authors": [
-			"Kirbycope"
-		],
-		"generated_with": {
-			"blockbench_entity_wizard": [
-				"1.1.1"
-			]
-		}
-	},
-	"modules": [
-		{
-			"description": "Behavior",
-			"version": [
-				1,
-				0,
-				638
-			],
-			"uuid": "99ae94bf-70a4-6b0f-16f1-589d5273711b",
-			"type": "data"
-		},
-		{
-			"description": "Battles",
-			"type": "script",
-			"language": "javascript",
-			"uuid": "3f9c1b2e-7d4a-4c6e-9a1b-2e5f8c7d6a41",
-			"entry": "scripts/main.js",
-			"version": [
-				1,
-				0,
-				638
-			]
-		}
-	],
-	"dependencies": [
-		{
-			"uuid": "e43f561a-90a4-6b16-f237-a666de2d4174",
-			"version": [
-				1,
-				0,
-				638
-			]
-		},
-		{
-			"module_name": "@minecraft/server",
-			"version": "2.6.0"
-		},
-		{
-			"module_name": "@minecraft/server-ui",
-			"version": "2.0.0"
-		}
-	]
+    "format_version": 2,
+    "header": {
+        "name": "Cobblemon",
+        "description": "Cobblemon for Bedrock 2.0.0",
+        "uuid": "be9be28e-240c-43ba-b1f9-07d309f21f93",
+        "version": [
+            2,
+            0,
+            0
+        ],
+        "min_engine_version": [
+            1,
+            16,
+            0
+        ]
+    },
+    "metadata": {
+        "authors": [
+            "Kirbycope"
+        ],
+        "generated_with": {
+            "blockbench_entity_wizard": [
+                "1.1.1"
+            ]
+        }
+    },
+    "modules": [
+        {
+            "description": "Behavior",
+            "version": [
+                2,
+                0,
+                0
+            ],
+            "uuid": "6684cf4b-a119-4281-a713-75873e66e99f",
+            "type": "data"
+        },
+        {
+            "description": "Battles",
+            "type": "script",
+            "language": "javascript",
+            "uuid": "ed0d0807-02b8-44d0-80bd-0cce913af03d",
+            "entry": "scripts/main.js",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        }
+    ],
+    "dependencies": [
+        {
+            "uuid": "67cb05cc-f10f-4abd-bd1e-ec8c2be4cbca",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "module_name": "@minecraft/server",
+            "version": "2.6.0"
+        },
+        {
+            "module_name": "@minecraft/server-ui",
+            "version": "2.0.0"
+        }
+    ]
 }

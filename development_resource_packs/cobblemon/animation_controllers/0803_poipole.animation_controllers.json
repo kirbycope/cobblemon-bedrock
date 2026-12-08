@@ -7,75 +7,31 @@
                 "standing": {
                     "animations": [
                         {
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
                             "pose_standing": "1 - (v.primary_w ?? 0)"
                         }
                     ],
                     "transitions": [
                         {
-                            "walking": "v.pose == 1"
-                        },
-                        {
-                            "hovering": "v.pose == 2"
-                        },
-                        {
-                            "flying": "v.pose == 3"
+                            "walk": "v.pose == 1"
                         }
                     ],
                     "blend_transition": 0.5
                 },
-                "walking": {
+                "walk": {
                     "animations": [
                         {
-                            "pose_walking": "1 - (v.primary_w ?? 0)"
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_walk": "1 - (v.primary_w ?? 0)"
                         }
                     ],
                     "transitions": [
                         {
                             "standing": "v.pose == 0"
-                        },
-                        {
-                            "hovering": "v.pose == 2"
-                        },
-                        {
-                            "flying": "v.pose == 3"
-                        }
-                    ],
-                    "blend_transition": 0.5
-                },
-                "hovering": {
-                    "animations": [
-                        {
-                            "pose_hovering": "1 - (v.primary_w ?? 0)"
-                        }
-                    ],
-                    "transitions": [
-                        {
-                            "standing": "v.pose == 0"
-                        },
-                        {
-                            "walking": "v.pose == 1"
-                        },
-                        {
-                            "flying": "v.pose == 3"
-                        }
-                    ],
-                    "blend_transition": 0.5
-                },
-                "flying": {
-                    "animations": [
-                        {
-                            "pose_flying": "1 - (v.primary_w ?? 0)"
-                        }
-                    ],
-                    "transitions": [
-                        {
-                            "standing": "v.pose == 0"
-                        },
-                        {
-                            "walking": "v.pose == 1"
-                        },
-                        {
-                            "hovering": "v.pose == 2"
                         }
                     ],
                     "blend_transition": 0.5
@@ -86,13 +42,7 @@
                             "standing": "v.pose == 0"
                         },
                         {
-                            "walking": "v.pose == 1"
-                        },
-                        {
-                            "hovering": "v.pose == 2"
-                        },
-                        {
-                            "flying": "v.pose == 3"
+                            "walk": "v.pose == 1"
                         }
                     ]
                 }

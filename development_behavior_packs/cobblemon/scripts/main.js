@@ -13,32 +13,32 @@ import { ActionFormData, FormCancelationReason, MessageFormData, ModalFormData, 
 import { SPAWN_MULTIPLIERS } from "./spawn_multipliers.js";
 import { registerDecorComponents, tangleInBush, TERRAIN_PLANTS, litEnough } from "./decor_blocks.js";
 import { POT_SHAPED, POT_SHAPELESS, SEASONINGS, SEASONING_FILTERS, APRIJUICES, ITEM_ICONS, BROTH_INDEX, DYE_COLOURS, SNACK_PALETTE } from "./pot.js";
-import { MIXER_RECIPES } from "./pot.js";   // #part cobblecuisine
+
 import { POT_LAYOUT } from "./pot_layout.js";
-import { MIXER_LAYOUT } from "./mixer_layout.js";   // #part cobblecuisine
+
 import { POKEMON, MOVES, METRONOME_POOL, TYPES, BALLS, ABILITY_NAMES, ABILITY_DESC, MOVE_DESC, NATURES, TIME_RANGES } from "./data.js";
 import { SUMMARY_LAYOUT } from "./summary_layout.js";
 import { NPC_SCENES, NPC_BATTLER } from "./npc_dialogue.js";
 import { initStorageNpc, tickStorageNpc, sceneNext, sceneAction, tellStarterSkipped } from "./storage_npc.js";
-import { parsePastureKey } from "./storage_npc.js";   // #part pastureloot
-import { initPastureLoot, tickPastureLoot, rollPastureLootNear } from "./pasture_loot.js";   // #part pastureloot
-// #part mega_showdown
-import { initMega, canMega, megaEvolve, restoreMega } from "./mega.js";
-import { initZMoves, canZMove, zMoveFor, zPower, zStatusEffect, zHealOnEntry, zMoveEffect, isZCrystal, hasZRing } from "./zmoves.js";
-import * as fusion from "./fusion.js";
-import { PEDESTAL_STOCK } from "./zmove_data.js";
-import { initTera, canTera, terastallize, restoreTera, keepTera, typeLocked, clearTeraLook, stabOf, teraPower, teraBlast, teraEffectiveness, teraTypeOf,
-    rollTeraType, teraCode, rechargeTeraOrb, teraShardDrops, isTeraShard, useTeraShard, isTeraPouch, openTeraPouch, teraLook } from "./tera.js";
-import { initDynamax, canDynamax, dynamax, endDynamax, clearDynamaxLook, maxMoveFor, maxMoveEffect, dynamaxEndOfTurn, useDynamaxItem, DYNAMAX_ITEMS,
-    canGigantamax, GMAX_FACTOR, DMAX_LEVEL } from "./dynamax.js";
-// #end
-// #part rctmod
-import { RCT_TRAINER_IDS, RCT_TRAINERS, RCT_INITIAL_CAP, RCT_SERIES_DATA, RCT_TEXT, RCT_LOOT, RCT_DIALOG, RCT_TYPES } from "./rct_trainers.js";
-import { initRctWorld, trainerOf as rctTrainerOf, typeOf as rctTypeOf, rctName, rctLine, speak as rctSpeak, record as rctRecord, addRecord as rctAddRecord,
-    spawnTrainer as rctSpawnTrainer, noteGym as rctNoteGym, noteLeague as rctNoteLeague } from "./rct_world.js";
-// #end
-import { GYM_ROLES, GYM_TRAINER_IDS, GYM_GEMS, GYM_BADGES, GYM_LEAGUE } from "./gyms.js";   // #part radical_gyms
-import * as cobbleDollars from "./cobbledollars.js";   // #part cobbledollars
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 import { MARKS } from "./marks.js";
 import { HABITAT_POOLS } from "./habitats.js";
 import { BERRY_CARE } from "./berry_care.js";
@@ -49,29 +49,29 @@ import { FEATURE_BARS } from "./features.js";
 import { RIDES } from "./rides.js";
 import * as riding from "./riding.js";
 import { DEFENDERS, PREDATORS } from "./defenders.js";
-// #part fightorflight
-import * as fof from "./fight_or_flight.js";
-// #end
-import * as raid from "./raid_dens.js";   // #part cobblemonraiddens
-import * as captureXp from "./capture_xp.js";   // #part capture_xp
-import * as pokerus from "./pokerus.js";   // #part pokerus
-import * as cobbreeding from "./cobbreeding.js";   // #part cobbreeding
-import { startSafePastures } from "./safe_pastures.js";   // #part safepastures
-import * as playerXp from "./player_xp.js";   // #part playerxp
-import * as sizeVar from "./size_variations.js";   // #part cobblemonsizevariation
-import * as catchRate from "./catch_rate_display.js";   // #part catchrate_display
-import * as alphaProject from "./alpha_project.js";   // #part cobblemonalphas
-import * as counter from "./counter.js";   // #part cobbled_counter
-import * as unchained from "./unchained.js";   // #part unchained
-import * as research from "./research_tasks.js";   // #part cobblemonresearchtasks
-import * as pokenav from "./pokenav.js";   // #part cobblenav
-import * as simpletms from "./simpletms.js";   // #part simpletms
-import * as tmcraft from "./tmcraft.js";   // #part tmcraft
-import * as cc from "./cobblecuisine.js";   // #part cobblecuisine
-import * as cl from "./cobbleloots.js";   // #part cobbleloots
-import * as sn from "./spawn_notification.js";   // #part spawn_notification
-import * as mal from "./myths_and_legends.js";   // #part mythsandlegends
-import * as trainerbattle from "./trainerbattle.js";   // #part cobblemontrainerbattle
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -99,7 +99,7 @@ import { DEX_EVO_TREES, DEX_EVO_OF } from "./dex_evolution.js";
 import { HELD_ITEMS, MEDICINE, CANDIES, EV_ITEMS, MINTS, EV_BERRIES, HOLD_BLACKLIST, TOOLTIPS, POKE_FOOD, HYPER_CANDIES, MOCHIS } from "./items.js";
 import { HELD_INDEX, HELD_ICONS } from "./held_display.js";
 import { DISPLAY_INDEX, DISPLAY_BLOCK } from "./display_case.js";
-import { registerFurnitureComponents } from "./furniture.js";   // #part cobblefurnies
+
 import { TRADE_LAYOUT, TRADE_EVOLUTIONS } from "./trade_layout.js";
 import { COSMETICS, COSMETIC_ICONS } from "./cosmetics.js";
 import { registerRequestIcons } from "./request_icons.js";
@@ -109,7 +109,7 @@ installWorld({ prop: (e, k) => prop(e, k), setProp: (e, k, v) => setProp(e, k, v
                natureOf: (e) => natureOf(e), ivsOf: (e) => ivsOf(e), variantOf: (e) => variantOf(e) });
 import { registerItemBehaviours, handBack, regionalFoodInteract } from "./item_behaviours.js";
 import { startApiHost, apiEmit, apiWants, apiRule, apiError, spawnExcluded } from "./api_host.js";
-import { partySelect } from "./item_behaviours.js";   // #part cobblecuisine
+
 import { initBlockLogic, machineSignals, fossilBroken, recallPartyToHealer, healerParticles, REVIVED_LEVEL } from "./block_logic.js";
 import { ruleOn, registerRuleCommands, registerExtraCommands, battleGuard, watchNaturalSpawns, healPcBoxes, PROP_KEYS, PROP_FLAGS, parseExtraProp, parseExtraFlag, extraRecord, extraEntity, pcMatches, canLearn, tmStacks, dexCommand, fillPokecenterChest } from "./rules.js";
 
@@ -145,30 +145,30 @@ function held(f) {
 // whether a Pokemon's types may not change (Conversion, Soak, Protean and the rest fail): never, in Cobblemon itself
 function typesLocked(f) {
     let locked = false;
-    if (typeLocked(f)) locked = true;   // #part mega_showdown
+
     return locked;
 }
 // whether a Pokemon's held item may not be taken, swapped, given or knocked off by a move: never, in Cobblemon itself
 function heldLocked(f) {
     let locked = false;
-    if (isZCrystal(f?.held) || fusion.heldFixed(f)) locked = true;   // #part mega_showdown
+
     return locked;
 }
 // modifySTAB: 1.5 for a move of one of the user's types, 2 with Adaptability; count marks the hit that spends a
 // once-a-move boost, rather than an estimate of the damage
 function stabFor(a, type, count = false) {
     let stab = !type || type === "???" || !a.info.types.includes(type) ? 1 : a.ability === "adaptability" ? 2 : 1.5;
-    stab = stabOf(a, type, count);   // #part mega_showdown
+
     return stab;
 }
 // the lore lines an add-on gives its own items, after Cobblemon's own (TOOLTIPS, the TMs'): what an add-on registered
 // through the cobblemon-api (rule.item_lore), then the ports still in this pack
 function addonLore(typeId) {
     let lore = apiItemLore(typeId);
-    lore ??= simpletms.loreOf(typeId);   // #part simpletms
-    lore ??= tmcraft.loreOf(typeId);   // #part tmcraft
-    lore ??= trainerbattle.loreOf(typeId);   // #part cobblemontrainerbattle
-    lore ??= cl.loreOf(typeId);   // #part cobbleloots
+
+
+
+
     return lore;
 }
 // Unnerve and As One: the other side's Pokemon cannot eat berries
@@ -296,7 +296,7 @@ function statsOf(entity, info, level) {
 // adds (or with a negative amount removes) EVs within the caps; returns how many changed. Pokerus multiplies what one that
 // has ever had it gains (from battle only, by default: Cobblemon's EvSource.isBattle)
 function addEvs(entity, stat, amount, fromBattle = false) {
-    amount = pokerus.evAmount(pokerusIo, entity, amount, fromBattle);   // #part pokerus
+
     const evs = evsOf(entity), total = STAT_KEYS.reduce((t, k) => t + (evs[k] ?? 0), 0);
     const change = amount > 0 ? Math.min(amount, EV_STAT_MAX - evs[stat], EV_TOTAL_MAX - total) : Math.max(amount, -evs[stat]);
     if (!change) return 0;
@@ -380,7 +380,7 @@ function fighter(entity) {
     const status = statusOf(entity) ?? null;
     const f = { entity, info, level, stats, hp, moves, ability: rolled, status, sleep: status === "slp" ? 1 : 0, stages: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, accuracy: 0, evasion: 0 } };
     f.held = prop(entity, "cobblemon:held") ?? null;
-    teraTypeOf(entity, info.types);   // Pokemon.teraType, rolled the first time it is seen (tera.js)   // #part mega_showdown
+
     return f;
 }
 
@@ -424,18 +424,18 @@ const TERRAIN_ABILITIES = { electricsurge: "electric", hadronengine: "electric",
 const TERRAIN_SEEDS = { electric: { def: 1 }, grassy: { def: 1 }, misty: { spd: 1 }, psychic: { spd: 1 } };
 const TERRAIN_PULSE = { electric: "electric", grassy: "grass", misty: "fairy", psychic: "psychic" };
 function terrainOf(battle) { return realBattle(battle)?.terrain?.kind ?? null; }
-// #part mega_showdown
-// Teraform Zero (onAfterTerastallization): Terapagos-Stellar ends the weather and the terrain, as clearWeather and
-// clearTerrain do (fusion.js calls it)
-function teraformZero(battle, f) {
-    const w = battle.weather?.kind, t = terrainOf(battle);
-    if (!w && !t) return;
-    say(battle, `§7${f.info.name}'s Teraform Zero activated!`);
-    if (w) { say(battle, `§b${WEATHER_TEXT[w][1]}`); battle.weather = null; }
-    if (t) { say(battle, `§a${TERRAIN_TEXT[t][1]}`); realBattle(battle).terrain = null; for (const x of [battle.ally, battle.foe]) if (x) mimicry(battle, x); }
-    battleForms(battle);
-}
-// #end
+
+
+
+
+
+
+
+
+
+
+
+
 function onGround(battle, f) { return !!(battle && realBattle(battle).gravity > 0) || !!f.ingrain || (!(f.magnetRise > 0) && !(f.telekinesis > 0) && !f.info.types.includes("flying") && f.ability !== "levitate" && held(f) !== "air_balloon" && !f.hiding); }
 function setTerrain(battle, kind, setter) {
     if (terrainOf(battle) === kind) return false;
@@ -1263,7 +1263,7 @@ function sayNow(battle, own, other) {
 }
 
 function syncHealth(f) {
-    if (f.raid) raid.raidHealth(f);   // a raid boss's loss comes off the shared pool, which every raider's battle shows   // #part cobblemonraiddens
+
     if (f.clone) return;   // a level rule's clone keeps its health in the battle only
     try {
         const health = f.entity.getComponent(EntityComponentTypes.Health);
@@ -1649,9 +1649,9 @@ function abilityMove(attacker, move) {
     const noContact = ab === "longreach" && move.contact;
     if (move.id === "aurawheel" && attacker.form === "hangry-mode") type = "dark";
     // Ivy Cudgel takes the type of the mask Ogerpon wears (its form's), Tera Starstorm Terapagos-Stellar's (fusion.js)
-    if (move.id === "ivycudgel") type = fusion.ivyCudgelType(attacker);   // #part mega_showdown
+
     let star = null;
-    star = fusion.starstorm(attacker, move);   // #part mega_showdown
+
     if (star) type = star.type;
     if (!type && !noContact) return move;
     return new Proxy(move, {
@@ -1743,8 +1743,8 @@ function useMove(battle, attacker, defender, move, called = false) {
         else if (!attacker.locked) attacker.locked = { id: move.id, left: 1 + Math.floor(Math.random() * 2) };
         else if (--attacker.locked.left <= 0) { attacker.locked = null; confuse(battle, attacker, true, true); }
     }
-    if (worked && move.isMax && move.category !== "Status") maxMoveEffect(battle, attacker, defender, move);   // #part mega_showdown
-    if (worked && move.isZ) zMoveEffect(battle, attacker, defender, move);   // #part mega_showdown
+
+
     if (!worked || battle.pvp || battle.swap) return;
     if (move.selfSwitch && attacker.hp > 0 && defender.hp > 0) battle.swap = { side: attacker === battle.ally ? "ally" : "foe", pass: move.selfSwitch === "copyvolatile" };
     else if (move.forceSwitch && move.category !== "Status" && attacker.hp > 0 && defender.hp > 0 && !defender.dmax && ability(defender, attacker) !== "suctioncups") battle.swap = { side: defender === battle.ally ? "ally" : "foe", drag: true };
@@ -1856,10 +1856,10 @@ function runMove(battle, attacker, defender, move, called = false) {
     const second = !!move.id && (attacker.charging === move.id || attacker.locked?.id === move.id || attacker.rolling?.id === move.id || (move.id === "bide" && !!attacker.bide));
     if (!called && !canAct(battle, attacker, move)) { attacker.charging = null; attacker.hiding = null; attacker.locked = null; attacker.rolling = null; attacker.bide = null; return; }
     if (battle.curFx) battle.curFx.used = true;
-    // #part mega_showdown
-    // runZPower: a Z status move's Z effect comes once the Pokemon can act, before the move itself (zmoves.js)
-    if (move.zStatus && !move.zDone) { move.zDone = true; zStatusEffect(battle, attacker, move); }
-    // #end
+
+
+
+
     const firstAction = !attacker.acted;
     attacker.acted = true;
     if (moveFails(battle, attacker, defender, move, firstAction)) return;
@@ -1904,7 +1904,7 @@ function runMove(battle, attacker, defender, move, called = false) {
     }
     if (move.id === "weatherball" && WEATHER_BALL[weatherOf(battle)]) move = { ...move, type: WEATHER_BALL[weatherOf(battle)] };
     if (move.id === "terrainpulse" && terrainOf(battle) && onGround(battle, attacker)) move = { ...move, type: TERRAIN_PULSE[terrainOf(battle)] };
-    move = teraBlast(attacker, move);   // Tera Blast takes a Terastallized user's Tera Type (tera.js)   // #part mega_showdown
+
     // Sleep Talk and Snore work only while the user sleeps; Sleep Talk uses another of its moves at random, without PP
     if (move.sleepUsable && attacker.status !== "slp") { say(battle, `§e${name} used ${move.name}!§r §7But it failed.`); return; }
     if (move.id === "sleeptalk") {
@@ -2082,7 +2082,7 @@ function runMove(battle, attacker, defender, move, called = false) {
         return;
     }
     let power0 = movePower(battle, attacker, defender, move);
-    power0 = teraPower(attacker, move, power0);   // a Terastallized user's 60 power floor (tera.js)   // #part mega_showdown
+
     if (move.id === "present" && !power0) {
         say(battle, `§e${name} used Present!`);
         if (defender.hp >= defender.stats.hp) { say(battle, `§7${defender.info.name} can't receive the gift!`); return; }
@@ -2099,9 +2099,9 @@ function runMove(battle, attacker, defender, move, called = false) {
         if (move.id === "freezedry" && types.includes("water")) eff = effectiveness("ice", types.filter((t) => t !== "water")) * 2;
         if (move.id === "flyingpress") eff *= effectiveness("flying", types);
         if (eff === 0 && (atkAb === "scrappy" || atkAb === "mindseye") && (move.type === "normal" || move.type === "fighting")) eff = effectiveness(move.type, types.filter((t) => t !== "ghost"));
-        eff = teraEffectiveness(move, defender, eff);   // Stellar Tera Blast at a Terastallized Pokemon   // #part mega_showdown
-        defender.gleam = null;   // #part mega_showdown
-        eff = fusion.teraShell(battle, defender, move, defAb, eff);   // Terapagos's Tera Shell at full HP (fusion.js)   // #part mega_showdown
+
+
+
         const stab = stabFor(attacker, move.type, true);   // once a move, a Stellar type's boost spent by it (tera.js)
         if (eff === 0) { say(battle, `§e${name} used ${move.name}!§r §7It doesn't affect ${defender.info.name}...`); crash(battle, attacker, move); return; }
         if (defAb === "wonderguard" && eff <= 1) { say(battle, `§e${name} used ${move.name}!§r §7${defender.info.name}'s Wonder Guard protects it!`); return; }
@@ -2232,7 +2232,7 @@ function runMove(battle, attacker, defender, move, called = false) {
             const item = held(attacker);
             if (TYPE_ITEMS[item] === move.type) dmg = Math.floor(dmg * 1.2);
             if (item === "life_orb") dmg = Math.floor(dmg * 1.3);
-            if (item && fusion.maskBoost(attacker)) dmg = Math.floor(dmg * 4915 / 4096);   // Ogerpon's own mask (fusion.js)   // #part mega_showdown
+
             if (item === "expert_belt" && eff > 1) dmg = Math.floor(dmg * 1.2);
             if ((item === "muscle_band" && physical) || (item === "wise_glasses" && !physical)) dmg = Math.floor(dmg * 1.1);
             if (battle.spread) dmg = Math.floor(dmg * 0.75);   // a move hitting more than one Pokemon (Showdown's spread modifier)
@@ -2240,7 +2240,7 @@ function runMove(battle, attacker, defender, move, called = false) {
             dmg = Math.max(1, dmg);
             if ((defAb === "disguise" && !defender.busted && !defender.transformed) || (defAb === "iceface" && physical && defender.form !== "noice_face" && !defender.transformed)) {
                 say(battle, h === 0 ? `§e${name} used ${move.name}!§r §7${defAb === "disguise" ? "Its disguise served it as a decoy!" : `${defender.info.name}'s Ice Face took the hit!`}` : "§7The hit was blocked!");
-                fusion.shellGleam(battle, defender);   // #part mega_showdown
+
                 if (defAb === "disguise") { defender.busted = true; hurt(battle, defender, defender.stats.hp / 8, `${defender.info.name}'s disguise was busted!`); }
                 else changeForm(battle, defender, "noice_face");
                 landed++;
@@ -2250,7 +2250,7 @@ function runMove(battle, attacker, defender, move, called = false) {
                 const took = Math.min(dmg, defender.sub);
                 defender.sub -= took; shielded = true;
                 say(battle, h === 0 ? `§e${name} used ${move.name}!§r §7The substitute took damage for ${defender.info.name}!` : `§7Hit ${h + 1}! The substitute took damage!`);
-                fusion.shellGleam(battle, defender);   // #part mega_showdown
+
                 if (defender.sub <= 0) { defender.sub = 0; say(battle, `§7${defender.info.name}'s substitute faded!`); }
                 landed++;
                 if (defender.sub <= 0) break;
@@ -2275,7 +2275,7 @@ function runMove(battle, attacker, defender, move, called = false) {
             }
             if (h === 0) { if (eff > 1) note += " It's super effective!"; else if (eff < 1) note += " It's not very effective..."; }
             say(battle, h === 0 ? `§e${name} used ${move.name}!§r ${dmg} damage.${note}` : `§7Hit ${h + 1}! ${dmg} damage.${note}`);
-            fusion.shellGleam(battle, defender);   // #part mega_showdown
+
             syncHealth(defender);
             total += dealt; landed++;
         }
@@ -2560,10 +2560,10 @@ const RESIST_BERRIES = { occa_berry: "fire", passho_berry: "water", wacan_berry:
 
 function freeze(entity, on) {
     if (!on) {
-        // #part mega_showdown
-        clearDynamaxLook(entity);
-        clearTeraLook(entity);
-        // #end
+
+
+
+
         const base = prop(entity, BATTLE_FORM);
         if (base !== undefined) {
             setProp(entity, BATTLE_FORM, undefined);
@@ -2664,11 +2664,11 @@ function battleFailed(battle, e) { console.warn(`[cobblemon] battle error: ${e}
 ${e?.stack ?? ""}`); endBattle(battle); }
 function endBattle(battle, text) {
     if (battle.side === 1) battle = battle.mirror;   // a battle between players, ended from the second player's side
-    raid.raidBattleEnded(battle);   // a raider out of the battle loses a life (raid_dens.js)   // #part cobblemonraiddens
+
     if (apiWants("battle.ended")) apiEmit("battle.ended", apiBattleResult(battle));   // before the experience, which empties the list of foes knocked out
-    payCobbleDollars(battle);   // before the experience, which empties the list of foes knocked out   // #part cobbledollars
-    payPlayerXp(battle);   // the same   // #part playerxp
-    pokerusAfterBattle(battle);   // Pokerus: the infection, its spread and the day's tick after a wild battle won or lost (pokerus.js)   // #part pokerus
+
+
+
     payBattleExperience(battle);   // PokemonBattle.end: the experience and EVs for the foes knocked out, now that it is over
     battles.delete(battle.player.id);
     battleRules.endSpectating(battle);
@@ -2680,7 +2680,7 @@ function endBattle(battle, text) {
     }
     const sides = battle.pvp ? (battle.doubles ? allActives(battle) : [battle.ally, battle.foe]) : battle.doubles ? battle.slots.a.filter(Boolean) : [battle.ally];
     for (const f of allActives(battle)) if (f) untransform(f);   // its own moves' PP is what is kept, not the copy's
-    for (const f of allActives(battle)) if (f) endDynamax(battle, f, true);   // its HP as it was before Dynamaxing   // #part mega_showdown
+
     burmyCloaks(battle);
     for (const f of sides) if (f?.entity && !f.clone) { keepStatus(f.entity, f.hp > 0 ? f.status : null); if (!(battle.adjustLevel > 0)) keepPp(f.entity, f.moves); }
     for (const [id, k] of Object.entries(battle.kept ?? {})) {
@@ -2701,7 +2701,7 @@ function endBattle(battle, text) {
     if (battle.gym) gymEnded(battle);
     const foe = battle.foe?.entity;
     let healFoe = !battle.trainer && foe?.isValid && POKEMON[foe.typeId] && !prop(foe, OWNER);
-    if (healFoe && raid.isRaidBoss(foe)) healFoe = false;   // #part cobblemonraiddens
+
     if (healFoe) { healFully(foe); setProp(foe, STATUS, undefined); }
     if (text) say(battle, text);
 }
@@ -2718,9 +2718,9 @@ function paradoxStat(battle, f) {
 const NO_TRACE = new Set([...NO_SWAP, "flowergift", "forecast", "zenmode", "neutralizinggas"]);
 function enter(battle, f, other) {
     f.enteredTurn = battle.turn;
-    restoreMega(battle, f);   // one that Mega Evolved earlier in the battle comes back Mega (mega.js)   // #part mega_showdown
-    restoreTera(battle, f);   // and one that Terastallized, Terastallized (tera.js)   // #part mega_showdown
-    fusion.restoreUltra(battle, f);   // and one that Ultra Burst, Ultra (fusion.js)   // #part mega_showdown
+
+
+
     alphaBoost(battle, f);
     if (f.entity && prop(f.entity, OWNER) !== undefined) (realBattle(battle).faced ??= new Set()).add(memberKey(f.entity));
     f.magicRoom = realBattle(battle).magicroom > 0;
@@ -2731,7 +2731,7 @@ function enter(battle, f, other) {
         if (wish === "lunardance") for (const m of f.moves) m.left = m.pp;
         say(battle, `§a${f.info.name} became cloaked in ${wish === "lunardance" ? "mystical moonlight" : "a healing wish"}!`);
     }
-    zHealOnEntry(battle, f);   // a Z-Move's healreplacement (zmoves.js)   // #part mega_showdown
+
     entryHazards(battle, f);
     // Neutralizing Gas: while its holder is out, the other side's ability does nothing; it comes back once it has gone
     if (other.gassed !== undefined && f.ability !== "neutralizinggas") { other.ability = other.gassed; delete other.gassed; }
@@ -2761,7 +2761,7 @@ function changeForm(battle, f, form, text) {
     f.form = form;
     f.info = { ...species, ...(species.variants?.[n] ?? {}), name: f.info.name };   // it is still the same Pokemon by name
     f.stats = { ...statsOf(e, f.info, f.level), hp: f.stats.hp };
-    keepTera(f);   // a Terastallized Pokemon keeps its Tera Type through a form change   // #part mega_showdown
+
     if (text) say(battle, `§7${text}`);
     return true;
 }
@@ -2791,7 +2791,7 @@ function transform(battle, f, target, text) {
     f.stages = { ...target.stages };
     f.moves = target.moves.filter((m) => m.id).map((m) => ({ ...m, pp: 5, left: 5 }));
     f.ability = target.ability; f.transformed = true;
-    keepTera(f);   // #part mega_showdown
+
     say(battle, `§7${text ?? `${f.info.name} transformed into ${target.info.name}!`}`);
     return true;
 }
@@ -2829,8 +2829,8 @@ function burmyCloaks(battle) {
 }
 // what an ability does as its holder comes in (Showdown's onStart and onSwitchIn)
 function entryAbility(battle, f, other) {
-    if (fusion.teraShift(battle, f)) return;   // Terapagos turns Terastal before anything (onSwitchInPriority 2, fusion.js)   // #part mega_showdown
-    fusion.embody(battle, f);   // and a Terastallized Ogerpon's Embody Aspect raises its stat   // #part mega_showdown
+
+
     const name = f.info.name, says = (t) => say(battle, `§7${t}`);
     if (f.ability === "trace" && other.ability && !NO_TRACE.has(other.ability)) {
         f.baseAbility ??= "trace"; f.ability = other.ability;
@@ -3097,11 +3097,11 @@ function syncTms(player) {
 }
 system.runInterval(() => {
     for (const player of world.getPlayers()) {
-        // #part cobblemontrainerbattle
-        // a party swapped for Trainer Battle's rental or flat-level clones is not the player's own: those never sit in a
-        // Java player's party, so they unlock nothing
-        if (trainerbattle.swappedFor(player)) continue;
-        // #end
+
+
+
+
+
         syncTms(player);
     }
 }, 200);
@@ -3127,28 +3127,28 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
     if (prop(target, OWNER) !== player.id) return;
     system.run(() => { if (target.isValid) teachTm(player, target, itemStack.typeId); });
 });
-// #part cobblemonsizevariation
-// Size Variations' essences (SizeItemInteractions.handleEntityInteract): one used on your own Pokemon sets its size or
-// moves it a tenth, with the size told over the hotbar and the mod's sound, and is spent unless you are in creative;
-// one already at the end it pushes toward is kept, with a message. On anyone else's Pokemon it does nothing
-world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
-    const { player, target, itemStack } = event;
-    if (!sizeVar.ESSENCES.includes(itemStack?.typeId) || !POKEMON[target?.typeId] || player.isSneaking || prop(target, OWNER) !== player.id) return;
-    event.cancel = true;
-    const typeId = itemStack.typeId;
-    system.run(() => useEssence(player, target, typeId));
-});
-function useEssence(player, target, typeId) {
-    if (!target.isValid || !player.isValid) return;
-    const used = sizeVar.essenceUse(typeId, scaleOf(target), POKEMON[target.typeId]?.name ?? "It");
-    if (!used) return;
-    try { player.onScreenDisplay.setActionBar(used.message); } catch (e) { }
-    if (used.size === undefined) return;
-    setProp(target, SCALE, used.size); showScale(target);
-    consumeHand(player);
-    try { target.dimension.playSound("cobblemonsizevariation.size_changed", target.location, { volume: 2, pitch: 1 }); } catch (e) { }
-}
-// #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // The TM Machine (TMMachineScreen, TMMachineBlockEntity), laid out by the resource pack (TM_LAYOUT in port.py). The
 // type slots lead to that type's TMs (the learned ones first, the rest greyed and not chosen), under a search; a TM
@@ -3642,13 +3642,13 @@ function seasonResult(recipe, ids) {
     // BaitSeasoningProcessor: a Poke Bait carries the bait effects of its seasonings
     if (recipe.proc.includes("spawn_bait")) { const bait = ids.filter((id) => BAITS[id]?.length); if (bait.length) meta.bait = bait; }
     // CobbleCuisine's MealSeasoningProcessor: the meal powers and potency the seasonings give (cobblecuisine.js)
-    if (recipe.proc.includes("cobblecuisine:meal_effects")) { const m = cc.seasonedMeal(ids, SEASONINGS); if (cc.mealLore(m).length) meta.meal = m; }   // #part cobblecuisine
+
     return Object.keys(meta).length ? meta : undefined;
 }
 function consumesSeasoning(recipe, id) {
     const s = SEASONINGS[id];
-    if (recipe.proc.includes("cobblecuisine:meal_effects") && cc.consumesSeasoning(id, s)) return true;   // #part cobblecuisine
-    if (recipe.proc.includes("cobblecuisine:shake_effects") && cc.seasoningStat(id)) return true;   // #part cobblecuisine
+
+
     if (!s) return false;
     return recipe.proc.some((p) => (p === "ride_boosts" || p === "flavour" ? Object.keys(s.flavours ?? {}).length : p === "mob_effects" ? !!s.mobEffects : p === "food" ? !!s.food
         : p === "spawn_bait" ? !!s.baitEffects?.length || !!BAITS[id]?.length : p === "ingredient" || p === "food_colour"));
@@ -3677,8 +3677,8 @@ function slotStack(s) {
         if (meta.food) lore.push("§7Nutrition:", `§a+${meta.food[0]} Hunger, +${meta.food[1]} Saturation`);
         if (meta.ing?.length) lore.push(`§8Seasonings: ${meta.ing.map((id) => itemName(id)).join(", ")}`);
         if (meta.bait?.length) lore.push(`§8Bait: ${meta.bait.map((id) => itemName(id)).join(", ")}`);
-        if (meta.meal) lore.push(...cc.mealLore(meta.meal));   // #part cobblecuisine
-        if (meta.shake) lore.push(...cc.shakeExtrasLore(meta.shake.extras, meta.shake.flavour));   // #part cobblecuisine
+
+
         if (meta.ing?.includes("minecraft:sweet_berries") && s[0] === "cobblemon:ponigiri") stack.nameTag = "§rJelly Donut";
         if (lore.length) stack.setLore(lore);
     }
@@ -3711,12 +3711,12 @@ function stackSlot(item) {
         const bait = line.match(/^Bait: (.+)$/);
         if (bait) meta.bait = bait[1].split(", ").map((name) => Object.keys(BAITS).find((id) => itemName(id) === name)).filter(Boolean);
     }
-    // #part cobblecuisine
-    const meal = cc.mealFromLore(lore);
-    if (meal) meta.meal = meal;
-    const shake = cc.shakeFromLore(lore);
-    if (Object.keys(shake.extras).length || shake.flavour) meta.shake = { ...(Object.keys(shake.extras).length ? { extras: shake.extras } : {}), ...(shake.flavour ? { flavour: shake.flavour } : {}) };
-    // #end
+
+
+
+
+
+
     if (Object.keys(meta).length) out.push(meta);
     return out;
 }
@@ -4060,241 +4060,241 @@ system.runInterval(() => {
         if (changed) { savePot(block, data); showPotContents(block, data); }
     }
 }, 8);
-// #part cobblecuisine
-// CobbleCuisine's Mixer (MixerBlock, MixerBlockEntity, MixerMenu): six crafting slots (2 by 3, shapeless), three
-// seasoning slots and the result. Its run button starts and stops it; running, with redstone power (mixerRequiresRedstone)
-// and a recipe in the slots whose result fits, it mixes one a tick to 100, then the result goes in (three berries of
-// one colour blend the shake of their ranks, ShakeBlendMath), each crafting slot gives up one (a bucket or bottle left
-// goes to a container beside it, down first, else it drops on top) and each seasoning a processor reads is used up.
-// Kept as a world property per Mixer: { s: [6 crafting, 3 seasoning, result], r: running }. Hoppers fill it from above
-// (a seasoning to the seasoning slots) and the sides, and take the result from below. Broken, it drops what it held.
-const MIXER_COLOURS = ["red", "blue", "green", "yellow", "pink", "white", "black"];
-const mixerColour = (typeId) => (typeId?.startsWith("cobblecuisine:mixer_") && MIXER_COLOURS.includes(typeId.slice(20)) ? typeId.slice(20) : null);
-const MIXER_SITES = "cobblemon:mixer_sites", MIXER_TIME = 100, MIXER_RESULT = 9;
-const mixerKey = (block) => `cobblemon:mixer|${block.dimension.id}|${block.location.x},${block.location.y},${block.location.z}`;
-const mixerProgress = new Map(), mixerOpen = new Map();
-function mixerData(block) {
-    try { return JSON.parse(world.getDynamicProperty(mixerKey(block)) ?? "null") ?? { s: Array(10).fill(null), r: false }; } catch (e) { return { s: Array(10).fill(null), r: false }; }
-}
-function mixerSite(block, on) {
-    const sites = new Set(JSON.parse(world.getDynamicProperty(MIXER_SITES) ?? "[]")), key = mixerKey(block);
-    if (on === sites.has(key)) return;
-    if (on) sites.add(key); else sites.delete(key);
-    world.setDynamicProperty(MIXER_SITES, JSON.stringify([...sites]));
-}
-function saveMixer(block, data) { world.setDynamicProperty(mixerKey(block), data ? JSON.stringify(data) : undefined); }
-// MixerShapelessRecipe.matches: each stack takes the first ingredient left that accepts it, and none may be left over
-function mixerRecipe(ids) {
-    const items = ids.filter(Boolean);
-    return MIXER_RECIPES.find((r) => {
-        const left = [...r.ing];
-        for (const id of items) { const i = left.findIndex((ing) => ing.includes(id)); if (i < 0) return false; left.splice(i, 1); }
-        return !left.length;
-    }) ?? null;
-}
-// the stack the recipe makes from these slots: its result (or the blended shake) with what its seasonings give it
-function mixerResult(recipe, grid, seasoningIds) {
-    const shake = cc.feedKind(recipe.out) === "shake" ? cc.blendShake(grid) : null, out = shake ?? recipe.out;
-    const filter = SEASONING_FILTERS[recipe.tag] ?? [], seasoned = seasoningIds.filter((id) => id && filter.includes(id));
-    let meta = recipe.proc.includes("ride_boosts") && aprijuiceColour(out) ? { boosts: aprijuiceBoosts(aprijuiceColour(out), seasoned) } : seasonResult(recipe, seasoned) ?? {};
-    const sh = cc.shakeSeasoned(recipe.proc, seasoned, SEASONINGS);
-    if (sh) meta = { ...meta, shake: sh };
-    return Object.keys(meta).length ? [out, recipe.n, meta] : [out, recipe.n];
-}
-function mixerPowered(block) {
-    if (!cc.SETTINGS.globalSettings.mixerRequiresRedstone) return true;
-    for (const side of ["above", "below", "north", "south", "east", "west"]) {
-        try { if ((block[side]()?.getRedstonePower() ?? 0) > 0) return true; } catch (e) { }
-    }
-    try { return (block.getRedstonePower() ?? 0) > 0; } catch (e) { return false; }
-}
-function mixerState(block, cooking, hasResult) {
-    try {
-        let p = block.permutation;
-        if (p.getState("cobblemon:cooking") !== cooking) p = p.withState("cobblemon:cooking", cooking);
-        if (p.getState("cobblemon:has_result") !== hasResult) p = p.withState("cobblemon:has_result", hasResult);
-        if (p !== block.permutation) block.setPermutation(p);
-    } catch (e) { }
-}
-// a remainder into a container beside the Mixer (REMAINDER_OUTPUT_ORDER), else dropped on top
-function mixerLeftover(block, id, count) {
-    let left = new ItemStack(id, count);
-    for (const side of ["below", "north", "south", "east", "west", "above"]) {
-        try { const c = block[side]()?.getComponent("minecraft:inventory")?.container; if (c) left = c.addItem(left); } catch (e) { }
-        if (!left) return;
-    }
-    try { const e = block.dimension.spawnItem(left, { x: block.location.x + 0.5, y: block.location.y + 1.1, z: block.location.z + 0.5 }); e.clearVelocity(); e.applyImpulse({ x: 0, y: 0.1, z: 0 }); } catch (e) { }
-}
-function mixerTick(block) {
-    const key = mixerKey(block), data = mixerData(block);
-    let progress = mixerProgress.get(key) ?? 0, cooking = false;
-    const recipe = data.r && mixerPowered(block) ? mixerRecipe(data.s.slice(0, 6).map((s) => s?.[0])) : null;
-    if (recipe) {
-        const made = mixerResult(recipe, data.s.slice(0, 6).map((s) => s?.[0]), data.s.slice(6, 9).map((s) => s?.[0]));
-        const out = data.s[MIXER_RESULT];
-        if (!out || (sameSlot(out, made) && out[1] + made[1] <= maxStack(made[0]))) {
-            cooking = true;
-            progress += 2;
-            if (progress % 20 === 0) playAt(block, "block.brewing_stand.brew");
-            if (progress >= MIXER_TIME) {
-                progress = 0;
-                data.s[MIXER_RESULT] = [made[0], (out?.[1] ?? 0) + made[1], ...made.slice(2)];
-                const remainders = {};
-                for (let n = 0; n < 6; n++) {
-                    const s = data.s[n];
-                    if (!s) continue;
-                    if (REMAINDERS[s[0]]) remainders[REMAINDERS[s[0]]] = (remainders[REMAINDERS[s[0]]] ?? 0) + 1;
-                    data.s[n] = s[1] > 1 ? [s[0], s[1] - 1, ...s.slice(2)] : null;
-                }
-                const filter = SEASONING_FILTERS[recipe.tag] ?? [];
-                for (let n = 6; n < 9; n++) {
-                    const s = data.s[n];
-                    if (!s || !filter.includes(s[0]) || !consumesSeasoning(recipe, s[0])) continue;
-                    if (REMAINDERS[s[0]]) remainders[REMAINDERS[s[0]]] = (remainders[REMAINDERS[s[0]]] ?? 0) + 1;
-                    data.s[n] = s[1] > 1 ? [s[0], s[1] - 1, ...s.slice(2)] : null;
-                }
-                for (const [id, count] of Object.entries(remainders)) mixerLeftover(block, id, count);
-                saveMixer(block, data);
-                playAt(block, "block.brewing_stand.brew");
-            }
-        }
-    }
-    if (!cooking) progress = 0;
-    mixerProgress.set(key, progress);
-    mixerState(block, cooking, !!data.s[MIXER_RESULT]);
-    if (cooking && Math.random() < 0.33) try { block.dimension.spawnParticle("minecraft:bubble_column_up_particle", { x: block.location.x + 0.5, y: block.location.y + 0.8, z: block.location.z + 0.5 }); } catch (e) { }
-    return data;
-}
-// the hoppers: one item each eight ticks, from above (a seasoning to the seasoning slots, else crafting) and the sides
-// (crafting), the result into a hopper below (MixerBlockEntity.canInsert, canExtract)
-function mixerHoppers(block) {
-    let data = null, changed = false;
-    for (const [side, facing, seasoningSlots] of HOPPER_INTO) {
-        let from; try { from = block[side](); } catch (e) { continue; }
-        const container = hopperAt(from);
-        if (!container) continue;
-        try { if (from.permutation.getState("facing_direction") !== facing) continue; } catch (e) { continue; }
-        data ??= mixerData(block);
-        for (let i = 0; i < container.size; i++) {
-            const item = stackSlot(container.getItem(i));
-            if (!item) continue;
-            const slots = seasoningSlots && SEASONINGS[item[0]] ? [6, 7, 8] : [0, 1, 2, 3, 4, 5];
-            const n = slots.find((k) => potFits(data.s[k], item));
-            if (n === undefined) continue;
-            data.s[n] = [item[0], (data.s[n]?.[1] ?? 0) + 1, ...item.slice(2)];
-            container.setItem(i, item[1] > 1 ? slotStack([item[0], item[1] - 1, ...item.slice(2)]) : undefined);
-            changed = true;
-            break;
-        }
-    }
-    const below = hopperAt(block.below());
-    if (below) {
-        data ??= mixerData(block);
-        const out = data.s[MIXER_RESULT];
-        if (out && !below.addItem(slotStack([out[0], 1, ...out.slice(2)]))) { data.s[MIXER_RESULT] = out[1] > 1 ? [out[0], out[1] - 1, ...out.slice(2)] : null; changed = true; }
-    }
-    if (changed) saveMixer(block, data);
-}
-let mixerTicks = 0;
-system.runInterval(() => {
-    mixerTicks += 2;
-    for (const key of JSON.parse(world.getDynamicProperty(MIXER_SITES) ?? "[]")) {
-        const [, dimId, pos] = key.split("|"), [x, y, z] = pos.split(",").map(Number);
-        let block;
-        try { block = world.getDimension(dimId).getBlock({ x, y, z }); } catch (e) { continue; }
-        if (!block) continue;   // not loaded
-        if (!mixerColour(block.typeId)) {
-            // gone some way other than a player breaking it (an explosion): what it held drops there
-            const data = (() => { try { return JSON.parse(world.getDynamicProperty(key) ?? "null"); } catch (e) { return null; } })();
-            for (const s of data?.s ?? []) if (s) try { block.dimension.spawnItem(slotStack(s), { x: x + 0.5, y: y + 0.5, z: z + 0.5 }); } catch (e) { }
-            world.setDynamicProperty(key, undefined);
-            const sites = new Set(JSON.parse(world.getDynamicProperty(MIXER_SITES) ?? "[]")); sites.delete(key);
-            world.setDynamicProperty(MIXER_SITES, JSON.stringify([...sites]));
-            continue;
-        }
-        if (mixerTicks % 8 === 0) mixerHoppers(block);
-        mixerTick(block);
-    }
-}, 2);
-world.afterEvents.playerPlaceBlock.subscribe(({ block }) => { if (mixerColour(block?.typeId)) { saveMixer(block, null); mixerSite(block, true); } });
-world.afterEvents.playerBreakBlock.subscribe(({ block, brokenBlockPermutation }) => {
-    if (!mixerColour(brokenBlockPermutation?.type?.id)) return;
-    const data = mixerData(block), at = { x: block.location.x + 0.5, y: block.location.y + 0.5, z: block.location.z + 0.5 };
-    for (const s of data.s) if (s) try { block.dimension.spawnItem(slotStack(s), at); } catch (e) { }
-    saveMixer(block, null); mixerSite(block, false);
-});
-world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
-    const { block, player, isFirstEvent } = event;
-    if (!mixerColour(block?.typeId) || player.isSneaking) return;
-    event.cancel = true;
-    if (!isFirstEvent) return;
-    system.run(() => { if (block.isValid) { mixerSite(block, true); openMixer(block, player); } });
-});
-// MixerScreen as the form cbm:mixer (port.py's create_mixer_ui): its slots in MixerMenu's order (the result, the
-// six crafting slots, the three seasoning slots), then the inventory, the run button and the result's preview. As
-// with the campfire pot, an inventory slot clicked is picked up, a Mixer slot then takes one of it (a seasoning slot
-// only a seasoning), the picked slot clicked again moves its stack in (quickMoveStack), a Mixer slot clicked with
-// nothing picked goes back to the inventory, and the screen is shown again after every click
-const MIXER_UI_SLOTS = [MIXER_RESULT, 0, 1, 2, 3, 4, 5, 6, 7, 8];
-function openMixer(block, player) {
-    const colour = mixerColour(block.typeId);
-    if (!colour) return;
-    const st = mixerOpen.get(player.id) ?? { picked: null };
-    st.block = block; mixerOpen.set(player.id, st);
-    const data = mixerData(block), inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
-    const progress = mixerProgress.get(mixerKey(block)) ?? 0;
-    const recipe = mixerRecipe(data.s.slice(0, 6).map((s) => s?.[0]));
-    const preview = recipe && !data.s[MIXER_RESULT] ? mixerResult(recipe, data.s.slice(0, 6).map((s) => s?.[0]), data.s.slice(6, 9).map((s) => s?.[0])) : null;
-    const v = { jar: progress > 0 ? `${colour.slice(0, 3)}_mf${String(Math.min(12, Math.floor((progress * 48) / MIXER_TIME / 4))).padStart(2, "0")}` : "nonenone",   // the jar's fill texture, by name
-                sel: st.picked === null ? "s--" : `s${String(st.picked).padStart(2, "0")}`, col: colour.slice(0, 3), title: "Mixer" };   // the screen's textures go by the colour's first three letters
-    const form = new ActionFormData().title("cbm:mixer").body(MIXER_LAYOUT.map(([key, width]) => (width ? padBytes(v[key] ?? "", width) : v[key] ?? "")).join(""));
-    const slotText = (id, count, shown) => !id ? "" : padBytes(count > 1 ? `§r${count}` : "", 5) + (shown ?? itemName(id)).replace(/§./g, "");
-    for (const n of MIXER_UI_SLOTS) { const s = data.s[n]; form.button(slotText(s?.[0], s?.[1] ?? 0, s ? slotStack(s).nameTag : undefined), potIcon(s?.[0])); }
-    for (const slot of POT_INV) { const it = inv?.getItem(slot); form.button(slotText(it?.typeId, it?.amount ?? 0, it?.nameTag), potIcon(it?.typeId)); }
-    const powered = mixerPowered(block);
-    form.button(data.r ? (powered ? "Stop" : "Needs redstone power") : "Start", `${UI}/mixer/${data.r ? (powered ? "run_stop" : "run_nopower") : "run_start"}`);
-    form.button("", preview ? potIcon(preview[0]) : `${UI}/pot/none`);
-    form.show(player).then((r) => {
-        if (r.canceled) { mixerOpen.delete(player.id); return; }
-        if (!block.isValid || !mixerColour(block.typeId)) { mixerOpen.delete(player.id); return; }
-        const pick = r.selection, d = mixerData(block), first = MIXER_UI_SLOTS.length, runAt = first + 36;
-        const invGet = (n) => stackSlot(inv.getItem(POT_INV[n - first]));
-        const invSet = (n, s) => inv.setItem(POT_INV[n - first], s ? slotStack(s) : undefined);
-        const toInventory = (s) => moveInto([...Array(36).keys()].map((i) => i + first), invGet, invSet, s[0], s[1], s[2]);
-        const set = (n, s) => { d.s[n] = s; };
-        if (pick === runAt) {
-            d.r = !d.r;   // MixerMenu.onButtonClick: TOGGLE_RUNNING
-            playAt(block, "random.click");
-        } else if (pick >= first && pick < runAt) {
-            const here = invGet(pick);
-            if (st.picked === pick && here) {
-                let left = moveInto([0, 1, 2, 3, 4, 5], (n) => d.s[n], set, here[0], here[1], here[2]);
-                if (left && SEASONINGS[here[0]]) left = moveInto([6, 7, 8], (n) => d.s[n], set, here[0], left, here[2]);
-                invSet(pick, left ? [here[0], left, here[2]] : null); st.picked = null;
-            } else st.picked = here ? pick : null;
-        } else if (pick < first) {
-            const n = MIXER_UI_SLOTS[pick], held = st.picked !== null ? invGet(st.picked) : null;
-            if (held && n !== MIXER_RESULT && (n < 6 || SEASONINGS[held[0]])) {
-                const there = d.s[n];
-                if (!there) {
-                    d.s[n] = [held[0], 1, ...held.slice(2)]; invSet(st.picked, held[1] > 1 ? [held[0], held[1] - 1, ...held.slice(2)] : null);
-                    if (held[1] > 1) { saveMixer(block, d); system.run(() => openMixer(block, player)); return; }
-                } else if (sameSlot(there, held)) {
-                    const take = Math.min(maxStack(held[0]) - there[1], held[1]);
-                    d.s[n] = [there[0], there[1] + take, ...there.slice(2)]; invSet(st.picked, held[1] - take ? [held[0], held[1] - take, ...held.slice(2)] : null);
-                } else { d.s[n] = held; invSet(st.picked, there); }
-                st.picked = null;
-            } else if (d.s[n]) {
-                const left = toInventory(d.s[n]);
-                d.s[n] = left ? [d.s[n][0], left, ...d.s[n].slice(2)] : null;
-            }
-        }
-        saveMixer(block, d);
-        mixerState(block, (mixerProgress.get(mixerKey(block)) ?? 0) > 0, !!d.s[MIXER_RESULT]);
-        system.run(() => openMixer(block, player));
-    }).catch((err) => { console.warn(`mixer: ${err}`); mixerOpen.delete(player.id); });
-}
-// #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 const potProgress = new Map();   // pot key -> progress
 system.runInterval(() => {
     for (const [id, st] of potOpen) {
@@ -4428,8 +4428,8 @@ function openWheel(player, target) {
         } },
         west: { icon: "ride", tip: "Ride", on: rideable && riding.canMount(player, target), act: () => { if (riding.sizeRefused(player, target)) return; try { target.getComponent("minecraft:rideable").addRider(player); } catch (e) { } } },
         northwest: { icon: "shoulder", tip: "Shoulder", on: canShoulder(target, player), act: () => mountShoulder(target, player) },
-        southeast: fusion.wheelOption(player, target),   // Mega Showdown's Ultra Burst, on a Necrozma (fusion.js)   // #part mega_showdown
-        southwest: mal.wheelOption(player, target),   // Myths and Legends' Fuse / Unfuse and Change Form, by the item in hand   // #part mythsandlegends
+
+
     };
     // each button's texture is its place, its icon and whether it is offered (the layout adds "_hover")
     const form = new ActionFormData().title("cbm:interact").body("");
@@ -4473,11 +4473,11 @@ function canShoulder(target, player) {
     return SHOULDER_SET.has(target.typeId) && !isAlpha(target) && prop(target, OWNER) === player.id && !battles.has(player.id) && shoulderRiders(player).length < 2;
 }
 function mountShoulder(target, player) {
-    // #part cobblemonsizevariation
-    // Size Variations' onShoulderMount: one bigger than preventShoulderMountSize stays down
-    const tooBig = sizeVar.shoulderRefusal(scaleOf(target));
-    if (tooBig) { try { player.sendMessage(tooBig); } catch (e) { } return; }
-    // #end
+
+
+
+
+
     const d = { x: player.location.x - target.location.x, z: player.location.z - target.location.z }, len = Math.hypot(d.x, d.z) || 1;
     try { target.applyImpulse({ x: (d.x / len) * 0.8, y: 0.5, z: (d.z / len) * 0.8 }); } catch (e) { }
     system.runTimeout(() => {
@@ -4590,7 +4590,7 @@ function sendOut(battle, entity, spot) {
 
 function startBattle(player, foeEntity, trainer) {
     if (battles.has(player.id)) return;
-    if (raid.isRaidBoss(foeEntity) && !raid.mayBattle(player, foeEntity)) return;   // only its raiders battle a raid boss (raid_dens.js)   // #part cobblemonraiddens
+
     const party = findParty(player);
     if (!party.length) { player.sendMessage("§cYou have no Pokemon that can fight. Claim one with a Poke Ball, or heal yours."); return; }
     // the selected Pokemon leads, as the send-out key throws it (BattleBuilder.pve's leading Pokemon), else the first able
@@ -4600,15 +4600,15 @@ function startBattle(player, foeEntity, trainer) {
     const battle = { player, foe, trainer, turn: 0, spot: { x: foeEntity.location.x - 2, y: foeEntity.location.y, z: foeEntity.location.z }, apiId: `${player.id}@${system.currentTick}` };
     battles.set(player.id, battle); resetBattleCrits(player);
     apiEmit("battle.started", { battle: battle.apiId, kind: trainer ? "npc" : "wild", players: [player.id], foe: foeEntity.id });
-    raid.raidBattleStarted(battle);   // a raid boss's HP is the raid's shared pool   // #part cobblemonraiddens
+
     battleMusic(player, trainer ? "pvn" : "pvw");
     freeze(foeEntity, true);
     let appeared = trainer ? `§6${typeof trainer === "string" ? trainer : "Trainer"} sent out ${foe.info.name}! §7(Lv ${foe.level})` : `§6A wild ${foe.info.name} appeared! §7(Lv ${foe.level})`;
-    if (!trainer && battle.raid) appeared = `§6The raid boss ${foe.info.name} stands before you! §7(Lv ${foe.level})`;   // #part cobblemonraiddens
+
     say(battle, appeared);
     if (!trainer) shinyRing(foe.entity);   // BattleSide.playCries: a wild shiny's ring as the battle starts
     register(player, foeEntity.typeId, 1, variantOf(foeEntity));
-    if (!trainer) pokenav.onEncounter(player, foeEntity);   // PokeNav's catalogue (PokemonEncounteredEvent)   // #part cobblenav
+
     // the player's Pokemon is sent out between the player and the foe, spaced by both sizes (a trainer's foe is placed
     // the same way from its trainer when spawned)
     battle.spot = battleSpot(player.location, foeEntity.location, widthOf(lead), widthOf(foeEntity), trainer ? 0.3 : 0.4);
@@ -4658,7 +4658,7 @@ function switchTo(battle, entity) {
     const old = battle.ally.entity;
     battle.kept = battle.kept ?? {};
     const leaving = battle.ally;
-    endDynamax(battle, leaving, true);   // Showdown's dynamax condition ends on switching out   // #part mega_showdown
+
     leaving.charging = null; leaving.hiding = null; leaving.mustRecharge = false; leaving.confused = 0; leaving.locked = null;
     leaving.sub = 0; leaving.seeded = false; leaving.taunt = 0; leaving.yawn = 0; leaving.perish = 0; leaving.destinyBond = false; leaving.protectChain = 0;
     leaving.encore = null; leaving.disabled = null; leaving.rolling = null; leaving.bide = null; leaving.furyCutter = null; leaving.curled = false;
@@ -4771,15 +4771,15 @@ function turn(battle) {
     if (!battles.has(battle.player.id)) return;
     const { ally, foe } = battle;
     if (!ally.entity.isValid || !foe.entity.isValid) { endBattle(battle, "§7The battle ended."); return; }
-    if (raid.raidTurn(battle)) return;   // the raid is ending; its other battles share the boss's stages, status, weather and terrain   // #part cobblemonraiddens
+
     faceEachOther(battle);
     battle.turn++;
-    battle.megaArmed = false; battle.dmaxArmed = false; battle.zArmed = false;   // the Mega, Dynamax and Z-Power buttons start each turn off   // #part mega_showdown
+
     recordTurnFaced(battle);   // PokemonBattle.turn: who faced whom, for the experience
     const usable = ally.moves.filter((m) => canPick(ally, m));
     const options = usable.length ? ally.moves.map((m) => ({ kind: "move", move: m, blocked: blockedWhy(ally, m) })) : [{ kind: "move", move: STRUGGLE }];
     let canSwitch = findParty(battle.player).some((e) => e.id !== ally.entity.id);
-    if (raid.raidNoSwitch(battle)) canSwitch = false;   // #part cobblemonraiddens
+
     const stuck = trappedIn(battle, ally);
     if (canSwitch) options.push({ kind: "switch", stuck });
     if (!stuck) options.push({ kind: "run" });   // BattleGeneralActionSelection leaves Run out while trapped
@@ -4822,7 +4822,7 @@ function turn(battle) {
             }).catch((e) => battleFailed(battle, e));
             return;
         }
-        if (choice.kind !== "move") { battle.megaArmed = false; battle.dmaxArmed = false; battle.zArmed = false; battle.teraArmed = false; }   // #part mega_showdown
+
         if (choice.locked) { say(battle, `§7${ally.info.name} can only use ${MOVES[battle.choiceLock]?.name}!`); battle.turn--; turn(battle); return; }
         if (choice.blocked) { say(battle, `§7${choice.blocked}`); battle.turn--; turn(battle); return; }
         const move = choice.move;
@@ -4837,18 +4837,18 @@ function turn(battle) {
         }
         runTurn();
         function runTurn() {
-        // #part mega_showdown
-        // Terastallization comes first of all (tera.js), then Mega Evolution
-        if (battle.teraArmed) { battle.teraArmed = false; if (canTera(battle, ally)) terastallize(battle, ally); }
-        // Mega Evolution comes before any move, and the new Speed counts this turn (Showdown, Gen 7 on)
-        if (battle.megaArmed) { battle.megaArmed = false; if (canMega(battle, ally)) megaEvolve(battle, ally, foe); }
-        // and Ultra Burst the same (fusion.js)
-        if (battle.ultraArmed) { battle.ultraArmed = false; if (fusion.canUltra(battle, ally)) fusion.ultraBurst(battle, ally, foe); }
-        // and Dynamax the same (dynamax.js), whose moves are then Max Moves
-        if (battle.dmaxArmed) { battle.dmaxArmed = false; if (canDynamax(battle, ally, canMega(battle, ally))) dynamax(battle, ally); }
-        const useZ = battle.zArmed;   // the Z-Power button (zmoves.js), which turns the move when it comes
-        battle.zArmed = false;
-        // #end
+
+
+
+
+
+
+
+
+
+
+
+
         ally.chosenMove = move; foe.chosenMove = foeMove;
         const allyFirst = allyGoesFirst(battle, ally, foe, move, foeMove);
         battle.movedFirst = allyFirst ? ally : foe;
@@ -4863,10 +4863,10 @@ function turn(battle) {
             if (a !== (mine ? ally : foe) || a.hp <= 0 || d.hp <= 0 || m === GYM_ITEM) { step(i + 1); return; }
             if (m === RECHARGE) { a.mustRecharge = false; say(battle, `§7${a.info.name} must recharge!`); step(i + 1); return; }
             if (a.encore && m.id !== a.encore.id && !a.charging && !a.locked && !a.rolling && !a.bide) m = a.moves.find((x) => x.id === a.encore.id && x.left > 0) ?? m;
-            m = maxMoveFor(a, m);   // a Dynamaxed Pokemon's move becomes its Max Move   // #part mega_showdown
-            if (mine && useZ && a === ally && canZMove(battle, a)) { const z = zMoveFor(a, m); if (z) { zPower(battle, a); m = z; } }   // and a Z-Move (zmoves.js)   // #part mega_showdown
+
+
             useMove(battle, a, d, m);
-            if (mine && battle.raid) raid.raidSupport(battle, m.id);   // a support move reaches every raider (raid/support)   // #part cobblemonraiddens
+
             const swap = battle.swap;
             battle.swap = null;
             if (!swap || battle.ally.hp <= 0 || battle.foe.hp <= 0) { step(i + 1); return; }
@@ -4983,36 +4983,36 @@ function pickAction(battle, options) {
         // where Mega Evolution may not, each a place right of the last (ShowdownMoveset.getGimmicks, port.py's GIMMICK_PLACES)
         const cur = battle.doubles ? battle.slots?.[battle.side === 1 ? "b" : "a"]?.find((x) => x && String(x.slot) === battle.choosing) : battle.ally;
         let mega = false, zmove = false, dmax = false, tera = false, ultra = false;
-        // #part mega_showdown
-        mega = !battle.pvp && !!cur && canMega(battle, cur) && !(battle.picks ?? []).some((p) => p.mega);
-        zmove = !battle.pvp && !!cur && canZMove(battle, cur) && !(battle.picks ?? []).some((p) => p.z);
-        dmax = !battle.pvp && !mega && !!cur && canDynamax(battle, cur, !!cur && canMega(battle, cur)) && !(battle.picks ?? []).some((p) => p.dmax);
-        tera = !battle.pvp && !!cur && canTera(battle, cur) && !(battle.picks ?? []).some((p) => p.tera);
-        ultra = !battle.pvp && !!cur && fusion.canUltra(battle, cur) && !(battle.picks ?? []).some((p) => p.ultra);
-        // #end
+
+
+
+
+
+
+
         // in ShowdownMoveset.getGimmicks' order, as many as the screen has places for
         const gimmicks = [mega && "mega", ultra && "ultra", zmove && "zmove", dmax && "max", tera && "terastal"].filter(Boolean).slice(0, GIMMICK_PLACES.length);
-        // #part mega_showdown
-        if (!tera) battle.teraArmed = false;
-        if (!ultra) battle.ultraArmed = false;
-        if (!mega) battle.megaArmed = false;
-        if (!zmove) battle.zArmed = false;
-        if (!dmax) battle.dmaxArmed = false;
-        // #end
+
+
+
+
+
+
+
         // with the Z-Power button on, each tile shows the Z-Move its move becomes, and one with none is off (ZPowerTile)
         const zShown = zmove && battle.zArmed;
-        // #part mega_showdown
-        // while Dynamaxed, or with the button on, each tile shows the Max Move its move becomes
-        let preview = null;
-        // #end
-        preview = cur?.dmax ? cur : dmax && battle.dmaxArmed ? { ...cur, dmax: { gmax: !!prop(cur.entity, GMAX_FACTOR) && canGigantamax(cur.entity.typeId) } } : null;   // #part mega_showdown
+
+
+
+
+
         for (const o of moves) {
             const base = o.move;
             let z = null;
-            z = zShown && base !== STRUGGLE ? zMoveFor(cur, base) : null;   // #part mega_showdown
+
             const off = o.locked || (z ? blockedWhy(cur, { ...base, zPowered: true }) : o.blocked) || (base !== STRUGGLE && base.left <= 0) || (zShown && !z);
             let m = z ?? base;
-            m = z ?? (preview && base !== STRUGGLE ? maxMoveFor(preview, base) : base);   // #part mega_showdown
+
             const colour = m === STRUGGLE ? "§f" : m.left === 0 ? "§c" : m.left <= Math.floor(m.pp / 2) ? "§6" : "§f";
             // the category's code after the name (port.py's MOVE_CATEGORY_CODES), for MoveCategoryIcon
             const category = { Physical: "p", Special: "s", Status: "x" }[m.category ?? MOVES[m.id]?.category] ?? "p";
@@ -5042,15 +5042,15 @@ function pickAction(battle, options) {
             const picked = moves[m.selection];
             const blocked = zShown && picked.move !== STRUGGLE ? blockedWhy(cur, { ...picked.move, zPowered: true }) : picked.blocked;
             if (picked.locked || blocked || (picked.move !== STRUGGLE && picked.move.left <= 0)) return showMoves();
-            if (zShown && !zMoveFor(cur, picked.move)) return showMoves();   // #part mega_showdown
-            // #part mega_showdown
-            picked.mega = mega && battle.megaArmed;   // a double battle's pick carries it (resolveMoves), a single battle's turn reads megaArmed
-            picked.z = zmove && battle.zArmed;   // and zArmed the same
-            picked.dmax = dmax && battle.dmaxArmed;   // and dmaxArmed
-            picked.tera = tera && battle.teraArmed;   // and teraArmed
-            picked.ultra = ultra && battle.ultraArmed;   // and ultraArmed
-            if (battle.doubles) { battle.megaArmed = false; battle.dmaxArmed = false; battle.zArmed = false; battle.teraArmed = false; battle.ultraArmed = false; }
-            // #end
+
+
+
+
+
+
+
+
+
             return picked;
         });
         };
@@ -5151,7 +5151,7 @@ function foeTurn(battle, chosen) {
 
 // burn and poison damage, then whoever fainted
 function endOfTurn(battle) {
-    dynamaxEndOfTurn(battle, allActives(battle));   // G-Max Wildfire and the rest, and a Dynamax's three turns (dynamax.js)   // #part mega_showdown
+
     for (const f of allActives(battle)) {
         focus(battle, f);
         if (f.hp <= 0) continue;
@@ -5323,36 +5323,36 @@ function battleExperience(battle, f, foe, participation = 1, scale = 1) {
     try { if (readyEvolutions(f.entity, battle.player, true).some((e) => e.req.some((r) => r.t === "level"))) evo = 1.2; } catch (e) { }   // the server's queue, Everstone or not
     return Math.max(1, Math.round(term * nonOt * egg * evo * (friendshipOf(f.entity) >= 220 ? 1.2 : 1) * 2 * scale));
 }
-// #part fightorflight
-// Fight or Flight's experience and EVs for a wild Pokemon that died after this one hurt it (fight_or_flight.js payYield):
-// FOFExpCalculator over the count that hurt it, the EVs of its yield (a power item adding 8 to its stat), then the
-// levels, moves and evolutions as after a battle, said to the trainer
-function fofYield(entity, foe, count) {
-    const player = world.getPlayers().find((p) => p.id === prop(entity, OWNER));
-    if (!player || prop(entity, FAINTED) || battles.has(player.id)) return;
-    const f = fighter(entity);
-    if (!f) return;
-    const ot = prop(entity, OT), item = String(prop(entity, HELD) ?? "");
-    let evoReady = false;
-    try { evoReady = readyEvolutions(entity, player, true).some((e) => e.req.some((r) => r.t === "level")); } catch (e) { }
-    const amount = fof.fofExp({ baseExp: foe.info.baseExp || 50, foeLevel: foe.level, level: f.level, count, nonOt: !!ot && ot !== player.name,
-        luckyEgg: item === "cobblemon:lucky_egg" || item === "fightorflight:oran_lucky_egg", evoReady, friendship: friendshipOf(entity) });
-    if (fof.canGainEv()) {
-        const klutz = f.ability === "klutz";
-        for (const [stat, n] of Object.entries(foe.info.evYield ?? {})) addEvs(entity, stat, n);
-        const power = POWER_ITEMS[item.replace(/^cobblemon:/, "")];
-        if (power && !klutz && fof.heldItemsOn()) addEvs(entity, power, 8);
-    }
-    gainExperience({ player, log: [] }, f, null, amount);
-    offerLevelEvolutions(player);
-}
-// #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 function gainExperience(battle, f, foe, amount) {
     let gain = amount ?? battleExperience(battle, f, foe);
-    // #part cobblecuisine
-    // CobbleCuisine's ExpGainPreEvent: the owner's EXP meal multiplies it, and says by how much
-    if (gain > 0 && battle?.player) gain = cc.expFor(battle.player, gain, nicknameOf(f.entity) || f.info.name);
-    // #end
+
+
+
+
     if (foe) {
         // the foe's EV yield (Generation8EvCalculator); a power item adds 8 to its own stat
         for (const [stat, n] of Object.entries(foe.info.evYield ?? {})) addEvs(f.entity, stat, n, true);
@@ -5364,17 +5364,17 @@ function gainExperience(battle, f, foe, amount) {
     const startLevel = level, before = Math.max(prop(f.entity, EXP) ?? 0, expFor(group, level));
     let exp = before + gain;
     if (level >= 100) return;   // Pokemon.addExperience: nothing past the top level, and no message (canLevelUpFurther)
-    // #part rctmod
-    // a player on the gym challenge gains nothing past their level cap (RCT's ModServer, allowOverLeveling false); what is
-    // said and noted is the part the cap let through
-    const levelCap = rctLevelCap(battle.player);
-    if (levelCap < 100 && exp > expFor(group, levelCap)) {
-        exp = Math.max(expFor(group, levelCap), before);
-        say(battle, `§e${f.info.name} can't gain experience past the level cap (Lv. ${levelCap}).`);
-        if (exp <= before) { setProp(f.entity, EXP, exp); return; }
-        gain = exp - before;
-    }
-    // #end
+
+
+
+
+
+
+
+
+
+
+
     say(battle, `§b${f.info.name} gained ${gain} Exp. Points!`);
     try { battle.player.playSound("cobblemon.gui.levelup_start"); } catch (e) { }   // PartyOverlayDataControl's bar filling up
     const note = gained.get(f.entity) ?? { exp: 0, move: false };
@@ -5396,7 +5396,7 @@ function gainExperience(battle, f, foe, amount) {
         }
     }
     if (level > startLevel) note.up = true;
-    if (level > startLevel) rtLevelUp(f.entity, level - startLevel);   // Research Tasks' LEVEL_UP_EVENT   // #part cobblemonresearchtasks
+
     setProp(f.entity, EXP, exp); setProp(f.entity, LEVEL, level); setProp(f.entity, MOVESET, JSON.stringify(ids));
     // the fighter goes on at its new level with the share of health it had, as Pokemon's level setter keeps it
     // (currentHealth = ceil(hpRatio * maxHealth), the ratio a Float); a candy comes this way too
@@ -5428,100 +5428,100 @@ function recordTurnFaced(battle) {
 function facedBy(battle, foe) { return [...(realBattle(battle).facedBy?.get(memberKey(foe?.entity)) ?? [])]; }
 function recordBattleFaint(battle, foe, loser, winners) {
     battleRules.recordFaint(realBattle(battle), foe, loser, winners ?? battle, facedBy(battle, foe));
-    // #part cobbled_counter
-    // Counter's BattleFaintedHandler: a wild Pokemon knocked out in a player's battle against the wild
-    if (loser === "foe" && !battle.trainer && !battle.gym && foe?.entity && prop(foe.entity, OWNER) === undefined) ctrRecord(battle.player, foe.entity.typeId, variantOf(foe.entity), "ko");
-    // #end
-    // #part cobblemonresearchtasks
-    // Research Tasks' BATTLE_FAINTED: for the species of the player's Pokemon that dealt the knock-out
-    rtDefeat(foe);
-    // #end
-    // #part spawn_notification
-    // Spawn Notification's FaintTrigger: a wild Pokemon knocked out, by the player of the battle
-    if (foe?.entity?.isValid && snWild(foe.entity)) {
-        snNotify(foe.entity, "fainted", realBattle(battle).player); setProp(foe.entity, sn.DESPAWN_BROADCASTED, true);
-    }
-    // #end
-    // #part simpletms
-    // SimpleTMs' onBattleFainted: a wild Pokemon knocked out in a battle of one player against the wild may leave a TM or TR
-    const real = realBattle(battle);
-    if (loser === "foe" && !real.trainer && !real.gym && !real.pvp && foe?.entity && prop(foe.entity, OWNER) === undefined && real.player?.isValid)
-        try { simpletms.onWildKnockedOut(real.player, foe.entity, true); } catch (e) { console.warn(`[cobblemon] SimpleTMs: ${e}`); }
-    // #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 }
-// #part cobbledollars
-// CobbleDollarsEvents.battleVictory, on Cobblemon's BattleVictoryEvent (WinInstruction): in a battle that is not between
-// players, the player who won is paid for the levels of the losing side's Pokemon, a wild Pokemon or an NPC trainer's
-// team. A wild Pokemon caught in the battle is a win too (WinInstruction posts the event with wasWildCapture, which the
-// mod does not look at); a battle fled, forfeited or lost pays nothing
-function payCobbleDollars(battle) {
-    const real = realBattle(battle);
-    if (real.pvp || real.cobbleDollarsPaid || !real.player?.isValid) return;
-    const npc = !!(real.trainer || real.gym);
-    let levels = [];
-    if (real.wipedSides?.has("foe")) levels = (real.pendingExp ?? []).filter((p) => p.loser === "foe").map((p) => p.foe?.level ?? 0);
-    else if (real.captured && !npc) levels = [real.foe?.level ?? 0];
-    if (!levels.length) return;
-    real.cobbleDollarsPaid = true;
-    cobbleDollars.payForBattle(real.player, levels, npc);
-}
-// #end
-// #part playerxp
-// PlayerXP's BATTLE_VICTORY (player_xp.js): each winning player is paid for the levels of the losing side's Pokemon added
-// up, the foes knocked out once their team is wiped. A wild battle or a trainer's is won by its one player; a battle
-// between players by the side the other's wipe names, and nobody when both are out. A wild Pokemon caught in battle is
-// a victory too (WinInstruction's wasWildCapture)
-function payPlayerXp(battle) {
-    const real = realBattle(battle);
-    if (real.playerXpPaid) return;
-    const npc = !!(real.trainer || real.gym), pvp = !!real.pvp, wins = new Map();
-    for (const p of real.pendingExp ?? []) {
-        if (!real.wipedSides?.has(p.loser) || (pvp && real.wipedSides.has(p.winners))) continue;
-        const w = (pvp ? p.winners : real)?.player;
-        if (!w?.isValid) continue;
-        (wins.get(w) ?? wins.set(w, []).get(w)).push(p.foe?.level ?? 0);
-    }
-    if (!wins.size && real.captured && !npc && !pvp && real.player?.isValid) wins.set(real.player, [real.foe?.level ?? 0]);
-    if (!wins.size) return;
-    real.playerXpPaid = true;
-    if (!playerXp.paysVictory(npc || pvp)) return;
-    for (const [w, levels] of wins) playerXp.handleXP(w, playerXp.victoryLevels(levels));
-}
-// #end
-// #part pokerus
-// Pokerus's BattleVictoryEvent handlers (isPvW): a wild battle that ended with the foe or the player's team wiped, or the
-// wild Pokemon caught; a battle fled or stopped, and a trainer's or another player's, has no such event for it
-const pokerusIo = {
-    marks: (e) => marksOf(e),
-    setMarks: (e, ids) => setProp(e, MARK_LIST, JSON.stringify(ids)),
-    setActive: (e, id) => { setProp(e, ACTIVE_MARK, id); try { showScale(e); } catch (err) { } },
-    get: (e, key) => prop(e, key),
-    set: (e, key, value) => setProp(e, key, value),
-    tell: (e, text) => { const owner = world.getPlayers().find((p) => p.id === prop(e, OWNER)); try { owner?.sendMessage(text(memberName(e))); } catch (err) { } },
-};
-function pokerusAfterBattle(battle) {
-    const real = realBattle(battle);
-    if (real.pokerusDone || real.trainer || real.gym || real.pvp) return;
-    if (!(real.wipedSides?.size > 0) && !real.captured && !real.playerWiped) return;   // the wild side won: losers are named too
-    real.pokerusDone = true;
-    const player = real.player;
-    if (!player?.isValid) return;
-    try {
-        const party = summaryParty(player).filter((e) => e && (e.isValid ?? true));
-        pokerus.affectTeamPostBattle(pokerusIo, party);
-        pokerus.tickDay(pokerusIo, party, Number(player.getDynamicProperty(pokerus.PLAY_TICKS) ?? 0));
-        saveParty(player.id);
-    } catch (err) { console.warn(`[cobblemon] pokerus: ${err}`); }
-}
-// #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 function payBattleExperience(battle) {
     creditDefeats(battle);   // before the experience, which empties the list of foes knocked out
     battleRules.payExperience(realBattle(battle), { partyOf: (view) => findParty(view.player), prop, FAINTED, allActives, fighter, memberKey, held, addEvs: (e, stat, n) => addEvs(e, stat, n, true), POWER_ITEMS, battleExperience, gainExperience });
 }
 
 function faint(battle, fainted) {
-    clearTeraLook(fainted?.entity);   // the msd:tera aspect goes at a faint (CobbleEvents)   // #part mega_showdown
-    if (fainted === battle.foe && raid.raidFoeFainted(battle)) return;   // a raid is won for every raider at once (raid_dens.js)   // #part cobblemonraiddens
+
+
     if (fainted === battle.foe) {
         say(battle, `§a${battle.foe.info.name} fainted! ${battle.ally.info.name} wins!`);
         try { battle.player.setDynamicProperty(BATTLE_WINS, (battle.player.getDynamicProperty(BATTLE_WINS) ?? 0) + 1); } catch (e) { }
@@ -5544,10 +5544,10 @@ function faint(battle, fainted) {
     countProgress(battle.ally, (p) => { p.damage = 0; p.recoil = 0; });   // the damage and recoil it lived through start again
     freeze(battle.ally.entity, false);
     try { battle.ally.entity.triggerEvent("cobblemon:stay"); } catch (e) { }
-    // #part cobblemonraiddens
-    // a raid's raid_party_size of one: the raider's one Pokemon is down, and so is their battle
-    if (raid.raidNoSwitch(battle)) { endBattle(battle, `§c${battle.ally.info.name} can't fight any more.`); return; }
-    // #end
+
+
+
+
     chooseSwitch(battle, true).then((entity) => {
         if (!battles.has(battle.player.id)) return;
         if (!entity) { realBattle(battle).playerWiped = true; endBattle(battle, "§cYou have no more Pokemon that can fight!"); return; }
@@ -5564,128 +5564,128 @@ const GYM_ITEM = { name: "(item)", priority: 6 };   // the trainer used an item 
 const gymSwitchTo = (to) => ({ name: "(switch)", priority: 7, gymSwitch: true, to });
 const gymRest = new Map();   // trainer entity id -> { until: the tick it battles again, extra: TrainerMob.extraCooldown then }
 
-// #part rctmod
-// Gyms: Radical Gyms & Structures by JayOnline (MIT) and its key trainers from Radical Cobblemon Trainers by
-// HDainester (rct_trainers.js, MCOML). The buildings' command blocks are gym markers (port.py's create_gyms): stepping
-// on the doorway plate calls the building's trainer to its spot and the plate goes, as `setblock ~ ~3 ~ air` and the
-// summon did; the button by the sign takes one of the named type gems from the player's inventory (`clear @p`) and calls
-// the trainer back; the League's plates lift the player to the next floor. A trainer stands where it was called (the
-// buildings give it Slowness 100). Talking to one offers a battle unless (TrainerMob.canBattleAgainst) the player has
-// beaten it already (maxTrainerDefeats 1), has not beaten the trainers it requires (requiredDefeats, one of each
-// group), it is still resting from the last battle (battleCooldownTicks 240), or the player's strongest Pokemon is over
-// their level cap. The cap (LevelUtils.getLevelCap) is the lowest level among the trainers next in line, never under 15,
-// and 100 once none are left; a Pokemon gains no experience past it (allowOverLeveling false). A player is on that path
-// once they have chosen the Radical Red series at a Trainer Association (below); a trainer turns away a player in no
-// series, or another one, as RCT's do (TrainerMob.canBattleAgainst, "wrong_series").
-// The trainer's side fights RCT's way (RCTBattleAI): each turn its moves and potions are scored and one of the best,
-// within a random margin, is picked; after a faint it sends out the Pokemon with the best matchup.
-const RCT_DEFEATS = "cobblemon:rct_defeats", RCT_SERIES = "cobblemon:rct_series";
-const RCT_HEALS = { "cobblemon:potion": 20, "cobblemon:super_potion": 50, "cobblemon:hyper_potion": 200, "cobblemon:max_potion": Infinity, "cobblemon:full_restore": Infinity };
-const RCT_STATUS_BIAS = 0.85, RCT_ITEM_BIAS = 0.85;
-// trainers in the same group of a requirement stand in for each other (SeriesManager's siblings): the two Agathas
-const RCT_SIBLINGS = new Map();
-for (const t of Object.values(RCT_TRAINERS)) for (const group of t.requires) if (group.length > 1) for (const id of group) RCT_SIBLINGS.set(id, group);
-// the trainers somebody requires: one nobody requires that requires nobody is alone (TrainerNode.isAlone) and sets no cap
-const RCT_REQUIRED = new Set();
-for (const t of Object.values(RCT_TRAINERS)) for (const group of t.requires) for (const id of group) RCT_REQUIRED.add(id);
-function rctDefeats(player) { return jsonProp(player, RCT_DEFEATS, {}); }
-const rctDoneIn = (d, id) => (RCT_SIBLINGS.get(id) ?? [id]).some((s) => (d[s] ?? 0) > 0);
-function rctDone(player, id) { return rctDoneIn(rctDefeats(player), id); }
-// TrainerMobData.isOfSeries: a trainer with no series belongs to every one, the empty series and Freeroam among them
-function rctInSeries(id, sid) { const t = RCT_TRAINERS[id]; return !!t && (!t.series.length || (!!sid && t.series.includes(sid))); }
-// a group of required trainers is met by one of them beaten, or one not of the player's series (getMissingRequirements
-// counts only the series' trainers, so a requirement from another series never bars the way)
-const rctUnlockedIn = (d, sid, id) => RCT_TRAINERS[id].requires.every((group) => group.some((r) => !RCT_TRAINERS[r] || !rctInSeries(r, sid) || rctDoneIn(d, r)));
-function rctUnlocked(player, id) { return rctUnlockedIn(rctDefeats(player), rctSeries(player), id); }
-// the player's series (TrainerPlayerData.getCurrentSeries): "radicalred", "bdsp", "unbound", "freeroam", or undefined
-// for none; a world from before the Trainer Association kept true for "started", which is Radical Red
-function rctSeries(player) {
-    const s = player?.getDynamicProperty?.(RCT_SERIES);
-    return s === true ? "radicalred" : s || undefined;
-}
-// the series' graph (SeriesManager): its key trainers are those not optional and not alone; getNext is those not beaten
-// whose every requirement is met, the trainers the Trainer Card marks and the level cap follows
-function rctGraph(sid) { return RCT_TRAINER_IDS.filter((id) => !RCT_TRAINERS[id].optional && rctInSeries(id, sid) && (RCT_TRAINERS[id].requires.length > 0 || RCT_REQUIRED.has(id))); }
-function rctNext(player) {
-    const sid = rctSeries(player);
-    if (!sid || sid === "freeroam") return [];
-    const d = rctDefeats(player);
-    return rctGraph(sid).filter((id) => !rctDoneIn(d, id) && rctUnlockedIn(d, sid, id));
-}
-function rctIsKey(player, id) { return rctNext(player).includes(id); }   // PlayerState.isKeyTrainer
-// isSeriesCompleted: every key trainer of the series beaten (getRemaining empty); Freeroam counts as completed
-function rctSeriesDone(player) {
-    const sid = rctSeries(player);
-    if (!sid) return false;
-    if (sid === "freeroam") return true;
-    const d = rctDefeats(player), graph = rctGraph(sid);
-    return graph.length > 0 && graph.every((id) => rctDoneIn(d, id));
-}
-// LevelUtils.levelCap: the lowest level among the trainers next in line, never under the initial cap (15), 100 once none
-// are left; no cap outside a series (RCT caps its empty series at 15, which the port leaves off: README)
-function rctLevelCap(player) {
-    const sid = rctSeries(player);
-    if (!sid || sid === "freeroam") return 100;
-    const next = rctNext(player);
-    return next.length ? Math.max(RCT_INITIAL_CAP, Math.min(...next.map((id) => RCT_TRAINERS[id].level))) : 100;
-}
-const gymTrainerOf = rctTrainerOf;
 
-// the trainer's dialogue, on Cobblemon's DialogueScreen with the face from its skin
-function gymSay(player, npc, text, options = []) {
-    const n = RCT_TRAINER_IDS.indexOf(gymTrainerOf(npc));
-    const layout = !options.length ? "n" : options.length <= 2 ? "h" : "v";
-    const form = new ActionFormData().title("cbm:dialogue" + (RCT_TRAINERS[gymTrainerOf(npc)]?.name ?? "Trainer")).body(padBytes(`rct_${n}`, 16) + layout + text.replace(/%/g, "%%"));
-    if (layout === "n") form.button("", HIT);
-    for (const [label] of options) form.button(label, `textures/ui/cobblemon/dialogue/${layout === "h" ? "button" : "button_full"}`);
-    form.show(player).then((r) => { if (!r.canceled && layout !== "n") options[r.selection]?.[1]?.(); }).catch(() => { });
-}
-// the group of required trainers the player still lacks for this one, if any
-function gymMissing(player, data) {
-    const d = rctDefeats(player), sid = rctSeries(player);
-    return data.requires.find((group) => !group.some((r) => !RCT_TRAINERS[r] || !rctInSeries(r, sid) || rctDoneIn(d, r)));
-}
-// TrainerMob.canBattleAgainst and replyTo: why this trainer will not battle the player, as the context of the line it
-// speaks (data/rctmod/dialogs/trainers/default.json), or null when it will. The record is the entity's own
-// (winsAndDefeats): a leader called back by the gym's button is a fresh trainer and battles again
-function gymCanBattle(player, npc) {
-    const id = gymTrainerOf(npc), data = RCT_TRAINERS[id];
-    if (!data?.team.length) return "unknown_reason";
-    if ([...battles.values()].some((b) => b.gym?.npc?.id === npc.id)) return "trainer_busy";
-    const [wins, defeats] = rctRecord(npc, player);
-    if (data.maxDefeats >= 0 && defeats >= data.maxDefeats) return "trainer_lost";
-    if (data.maxWins >= 0 && wins >= data.maxWins) return "trainer_won";
-    if ((gymRest.get(npc.id)?.until ?? 0) > system.currentTick) return "on_cooldown";
-    if (battles.has(player.id)) return "player_busy";
-    if (!rctInSeries(id, rctSeries(player)) && !(rctDefeats(player)[id] > 0)) return "wrong_series";
-    const missing = gymMissing(player, data);
-    if (missing) { const type = `missing_required_trainer_${RCT_TRAINERS[missing[0]]?.type ?? "normal"}`; return RCT_DIALOG[type] ? type : "missing_required_trainer"; }
-    const top = Math.max(0, ...summaryParty(player).map((e) => prop(e, LEVEL) ?? POKEMON[e.typeId]?.level ?? 1));
-    if (top > rctLevelCap(player)) return "over_level_cap";
-    if (!findParty(player).length) return "missing_pokemon";
-    return null;
-}
-function gymTalk(player, npc) {
-    const id = gymTrainerOf(npc), data = RCT_TRAINERS[id];
-    if (!data) return;
-    const why = gymCanBattle(player, npc);
-    if (why) {
-        // RCT's own line for the reason (ChatUtils.reply), with the names or the cap the lines leave unsaid
-        let line = rctLine(why, "I can't battle you right now.");
-        if (why.startsWith("missing_required_trainer")) { const g = gymMissing(player, data); if (g) line += ` §7(${g.map((r) => RCT_TRAINERS[r]?.name ?? r).join(" or ")})`; }
-        else if (why === "over_level_cap") line += ` §7(Lv. ${rctLevelCap(player)})`;
-        gymSay(player, npc, line);
-        return;
-    }
-    gymSay(player, npc, `I'm ${data.name}. Will you take on my challenge?`, [["Battle", () => { if (gymCanBattle(player, npc) === null) startGymBattle(player, npc, id); }], ["Not now", null]]);
-}
-world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
-    if (event.target?.typeId !== "cobblemon:rct_trainer") return;
-    event.cancel = true;
-    const { player, target } = event;
-    system.run(() => { if (target.isValid) gymTalk(player, target); });
-});
-// #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // a trainer's Pokemon keeps one identity across its switches (PokemonBattle's BattlePokemon, which facedOpponents holds):
 // each spawn of the same party member carries the same key, which memberKey reads, so who faced it before a recall
@@ -5712,16 +5712,16 @@ function spawnGymPokemon(npc, spec, player) {
     setProp(e, "cobblemon:gender", (info.maleRatio ?? 0.5) < 0 ? "genderless" : spec.female ? "female" : "male");
     return e;
 }
-// #part rctmod
-function startGymBattle(player, npc, id) {
-    const data = RCT_TRAINERS[id];
-    if (!data?.team.length) return;
-    rctSpeak(npc, rctLine("on_battle_start", "Let the battle begin!"));   // TrainerMob.startBattleWith's line, as a speech bubble
-    (data.doubles ? startDoubleBattle : startTeamBattle)(player, npc, data.team, { id, name: data.name, itemsLeft: data.maxItemUses < 0 ? Infinity : data.maxItemUses,
-                                             bag: data.bag.map(([item, n]) => [item, n]), margin: data.margin, switchBias: data.switchBias, itemBias: data.itemBias,
-                                             moveBias: data.moveBias, statusMoveBias: data.statusMoveBias, cooldown: data.cooldown });
-}
-// #end
+
+
+
+
+
+
+
+
+
+
 // a trainer's team battle: its first Pokemon comes out, and the rest follow as each faints (gymNextPokemon)
 function startTeamBattle(player, npc, team, trainer) {
     if (!team.length || battles.has(player.id) || !npc.isValid) return;
@@ -5897,257 +5897,257 @@ function gymDamage(battle, a, d, move) {
     const stab = stabFor(a, move.type), eff = effectiveness(move.type, d.info.types);
     return base * stab * eff * 0.925 * (physical && a.status === "brn" ? 0.5 : 1);
 }
-// #part rctmod
-// ResponseBuilder.response: each option weighs 1 - its evaluation, lightest first (ties in the order offered: moves,
-// items, switches); those within the turn's margin of the lightest are kept (takeWithMargin), and the k-th of them
-// (k from 2) takes the pick with a chance of 1 in k + floor(16 w), w its distance behind the first over the margin, or
-// 1 when the margin is 0 (getRandom, MAX_CHOICE_RNG)
-function rctPick(options, maxMargin) {
-    const margin = Math.random() * maxMargin;
-    const sorted = options.map((o) => ({ ...o, w: 1 - o.e })).sort((x, y) => x.w - y.w);
-    const start = sorted[0].w;
-    let pick = sorted[0];
-    sorted.filter((o) => o.w - start <= margin).forEach((o, i) => {
-        const w = margin > 0 ? (o.w - start) / margin : 1;
-        if (i > 0 && Math.floor(Math.random() * (i + 1 + Math.floor(w * 16))) === 0) pick = o;
-    });
-    return pick;
-}
-// MoveType.MOVE_TYPES, where it differs from what MoveType.of falls back on (a Status move STATUS, any other DAMAGE)
-const RCT_MOVE_KINDS = Object.fromEntries(Object.entries({
-    BUFF: "acidarmor acupressure agility amnesia aromaticmist auroraveil autotomize barrier bellydrum bulkup calmmind charge clangoroussoul coaching coil cosmicpower cottonguard decorate defendorder defensecurl dragoncheer dragondance flowershield focusenergy gearup geomancy growth harden helpinghand honeclaws howl irondefense laserfocus lightscreen magneticflux meditate nastyplot quiverdance reflect rockpolish sharpen shellsmash shiftgear spicyextract stockpile swordsdance tailglow tailwind workup",
-    HEAL: "aquaring floralhealing healingwish healorder healpulse ingrain junglehealing lifedew milkdrink moonlight morningsun recover refresh rest revivalblessing roost shoreup slackoff softboiled strengthsap synthesis wish",
-    CURE: "aromatherapy healbell psychoshift purify",
-    MALUS: "babydolleyes captivate charm corrosivegas cottonspore eerieimpulse faketears featherdance flatter gastroacid growl leer metalsound nobleroar partingshot playnice sandattack scaryface screech smokescreen swagger tailwhip tarshot tearfullook tickle topsyturvy venomdrench",
-}).flatMap(([kind, ids]) => ids.split(" ").map((id) => [id, kind])));
-function rctMoveKind(move) { return RCT_MOVE_KINDS[move.id] ?? (move.category === "Status" ? "STATUS" : "DAMAGE"); }
-// BattleEffects.Pokemon: Boost.avg (atk, def, spa, spd twice and evasion, each stage over 6, averaged over 6) and
-// Volatile.any (any volatile condition on it)
-const boostAverage = (f) => ["atk", "def", "spa", "spd", "spd", "evasion"].reduce((t, k) => t + (f.stages[k] ?? 0) / 6, 0) / 6;
-const RCT_VOLATILES = ["confused", "attracted", "seeded", "taunt", "yawn", "cursed", "ingrain", "aquaring", "encore", "disabled", "torment", "nightmare", "trappedBy", "bound", "magnetRise", "telekinesis", "sub", "focusEnergy"];
-const rctVolatile = (f) => RCT_VOLATILES.some((k) => f[k]);
-// TypeChart.getEffectiveness: one attacking type against one defending type, an absorbing ability counting nothing and
-// a Ground move nothing into a raised Pokemon (neutral into a grounded Flying one); a move's type against a Pokemon is
-// the product over its types (nothing under 2 into Wonder Guard), a Pokemon against a Pokemon over both types
-function rctTypeEff(battle, at, dt, d) {
-    if ((ABSORBS[at] ?? []).includes(d.ability)) return 0;
-    if (at === "ground") { if (!onGround(battle, d)) return 0; if (dt === "flying") return 1; }
-    return effectiveness(at, [dt]);
-}
-function rctMoveEff(battle, type, d) {
-    const e = d.info.types.reduce((p, dt) => p * rctTypeEff(battle, type, dt, d), 1);
-    return e < 2 && d.ability === "wonderguard" ? 0 : e;
-}
-const rctPairEff = (battle, a, d) => a.info.types.reduce((p, at) => p * d.info.types.reduce((q, dt) => q * rctTypeEff(battle, at, dt, d), 1), 1);
-// PokeMath.damage: the Gen V formula on the Pokemon's stats without their stages, each factor truncated (a burn halving
-// a physical move unless Guts, Guts' 1.5, rain and sun, STAB or Adaptability's 2, the type), then the 0.85 to 1 roll
-// (at least 1) and RCT's own accuracy factor, acc + random * (1 - acc), with Cobblemon's -1 for a move that cannot
-// miss (Moves), rounded up
-function rctDamage(battle, a, d, move) {
-    if (move.category === "Status") return 0;
-    const physical = move.category === "Physical", weather = weatherOf(battle), type = move.type;
-    let base = Math.trunc((((2 * a.level) / 5 + 2) * (move.power ?? 0) * (physical ? a.stats.atk : a.stats.spa) / Math.max(1, physical ? d.stats.def : d.stats.spd)) / 50) + 2;
-    if (physical && a.status === "brn" && a.ability !== "guts") base = Math.trunc(base * 0.5);
-    if (a.status && a.ability === "guts") base = Math.trunc(base * 1.5);
-    if ((weather === "sun" && type === "fire") || (weather === "rain" && type === "water")) base = Math.trunc(base * 1.5);
-    if ((weather === "sun" && type === "water") || (weather === "rain" && type === "fire")) base = Math.trunc(base * 0.5);
-    if (stabOf(a, type) !== 1) base = Math.trunc(base * stabOf(a, type));
-    base = Math.trunc(base * rctMoveEff(battle, type, d));
-    const rolled = base > 0 ? Math.max(1, base * (Math.random() * 0.15 + 0.85)) : base;
-    const acc = (move.accuracy === true ? -1 : move.accuracy ?? 100) / 100;
-    return Math.ceil((acc + Math.random() * (1 - acc)) * rolled);
-}
-// MoveType.MOVE_EVALUATORS: a move that would do nothing now is worth nothing (or little), one that suits the moment more
-const rctAsleep = (f) => f.status === "slp" || f.ability === "comatose";
-const rctNoItem = (f) => !held(f);
-const rctAlive = (battle) => 1 + benchOf(battle, "foe").length;
-const rctSacrifice = (battle, from) => (rctAlive(battle) < 2 ? 0 : 1 - 0.5 * (Math.max(0, from.hp) / from.stats.hp));
-const rctConfuses = (battle, from, to) => (to.confused || (onGround(battle, to) && terrainOf(battle) === "misty") ? 0 : 1);
-const rctProtects = (battle, from) => (from.protectChain > 0 ? 0.15 : 1);
-const rctParalyses = (types) => (battle, from, to) => (to.status || types.some((t) => to.info.types.includes(t)) || ["limber", "comatose", "purifyingsalt"].includes(to.ability) ? 0 : 1);
-const rctPoisons = (types, no = 0) => (battle, from, to) => (to.status || (types.some((t) => to.info.types.includes(t)) && from.ability !== "corrosion") || ["immunity", "comatose", "purifyingsalt", "pastelveil"].includes(to.ability) ? no : 1);
-const rctSleeps = (abilities = [], grass = false) => (battle, from, to) => (to.status || (grass && to.info.types.includes("grass")) || ["insomnia", "vitalspirit", "purifyingsalt", "comatose", ...abilities].includes(to.ability) ? 0 : 1);
-const rctWeather = (kinds) => (battle) => (kinds.includes(weatherOf(battle)) ? 0 : 1);
-const rctTerrain = (kind) => (battle) => (terrainOf(battle) === kind ? 0 : 1);
-const rctTrapped = (battle, from, to) => (trappedIn(battle, to) ? 0 : 1);
-const rctFirstTurn = (battle) => (battle.gym.turns > 1 ? 0 : 1.75);
-const rctDoubles = () => 0.1;   // one Pokemon a side
-const RCT_MOVE_EVALUATORS = {
-    attract: (battle, from, to) => (to.attracted ? 0 : 1),
-    confuseray: rctConfuses, flatter: rctConfuses, supersonic: rctConfuses, swagger: rctConfuses, sweetkiss: rctConfuses, teeterdance: rctConfuses,
-    curse: (battle, from, to) => (from.info.types.includes("ghost") && to.cursed ? 0 : 1),
-    leechseed: (battle, from, to) => (to.seeded ? 0 : 1),
-    ingrain: (battle, from) => (from.ingrain ? 0 : 1), aquaring: (battle, from) => (from.aquaring ? 0 : 1),
-    telekinesis: (battle, from, to) => (onGround(battle, to) ? 1 : 0), magnetrise: (battle, from) => (onGround(battle, from) ? 1 : 0),
-    flowershield: (battle, from) => (from.info.types.includes("grass") ? 1 : 0),
-    auroraveil: (battle, from) => (!sideOf(battle, from).auroraveil && weatherOf(battle) === "snow" ? 1 : 0),
-    reflect: (battle, from) => (sideOf(battle, from).reflect || sideOf(battle, from).auroraveil ? 0 : 1),
-    lightscreen: (battle, from) => (sideOf(battle, from).lightscreen || sideOf(battle, from).auroraveil ? 0 : 1),
-    sunnyday: rctWeather(["sun"]), raindance: rctWeather(["rain"]), sandstorm: rctWeather(["sand"]), hail: rctWeather(["snow"]),
-    electricterrain: rctTerrain("electric"), grassyterrain: rctTerrain("grassy"), mistyterrain: rctTerrain("misty"), psychicterrain: rctTerrain("psychic"),
-    wish: (battle, from) => (sideOf(battle, from).wish ? 0 : 1),
-    meanlook: rctTrapped, spiderweb: rctTrapped, block: rctTrapped,
-    fakeout: rctFirstTurn, firstimpression: rctFirstTurn,
-    tailwind: (battle, from) => (sideOf(battle, from).tailwind ? 0 : 1),
-    gravity: (battle) => (realBattle(battle).gravity > 0 ? 0 : 1),
-    trickroom: (battle) => (realBattle(battle).trickRoom > 0 ? 0 : 1),
-    spikes: (battle, from, to) => (3 - (sideOf(battle, to).spikes ?? 0)) / 3,
-    stealthrock: (battle, from, to) => (sideOf(battle, to).stealthrock ? 0 : 1),
-    toxicspikes: (battle, from, to) => (2 - (sideOf(battle, to).toxicspikes ?? 0)) / 2,
-    stickyweb: (battle, from, to) => (sideOf(battle, to).stickyweb ? 0 : 1),
-    protect: rctProtects, detect: rctProtects, endure: rctProtects, wideguard: rctProtects, quickguard: rctProtects, spikyshield: rctProtects, kingsshield: rctProtects, banefulbunker: rctProtects,
-    taunt: (battle, from, to) => (to.taunt ? 0 : 1),
-    glare: rctParalyses(["electric"]), stunspore: rctParalyses(["electric", "grass"]), thunderwave: rctParalyses(["electric", "ground"]),
-    poisongas: rctPoisons(["poison", "steel"]), poisonpowder: rctPoisons(["poison", "steel", "grass"]), toxicthread: rctPoisons(["poison", "steel"], 0.25), toxic: rctPoisons(["poison", "steel"]),
-    willowisp: (battle, from, to) => (to.status || to.info.types.includes("fire") || ["waterveil", "waterbubble", "comatose", "thermalexchange", "purifyingsalt"].includes(to.ability) ? 0 : 1),
-    grasswhistle: rctSleeps(["soundproof"]), hypnosis: rctSleeps(), lovelykiss: rctSleeps(), sing: rctSleeps(["soundproof"]), sleeppowder: rctSleeps(["overcoat"], true), spore: rctSleeps(["overcoat"], true),
-    yawn: (battle, from, to) => (to.yawn || to.status || ["insomnia", "vitalspirit", "purifyingsalt", "comatose"].includes(to.ability) ? 0 : 1),
-    sleeptalk: (battle, from) => (rctAsleep(from) ? 1 : 0), snore: (battle, from) => (rctAsleep(from) ? 1 : 0),
-    explosion: (battle, from, to) => (to.ability === "damp" ? 0 : rctSacrifice(battle, from)), mistyexplosion: (battle, from, to) => (to.ability === "damp" ? 0 : rctSacrifice(battle, from)),
-    selfdestruct: (battle, from, to) => (to.ability === "damp" ? 0 : rctSacrifice(battle, from)),
-    finalgambit: rctSacrifice, memento: rctSacrifice, healingwish: rctSacrifice,
-    allyswitch: rctDoubles, followme: rctDoubles, ragepowder: rctDoubles, helpinghand: rctDoubles, afteryou: rctDoubles, instruct: rctDoubles, coaching: rctDoubles,
-    dreameater: (battle, from, to) => (rctAsleep(to) ? 1 : 0), nightmare: (battle, from, to) => (rctAsleep(to) ? 1 : 0), wakeupslap: (battle, from, to) => (rctAsleep(to) ? 1.75 : 1),
-    acrobatics: (battle, from) => (rctNoItem(from) || held(from) === "flying_gem" ? 1.75 : 1),
-    bestow: (battle, from) => (rctNoItem(from) ? 0 : 1), fling: (battle, from) => (rctNoItem(from) ? 0 : 1),
-    switcheroo: (battle, from, to) => (rctNoItem(from) && rctNoItem(to) ? 0 : 1), trick: (battle, from, to) => (rctNoItem(from) && rctNoItem(to) ? 0 : 1),
-    recycle: (battle, from) => (!from.held && from.lastItem ? 1 : 0),
-    teatime: (battle, from, to) => ([from, to].some((f) => f.hp > 0 && held(f)?.endsWith("_berry")) ? 1 : 0),
-    batonpass: (battle, from) => (benchOf(battle, "foe").length && boostAverage(from) > 0 ? 1 : 0),
-};
-// MoveType.MOVE_TYPE_EVALUATORS: a malus is worth nothing into Clear Body, and a malus or status move is divided by the
-// worst type matchup the user has faced (the product over both types, at least 1)
-function rctKindValue(battle, from, to, kind) {
-    if (kind === "MALUS" && to.ability === "clearbody") return 0;
-    if (kind !== "MALUS" && kind !== "STATUS") return 1;
-    return 1 / Math.max(1, ...[...(from.rctFaced?.values() ?? [])].map((o) => rctPairEff(battle, o, from)));
-}
-// RCTBattleAI.evalMove: a move's worth by its kind (MoveType.of), each draw of rngSin a fresh one. Damage is the share of
-// the target's health it takes plus a random floor up to the trainer's maxSelectMargin, times its moveBias; the rest
-// carry its statusMoveBias: a heal the user's missing health (a random floor at least), a cure more for a status on
-// it, a buff or a malus less for the stages already on its target (Boost.avg times 5) and by the health of the one it
-// lands on squared, a status move more for a target with no status or volatile condition, less the longer status
-// moves have run (USED_STATUS's age). A move aimed at the wrong side is -1. Then MoveType's evaluators by move and by
-// kind, and, when the user is slower on its stats (not for a move on its own side or a priority move), rngRange(health,
-// 1, true)
-function gymMoveValue(battle, foe, ally, move, g) {
-    const maxMargin = g.margin ?? 0, smb = g.statusMoveBias ?? RCT_STATUS_BIAS, kind = rctMoveKind(move);
-    const share = (f) => Math.max(0, f.hp) / f.stats.hp;
-    // ResponseBuilder's targets: a move aimed at one Pokemon goes at the player's (Acupressure's at the user), one aimed
-    // at no one in particular is weighed on the user's side for a heal, cure or buff and on the player's otherwise
-    const self = move.target === "adjacentAllyOrSelf" || (!["any", "normal", "adjacentFoe"].includes(move.target) && ["HEAL", "CURE", "BUFF"].includes(kind));
-    const to = self ? foe : ally;
-    let e;
-    if (kind === "HEAL") e = self ? Math.max(rngSin() * maxMargin, 1 - share(to)) * smb : 0;
-    else if (kind === "CURE") e = self ? (to.status ? rngSin() : rngSin() * maxMargin) * smb : 0;
-    else if (kind === "BUFF") e = self ? (1 - rngSin()) * Math.min(1, Math.max(0, rngSin() - boostAverage(to) * 5)) * smb * share(foe) ** 2 : 0;
-    else if (kind === "MALUS") e = !self ? (1 - rngSin()) * Math.min(1, Math.max(0, rngSin() + boostAverage(to) * 5)) * smb * share(to) ** 2 : 0;
-    else if (kind === "STATUS") {
-        e = !self ? (!to.status && !rctVolatile(to) ? 1 - rngSin() : rngSin() * maxMargin) * smb : 0;
-        const used = foe.rctUsed?.kind === "STATUS" ? g.turns - foe.rctUsed.since : 0;
-        e *= 1 - Math.min(1, used) * rngSin();
-    } else e = !self ? Math.min(1, Math.min(to.hp, rctDamage(battle, foe, to, move)) / Math.max(1, to.hp) + (1 - rngSin()) * maxMargin) * (g.moveBias ?? 1) : 0;
-    if (e === 0) return -1;
-    const faster = self || foe.stats.spe >= to.stats.spe || (move.priority ?? 0) > 0;
-    const speed = faster ? 1 : rngRange(share(foe), 1, true);
-    return (RCT_MOVE_EVALUATORS[move.id]?.(battle, foe, to) ?? 1) * rctKindValue(battle, foe, to, kind) * speed * e;
-}
-// RCTBattleAI.evalSwitch: how much better off the trainer is with a bench Pokemon in, from the leaving one's stat stages
-// and status, the two's type matchups against the player's Pokemon (the heaviest), their health, and the bench one's
-// stats against the player's; each term blurred by a normal spread, the sum pushed up by the trainer's switch bias, a
-// Pokemon in its first turn kept in more often, and the rating bent down by a random power
-const RCT_SWITCH_WEIGHTS = { boosts: 6, status: 8, typing: 48, health: 6 };
-function gaussian(mean, sd) { return mean + sd * Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random()); }
-function gaussClamp(mean, sig3, min, max) { return Math.min(max, Math.max(min, gaussian(mean, sig3 / 3))); }
-const gaussNorm = (mean = 0.5, sig3 = 1) => gaussClamp(mean, sig3, 0, 1);
-const rngSin = () => Math.sin(Math.random() * Math.PI / 2 * Math.PI / 2);
-const rngRange = (min, max, optimistic = false) => min + (optimistic ? rngSin() : 1 - rngSin()) * (max - min);
-// TypeChart.getAverageEffectiveness: every attacking type against every defending type, averaged, an absorbing ability
-// counting nothing
-const ABSORBS = { water: ["stormdrain", "waterabsorb", "dryskin"], electric: ["voltabsorb", "lightningrod", "motordrive"], ground: ["eartheater", "levitate"], fire: ["flashfire", "wellbakedbody"], grass: ["sapsipper"] };
-function averageEffectiveness(attackTypes, defendTypes, ability) {
-    let sum = 0;
-    for (const at of attackTypes) for (const dt of defendTypes) sum += (ABSORBS[at] ?? []).includes(ability) ? 0 : effectiveness(at, [dt]);
-    return attackTypes.length && defendTypes.length ? sum / (attackTypes.length * defendTypes.length) : 0;
-}
-function gymSwitchRating(battle, member) {
-    const g = battle.gym, from = battle.foe, opp = battle.ally, info = POKEMON[member.spec.t];
-    const looks = VARIANT_LOOKS[member.spec.t], v = looks?.findIndex((l) => l[0] === member.spec.form);
-    const types = (v > 0 && info.variants?.[v]?.types) || info.types;
-    const parts = [];
-    const boosts = ["atk", "def", "spa", "spd", "spd", "evasion"].reduce((t, k) => t + (from.stages[k] ?? 0) / 6, 0) / 6;
-    parts.push([gaussNorm(Math.max(0, Math.min(1, 0.5 - boosts)), 0.125), RCT_SWITCH_WEIGHTS.boosts]);
-    parts.push([gaussNorm(from.status || from.confused ? 0.5 : 0, 0.125), RCT_SWITCH_WEIGHTS.status]);
-    const eff = (a, d, ab) => Math.min(1, averageEffectiveness(a, d, ab) / 2);
-    const effFrom = (eff(from.info.types, opp.info.types, opp.ability) + 1 - eff(opp.info.types, from.info.types, from.ability)) / 2;
-    const effTo = (eff(types, opp.info.types, opp.ability) + 1 - eff(opp.info.types, types, member.spec.ability)) / 2;
-    parts.push([gaussClamp(Math.sin((effTo - effFrom) * Math.PI / 2), 0.125, -1, 1), RCT_SWITCH_WEIGHTS.typing]);
-    const lv = member.spec.lv, statsOfSpec = ["atk", "def", "spa", "spd", "spe"].map((k) => statAt(info.stats[k], lv, member.spec.ivs?.[k] ?? 0, member.spec.evs?.[k] ?? 0));
-    const oppAvg = ["atk", "def", "spa", "spd", "spe"].reduce((t, k) => t + opp.stats[k], 0) / 5;
-    const statsFactor = oppAvg > 0 ? statsOfSpec.reduce((a, b) => a + b, 0) / 5 / oppAvg : 1;
-    const toHp = member.kept ? member.kept.hp / hpAt(info.stats.hp, lv, member.spec.ivs?.hp ?? 0, member.spec.evs?.hp ?? 0) : 1;
-    parts.push([gaussClamp(toHp - Math.max(0, from.hp) / from.stats.hp, 0.125, -1, 1), RCT_SWITCH_WEIGHTS.health]);
-    const total = parts.reduce((t, [, w]) => t + w, 0), delta = Math.max(0, parts.reduce((t, [x, w]) => t + x * w, 0)) / total;
-    const biased = gaussClamp(delta, (g.switchBias ?? 0.5) / 2, delta, 1);
-    const age = g.turns > 1 || battle.turn <= 1 ? 1 : gaussNorm();
-    const rating = Math.min(1, biased * age * statsFactor);
-    return rngRange(Math.pow(rating, 1.25), rating);
-}
-// RCTBattleAI.evalItem: the share of its health the potion is, times the share missing, times how much of the potion
-// would heal (a Full Restore on a statused one counting 1.25), times the item bias; on the field, a normal draw about
-// its turns out over 3
-function gymItemValue(g, foe, item) {
-    const share = Math.max(0, foe.hp) / foe.stats.hp, amount = Math.min(RCT_HEALS[item], foe.stats.hp);
-    const heals = (Math.min(foe.stats.hp, foe.hp + amount) - foe.hp) / amount, cures = item === "cobblemon:full_restore" && foe.status ? 1.25 : 1;
-    return gaussNorm(Math.min(1, g.turns / 3)) * Math.min(1, (amount / foe.stats.hp) * (1 - share) * Math.min(1, heals * cures) * (g.itemBias ?? RCT_ITEM_BIAS));
-}
-// #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // the trainer's move or item for the turn: Cobblemon's StrongBattleAI at the trainer's skill, or the AI of the add-on
 // whose trainer it is
 function gymFoeAction(battle) {
     const g = battle.gym;
-    if (g.tb) return trainerbattle.foeAction(battle);   // Trainer Battle's Generation 5 or random AI (trainerbattle.js)   // #part cobblemontrainerbattle
-    if (g.skill === undefined) return rctFoeAction(battle);   // RCTBattleAI, for RCT's trainers   // #part rctmod
+
+
     return strongFoeMove(battle, g.skill);
 }
-// #part rctmod
-// RCTBattleAI's move, item or switch for the turn; an item is used here, before anyone moves, as items go first
-function rctFoeAction(battle) {
-    const g = battle.gym, foe = battle.foe, ally = battle.ally;
-    g.turns++;
-    // BattlePokemon.facedOpponents: the player's Pokemon this one has stood against (MoveType's type divisor)
-    (foe.rctFaced ??= new Map()).set(memberKey(ally.entity) ?? ally, ally);
-    const usable = foe.moves.filter((m) => canPick(foe, m));
-    const options = (usable.length ? usable : [STRUGGLE]).map((move) => ({ move, e: gymMoveValue(battle, foe, ally, move, g) }));
-    if (g.itemsLeft > 0 && foe.hp < foe.stats.hp) {
-        for (const slot of g.bag) {
-            if (!RCT_HEALS[slot[0]] || slot[1] <= 0) continue;
-            options.push({ item: slot, e: gymItemValue(g, foe, slot[0]) });
-        }
-    }
-    // a switch is weighed with the moves and items (ResponseBuilder.suggestSwitches), unless it is trapped
-    if (!trappedIn(battle, foe)) g.party.forEach((p, i) => { if (!p.down && !p.out && i !== g.at) options.push({ swap: i, e: gymSwitchRating(battle, p) }); });
-    const pick = rctPick(options, g.margin);
-    if (pick.swap !== undefined) return gymSwitchTo(pick.swap);
-    // MoveType.registerUsedMoveType: the kind of move it last used, and since which turn it has kept to that kind
-    if (pick.move) { const kind = rctMoveKind(pick.move); if (foe.rctUsed?.kind !== kind) foe.rctUsed = { kind, since: g.turns }; }
-    if (!pick.item) return pick.move;
-    const [item] = pick.item, data = { name: g.name };
-    pick.item[1]--; g.itemsLeft--;
-    foe.hp = Math.min(foe.stats.hp, foe.hp + Math.min(RCT_HEALS[item], foe.stats.hp));
-    if (item === "cobblemon:full_restore") foe.status = null;
-    syncHealth(foe);
-    say(battle, `§e${data.name} used a ${item.slice("cobblemon:".length).split("_").map(cap).join(" ")} on ${foe.info.name}!`);
-    return GYM_ITEM;
-}
-// after a faint or a selfSwitch move, the Pokemon to send in: an RCT trainer's forced switch (RCTBattleAI.choose with
-// forceSwitch) offers only switches, each rated by evalSwitch against the one leaving and picked by ResponseBuilder's
-// margin; a trainer on Cobblemon's StrongBattleAI takes the one whose types and moves stand up best to the player's
-function gymForcedSwitch(battle, left) {
-    const pick = rctPick(left.map(([p, i]) => ({ swap: i, e: gymSwitchRating(battle, p) })), battle.gym.margin ?? 0);
-    return left.find(([, i]) => i === pick.swap);
-}
-// #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 function gymNextPokemon(battle, swap) {
     const g = battle.gym, ally = battle.ally, leaving = battle.foe;
     if (swap) g.party[g.at].kept = { hp: leaving.hp, status: leaving.status, sleep: leaving.sleep, toxic: leaving.toxic, moves: leaving.moves };
@@ -6164,8 +6164,8 @@ function gymNextPokemon(battle, swap) {
     let pick = null;
     if (swap?.to !== undefined) pick = left.find(([, i]) => i === swap.to) ?? left[0];
     else if (swap?.random) pick = left[Math.floor(Math.random() * left.length)];
-    if (!pick && g.tb) pick = trainerbattle.forcedSwitch(battle, left);   // #part cobblemontrainerbattle
-    if (!pick && g.skill === undefined) pick = gymForcedSwitch(battle, left);   // RCTBattleAI's evalSwitch   // #part rctmod
+
+
     pick ??= left.reduce((best, c) => (score(c) > score(best) ? c : best));   // StrongBattleAI's: the best matchup
     const [next, index] = pick;
     const entity = spawnGymPokemon(g.npc.isValid ? g.npc : battle.foe.entity, next.spec, battle.player);
@@ -6194,73 +6194,73 @@ function gymNextPokemon(battle, swap) {
 // RCT does (rctWon)
 function gymWon(battle) {
     const g = battle.gym, player = battle.player;
-    if (!g.preset) { rctWon(battle); return; }   // #part rctmod
+
     g.won = true; say(battle, `§6You defeated ${g.name}!`); try { player.playSound("random.levelup"); } catch (e) { }
 }
-// #part rctmod
-function rctWon(battle) {
-    const g = battle.gym, player = battle.player, data = RCT_TRAINERS[g.id];
-    const before = rctLevelCap(player), defeats = rctDefeats(player), sid = rctSeries(player), wasDone = rctSeriesDone(player);
-    defeats[g.id] = (defeats[g.id] ?? 0) + 1;
-    player.setDynamicProperty(RCT_DEFEATS, JSON.stringify(defeats));
-    // TrainerBattle.distributeRewards: the entity's own defeat (its record), and the trainer's line on losing
-    if (g.npc?.isValid) { rctAddRecord(g.npc, player, 0, 1); rctSpeak(g.npc, rctLine("on_battle_lost", "Oh no...")); }
-    g.won = true;
-    say(battle, `§6You defeated ${data.name}!`);
-    if (sid && sid !== "freeroam" && !wasDone && rctSeriesDone(player)) {
-        // the series completed (TrainerPlayerData's completed series): counted, Freeroam offered from now on
-        const completed = jsonProp(player, RCT_COMPLETED, {});
-        completed[sid] = (completed[sid] ?? 0) + 1;
-        player.setDynamicProperty(RCT_COMPLETED, JSON.stringify(completed));
-        try { player.onScreenDisplay.setTitle(RCT_TEXT["gui.rctmod.title.series_completed"] ?? "Completed", { subtitle: RCT_SERIES_DATA[sid]?.title ?? sid, fadeInDuration: 10, stayDuration: 60, fadeOutDuration: 20 }); } catch (e) { }
-    }
-    const after = rctLevelCap(player);
-    if (after > before) say(battle, `§bYour level cap rose to Lv. ${after}.`);
-    try { player.playSound("random.levelup"); } catch (e) { }
-    giveGymReward(player, g.id);
-    dropRctLoot(g.npc, player, g.id);
-}
-// RCT's battle loot (TrainerMob.dropBattleLoot), dropped at the trainer on every win: its loot table rolled with the
-// player's bonus luck (TrainerPlayerData.getBonusLuck: each completed series' difficulty counted, r += (1 - r) / (8i)),
-// an entry's weight raised by its quality times the luck (LootPoolSingletonContainer), and rctmod:level_range tested
-// against the team's highest level
-function rctLuck(player) {
-    const completed = jsonProp(player, RCT_COMPLETED, {});
-    const n = Object.entries(completed).reduce((sum, [id, count]) => sum + (RCT_SERIES_DATA[id]?.difficulty ?? 0) * count, 0);
-    let r = 0;
-    for (let i = 1; i <= n; i++) r += (1 - r) / (i * 8);
-    return r;
-}
-// rctmod:defeat_count (DefeatCountCondition): the player's defeats of the trainer, this one counted, against the entry's
-// count by its comparator (an Ancient Origin Ball on the first defeat only, #343)
-const DEFEAT_CMP = { "==": (a, b) => a === b, "<": (a, b) => a < b, "<=": (a, b) => a <= b, ">": (a, b) => a > b, ">=": (a, b) => a >= b, "%": (a, b) => b > 0 && a % b === 0 };
-function rollRctLoot(table, level, luck, out = [], defeats = 1) {
-    for (const pool of RCT_LOOT.tables[table] ?? []) {
-        const r = pool.rolls;
-        let rolls = r.c ?? (r.u ? ri(r.u[0], r.u[1]) : [...Array(r.b[0])].filter(() => Math.random() < r.b[1]).length);
-        rolls += Math.floor((pool.bonus ?? 0) * luck);
-        for (let k = 0; k < rolls; k++) {
-            const live = pool.entries.filter((e) => (!e.l || (level >= e.l[0] && level <= e.l[1])) && (!e.d || (DEFEAT_CMP[e.d[0]] ?? DEFEAT_CMP["=="])(defeats, e.d[1])))
-                .map((e) => [e, Math.max(Math.floor(e.w + e.q * luck), 0)]).filter(([, w]) => w > 0);
-            const total = live.reduce((sum, [, w]) => sum + w, 0);
-            if (!total) continue;
-            let roll = Math.floor(Math.random() * total);
-            const [entry] = live.find(([, w]) => (roll -= w) < 0);
-            if (entry.t) rollRctLoot(entry.t, level, luck, out, defeats);
-            else out.push([entry.i, entry.n ? ri(entry.n[0], entry.n[1]) : 1]);
-        }
-    }
-    return out;
-}
-function dropRctLoot(npc, player, id) {
-    const table = RCT_LOOT.trainers[id];
-    if (!table || !npc?.isValid) return;
-    const level = Math.max(...(RCT_TRAINERS[id]?.team ?? []).map((m) => m.lv), 0);
-    for (const [item, count] of rollRctLoot(table, level, rctLuck(player), [], rctDefeats(player)[id] ?? 1)) {
-        try { npc.dimension.spawnItem(new ItemStack(item, count), npc.location); } catch (e) { }
-    }
-}
-// #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // the battle is over, won or lost: the trainer's Pokemon still out goes, and the trainer rests
 function gymEnded(battle) {
     const g = battle.gym;
@@ -6270,207 +6270,207 @@ function gymEnded(battle) {
         const rest = gymRest.get(g.npc.id) ?? { until: 0, extra: 0 }, now = system.currentTick;
         const extra = Math.max(0, rest.extra - Math.max(0, now - rest.until)), cooldown = (g.cooldown ?? GYM_COOLDOWN) + extra;
         gymRest.set(g.npc.id, { until: now + cooldown, extra: extra + cooldown });
-        // #part rctmod
-        // the trainer's win (a forfeit is one too): its record against the player, and its line
-        if (!g.won && !g.preset) { rctAddRecord(g.npc, battle.player, 1, 0); rctSpeak(g.npc, rctLine("on_battle_won", "That was easy.")); }
-        // #end
+
+
+
+
     }
     for (const foe of battle.doubles ? battle.slots.b.filter(Boolean).map((f) => f.entity) : [battle.foe?.entity]) {
         if (foe?.isValid) system.runTimeout(() => { try { if (foe.isValid) foe.triggerEvent("cobblemon:vanish"); } catch (e) { } }, g.won ? 30 : 0);
     }
-    if (g.tb) { try { trainerbattle.battleEnded(battle); } catch (e) { console.warn(`[cobblemon] Trainer Battle: ${e}`); } }   // trainerbattle.js   // #part cobblemontrainerbattle
+
 }
 
-// #part radical_gyms
-// The Kanto League is wider than a Bedrock structure can be, so worldgen places only a seed of it (port.py's
-// create_gyms): a gym-sized corner of its bottom layers with anchor blocks in them. The first random tick of an anchor
-// places every tile of the League over the seed. A structure placed into chunks that are not ticking is silently left
-// out, so a ticking area holds the League's chunks while the tiles go in; each tile is checked by a block of its own,
-// the first tile (which covers the anchors, putting their own blocks back) last, and a later tick retries what failed.
-const leagueBuilding = new Set();   // "x y z" of each League being placed
-function completeLeague(block) {
-    const a = GYM_LEAGUE?.anchors[block.permutation.getState("cobblemon:anchor")];
-    if (!a) return;
-    const o = { x: block.x - a[0], y: block.y - a[1], z: block.z - a[2] }, dim = block.dimension, key = `${o.x} ${o.y} ${o.z}`;
-    if (leagueBuilding.has(key)) return;
-    leagueBuilding.add(key);
-    const [sx, sy, sz] = GYM_LEAGUE.size, area = `cbl_${o.x}_${o.z}`.replace(/-/g, "m");
-    try { dim.runCommand(`tickingarea add ${o.x} ${o.y} ${o.z} ${o.x + sx - 1} ${o.y + sy - 1} ${o.z + sz - 1} ${area}`); } catch (e) { }
-    system.runTimeout(() => {
-        try {
-            for (const [id, dx, dz, px, py, pz, probe] of GYM_LEAGUE.tiles) {
-                const at = dim.getBlock({ x: o.x + px, y: o.y + py, z: o.z + pz });
-                if (at?.typeId === probe) continue;   // placed already
-                world.structureManager.place(id, dim, { x: o.x + dx, y: o.y, z: o.z + dz }, { includeEntities: false });
-                if (dim.getBlock({ x: o.x + px, y: o.y + py, z: o.z + pz })?.typeId !== probe) throw new Error(`${id} did not land`);
-            }
-            // the League's Shopkeeper, a CobbleDollars merchant in RGS's structure: the Poke Mart clerk, held in place as in the hub
-            for (const [x, y, z, name] of GYM_LEAGUE.npcs ?? []) {
-                const at = { x: o.x + x + 0.5, y: o.y + y, z: o.z + z + 0.5 };
-                if (dim.getEntities({ type: "cobblemon:poke_mart_clerk", location: at, maxDistance: 2 }).length) continue;
-                const clerk = dim.spawnEntity("cobblemon:poke_mart_clerk", at);
-                clerk.nameTag = name || "Shopkeeper"; clerk.addTag("poke_mart_clerk");
-                // the Shopkeeper's own stock, Radical Gyms' CobbleDollars offers (gyms.js), which cobbledollars.js reads
-                // for a clerk marked as the League's
-                try { clerk.setDynamicProperty("cobblemon:shop", "league"); } catch (e) { }
-                clerk.addEffect("slowness", 20000000, { amplifier: 255, showParticles: false });
-            }
-            // the League's display cases filled with Radical Gyms' medicine, and its box kept mob-free (rct_world.js)
-            rctNoteLeague(dim, o, setCaseItem);
-        } catch (e) { console.warn(`league at ${key}: ${e}`); }
-        try { dim.runCommand(`tickingarea remove ${area}`); } catch (e) { }
-        leagueBuilding.delete(key);
-    }, 60);
-}
-// #end
 
-// #part rctmod
-// RCT's Trainer Card (TrainerCard.java, TrainerCardScreen, TargetArrowRenderer). Used, it opens the card: the player's
-// level cap, how many gym trainers they have beaten, and those trainers in order of their teams' level, a beaten one by
-// name, the next one to beat hidden as RCT hides its key trainer, the rest as "???"; picking a beaten or next one shows
-// its type, the level cap it needs and gives, and who must be beaten first. Held, it points at the next trainer the
-// player can battle, if one is loaded (RCT draws a small arrow over the card in the hand; here an arrow over the hotbar),
-// spinning when that trainer is in another dimension. A trainer only stands in its gym once a player steps on the
-// doorway plate, so where each gym trainer stands is remembered (cobblemon:gym_sites) from a random tick of its spot
-// marker while the building is loaded, and the arrow points at the nearest remembered gym when no trainer is out.
-const CARD = "rctmod:trainer_card";
-const GYM_SITES = "cobblemon:gym_sites", SITES_PER_TRAINER = 16;
-function gymSites() { try { return JSON.parse(world.getDynamicProperty(GYM_SITES) ?? "{}"); } catch (e) { return {}; } }
-function noteGymSite(trainer, dimension, at) {
-    const id = GYM_TRAINER_IDS[trainer];
-    if (!id) return;
-    // the building's display cases filled and its box kept mob-free (rct_world.js), once its door plate is found too
-    try { rctNoteGym(trainer, dimension, at, () => findMarker(dimension, at, "entrance", trainer, 30, 3)?.block.location, setCaseItem); } catch (e) { console.warn(`[cobblemon] gym cases: ${e}`); }
-    const sites = gymSites(), here = [dimension.id, Math.floor(at.x), Math.floor(at.y), Math.floor(at.z)];
-    const old = sites[id] ?? [];
-    if (old[0]?.join() === here.join()) return;
-    // one entry per building: a site within 64 blocks of this one is the same gym
-    sites[id] = [here, ...old.filter((s) => s[0] !== here[0] || Math.hypot(s[1] - here[1], s[3] - here[3]) > 64)].slice(0, SITES_PER_TRAINER);
-    try { world.setDynamicProperty(GYM_SITES, JSON.stringify(sites)); } catch (e) { console.warn(`[cobblemon] gym sites: ${e}`); }
-}
-// a gym's spot marker is remembered on its random tick, which can take minutes: the FTUE stood two minutes at Pewter's
-// door with the card saying no gym was found. While a card held in a series has nothing to point at, the blocks around
-// the player are searched for spot markers instead, every five seconds, 32 blocks out and 12 up and down
-const gymScanAt = new Map();   // player id -> tick of their last search
-function scanForGyms(player) {
-    if (system.currentTick - (gymScanAt.get(player.id) ?? -Infinity) < 100) return;
-    gymScanAt.set(player.id, system.currentTick);
-    const dim = player.dimension, x = Math.floor(player.location.x), y = Math.floor(player.location.y), z = Math.floor(player.location.z);
-    try {
-        const found = dim.getBlocks(new BlockVolume({ x: x - 32, y: y - 12, z: z - 32 }, { x: x + 32, y: y + 12, z: z + 32 }), { includeTypes: ["cobblemon:gym_marker"] }, true);
-        for (const at of found.getBlockLocationIterator()) {
-            const m = gymMarker(dim.getBlock(at));
-            if (m?.role === "spot") noteGymSite(m.trainer, dim, at);
-        }
-    } catch (e) { }
-}
-const ARROWS = ["\u2191", "\u2197", "\u2192", "\u2198", "\u2193", "\u2199", "\u2190", "\u2196"];
-// TrainerListWidget: the trainers of the player's series (every trainer with no series among them) by their teams' level
-const rctOrder = (player) => { const sid = rctSeries(player); return RCT_TRAINER_IDS.filter((id) => RCT_TRAINERS[id].team.length && rctInSeries(id, sid)).sort((a, b) => RCT_TRAINERS[a].level - RCT_TRAINERS[b].level || RCT_TRAINERS[a].name.localeCompare(RCT_TRAINERS[b].name)); };
-const REGIONAL = { alolan: "Alolan ", galarian: "Galarian ", hisuian: "Hisuian ", paldean: "Paldean " };   // as the battle names them
-const rctType = (id) => rctTypeOf(id).name;   // TrainerType's name: Leader, E4, Champ, Rival, Team Rocket...
-// RCT's biome tag as the card's Spawning page shows a biome: is_mountain "Mountain", has_structure/end_city "End City"
-const rctBiomeName = (tag) => tag.replace(/^has_structure\//, "").replace(/^is_/, "").split("_").map(cap).join(" ");
-// the next trainer to battle as { dim, x, z }: one standing in a loaded gym, else the nearest remembered gym; in no
-// series, or with the series done, the nearest Trainer Association instead (TrainerCard.inventoryTick's first branch)
-function cardTarget(player) {
-    if (!rctSeries(player) || rctSeriesDone(player)) return nearestAssociation(player);
-    let best, bestD = Infinity;
-    const consider = (dim, x, z) => {
-        const d = dim === player.dimension.id ? Math.hypot(x - player.location.x, z - player.location.z) : Infinity;
-        if (!best || d < bestD) { best = { dim, x, z }; bestD = d; }
-    };
-    // a key trainer about that could battle the player (couldBattleAgainst: its own record not used up, isKeyTrainer)
-    const next = new Set(rctNext(player));
-    for (const id of ["overworld", "nether", "the_end"]) {
-        let list = [];
-        try { list = world.getDimension(id).getEntities({ type: "cobblemon:rct_trainer" }); } catch (e) { continue; }
-        for (const npc of list) {
-            const tid = gymTrainerOf(npc);
-            if (!tid || !next.has(tid)) continue;
-            const [wins, defeats] = rctRecord(npc, player), t = RCT_TRAINERS[tid];
-            if ((t.maxDefeats >= 0 && defeats >= t.maxDefeats) || (t.maxWins >= 0 && wins >= t.maxWins)) continue;
-            consider(npc.dimension.id, npc.location.x, npc.location.z);
-        }
-    }
-    if (best) return best;
-    const sites = gymSites();
-    let gone = false;
-    for (const [tid, list] of Object.entries(sites)) {
-        if (!next.has(tid)) continue;
-        for (const [dim, x, y, z] of list) {
-            // a remembered gym whose chunk is loaded and holds no marker any more is forgotten
-            let here;
-            try { here = world.getDimension(dim).getBlock({ x, y, z }); } catch (e) { }
-            if (here && here.typeId !== "cobblemon:gym_marker") { sites[tid] = sites[tid].filter((s) => s[1] !== x || s[3] !== z); gone = true; continue; }
-            consider(dim, x + 0.5, z + 0.5);
-        }
-    }
-    if (gone) try { world.setDynamicProperty(GYM_SITES, JSON.stringify(sites)); } catch (e) { }
-    return best;
-}
-// RCT's Trainer Association (TrainerAssociation.java): where a player chooses a series. Every 400 ticks a player gets
-// one within 25 to 70 blocks (TrainerSpawner.nextPos) unless one is already within 70: near a village (a bell and three
-// villagers within 48, standing in for RCT's bell and three occupied beds) one that stays about; else, for a player who
-// carries a Trainer Card and is in no series or has finished theirs, one sent to them, which walks to them (here by
-// following them as its owner) and which the card points at. One no player has come within 128 blocks of for 600
-// ticks goes. Used, it shows what it offers: a Trainer Card for emeralds and apricorns (2 to 4 times, restocked after
-// 6000 to 24000 ticks), and each series the player may start, paid with a Trainer Card, which comes back named for the
-// series (SeriesSwitchOffer). Starting a series resets the progress of the one before; Freeroam, once a series is done,
-// pauses it with no level cap, and choosing that series again continues it.
-const TA = "cobblemon:trainer_association", TA_SPAWN_TICKS = 400, TA_MIN = 25, TA_MAX = 70, TA_VERTICAL = 30;
-const TA_DESPAWN_DISTANCE = 128, TA_DESPAWN_TICKS = 600, TA_OFFER = "cobblemon:ta_offer", RCT_COMPLETED = "cobblemon:rct_completed";
-const RCT_PREVIOUS = "cobblemon:rct_previous_series";
-const APRICORNS = ["black", "blue", "green", "pink", "red", "white", "yellow"].map((c) => `cobblemon:${c}_apricorn`);
-const taFor = new Map();       // player id -> the Association sent to them
-const taIdle = new Map();      // Association id -> ticks with no player near
-function nearestAssociation(player) {
-    let best, bestD = Infinity;
-    for (const id of ["overworld", "nether", "the_end"]) {
-        let list = [];
-        try { list = world.getDimension(id).getEntities({ type: TA }); } catch (e) { continue; }
-        for (const ta of list) {
-            const d = ta.dimension.id === player.dimension.id ? Math.hypot(ta.location.x - player.location.x, ta.location.z - player.location.z) : Infinity;
-            if (!best || d < bestD) { best = { dim: ta.dimension.id, x: ta.location.x, z: ta.location.z }; bestD = d; }
-        }
-    }
-    return best;
-}
-const CARD_GLINT = "rctmod:trainer_card_glint", isCard = (id) => id === CARD || id === CARD_GLINT;   // the card and its glinting twin
-const hasCard = (player) => countItem(player, CARD) + countItem(player, CARD_GLINT) > 0;
-function countItem(player, typeId) {
-    const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
-    let n = 0;
-    for (let i = 0; inv && i < inv.size; i++) { const it = inv.getItem(i); if (it?.typeId === typeId) n += it.amount; }
-    return n;
-}
-function takeItem(player, typeId, count) {
-    const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
-    for (let i = 0; inv && i < inv.size && count > 0; i++) {
-        const it = inv.getItem(i);
-        if (it?.typeId !== typeId) continue;
-        const n = Math.min(count, it.amount);
-        count -= n;
-        if (it.amount === n) inv.setItem(i, undefined); else { it.amount -= n; inv.setItem(i, it); }
-    }
-}
-// a spot 25 to 70 blocks off along each axis, either way, on the ground, as nextPos picks it
-function associationSpot(player) {
-    const dim = player.dimension, { x: px, y: py, z: pz } = player.location;
-    for (let tries = 0; tries < 8; tries++) {
-        const off = () => (TA_MIN + Math.floor(Math.random() * (TA_MAX - TA_MIN))) * (Math.random() < 0.5 ? -1 : 1);
-        const x = Math.floor(px) + off(), z = Math.floor(pz) + off();
-        for (let y = Math.floor(py) + TA_VERTICAL; y >= Math.floor(py) - TA_VERTICAL; y--) {
-            let ground, feet, head;
-            try { ground = dim.getBlock({ x, y, z }); feet = ground?.above(); head = feet?.above(); } catch (e) { break; }
-            if (!ground || !feet || !head) continue;
-            if (ground.isAir || ground.isLiquid || !feet.isAir || !head.isAir) continue;
-            return { x: x + 0.5, y: y + 1, z: z + 0.5 };
-        }
-    }
-    return undefined;
-}
-// #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // in a village (StructureRequirement's #minecraft:village): within VILLAGE_RADIUS of one the script has found, or of a
 // bell in the Overworld
 function villageAt(dim, at) {
@@ -6481,315 +6481,315 @@ function villageAt(dim, at) {
         return dim.getBlocks(volume, { includeTypes: ["minecraft:bell"] }, true).getCapacity() > 0;
     } catch (e) { return false; }
 }
-// #part rctmod
-function nearVillage(player) {
-    const dim = player.dimension, at = player.location;
-    if (dim.getEntities({ type: "minecraft:villager_v2", location: at, maxDistance: 48 }).length < 3) return false;
-    try {
-        const volume = new BlockVolume({ x: at.x - 48, y: at.y - 16, z: at.z - 48 }, { x: at.x + 48, y: at.y + 16, z: at.z + 48 });
-        return dim.getBlocks(volume, { includeTypes: ["minecraft:bell"] }, true).getCapacity() > 0;
-    } catch (e) { return false; }
-}
-function spawnAssociation(player, sentTo) {
-    const spot = associationSpot(player);
-    if (!spot) return false;
-    let ta;
-    try { ta = player.dimension.spawnEntity(TA, spot); } catch (e) { return false; }
-    ta.nameTag = RCT_TEXT["entity.rctmod.trainer_association"] ?? "Trainer Association";
-    if (sentTo) {
-        try { ta.getComponent(EntityComponentTypes.Tameable)?.tame(player); ta.triggerEvent("cobblemon:follow"); } catch (e) { }
-        taFor.set(player.id, ta.id);
-    }
-    return true;
-}
-system.runInterval(() => {
-    for (const player of world.getPlayers()) {
-        // in any dimension, as RCT's spawns (canSpawnNearby, with no dimension blacklisted)
-        const near = player.dimension.getEntities({ type: TA, location: player.location, maxDistance: TA_MAX });
-        if (near.length) continue;
-        const sent = taFor.get(player.id) && world.getEntity(taFor.get(player.id));
-        if (!sent) taFor.delete(player.id);
-        if (nearVillage(player)) spawnAssociation(player, false);
-        else if (!sent && hasCard(player) && (!rctSeries(player) || rctSeriesDone(player))) spawnAssociation(player, true);
-    }
-}, TA_SPAWN_TICKS);
-system.runInterval(() => {
-    for (const ta of ["overworld", "nether", "the_end"].flatMap((d) => { try { return world.getDimension(d).getEntities({ type: TA }); } catch (e) { return []; } })) {
-        const near = ta.dimension.getPlayers({ location: ta.location, maxDistance: TA_DESPAWN_DISTANCE }).length > 0;
-        const idle = near ? 0 : (taIdle.get(ta.id) ?? 0) + 20;
-        if (idle >= TA_DESPAWN_TICKS) { taIdle.delete(ta.id); try { ta.remove(); } catch (e) { } continue; }
-        taIdle.set(ta.id, idle);
-    }
-}, 20);
-// the Association's item offer, rolled once per Association and kept on it: emeralds and apricorns for a Trainer Card
-function associationOffer(ta) {
-    let offer;
-    try { offer = JSON.parse(ta.getDynamicProperty(TA_OFFER) ?? "null"); } catch (e) { }
-    if (!offer) {
-        const between = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
-        offer = { emeralds: between(1, 8), apricorn: APRICORNS[between(0, APRICORNS.length - 1)], apricorns: between(1, 5), max: between(2, 4), used: 0, restock: 0 };
-    }
-    if (offer.used > 0 && system.currentTick >= offer.restock) { offer.used = 0; offer.restock = 0; }
-    ta.setDynamicProperty(TA_OFFER, JSON.stringify(offer));
-    return offer;
-}
-const stars = (n, m = 10) => "\u2605".repeat(Math.floor(Math.min(n, m) / 2)) + (n % 2 ? "\u2bea" : "") + "\u2606".repeat(Math.floor((m - Math.min(n, m)) / 2));
-// the series a player may start here (TrainerAssociation.updateOffersFor): not the one they are in; Freeroam only once
-// a series is completed (freeroamRequiresCompletedSeries); in Freeroam, only the series they paused
-function associationSeries(player) {
-    const current = rctSeries(player), completed = jsonProp(player, RCT_COMPLETED, {});
-    return Object.keys(RCT_SERIES_DATA).filter((sid) => sid !== current)
-        .filter((sid) => sid !== "freeroam" || Object.values(completed).some((n) => n > 0))
-        .filter((sid) => current !== "freeroam" || !player.getDynamicProperty(RCT_PREVIOUS) || sid === player.getDynamicProperty(RCT_PREVIOUS))
-        .filter((sid) => RCT_SERIES_DATA[sid].requiredSeries.every((group) => group.some((r) => (completed[r] ?? 0) > 0)));
-}
-function showAssociation(player, ta) {
-    const offer = associationOffer(ta), series = associationSeries(player);
-    const t = (k) => RCT_TEXT[k] ?? k;
-    const emeraldLeft = offer.max - offer.used;
-    const apricornName = offer.apricorn.split(":")[1].replace("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
-    const form = new ActionFormData().title(t("entity.rctmod.trainer_association"));
-    const actions = [];
-    form.button(`Trainer Card\n${offer.emeralds} Emerald, ${offer.apricorns} ${apricornName}${emeraldLeft > 0 ? "" : " (sold out)"}`, "textures/items/rct/trainer_card");
-    actions.push(() => {
-        if (emeraldLeft <= 0) { player.sendMessage("§7The Trainer Association has no more cards for now."); return; }
-        if (countItem(player, "minecraft:emerald") < offer.emeralds || countItem(player, offer.apricorn) < offer.apricorns) {
-            player.sendMessage(`§7You need ${offer.emeralds} Emerald and ${offer.apricorns} ${apricornName}.`); return;
-        }
-        takeItem(player, "minecraft:emerald", offer.emeralds); takeItem(player, offer.apricorn, offer.apricorns);
-        player.getComponent(EntityComponentTypes.Inventory)?.container?.addItem(new ItemStack(CARD, 1));
-        offer.used++;
-        if (!offer.restock) offer.restock = system.currentTick + 6000 + Math.floor(Math.random() * 18000);
-        ta.setDynamicProperty(TA_OFFER, JSON.stringify(offer));
-    });
-    for (const sid of series) {
-        const data = RCT_SERIES_DATA[sid];
-        form.button(`${data.title}\n${sid === "freeroam" ? "" : stars(data.difficulty)}`, "textures/items/rct/trainer_card");
-        actions.push(() => showSeriesOffer(player, ta, sid));
-    }
-    if (!series.length) form.body("§7There is no other series for you to start right now.");
-    form.show(player).then((r) => { if (!r.canceled) actions[r.selection]?.(); }).catch(() => { });
-}
-function showSeriesOffer(player, ta, sid) {
-    const data = RCT_SERIES_DATA[sid], t = (k) => RCT_TEXT[k] ?? k;
-    const completed = jsonProp(player, RCT_COMPLETED, {})[sid] ?? 0;
-    const resuming = rctSeries(player) === "freeroam" && player.getDynamicProperty(RCT_PREVIOUS) === sid;
-    const body = [data.description, ""];
-    if (sid !== "freeroam") {
-        body.push(`${t("gui.rctmod.trainer_association.difficulty")}: ${stars(data.difficulty)}`, `${t("gui.rctmod.trainer_association.completed")}: ${completed}`, "");
-        body.push(resuming ? `§6${t("gui.rctmod.trainer_association.series_continue")}` : `§l§6${t("gui.rctmod.trainer_association.important")}§r\n§6${t("gui.rctmod.trainer_association.series_reset")}`);
-    }
-    new MessageFormData().title(data.title).body(body.join("\n") + "\n\n§7Costs one Trainer Card.")
-        .button1("Not now").button2(sid === "freeroam" ? "Take a break" : resuming ? "Continue" : "Start")
-        .show(player).then((r) => {
-            if (r.canceled || r.selection !== 1) return;
-            if (!hasCard(player)) { player.sendMessage("§7You need a Trainer Card to start a series."); return; }
-            // the card is taken and given back named for the series (SeriesSwitchOffer)
-            takeItem(player, countItem(player, CARD) > 0 ? CARD : CARD_GLINT, 1);
-            const card = new ItemStack(CARD, 1);
-            card.nameTag = data.title;
-            try { card.setLore([data.description]); } catch (e) { }
-            player.getComponent(EntityComponentTypes.Inventory)?.container?.addItem(card);
-            const before = rctSeries(player);
-            if (sid === "freeroam") {
-                player.setDynamicProperty(RCT_PREVIOUS, before);
-            } else if (!resuming) {
-                player.setDynamicProperty(RCT_DEFEATS, undefined);   // a new series starts from nothing
-            }
-            player.setDynamicProperty(RCT_SERIES, sid);
-            const title = sid === "freeroam" ? "gui.rctmod.title.series_paused" : resuming ? "gui.rctmod.title.series_continued" : "gui.rctmod.title.series_started";
-            try { player.onScreenDisplay.setTitle(t(title), { subtitle: RCT_SERIES_DATA[sid === "freeroam" ? before : sid]?.title ?? data.title, fadeInDuration: 10, stayDuration: 60, fadeOutDuration: 20 }); } catch (e) { }
-            // the one sent to this player has done its job: it stops following them
-            if (taFor.get(player.id) === ta.id) { try { ta.triggerEvent("cobblemon:stay"); } catch (e) { } taFor.delete(player.id); }
-        }).catch(() => { });
-}
-world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
-    if (event.target?.typeId !== TA) return;
-    event.cancel = true;
-    const { player, target } = event;
-    system.run(() => { if (target.isValid) showAssociation(player, target); });
-});
-system.runInterval(() => {
-    for (const player of world.getPlayers()) {
-        let held;
-        try { held = player.getComponent(EntityComponentTypes.Equippable)?.getEquipment(EquipmentSlot.Mainhand)?.typeId; } catch (e) { }
-        if (!isCard(held)) continue;
-        const target = cardTarget(player);
-        // TrainerCard.isFoil: the card glints while it has a target. A Bedrock item's glint is fixed, so the held card
-        // is swapped for its glinting twin (rctmod:trainer_card_glint) and back, keeping its name and lore
-        const want = target ? CARD_GLINT : CARD;
-        if (held !== want) {
-            try {
-                const equip = player.getComponent(EntityComponentTypes.Equippable), old = equip?.getEquipment(EquipmentSlot.Mainhand);
-                if (old) { const swap = new ItemStack(want, 1); swap.nameTag = old.nameTag; try { swap.setLore(old.getLore()); } catch (e) { } equip.setEquipment(EquipmentSlot.Mainhand, swap); }
-            } catch (e) { }
-        }
-        if (!target) {
-            // nothing to point at yet: no Association about for a player in no series, or no gym with a trainer to
-            // battle near a player in one, who may be standing at a gym whose spot marker has not had its random tick yet
-            if (rctSeries(player) && !rctSeriesDone(player)) scanForGyms(player);
-            const line = rctSeries(player) && !rctSeriesDone(player) ? "§7No gym found yet. Explore: the card points to the next one you pass near."
-                : "§7A Trainer Association will find you soon: keep the card on you.";
-            try { player.onScreenDisplay.setActionBar(line); } catch (e) { }
-            continue;
-        }
-        let arrow;
-        if (target.dim !== player.dimension.id) arrow = ARROWS[Math.floor(system.currentTick / 5) % 8];
-        else {
-            const yaw = player.getRotation().y, dx = target.x - player.location.x, dz = target.z - player.location.z;
-            const bearing = (Math.atan2(-dx, dz) * 180) / Math.PI;   // Minecraft yaw: 0 is south, 90 west
-            arrow = ARROWS[(Math.round((((bearing - yaw) % 360) + 360) % 360 / 45)) % 8];
-        }
-        try { player.onScreenDisplay.setActionBar(`\u00a7c${arrow}`); } catch (e) { }
-    }
-}, 5);
-// TrainerCardScreen: the trainers of the series, filtered by type with RCT's cycle button (All, then each TrainerType),
-// a page of CARD_PAGE at a time since a series has hundreds; the card remembers the filter and page
-const CARD_FILTERS = ["all", ...Object.keys(RCT_TYPES)], CARD_PAGE = 60;
-const cardView = new Map();   // player id -> { filter, page }
-function showTrainerCard(player) {
-    const view = cardView.get(player.id) ?? { filter: "all", page: 0 }, defeats = rctDefeats(player), next = new Set(rctNext(player)), sid = rctSeries(player);
-    const all = rctOrder(player), ids = all.filter((id) => view.filter === "all" || (RCT_TRAINERS[id].type ?? "normal") === view.filter);
-    const pages = Math.max(1, Math.ceil(ids.length / CARD_PAGE)), page = Math.min(view.page, pages - 1), shown = ids.slice(page * CARD_PAGE, (page + 1) * CARD_PAGE);
-    const total = Object.values(defeats).reduce((n, c) => n + c, 0);
-    // no cap outside a series (rctLevelCap's 100); RCT's initial cap starts with the series
-    const series = RCT_SERIES_DATA[sid];
-    const cap = sid && sid !== "freeroam" ? `${rctLevelCap(player)}` : sid === "freeroam" ? "none (Freeroam)" : "none yet (choose a series at a Trainer Association)";
-    const form = new ActionFormData().title("Trainer Card")
-        .body(`\u00a7f${player.name}\n\u00a77Series: \u00a7f${series?.title ?? "No Series"}\n\u00a77Level Cap: \u00a7f${cap}\n\u00a77Total: \u00a7f${total}\n\u00a77Hold the card to point at your next trainer.`);
-    // the cycle button shows the series' title for All (#313), else the type's name
-    form.button(`\u00a78Type: \u00a7f${view.filter === "all" ? series?.title ?? "All" : RCT_TYPES[view.filter]?.name ?? view.filter}  \u00a77(${ids.length})`);
-    const rows = shown.map((id) => {
-        const n = defeats[id] ?? 0, key = next.has(id), t = RCT_TRAINERS[id];
-        // RCT hides the next one in obfuscated text, which a Bedrock form shows as noise: here "???", marked as next,
-        // the rest "???" with their type's symbol
-        const name = n > 0 ? t.name : key ? `??? (next ${rctType(id)})` : `??? ${RCT_TYPES[t.type]?.symbol ?? ""}`.trimEnd();
-        form.button(`${key ? "\u00a72" : n > 0 ? "\u00a70" : "\u00a78"}${name}  ${n > 0 ? n : ""}`);
-        return id;
-    });
-    const extra = pages > 1 ? [["prev", `\u00a77Page ${page + 1} of ${pages}: previous`], ["next", "\u00a77Next page"]] : [];
-    for (const [, label] of extra) form.button(label);
-    form.show(player).then((r) => {
-        if (r.canceled) return;
-        if (r.selection === 0) { cardView.set(player.id, { filter: CARD_FILTERS[(CARD_FILTERS.indexOf(view.filter) + 1) % CARD_FILTERS.length], page: 0 }); return showTrainerCard(player); }
-        const pick = r.selection - 1;
-        if (pick >= rows.length) {
-            const [what] = extra[pick - rows.length] ?? [];
-            if (what) cardView.set(player.id, { filter: view.filter, page: (page + (what === "next" ? 1 : pages - 1)) % pages });
-            return showTrainerCard(player);
-        }
-        const id = rows[pick];
-        if (!(defeats[id] > 0) && !next.has(id)) {
-            // a locked trainer: say so rather than redraw the card, which looked like the tap did nothing
-            new ActionFormData().title("Trainer Card").body(`§f???\n§7Type: §f${rctType(id)}\n§7Beat the trainers before this one first.`)
-                .button("Back").show(player).then((b) => { if (!b.canceled) showTrainerCard(player); }).catch(() => { });
-            return;
-        }
-        const t = RCT_TRAINERS[id], missing = t.requires.filter((g) => !g.some((x) => !RCT_TRAINERS[x] || !rctInSeries(x, sid) || rctDone(player, x))).map((g) => g.map((x) => RCT_TRAINERS[x]?.name ?? x).join(" or "));
-        const later = all.filter((x) => RCT_TRAINERS[x].requires.some((g) => g.includes(id))).map((x) => RCT_TRAINERS[x].level);
-        // TrainerInfoWidget's pages: Overview (type, the cap it needs and gives, required trainers), Spawning (the biome
-        // tags it spawns in and keeps out of, its signature item for a Trainer Spawner) and Team (once beaten)
-        const spawning = `\n\u00a77Biomes: \u00a7f${t.biomes.length ? t.biomes.map(rctBiomeName).join(", ") : "anywhere"}${t.noBiomes.length ? ` \u00a77(not ${t.noBiomes.map(rctBiomeName).join(", ")})` : ""}`
-            + (t.sig ? `\n\u00a77Signature Item: \u00a7f${itemName(t.sig)}` : "") + (t.swf <= 0 ? "\n\u00a77Found in its gym only" : "");
-        new ActionFormData().title("Trainer Card")
-            .body(`\u00a7f${defeats[id] > 0 ? t.name : "???"}\n\u00a77Type: \u00a7f${rctType(id)}\n\u00a77Level Cap: \u00a7f${Math.max(RCT_INITIAL_CAP, t.level)} -> ${later.length ? Math.max(RCT_INITIAL_CAP, Math.min(...later)) : 100}`
-                + (missing.length ? `\n\u00a77Required Trainers:\n\u00a7f${missing.join("\n")}` : "") + spawning
-                + (defeats[id] > 0 ? `\n\u00a77Team:\n\u00a7f${t.team.map((m) => `${REGIONAL[m.form] ?? ""}${POKEMON[m.t]?.name ?? m.t} Lv. ${m.lv}`).join("\n")}` : ""))
-            .button("Back").show(player).then((b) => { if (!b.canceled) showTrainerCard(player); }).catch(() => { });
-    }).catch(() => { });
-}
-// a gym trainer's death ends its battle at once (TrainerMob.cancelBattle, #113), the player's Pokemon kept as they are
-world.afterEvents.entityDie.subscribe(({ deadEntity }) => {
-    if (deadEntity?.typeId !== "cobblemon:rct_trainer") return;
-    for (const b of [...battles.values()]) if (b.gym?.npc?.id === deadEntity.id) endBattle(b, "\u00a77The trainer is gone. The battle is over.");
-});
-// what rct_world.js needs from here: the party and its levels, the series, the cap, the progression and the battles
-initRctWorld({
-    party: (player) => summaryParty(player), levelOf: (e) => prop(e, LEVEL) ?? POKEMON[e.typeId]?.level ?? 1,
-    series: rctSeries, levelCap: rctLevelCap, unlocked: rctUnlocked, next: rctNext, canBattle: gymCanBattle, startBattle: startGymBattle,
-    inBattle: (npc) => [...battles.values()].some((b) => b.gym?.npc?.id === npc.id)
-});
-world.afterEvents.itemUse.subscribe(({ itemStack, source }) => {
-    if (isCard(itemStack?.typeId) && source?.typeId === "minecraft:player") showTrainerCard(source);
-});
-// #end
 
-// #part radical_gyms
-// the markers' jobs (port.py's GYM_ROLES), when the plate or button above one is used
-function gymMarker(block) {
-    if (block?.typeId !== "cobblemon:gym_marker") return undefined;
-    const p = block.permutation;
-    return { block, role: p.getState("cobblemon:role"), trainer: p.getState("cobblemon:trainer"), rise: p.getState("cobblemon:rise") };
-}
-function findMarker(dimension, at, role, trainer, reach, height) {
-    for (let r = 0; r <= reach; r++) {
-        for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
-            if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
-            for (let dy = -height; dy <= height; dy++) {
-                let m;
-                try { m = gymMarker(dimension.getBlock({ x: at.x + dx, y: at.y + dy, z: at.z + dz })); } catch (e) { }
-                if (m && m.role === role && m.trainer === trainer) return m;
-            }
-        }
-    }
-    return undefined;
-}
-function summonGymTrainer(marker) {
-    const id = GYM_TRAINER_IDS[marker.trainer], { dimension, location } = marker.block;
-    if (!id) return;
-    // the one already there makes way, as a rematch calls the trainer back: a fresh trainer with no record against anyone
-    for (const old of dimension.getEntities({ type: "cobblemon:rct_trainer", location, maxDistance: 48 })) if (gymTrainerOf(old) === id) old.remove();
-    noteGymSite(marker.trainer, dimension, location);
-    rctSpawnTrainer(dimension, { x: location.x + 0.5, y: location.y + marker.rise, z: location.z + 0.5 }, id);
-}
-world.afterEvents.pressurePlatePush.subscribe(({ block, source }) => {
-    const player = source?.typeId === "minecraft:player" ? source : undefined;
-    for (const dy of [2, 3]) {
-        let m;
-        try { m = gymMarker(block.dimension.getBlock({ x: block.x, y: block.y - dy, z: block.z })); } catch (e) { }
-        if (!m) continue;
-        if (m.role === "lift" && player) {
-            const { x, y, z } = m.block.location;
-            system.run(() => player.teleport({ x: x + 0.5, y: y + m.rise, z: z + 0.5 }));
-        } else if (m.role === "entrance") {
-            const spot = findMarker(block.dimension, m.block.location, "spot", m.trainer, 30, 3);
-            system.run(() => { try { block.setType("minecraft:air"); } catch (e) { } if (spot) summonGymTrainer(spot); });
-        }
-        return;
-    }
-});
-world.afterEvents.buttonPush.subscribe(({ block, source }) => {
-    if (source?.typeId !== "minecraft:player") return;
-    let m;
-    for (const dy of [2, 3]) for (let dx = -1; dx <= 1 && !m; dx++) for (let dz = -1; dz <= 1 && !m; dz++) {
-        try { const here = gymMarker(block.dimension.getBlock({ x: block.x + dx, y: block.y - dy, z: block.z + dz })); if (here?.role === "rematch") m = here; } catch (e) { }
-    }
-    if (!m) return;
-    const id = RCT_TRAINER_IDS[m.trainer], gem = GYM_GEMS[m.trainer];
-    if (!id || !gem) return;
-    const inv = source.getComponent(EntityComponentTypes.Inventory)?.container;
-    let slot = -1;
-    for (let i = 0; i < (inv?.size ?? 0); i++) if (inv.getItem(i)?.typeId === gem) { slot = i; break; }
-    const gemName = gem.slice("cobblemon:".length).split("_").map(cap).join(" ");
-    if (slot < 0) { source.sendMessage(`§7You need a ${gemName} to call ${RCT_TRAINERS[id].name} back.`); return; }
-    const item = inv.getItem(slot);
-    if (item.amount > 1) { item.amount--; inv.setItem(slot, item); } else inv.setItem(slot);
-    const spot = findMarker(block.dimension, m.block.location, "rematch_spot", m.trainer, 2, 1);
-    if (spot) system.run(() => summonGymTrainer(spot));
-});
-// #end
-// #part rct_badges
-// a Kanto leader's badge on the first win, as RCT's badge datapack gives it (defeat_count == 1), into the inventory
-function giveGymReward(player, id) {
-    const badge = GYM_BADGES[id];
-    if (!badge || rctDefeats(player)[id] !== 1) return;
-    const stack = new ItemStack(badge, 1);
-    stack.keepOnDeath = true;   // handed out once and not craftable, so a death does not take it, like the party item
-    const left = player.getComponent(EntityComponentTypes.Inventory)?.container?.addItem(stack);
-    if (left) player.dimension.spawnItem(left, player.location);
-    player.sendMessage(`§6${player.name} received the ${badge.slice(badge.indexOf(":") + 1).split("_").map(cap).join(" ")}!`);
-}
-// #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // Battles between players (ChallengeManager, BattleConfigureGUI, BattleBuilder.pvp1v1). The player wheel's Battle opens
 // BattleConfigureGUI on the other player: a Single Battle with its level rule (Anything Goes, Level 50, Level 100 or
@@ -7118,19 +7118,19 @@ function resolveDouble(battle) {
     nextSwitch(0);
 }
 function resolveMoves(battle) {
-    // #part mega_showdown
-    for (const p of battle.picks.filter((p) => p.tera && alive(p.f))) if (canTera(battle, p.f)) terastallize(battle, p.f);   // first of all (tera.js)
-    // a Pokemon picked to Mega Evolve does so before any move, and its new Speed counts in this turn's order (mega.js)
-    for (const p of battle.picks.filter((p) => p.mega && alive(p.f))) {
-        const other = battle.slots[otherSide(p.f.sideKey)]?.find(alive);
-        if (canMega(battle, p.f)) megaEvolve(battle, p.f, other);
-    }
-    for (const p of battle.picks.filter((p) => p.ultra && alive(p.f))) {   // and Ultra Burst (fusion.js)
-        const other = battle.slots[otherSide(p.f.sideKey)]?.find(alive);
-        if (fusion.canUltra(battle, p.f)) fusion.ultraBurst(battle, p.f, other);
-    }
-    for (const p of battle.picks.filter((p) => p.dmax && alive(p.f))) if (canDynamax(battle, p.f, canMega(battle, p.f))) dynamax(battle, p.f);
-    // #end
+
+
+
+
+
+
+
+
+
+
+
+
+
     const moves = actionOrder(battle, battle.picks.filter((p) => p.move || p.kind === "shift"));
     for (const p of moves) p.f.chosenMove = p.move;
     battle.movedFirst = moves[0]?.f ?? null;
@@ -7143,8 +7143,8 @@ function resolveMoves(battle) {
         if (moves[i].kind === "shift") { shiftToCenter(battle, a); step(i + 1); return; }
         if (m === RECHARGE) { a.mustRecharge = false; say(battle, `§7${a.info.name} must recharge!`); step(i + 1); return; }
         if (a.encore && m.id !== a.encore.id && !a.charging && !a.locked && !a.rolling && !a.bide) m = a.moves.find((x) => x.id === a.encore.id && x.left > 0) ?? m;
-        m = maxMoveFor(a, m);   // a Dynamaxed Pokemon's move becomes its Max Move   // #part mega_showdown
-        if (moves[i].z && canZMove(battle, a)) { const z = zMoveFor(a, m); if (z) { zPower(battle, a); m = z; } }   // and a Z-Move (zmoves.js)   // #part mega_showdown
+
+
         const targets = moveTargets(battle, a, m, target, ally);
         if (!targets.length) { focus(battle, a); say(battle, `§e${a.info.name} used ${m.name}!§r §7But there was no target...`); step(i + 1); return; }
         battle.spread = SPREAD_TARGETS.has(m.target) && targets.length > 1;
@@ -7698,7 +7698,7 @@ world.afterEvents.playerLeave.subscribe(({ playerId }) => {
 // Heal a player's Pokemon: full health, and fit to battle again
 function healAround(dimension, location, player) {
     let healed = 0;
-    rechargeTeraOrb(player);   // healedPokemons: a full heal charges the Tera Orb (tera.js)   // #part mega_showdown
+
     for (const e of summaryParty(player)) {
         try { e.getComponent(EntityComponentTypes.Health)?.resetToMaxValue(); } catch (err) { }
         setProp(e, FAINTED, undefined); setProp(e, PP_LEFT, undefined);
@@ -7856,22 +7856,22 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
     if (event.id === "cobblemon:battle") {
         const player = nearestPlayer(source);
         if (player) startBattle(player, source, false);
-    // #part rctmod
-    } else if (event.id === "cobblemon:gym" && source.typeId === "minecraft:player") {
-        // testing: battle a gym trainer (part of its id or name) without the order or the level cap, the nearest one
-        // of them within 16 blocks or one called up beside the player
-        const want = event.message.trim().toLowerCase(), n = RCT_TRAINER_IDS.findIndex((id) => id.includes(want) || RCT_TRAINERS[id].name.toLowerCase().includes(want));
-        if (!want || n < 0) { source.sendMessage(`§7Gym trainers: ${GYM_TRAINER_IDS.join(", ")}; any of RCT's ${RCT_TRAINER_IDS.length} by id`); return; }
-        let npc = source.dimension.getEntities({ type: "cobblemon:rct_trainer", location: source.location, maxDistance: 16 }).find((e) => gymTrainerOf(e) === RCT_TRAINER_IDS[n]);
-        if (!npc) npc = rctSpawnTrainer(source.dimension, { x: source.location.x + 3, y: source.location.y, z: source.location.z }, RCT_TRAINER_IDS[n]);
-        if (!npc) return;
-        system.runTimeout(() => startGymBattle(source, npc, RCT_TRAINER_IDS[n]), 2);
-    // #end
-    // #part rctmod
-    } else if (event.id === "cobblemon:gym_reset" && source.typeId === "minecraft:player") {
-        source.setDynamicProperty(RCT_DEFEATS, undefined); source.setDynamicProperty(RCT_SERIES, undefined); source.setDynamicProperty(RCT_PREVIOUS, undefined);
-        source.sendMessage("§7Your gym challenge is reset: no trainers beaten, no level cap.");
-    // #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     } else if (event.id === "cobblemon:speed_probe") {
         // testing: "/execute as <entity> run scriptevent cobblemon:speed_probe [value]" logs its mean and top speed in blocks a tick
         // over ten seconds, and what it moved in (water or not)
@@ -7913,12 +7913,12 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         const [name, active] = event.message.trim().split(/\s+/), id = name.includes(":") ? name : `cobblemon:${name}`;
         if (MARKS[id] && !marksOf(source).includes(id)) setProp(source, MARK_LIST, JSON.stringify([...marksOf(source), id]));
         if (MARKS[id] && active === "active") setProp(source, ACTIVE_MARK, id);
-    // #part rctmod
-    } else if (event.id === "cobblemon:gym_sites") {
-        // testing: "/scriptevent cobblemon:gym_sites [clear]" logs the gym trainers' remembered places, or forgets them
-        if (event.message.trim() === "clear") world.setDynamicProperty(GYM_SITES, undefined);
-        console.warn(`[cobblemon] gym sites: ${JSON.stringify(gymSites())}`);
-    // #end
+
+
+
+
+
+
     } else if (event.id === "cobblemon:held") {
         // testing: "/execute as <player> run scriptevent cobblemon:held" logs what is in their hand and its hotbar slot
         let held;
@@ -7927,13 +7927,13 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
     } else if (event.id === "cobblemon:battle_pose") {
         // testing: "/execute as <pokemon> run scriptevent cobblemon:battle_pose [off]" freezes it in its battle poses
         freeze(source, event.message.trim() !== "off");
-    // #part mega_showdown
-    } else if (event.id === "cobblemon:tera_look") {
-        // testing: "/execute as <pokemon> run scriptevent cobblemon:tera_look <type>" plays Terastallization's look in that
-        // Tera Type (the crystals, then the hat and tint), outside a battle; with no type it takes the look off
-        const type = event.message.trim().toLowerCase();
-        if (type) teraLook(source, type, true); else clearTeraLook(source);
-    // #end
+
+
+
+
+
+
+
     } else if (event.id === "cobblemon:move_fx") {
         // testing: "/execute as <pokemon> run scriptevent cobblemon:move_fx <move>" plays that move's effect (its clips,
         // particles and sounds) from the Pokemon at the nearest other Pokemon within 16 blocks, as a hit in battle would
@@ -7991,173 +7991,173 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         try { for (const id of source.getDynamicPropertyIds()) props[id] = source.getDynamicProperty(id); } catch (e) { }
         let shown; try { shown = source.getProperty("cobblemon:intrinsic"); } catch (e) { }
         console.warn(`[cobblemon] ${source.typeId} variant ${variantOf(source)} intrinsic ${shown} ${JSON.stringify(props).slice(0, 600)}`);
-    // #part fightorflight
-    } else if (event.id === "cobblemon:fof") {
-        // testing: "/execute as <pokemon> run scriptevent cobblemon:fof" logs Fight or Flight's view of it: its aggression,
-        // attack mode and move, and whom it is angry at
-        // with "provoke <player>" it is first provoked by that player, as a failed capture does
-        // "target <entity type>" provokes it by the nearest of that type within 16 blocks, "move <id>" switches its move,
-        // "status" uses its status move; on anything that is not a Pokemon it logs the health
-        const [verb, name] = event.message.trim().split(/\s+/);
-        if (!POKEMON[source?.typeId]) {
-            let hp; try { const h = source.getComponent(EntityComponentTypes.Health); hp = `${h.currentValue}/${h.effectiveMax}`; } catch (e) { }
-            console.warn(`[cobblemon] fof ${source?.typeId} hp ${hp}`);
-            return;
-        }
-        if (verb === "provoke") { const p = world.getPlayers({ name }).at(0); if (p) fof.provoke(source, p); }
-        if (verb === "target") { const t = source.dimension.getEntities({ type: name, location: source.location, maxDistance: 16, closest: 1 })[0]; if (t) fof.provoke(source, t); }
-        if (verb === "move") console.warn(`[cobblemon] fof switch ${fof.switchMove(source, name)}`);
-        if (verb === "status") console.warn(`[cobblemon] fof status ${fof.useStatusMove(source, undefined)}`);
-        console.warn(`[cobblemon] fof ${fof.describe(source)}`);
-    // #end
-    // #part cobblemonalphas
-    } else if (event.id === "cobblemon:alpha_project_config") {
-        // Alpha Project's settings: "/scriptevent cobblemon:alpha_project_config [setting [value] | reset [setting]]"
-        const said = alphaProject.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (e) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
-    // #part cobbled_counter
-    } else if (event.id === "cobblemon:counter_config") {
-        // Counter's settings: "/scriptevent cobblemon:counter_config [setting [value] | reset [setting]]"
-        const said = counter.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (e) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
-    // #part unchained
-    } else if (event.id === "cobblemon:unchained_config") {
-        // Unchained's settings, the same way, and a booster's field as "shinySpawnBooster.thresholds {\"50\":1}"
-        const said = unchained.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (e) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
-    // #part cobblemonalphas
-    } else if (event.id === "cobblemon:alpha_project_spawn") {
-        // a test hook: one timed spawn round now, as if the countdown had run out (the chance and the spot as they fall)
-        console.warn(`[cobblemon] Alpha Project spawn round: ${apAttemptSpawn() ? "spawned" : "nothing"}`);
-    // #end
-    // #part cobblemonsizevariation
-    } else if (event.id === "cobblemon:size_variations_config") {
-        // Size Variations' settings: "/scriptevent cobblemon:size_variations_config [setting [value] | reset [setting]]"
-        const said = sizeVar.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (e) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
-    // #part catchrate_display
-    } else if (event.id === "cobblemon:catch_rate_config") {
-        // Catch Rate Display's settings: "/scriptevent cobblemon:catch_rate_config [setting [value] | reset [setting]]"
-        const said = catchRate.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (e) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
-    // #part playerxp
-    } else if (event.id === "cobblemon:player_xp_config") {
-        // PlayerXP's settings: "/scriptevent cobblemon:player_xp_config [setting [value] | reset [setting]]"
-        const said = playerXp.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (e) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
-    // #part pokerus
-    } else if (event.id === "cobblemon:pokerus_clear") {
-        // testing: "/execute as <player> run scriptevent cobblemon:pokerus_clear" takes Pokerus, its marks and its
-        // numbers off the player's party, as if they never had it
-        if (source?.typeId === "minecraft:player") {
-            for (const e of summaryParty(source)) {
-                if (!e) continue;
-                const left = marksOf(e).filter((m) => m !== pokerus.INFECTED && m !== pokerus.CURED);
-                setProp(e, MARK_LIST, JSON.stringify(left));
-                if ([pokerus.INFECTED, pokerus.CURED].includes(prop(e, ACTIVE_MARK))) { setProp(e, ACTIVE_MARK, undefined); try { showScale(e); } catch (err) { } }
-                for (const k of [pokerus.X, pokerus.Y, pokerus.LAST_CHECKED_DAY]) setProp(e, k, undefined);
-            }
-            saveParty(source.id);
-            console.warn(`[cobblemon] pokerus cleared from ${source.name}'s party`);
-        }
-    // #end
-    // #part cobblemontrainerbattle
-    } else if (event.id === "cobblemon:trainerbattle_config") {
-        // Trainer Battle's game rules: "/scriptevent cobblemon:trainerbattle_config [rule [value] | reset [rule]]"
-        const said = trainerbattle.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (err) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
-    // #part simpletms
-    } else if (event.id === "cobblemon:simpletms_config") {
-        // SimpleTMs' config: "/scriptevent cobblemon:simpletms_config [setting [value] | reset [setting]]"
-        const said = simpletms.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (err) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
-    // #part cobblenav
-    } else if (event.id === "cobblemon:pokenav_config") {
-        // PokeNav's server config: "/scriptevent cobblemon:pokenav_config [setting [value] | reset [setting]]"
-        const said = pokenav.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (err) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
-    // #part cobbreeding
-    } else if (event.id === "cobblemon:cobbreeding_config") {
-        // Cobbreeding's settings: "/scriptevent cobblemon:cobbreeding_config [setting [value] | reset [setting]]"
-        const said = cobbreeding.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (err) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
-    // #part spawn_notification
-    } else if (event.id === "cobblemon:spawn_notification_config") {
-        // Spawn Notification's settings: "/scriptevent cobblemon:spawn_notification_config [setting[.field] [value] | reset [setting]]"
-        const said = sn.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (err) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
-    // #part mythsandlegends
-    } else if (event.id === "cobblemon:mal_config") {
-        // Myths and Legends' settings: "/scriptevent cobblemon:mal_config [setting[.field] [value] | reset [setting]]"
-        const said = mal.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (err) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
-    // #part cobbleloots
-    } else if (event.id === "cobblemon:cobbleloots_config") {
-        // Cobbleloots' settings: "/scriptevent cobblemon:cobbleloots_config [setting [value] | reset [setting]]"
-        const said = cl.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (err) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
-    // #part cobblecuisine
-    } else if (event.id === "cobblemon:cc_config") {
-        // CobbleCuisine's settings: "/scriptevent cobblemon:cc_config [setting[.field] [value] | reset [setting]]"
-        const said = cc.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (err) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
-    // #part cobblecuisine
-    } else if (event.id === "cobblemon:cc_meals") {
-        // CobbleCuisine: the player's active meals and their powers, or "clear" to end them
-        if (source?.typeId === "minecraft:player") {
-            if (String(event.message ?? "").trim() === "clear") cc.clearMeals(source);
-            try { source.sendMessage(cc.describeMeals(source).join("\n")); } catch (err) { }
-        }
-    // #end
-    // #part pokerus
-    } else if (event.id === "cobblemon:pokerus_config") {
-        // Pokerus's settings: "/scriptevent cobblemon:pokerus_config [setting [value] | reset [setting]]"
-        const said = pokerus.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (err) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
-    // #part capture_xp
-    } else if (event.id === "cobblemon:capture_xp_config") {
-        // Capture XP's settings: "/scriptevent cobblemon:capture_xp_config [setting [value] | reset [setting]]"
-        const said = captureXp.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (e) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
-    // #part fightorflight
-    } else if (event.id === "cobblemon:fof_config") {
-        // Fight or Flight's settings: "/scriptevent cobblemon:fof_config [setting [value] | reset [setting]]"
-        const said = fof.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (e) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     } else if (event.id === "cobblemon:biome") {
         // testing: "/execute as <player> run scriptevent cobblemon:biome" logs the biome the wallpaper unlocks read there
         let id = "?";
@@ -8185,13 +8185,13 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
             : slots.findIndex((slot) => (POKEMON[partyMember(source, slot)?.typeId]?.name ?? "").toLowerCase() === want);
         if (i >= 0) source.setDynamicProperty(PARTY_SEL, i);
         source.sendMessage(i >= 0 ? `§7Selected ${want} (slot ${i + 1})` : `§7No ${want} in the party`);
-    // #part pastureloot
-    } else if (event.id === "cobblemon:pasture_loot_roll") {
-        // testing: "/execute as <player> run scriptevent cobblemon:pasture_loot_roll" rolls Pasture Loot's drop once for
-        // every pastured Pokemon within 32 blocks, the item limit still in force
-        const n = rollPastureLootNear(source, 32);
-        try { source.sendMessage?.(`Pasture Loot: rolled ${n} pastured Pokemon`); } catch (err) { }
-    // #end
+
+
+
+
+
+
+
     } else if (event.id === "cobblemon:fossil_time") {
         // testing: /execute as <player> run scriptevent cobblemon:fossil_time <seconds> sets what running machines have left
         loadMachines();
@@ -8598,7 +8598,7 @@ world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
             const slot = kept?.[PID] && partyOf(owner).find((s) => s.pid === kept[PID]);
             if (slot) { slot.out = entity.id; slot.rec = partySnapshot(entity); saveParty(owner); }
             if (player) register(player, entity.typeId, 2, variantOf(entity));
-            if (player) rtEvent(player, (d) => research.onEvolve(d, entity.typeId));   // Research Tasks' EVOLUTION_COMPLETE   // #part cobblemonresearchtasks
+
             player?.sendMessage(`§a${kept?.[NICK] || POKEMON[from]?.name} evolved into ${POKEMON[entity.typeId].name}!`);
         } catch (e) { }
     });
@@ -8724,16 +8724,16 @@ function useMachine(block, player) {
                 }
                 if (isAlpha(pokemon)) unlockWallpaper(player, "pokemon_alpha");
                 register(player, st.result, 2);
-                // #part cobbled_counter
-                // FOSSIL_REVIVED: Counter's FossilRevivedHandler, then Unchained's resurrection boosters
-                ctrRecord(player, pokemon.typeId, variantOf(pokemon), "resurrection");
-                // #end
-                unchainedBoost(player, entityView(pokemon), "resurrection");   // #part unchained
-                snSpawnedBy(pokemon, "resurrected", player);   // Spawn Notification's ResurrectTrigger   // #part spawn_notification
+
+
+
+
+
+
                 // callbacks/fossil_revived/apply_marks: its potential marks are the rare, uncommon and personality marks and
                 // the Revival Mark (1 in 25), rolled as it is handed over
                 setProp(pokemon, POTENTIAL_MARKS, JSON.stringify(revivalPotentialMarks())); applyPotentialMarks(pokemon);
-                resizeVariation(pokemon);   // Size Variations' onFossilRevived   // #part cobblemonsizevariation
+
             } catch (e) { }
         });
         player.sendMessage(`§a${POKEMON[st.result]?.name ?? "The Pokemon"} was revived! It is yours.`);
@@ -8843,7 +8843,7 @@ world.afterEvents.playerBreakBlock.subscribe(({ block, brokenBlockPermutation })
     if (type === "cobblemon:pasture") {
         const bottom = brokenBlockPermutation.getState("cobblemon:part") === "bottom" ? block : block.below();
         emptyPasture(block.dimension, keyOf(block.dimension, bottom.location), bottom.location);
-        cbPastureBroken(keyOf(block.dimension, bottom.location));   // Cobbreeding: the pasture's eggs drop   // #part cobbreeding
+
     }
     if (type !== "cobblemon:restoration_tank") return;
     loadMachines();
@@ -9356,7 +9356,7 @@ const KEPT = ["cobblemon:ivs", "cobblemon:evs", "cobblemon:nature", "cobblemon:m
     "cobblemon:ot", "cobblemon:friendship_by", "cobblemon:cosmetic", "cobblemon:alpha", "cobblemon:progress", "cobblemon:region_bias",
     "cobblemon:tradeable", "cobblemon:uncatchable", "cobblemon:labels", "cobblemon:held_hidden",   // PokemonProperties' tradeable, uncatchable, label and held_item_visible
     TERA_TYPE, "cobblemon:layer_features"];
-KEPT.push("cobblemon:dmax_level", "cobblemon:gmax_factor");   // Mega Showdown's Dynamax Level and Gigantamax Factor (dynamax.js)   // #part mega_showdown
+
 // Pokemon.markings: six markings, each 0 (off) or one of two colours, cycled by the Summary's MarkingsWidget
 const MARKINGS = "cobblemon:markings";
 
@@ -9402,7 +9402,7 @@ function pcInfo(v, rec, entity) {
         gender: { male: "m", female: "f" }[kept("cobblemon:gender")] ?? "o", ball: `b${String(Math.max(0, ball)).padStart(2, "0")}`,
         type1: typeCode(form.types[0]), type2: typeCode(form.types[1]),
         nature: natureName(kept("cobblemon:mint") ?? kept("cobblemon:nature")), ability: abilityName(kept("cobblemon:ability") ?? form.ability),
-        tera: teraCode(kept(TERA_TYPE) ?? form.types[0]),   // Mega Showdown's PCGUIMixin; one never seen yet shows its first type   // #part mega_showdown
+
     });
     moves.slice(0, 4).forEach((id, n) => { v[`move${n}`] = MOVES[id]?.name ?? ""; });
     v.held = kept(HELD) ?? null; v.cosmetic = kept(COSMETIC) ?? null;   // the item slot's, set by itemSlot
@@ -9484,10 +9484,10 @@ system.runInterval(() => {
         try { near = player.dimension.getEntities({ families: ["pokemon"], location: player.location, maxDistance: 32 }); } catch (e) { continue; }
         for (const e of near) {
             if (seen.has(e.id) || !isAlpha(e) || prop(e, OWNER) !== undefined || battleOf(e) || nearest(e)?.id !== player.id) continue;
-            // #part cobblemonalphas
-            // an Alpha Project alpha keeps the level its file gives it, and its tutor move with it
-            if (e.hasTag(alphaProject.TAG)) continue;
-            // #end
+
+
+
+
             seen.add(e.id);
             if (alphaMatched.get(e.id) !== player.id) {
                 alphaMatched.set(e.id, player.id);
@@ -9961,16 +9961,16 @@ function activateHabitat(key, h, block) {
                 setProp(pokemon, LEVEL, level); setProp(pokemon, EXP, expFor(POKEMON[typeId].expGroup, level));
                 setProp(pokemon, MOVESET, JSON.stringify(movesAt(formInfo(typeId, sp[8] ? variantFor(typeId, { form: sp[8] }) : 0), level)));
                 if (sp[8]) applyProps(pokemon, { form: sp[8] });
-                setProp(pokemon, sn.SPAWNED_IN_BUCKET, "");   // Tim Core's AttachBucket leaves a habitat's spawns without one   // #part tim_core
-                // #part unchained
-                // a habitat's spawn, with boostActivatedHabitatSpawns, has Unchained's spawn boosters for its cause: the
-                // nearest player within 64 blocks who is not in creative or spectator (ActivatedHabitatSpawning)
-                if (unchained.SETTINGS.boostActivatedHabitatSpawns) {
-                    const player = block.dimension.getPlayers({ location: block.location, maxDistance: 64 }).filter((p) => !["Creative", "Spectator", "creative", "spectator"].includes(p.getGameMode()))
-                        .sort((a, b) => ctrDist2(a.location, block.location) - ctrDist2(b.location, block.location))[0];
-                    if (player) unchainedBoost(player, entityView(pokemon), "spawn");
-                }
-                // #end
+
+
+
+
+
+
+
+
+
+
             } catch (e) { }
         });
     }
@@ -10495,12 +10495,12 @@ system.runInterval(() => {
                 // with its trainer, out of battle: the mob that last hurt them
                 const hit = ownerAttacker.get(prop(e, OWNER));
                 if (hit && !isAlive(world.getEntity(hit.id))) ownerAttacker.delete(prop(e, OWNER));
-                // #part fightorflight
-                // Fight or Flight, which has every species defend: what hurt it, the mob that last hurt its trainer, or
-                // what its trainer last hurt, and the Poke Staff's orders (fof.ownedTick fights the foe itself)
-                fof.ownedTick(e, hit?.id);
-                continue;
-                // #end
+
+
+
+
+
+
                 if (!hit || !DEFENDERS_SET.has(e.typeId) || battling(e)) continue;
                 const attacker = world.getEntity(hit.id);
                 if (defendsAgainst(e, attacker)) foe = attacker;
@@ -10529,12 +10529,12 @@ function meleeDamage(e) {
 }
 // a step toward the foe, turned to face it, and within reach a strike once a second for its attack damage
 function chaseAndStrike(e, foe) {
-    // #part fightorflight
-    // a Pokemon fighting out of battle (defending, pastured, hunting) moves and strikes as Fight or Flight has it
-    // (scripts/fight_or_flight.js engage): melee or a shot by its first move, Fight or Flight's damage and timing
-    fof.engage(e, foe);
-    return;
-    // #end
+
+
+
+
+
+
     const d = dist(foe, e);
     if (d > 1.8) {
         const k = Math.min(0.45, d - 1.5) / d;
@@ -10625,14 +10625,14 @@ function openPasture(block, player, state) {
         const e = shown[n], can = e && prop(e, OWNER) === player.id && DEFENDERS_SET.has(e.typeId);
         form.button(e ? "defend" : "", can ? `${PC_UI}/pc/def_${prop(e, CONFLICT) ? "y" : "n"}` : `${PC_UI}/pc/none`);   // empty text: no row
     }
-    // #part cobbreeding
-    // Cobbreeding's PastureBreedingButton, crossed out while breeding is off
-    form.button("Toggle breeding", `${PC_UI}/pc/breed_${cbBottom(block).permutation.getState("cobbreeding:breeding") ? "y" : "n"}`);
-    // #end
+
+
+
+
     form.show(player).then((r) => {
         if (r.canceled || r.selection === 32) { pastureViewers.delete(player.id); setPastureLamp(block, false); return; }
         const pick = r.selection, again = (delay = 0) => system.runTimeout(() => openPasture(block, player, state), delay);
-        if (pick === 66) { cbToggleBreeding(block, player); try { player.playSound("cobblemon.pc.click"); } catch (e) { } again(); return; }   // #part cobbreeding
+
         if (pick >= 50 && pick < 50 + PASTURE_LIMIT) {
             const e = shown[pick - 50];
             if (e?.isValid && prop(e, OWNER) === player.id && DEFENDERS_SET.has(e.typeId)) {
@@ -10890,11 +10890,11 @@ function wildDrops(e, battle) {
         const table = entryDrops(e) ?? formInfo(e.typeId, variantOf(e))?.drops, at = { ...e.location, y: e.location.y + 0.5 };
         const held = prop(e, "cobblemon:held");
         if (held) e.dimension.spawnItem(new ItemStack(held, 1), at);
-        // #part mega_showdown
-        // Mega Showdown's dropShardPokemon: a Tera Shard of its primary type now and then (tera.js)
-        const shard = teraShardDrops(formInfo(e.typeId, variantOf(e))?.types?.[0] ?? "normal");
-        if (shard) try { e.dimension.spawnItem(new ItemStack(shard, 1), at); } catch (err) { }
-        // #end
+
+
+
+
+
         if (!table) return;
         for (let n = prop(e, DROPS_REROLL) ? 2 : 1; n > 0; n--) {
             for (const [item, , qlo, qhi] of getDrops(table)) {
@@ -11116,15 +11116,15 @@ function snackTick(block) {
             setProp(pokemon, LEVEL, level);
             applyBait(pokemon, cast);
             setProp(pokemon, SNACK_CRUMBED, true);   // PokeSnackBlockEntity.affectSpawn's poke_snack_crumbed
-            resizeVariation(pokemon);   // Size Variations' onSnackSpawn, a roll of its own after the spawn's   // #part cobblemonsizevariation
-            // #part unchained
-            // Unchained's snack boosters as it spawns
-            unchainedBoost(snacker, entityView(pokemon), "snack");
-            // #end
-            ctrRecord(snacker, pokemon.typeId, variantOf(pokemon), "snack");   // then Counter's SnackedHandler once it has   // #part cobbled_counter
+
+
+
+
+
+
             markEntryDrops(pokemon, plan.spawn);
-            pokenav.markSpawn(pokemon, plan.spawn, snacker);   // PokeNav's catalogue: the snack's cause   // #part cobblenav
-            snSpawnedBy(pokemon, "snacked", snacker, plan.spawn.bucket);   // Spawn Notification's SNACKED   // #part spawn_notification
+
+
         } catch (e) { }
     });
     eatSnack(block);
@@ -11193,12 +11193,12 @@ function fillHerd(seed, eventId) {
         if (near.filter((e) => e.id !== seed.id).length >= POKEMON_PER_AREA) return;
     } catch (e) { return; }
     const { alpha, form } = herdSeedOf(eventId);
-    // #part cobblecuisine
-    // CobbleCuisine: an alpha herd about a player whose meal suppresses alphas does not come (AlphaSuppressEvent), and a
-    // herd is kept at its share of the meal's leaning (HerdInfluence and the rest)
-    const eater = cc.nearestPlayer(dim, at);
-    if (eater && ((alpha && cc.suppressesAlpha(eater)) || !cc.keepsSpawn(eater, ccForm(seed.typeId), alpha ? "alpha" : "ordinary"))) { try { seed.remove(); } catch (e) { } return; }
-    // #end
+
+
+
+
+
+
     let tags = [];
     try { tags = BIOME_TAGS[dim.getBiome(at).id] ?? []; } catch (e) { }
     const fits = (h) => herdFirsts(h).filter((m) => m.entity === seed.typeId && (m.event ?? null) === form);
@@ -11224,7 +11224,7 @@ function fillHerd(seed, eventId) {
     // the seed leads its herd (the herd's leader when it has one) and the rest follow it (port.py's herd_role events),
     // rather than each taking a role at even odds
     try { seed.triggerEvent("cobblemon:herd_lead"); } catch (e) { }
-    if (eater) system.run(() => { try { if (seed.isValid && eater.isValid) cc.onSpawn(eater, ccView(seed), true); } catch (e) { } });   // #part cobblecuisine
+
     const centre = { x: Math.floor(at.x), y: Math.floor(at.y) - 1, z: Math.floor(at.z) };
     // each member's spot is one the herd could spawn on there (the selection keeps only this detail, so its conditions
     // are tested at every position) and a block of its own (minDistanceBetweenSpawns, 1)
@@ -11253,7 +11253,7 @@ function fillHerd(seed, eventId) {
         system.run(() => {
             try { if (m.event) e.triggerEvent(m.event); setProp(e, LEVEL, lv); dressHerdMember(e, m); } catch (err) { }
             try { e.triggerEvent("cobblemon:herd_follow"); } catch (err) { }
-            try { if (eater?.isValid) cc.onSpawn(eater, ccView(e), false); } catch (err) { }   // #part cobblecuisine
+
         });
     }
 }
@@ -11538,30 +11538,30 @@ function spawnDrawn(dim, drawn, spot) {
     return pokemon;
 }
 function specialSpawn(player) {
-    if (raid.inArena(player.location, player.dimension.id)) return;   // nothing spawns in the raid arena   // #part cobblemonraiddens
+
     const dim = player.dimension;
     const angle = Math.random() * Math.PI * 2, r = SPECIAL_RANGE[0] + Math.random() * (SPECIAL_RANGE[1] - SPECIAL_RANGE[0]);
     const where = spawnerSpot(dim, { x: Math.floor(player.location.x + Math.cos(angle) * r), y: Math.floor(player.location.y), z: Math.floor(player.location.z + Math.sin(angle) * r) });
     if (!where) return;
     const { spot, ground, pos } = where;
     let extra = [];
-    extra = mal.entriesFor(player);   // Myths and Legends' spawns for the items the player carries   // #part mythsandlegends
+
     const here = spawnsAt(dim, where, false, extra);
     if (!here) return;
     const { fits, pool, base } = here;
     const { bucket, drawn } = drawSpawn(pool, here) ?? {};
     if (!fits.includes(drawn)) return;
     if (spawnExcluded(dim, spot)) return;   // in an add-on's exclusion zone (rule.spawn_exclusion)
-    if (mal.refuses(player, drawn)) return;   // #part mythsandlegends
+
     try {
         const cx = Math.floor(spot.x / 16) * 16, cz = Math.floor(spot.z / 16) * 16;
         if (dim.getEntities({ families: ["pokemon"], location: { x: cx - 16, y: -64, z: cz - 16 }, volume: { x: 48, y: 384, z: 48 } }).length >= POKEMON_PER_AREA) return;
         const spawnedNow = spawnDrawn(dim, drawn, spot);
-        pokenav.markSpawn(spawnedNow, drawn, player);   // PokeNav's catalogue   // #part cobblenav
-        // #part mythsandlegends
-        mal.spawned(player, drawn);   // Myths and Legends: the items its spawn consumes
-        system.runTimeout(() => mal.broadcast(spawnedNow, player), 8);
-        // #end
+
+
+
+
+
         if (specialLog) console.warn(`[cobblemon] special spawn ${drawn.entity} at ${ground.x} ${ground.y} ${ground.z} (${pos}): ${drawn.near ? "near " + drawn.near.slice(0, 3).join(" ") : ""}${drawn.base ? " on " + base : ""}${drawn.village ? " in a village" : ""}${drawn.structures ? " in " + drawn.structures[0].split("/").pop() : ""} (${bucket}, ${fits.length} of ${pool.length} could come)`);
     } catch (e) { }
 }
@@ -11578,7 +11578,7 @@ function spawnFromPool(player) {
         if (spawnExcluded(dim, where.spot)) continue;   // in an add-on's exclusion zone (rule.spawn_exclusion)
         try {
             const e = spawnDrawn(dim, draw.drawn, where.spot);
-            pokenav.markSpawn(e, draw.drawn, player);   // #part cobblenav
+
             return e;
         } catch (e) { }
     }
@@ -11799,10 +11799,10 @@ function reel(cast) {
     // the roll said Pokemon and none could bite here: fishing.no_bite, and the rod is not worn (retrieve returns 0)
     if (cast.noBite) { player.sendMessage(`§c${NO_BITE_TEXT}`); return; }
     damageRod(player);
-    // #part cobbleloots
-    // Cobbleloots' POKEROD_REEL with a catch: now and then a Loot Ball comes up with it
-    try { cl.onFishingSuccess(player, dim, at, cast.rod, cast.luck ?? 0); } catch (e) { }
-    // #end
+
+
+
+
     if (cast.catch) {
         const { spawn } = cast.catch;
         let pokemon;
@@ -11812,17 +11812,17 @@ function reel(cast) {
             try {
                 setProp(pokemon, LEVEL, level); setProp(pokemon, "cobblemon:fished", true); markEntryDrops(pokemon, spawn);
                 applyBait(pokemon, cast);
-                // #part unchained
-                // Unchained's fishing boosters as it spawns
-                unchainedBoost(player, entityView(pokemon), "fish");
-                // #end
-                ctrRecord(player, pokemon.typeId, variantOf(pokemon), "fish");   // then Counter's FishedUpHandler once it has   // #part cobbled_counter
-                // #part cobblemonresearchtasks
-                // Research Tasks' BOBBER_SPAWN_POKEMON_POST, with the rod's bait (none is cobblemon:empty_bait)
-                rtEvent(player, (d) => research.onFish(d, pokemon.typeId, cast.bait?.id ?? "cobblemon:empty_bait"));
-                // #end
-                pokenav.markSpawn(pokemon, spawn, player);   // PokeNav's catalogue (BOBBER_SPAWN_POKEMON_POST)   // #part cobblenav
-                snSpawnedBy(pokemon, "fished", player, spawn.bucket);   // Spawn Notification's FISHED   // #part spawn_notification
+
+
+
+
+
+
+
+
+
+
+
                 if ((POKEMON[spawn.entity]?.weight ?? 0) < 900) {   // lighter than 90 kg: pulled to the player
                     const p = player.location, dx = p.x - at.x, dz = p.z - at.z, len = Math.hypot(dx, dz) || 1;
                     pokemon.applyImpulse({ x: (dx / len) * Math.min(1.6, len * 0.12), y: 0.55, z: (dz / len) * Math.min(1.6, len * 0.12) });
@@ -12491,15 +12491,15 @@ function heartyGrainsSurvive(inWater, floor) { return (inWater ? GRAINS_WATER_FL
 // in 7 on hydrated)
 const CROP_GROWTH = { "cobblemon:medicinal_leek_block": [3 / 4, false], "cobblemon:hearty_grains_block": [3 / 16, true],
                       "cobblemon:vivichoke_seeds_block": [null, true], "cobblemon:revival_herb": [null, true] };
-CROP_GROWTH["mega_showdown:max_mushroom"] = [1 / 5, false];   // MaxMushroomBlock.randomTick: one in 5, any light   // #part mega_showdown
-CROP_GROWTH["cobblecuisine:bean_crop"] = [null, true];   // CobbleCuisine's BeanCropBlock, a CropBlock   // #part cobblecuisine
+
+
 const MINT_CROP = /^cobblemon:(red|blue|cyan|pink|green|white)_mint$/;
 const CROP_MAX_AGE = { "cobblemon:medicinal_leek_block": 3, "cobblemon:hearty_grains_block": 6, "cobblemon:revival_herb": 8 };   // the mints and Vivichoke 7
-CROP_MAX_AGE["mega_showdown:max_mushroom"] = 3;   // #part mega_showdown
-CROP_MAX_AGE["cobblecuisine:bean_crop"] = 6;   // #part cobblecuisine
+
+
 // the stages bone meal grows a crop (BoneMealItem.growCrop): Hearty Grains one to three, the rest one
 const BONE_MEAL_STAGES = { "cobblemon:hearty_grains_block": () => ri(1, 3) };
-BONE_MEAL_STAGES["cobblecuisine:bean_crop"] = () => ri(2, 5);   // a CropBlock's two to five   // #part cobblecuisine
+
 function cropGrowthChance(block) {
     const [chance, lit] = CROP_GROWTH[block.typeId] ?? [3 / 8, true];
     if (lit && !litEnough(block)) return 0;
@@ -12864,14 +12864,14 @@ system.runInterval(() => {
         let holders = [];
         try { holders = world.getDimension(dim).getEntities({ type: DISPLAY_ITEM }); } catch (e) { continue; }
         for (const holder of holders) {
-            // #part cobbleloots
-            // a loot ball's rising item (cobbleloots.js) is the same entity, in no case; that script removes its own
-            try { if (holder.hasTag("cobbleloots_display")) continue; } catch (e) { continue; }
-            // #end
+
+
+
+
             let block;
             try { block = holder.dimension.getBlock(holder.location); } catch (e) { continue; }
             if (!block || block.typeId === "cobblemon:display_case") continue;
-            if (block.typeId === PEDESTAL) continue;   // Mega Showdown's Pedestal holds its item the same way   // #part mega_showdown
+
             const kept = holder.getComponent(EntityComponentTypes.Inventory)?.container?.getItem(0);
             if (kept) try { holder.dimension.spawnItem(kept, holder.location); } catch (e) { }
             holder.remove();
@@ -12879,62 +12879,62 @@ system.runInterval(() => {
     }
 }, 10);
 
-// #part mega_showdown
-// Mega Showdown's Pedestal (PedestalBlock.useItemOn): one item set on top, which an empty hand takes back off; with an
-// item there, or none and nothing in hand, a click does nothing. PedestalBlockEntityRenderer draws it half size 1.15
-// blocks up, turned to the pedestal's facing, so it lives in the display case's holder entity that high (0.9 for the
-// bottom of its half-block icon). A pedestal a structure placed with an item (the observatory's Blank Z) has it as its
-// mega_showdown:stock state, which its first tick, or random tick, or click sets on top
-const PEDESTAL = "mega_showdown:pedestal", PEDESTAL_Y = 0.9;
-function pedestalHolder(block) {
-    const at = { x: block.location.x + 0.5, y: block.location.y + PEDESTAL_Y, z: block.location.z + 0.5 };
-    try { return block.dimension.getEntities({ type: DISPLAY_ITEM, location: at, maxDistance: 0.3 })[0]; } catch (e) { return undefined; }
-}
-function setPedestalItem(block, item) {
-    let dir = "north";
-    try { dir = block.permutation.getState("minecraft:cardinal_direction"); } catch (e) { }
-    const holder = block.dimension.spawnEntity(DISPLAY_ITEM, { x: block.location.x + 0.5, y: block.location.y + PEDESTAL_Y, z: block.location.z + 0.5 });
-    const one = item.clone(); one.amount = 1;
-    holder.getComponent(EntityComponentTypes.Inventory)?.container?.setItem(0, one);
-    const cube = DISPLAY_BLOCK[item.typeId] ?? 0;
-    try { holder.setProperty("cobblemon:display_block", cube); holder.setProperty("cobblemon:display_index", cube ? 0 : DISPLAY_INDEX[item.typeId] ?? 0); } catch (e) { }
-    holder.setRotation({ x: 0, y: PLACED_YAW[dir] ?? 0 });
-}
-function stockPedestal(block) {
-    let n = 0;
-    try { n = block.permutation.getState("mega_showdown:stock"); } catch (e) { return; }
-    if (!n) return;
-    block.setPermutation(block.permutation.withState("mega_showdown:stock", 0));
-    if (!pedestalHolder(block) && PEDESTAL_STOCK[n - 1]) try { setPedestalItem(block, new ItemStack(PEDESTAL_STOCK[n - 1], 1)); } catch (e) { }
-}
-function usePedestal(block, player) {
-    stockPedestal(block);
-    const inv = player.getComponent(EntityComponentTypes.Inventory)?.container, slot = player.selectedSlotIndex;
-    const hand = inv?.getItem(slot), holder = pedestalHolder(block), kept = holder?.getComponent(EntityComponentTypes.Inventory)?.container?.getItem(0);
-    if (!hand && kept) {
-        inv.setItem(slot, kept); holder.remove();
-        try { block.dimension.playSound("random.pop", block.location, { pitch: 1 }); } catch (e) { }
-    } else if (hand && !kept) {
-        setPedestalItem(block, hand);
-        if (hand.amount > 1) { hand.amount--; inv.setItem(slot, hand); } else inv.setItem(slot, undefined);
-        try { block.dimension.playSound("random.pop", block.location, { pitch: 2 }); } catch (e) { }
-    }
-}
-function registerPedestal(registry) {
-    registry.registerCustomComponent(PEDESTAL, {
-        onPlayerInteract({ block, player }) { if (player) usePedestal(block, player); },
-        onTick({ block }) { stockPedestal(block); },
-        onRandomTick({ block }) { stockPedestal(block); },
-        // PedestalBlockEntity.drops: a stocked pedestal broken before its item was set drops it (a set one's holder drops
-        // its own when the block is gone)
-        onBreak({ block, brokenBlockPermutation }) {
-            let n = 0;
-            try { n = brokenBlockPermutation.getState("mega_showdown:stock"); } catch (e) { }
-            if (n && PEDESTAL_STOCK[n - 1]) try { block.dimension.spawnItem(new ItemStack(PEDESTAL_STOCK[n - 1], 1), { x: block.location.x + 0.5, y: block.location.y + 0.5, z: block.location.z + 0.5 }); } catch (e) { }
-        }
-    });
-}
-// #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // Model blocks: a stack of placed items grows when the same item is used on it (up to the blockstate's amounts),
 // a crop grows a stage on random ticks as Cobblemon's mints and grains do, and an open state toggles on a click
@@ -12971,17 +12971,17 @@ function registerModelBlockComponents(registry) {
         onPlayerInteract({ block }) {
             const open = !block.permutation.getState("cobblemon:open");
             block.setPermutation(block.permutation.withState("cobblemon:open", open));
-            // #part cobblefurnies
-            if (block.typeId.startsWith("cobblefurnies:")) {
-                // a curtain draws both its halves
-                let part;
-                try { part = block.permutation.getState("minecraft:multi_block_part"); } catch (e) { }
-                const other = part === 0 ? block.above() : part === 1 ? block.below() : undefined;
-                if (other?.typeId === block.typeId) other.setPermutation(other.permutation.withState("cobblemon:open", open));
-                try { block.dimension.playSound("use.cloth", block.location); } catch (e) { }
-                return;
-            }
-            // #end
+
+
+
+
+
+
+
+
+
+
+
             const kind = block.typeId === "cobblemon:tm_machine" ? "tm_machine" : "campfire_pot";
             try { block.dimension.playSound(`cobblemon.block.${kind}.${open ? "open" : "close"}`, block.location); } catch (e) { }
         }
@@ -13249,7 +13249,7 @@ world.afterEvents.playerPlaceBlock.subscribe(({ block }) => { if (isSapling(bloc
 // the Bag button uses medicine on the Pokemon fighting, which costs the turn. Medicine amounts are Cobblemon's
 // (mechanics/potions.json and remedies.json).
 const HELD = "cobblemon:held", HELD_SET = new Set(HELD_ITEMS);
-HELD_SET.add("fightorflight:oran_lucky_egg");   // Fight or Flight's Oran Lucky Egg too // #part fightorflight
+
 const ITEM_HIDDEN = "cobblemon:held_hidden";   // Pokemon.heldItemVisible off: the model shows nothing in place of its held item (showHeld reads it)
 
 function heldItem(entity) { return prop(entity, HELD) ?? null; }
@@ -13452,7 +13452,7 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
     const { player, target, itemStack } = event, id = itemStack?.typeId;
     if (regionalFoodInteract(event)) return;   // RegionalFoodItem: a regional dish cures an owned Pokemon's status (item_behaviours.js)
     if (!id || !POKEMON[target.typeId] || player.isSneaking) return;   // sneaking opens the wheel instead
-    if (fusion.isFusionItem(id)) return;   // a fusion item is used, not given (fusion.js)   // #part mega_showdown
+
     if (id === "minecraft:shears" || /_dye$/.test(id) || id === "minecraft:water_bucket") {
         if ((id === "minecraft:shears" && (SHEARABLE.has(target.typeId) || target.typeId === SLOWPOKE)) || COLOURABLE.has(target.typeId)) {
             event.cancel = true;
@@ -13524,8 +13524,8 @@ const FRESH_START = "cobblemon:fresh_start_mochi";
 // an add-on's item a Pokemon takes out of battle (useItemOn): "party" for one the party screen offers too, "hand" for
 // one used on the Pokemon itself only, null for none
 function addonItemFor(id) {
-    if (DYNAMAX_ITEMS.has(id) || isTeraShard(id)) return "party";   // Mega Showdown's Max Soup, Dynamax Candy and Tera Shards   // #part mega_showdown
-    if (cc.feedKind(id)) return "hand";   // CobbleCuisine's beans, Poke Puffs, malasadas and shakes   // #part cobblecuisine
+
+
     return null;
 }
 function useItemOn(player, target, id, itemStack) {
@@ -13534,31 +13534,31 @@ function useItemOn(player, target, id, itemStack) {
     const changer = id === "cobblemon:ability_capsule" || id === "cobblemon:ability_patch";
     const evItem = EV_ITEMS[id], mint = MINTS[id], evBerry = EV_BERRIES[id], mochi = MOCHIS[id], hyper = HYPER_CANDIES[id];
     const name = nicknameOf(target) || POKEMON[target.typeId].name;
-    // #part cobblecuisine
-    // CobbleCuisine's beans, Poke Puffs, malasadas and shakes (cobblecuisine.js)
-    if (cc.feedKind(id)) {
-        if (!cc.feed(player, ccFeeding(target, player), id, itemStack?.getLore?.() ?? [])) player.sendMessage("§7It won't have any effect.");
-        return;
-    }
-    // #end
-    // #part mega_showdown
-    // Mega Showdown's Tera Shards (tera.js): fifty of a type's change the Pokemon's Tera Type to it
-    if (isTeraShard(id)) {
-        const r = useTeraShard(player, target, id, itemStack);
-        if (r.text) player.sendMessage(r.text);
-        return;
-    }
-    // Mega Showdown's Max Soup and Dynamax Candy (dynamax.js): the Gigantamax Factor on or off, the Dynamax Level up one
-    if (DYNAMAX_ITEMS.has(id)) {
-        const r = useDynamaxItem(target, id);
-        if (!r) { player.sendMessage("§7It won't have any effect."); return; }
-        player.sendMessage(r.text.startsWith("§") ? r.text : `§a${r.text}`);
-        if (r.keep) return;
-        consumeHand(player);
-        if (r.bowl && player.getGameMode?.() !== "Creative") try { player.getComponent(EntityComponentTypes.Inventory)?.container?.addItem(new ItemStack("minecraft:bowl")); } catch (e) { }
-        return;
-    }
-    // #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     if (POKE_FOOD.includes(id) && fullnessOf(target) >= maxFullness(target.typeId)) { player.sendMessage("§7It won't have any effect."); return; }
     // the foods' feedPokemon: five for the portion berries, one for the other berries and Berry Juice
     const feeds = id === "cobblemon:berry_juice" || id.endsWith("_berry") ? (PORTION_BERRIES.has(id) ? 5 : 1) : 0;
@@ -13995,7 +13995,7 @@ function evolutionEffects(entity, evolution) {
 }
 function evolve(entity, evolution) {
     if (!entity.isValid || evolvingNow.has(entity.id)) return;
-    teraTypeOf(entity, formInfo(entity.typeId, variantOf(entity))?.types);   // the Tera Type it had before stays (tera.js)   // #part mega_showdown
+
     // a level evolution's held item went as it was queued (queueEvolutions), and the item evolutions keep theirs
     // (consumeHeldItem false in every one); the queue empties as it evolves
     setProp(entity, EVO_NOTE, undefined); setProp(entity, EVO_PENDING, undefined);
@@ -14346,7 +14346,7 @@ system.runInterval(() => {
 }, 1);
 // a ride an add-on turns away, with its message (riding.sizeRefused)
 let rideRefusal;
-rideRefusal = (t) => sizeVar.rideRefusal(scaleOf(t));   // Size Variations' onAttemptRide: too big or too small to ride   // #part cobblemonsizevariation
+
 riding.setup(() => ({ prop, OWNER, RIDES, PARTY_ITEM, battles, recalling, rafts, PASTURE_AT, scaleOf, rideStates, sizeRefusal: rideRefusal }));
 function rideBoostsOf(entity) { try { return JSON.parse(prop(entity, RIDE_BOOSTS) ?? "{}"); } catch (e) { return {}; } }
 const speciesKey = (typeId) => (POKEMON[typeId]?.name ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -14544,11 +14544,11 @@ function ballProxy(player, slot) {
             const n = formed >= 0 ? formed : evolvedVariant(from, slot.rec.v ?? 0, to, slot.rec.k?.[COSMETIC]);
             if (slot.rec.k) delete slot.rec.k[EVO_FORM];
             const ability = evolvedAbility(from, to, slot.rec.k?.["cobblemon:ability"]);
-            (slot.rec.k ??= {})[TERA_TYPE] ??= rollTeraType(formInfo(from, slot.rec.v ?? 0)?.types);   // the Tera Type it had before stays   // #part mega_showdown
+
             slot.rec.t = to; slot.rec.v = Math.max(0, n);
             if (ability) (slot.rec.k ??= {})["cobblemon:ability"] = ability;
             saveParty(playerId);
-            rtEvent(player, (d) => research.onEvolve(d, to));   // Research Tasks' EVOLUTION_COMPLETE   // #part cobblemonresearchtasks
+
             try { register(player, to, 2, slot.rec.v); player.sendMessage(`§a${slot.rec.n || POKEMON[from]?.name} evolved into ${POKEMON[to].name}!`); } catch (e) { }
         },
         getProperty: none, setProperty: none, teleport: none, addEffect: none, removeEffect: none, playAnimation: none, applyImpulse: none,
@@ -14608,7 +14608,7 @@ function sendOutMember(player, slot, at, effect = true) {
     for (const [key, value] of Object.entries(props)) setProp(entity, key, value);
     pendingVariant.set(entity.id, rec.v ?? 0);
     slot.out = entity.id; saveParty(player.id);
-    trainerbattle.tagSentOut(player, entity);   // #part cobblemontrainerbattle
+
     const health = () => { try { const h = entity.getComponent(EntityComponentTypes.Health); if (h) h.setCurrentValue(Math.max(1, Math.round(h.effectiveMax * (rec.hp ?? 1)))); } catch (e) { } };
     health();
     system.run(() => {
@@ -14773,7 +14773,7 @@ system.runInterval(() => {
 world.afterEvents.entityLoad.subscribe(({ entity }) => { system.run(() => tidyOwned(entity)); });
 // a trainer who leaves takes their Pokemon with them, in their balls
 world.afterEvents.playerLeave.subscribe(({ playerId }) => {
-    trainerbattle.onPlayerLeave(playerId);   // a rental or flat-level battle's clones out, the player's own party back   // #part cobblemontrainerbattle
+
     const slots = partyOf(playerId);
     for (const slot of slots) {
         const e = memberEntity(slot);
@@ -14828,7 +14828,7 @@ function showSummary(source, tab = "i", viewer, selected = 0, side = "p") {
         ot: prop(source, "cobblemon:ot") ?? (mine ? player.name : (world.getPlayers().find((p) => p.id === prop(source, OWNER))?.name ?? prop(source, OWNER_NAME) ?? "-")),
         nature: mine ? natureName(effectiveNature(source)) : "-", ability: abilityName(f.ability), desc: ABILITY_DESC[f.ability] ?? "",
         friendship: num(friendshipOf(source)),
-        tera: teraCode(teraTypeOf(source, info.types)),   // Mega Showdown's SummaryMixin   // #part mega_showdown
+
     });
     // the Other page's bars (BarSummarySpeciesFeatureRenderer): friendship and fullness, then the species' own (the
     // blocks travelled only while one of its evolutions asks for them), four at most as on StatWidget's first page
@@ -15006,7 +15006,7 @@ function showSummary(source, tab = "i", viewer, selected = 0, side = "p") {
     form.button(rideCentre, rideCentre && rides.length > 1 ? HIT : `${SUMMARY_UI}/none`);
     // the size icon's tooltip, with Size Variations' category (SummaryMixin) after Cobblemon's
     let sizeName = "";
-    sizeName = sizeVar.categoryText(scaleOf(source));   // #part cobblemonsizevariation
+
     form.button(tab === "i" ? `Size: ${sizeCategory(source)}${sizeName ? ` (${sizeName})` : ""}` : "", `${SUMMARY_UI}/none`);
     form.button("item toggle", `${SUMMARY_UI}/itog_${v.imode === "c" ? "h" : "c"}`);
     form.button("party swap", side === "p" && party.length > 1 ? `${SUMMARY_UI}/pswap${swapping ? "_on" : ""}` : `${SUMMARY_UI}/none`);
@@ -15015,10 +15015,10 @@ function showSummary(source, tab = "i", viewer, selected = 0, side = "p") {
     const hideable = mine && !!held && !showCosmetic.has(player.id);
     form.button("item visibility", `${SUMMARY_UI}/${hideable ? `itv_${prop(source, ITEM_HIDDEN) ? "h" : "v"}` : "none"}`);
     form.button("portrait", `${SUMMARY_UI}/none`);
-    // #part cobbreeding
-    // Cobbreeding's ToggleNeuterButton on your own Pokemon, crossed out while it is neutered
-    form.button("neuter", mine ? `${SUMMARY_UI}/neuter_${prop(source, cobbreeding.NEUTERED) ? "y" : "n"}` : `${SUMMARY_UI}/none`);
-    // #end
+
+
+
+
     form.show(player).then((r) => {
         if (r.canceled || r.selection === 10) return;
         const pick = r.selection;
@@ -15027,17 +15027,17 @@ function showSummary(source, tab = "i", viewer, selected = 0, side = "p") {
             if (hideable) { setProp(source, ITEM_HIDDEN, prop(source, ITEM_HIDDEN) ? undefined : true); showHeld(source); try { player.playSound("cobblemon.gui.click"); } catch (e) { } }
             showSummary(source, tab, player, selected, side); return;
         }
-        // #part cobbreeding
-        if (pick === 87 + SWAP_ROWS) {
-            // ToggleNeuterPacket: only the original trainer may (the OT kept through trades, else the one who has it)
-            if (mine) {
-                const ot = prop(source, OT);
-                if (ot && ot !== player.name) player.sendMessage(cobbreeding.TEXT.notOt);
-                else { setProp(source, cobbreeding.NEUTERED, prop(source, cobbreeding.NEUTERED) ? undefined : true); try { player.playSound("random.click"); } catch (e) { } }
-            }
-            showSummary(source, tab, player, selected, side); return;
-        }
-        // #end
+
+
+
+
+
+
+
+
+
+
+
         if (pick === 86 + SWAP_ROWS) { const cry = POKEMON[source.typeId]?.cry; if (cry) try { player.playSound(cry); } catch (e) { } showSummary(source, tab, player, selected, side); return; }
         if (pick <= 2) { showSummary(source, ["i", "m", "s"][pick], player, selected); return; }
         if (pick === 42 + SWAP_ROWS) { showSummary(source, "k", player, selected); return; }
@@ -15159,18 +15159,18 @@ function showSummary(source, tab = "i", viewer, selected = 0, side = "p") {
     }).catch(() => { });
 }
 
-// #part mega_showdown
-// a wild Pokemon of a species at a spot, as PokemonProperties.createEntity makes one (Liko's Pendant's Terapagos): level 1,
-// its shininess its own spawn roll's, kept when doPokemonSpawning is off as a command's is
-function spawnWild(dim, typeId, at) {
-    try {
-        const e = dim.spawnEntity(typeId, at);
-        e.addTag("cobblemon:commanded");
-        system.run(() => { try { applyProps(e, { level: 1 }); } catch (err) { } });
-        return e;
-    } catch (err) { return null; }
-}
-// #end
+
+
+
+
+
+
+
+
+
+
+
+
 
 // the summary's Give button: whatever the player holds, bar containers, as PokemonEntity.offerHeldItem allows
 function giveHeld(player, target) {
@@ -15179,9 +15179,9 @@ function giveHeld(player, target) {
     const old = heldItem(target);
     setProp(target, HELD, id); consumeHand(player);
     if (old) giveOrDrop(player, old);
-    if (old) fusion.heldTaken(player, target, old);   // an Ultra Necrozma without its Ultranecrozium Z turns back (fusion.js)   // #part mega_showdown
-    fusion.heldChanged(player, target, old, id);   // and Ogerpon takes its mask's look, or gives it back   // #part mega_showdown
-    mal.heldChanged(player, target, old, id);   // Myths and Legends' held item forms   // #part mythsandlegends
+
+
+
     showHeld(target);
     player.sendMessage(`§a${POKEMON[target.typeId].name} is now holding the ${itemName(id)}.`);
 }
@@ -15194,9 +15194,9 @@ function takeHeld(source) {
     if (!held) { player.sendMessage("§7It isn't holding anything."); return; }
     if (owner?.id !== player.id) { player.sendMessage("§7That isn't your Pokemon."); return; }
     setProp(source, HELD, undefined); giveOrDrop(player, held);
-    fusion.heldTaken(player, source, held);   // the same (fusion.js)   // #part mega_showdown
-    fusion.heldChanged(player, source, held, undefined);   // #part mega_showdown
-    mal.heldChanged(player, source, held, undefined);   // #part mythsandlegends
+
+
+
     player.sendMessage(`§aYou took the ${itemName(held)} from ${POKEMON[source.typeId].name}.`);
 }
 
@@ -15209,10 +15209,10 @@ const BATTLE_ITEMS = { "cobblemon:x_attack": { boost: "atk" }, "cobblemon:x_defe
     "cobblemon:dire_hit": { focus: true }, "cobblemon:guard_spec": { mist: true },
     // MoomooMilk's bag item (clear_boost.js) and StatusCuringBerryItem's cure_status for the volatiles: Persim confusion, Eggant infatuation
     "cobblemon:moomoo_milk": { clearBoost: true }, "cobblemon:persim_berry": { confusion: true }, "cobblemon:eggant_berry": { attract: true } };
-// #part mega_showdown
-// Mega Showdown's Max Mushroom (MaxMushroom's bag item): Attack, Defense, Sp. Atk, Sp. Def and Speed up a stage each
-BATTLE_ITEMS["mega_showdown:max_mushroom"] = { boostAll: true };
-// #end
+
+
+
+
 // PortionHealingBerryItem: the stat whose nature dislikes each berry's flavour (Berry.dislikedBy), Showdown's onEat confusion
 const PORTION_DISLIKE = { "cobblemon:figy_berry": "atk", "cobblemon:wiki_berry": "spa", "cobblemon:mago_berry": "spe", "cobblemon:aguav_berry": "spd", "cobblemon:iapapa_berry": "def" };
 function useBagItem(battle, id) {
@@ -15315,7 +15315,7 @@ function recordFor(typeId, props) {
     if (props.nature) k["cobblemon:nature"] = props.nature.toLowerCase();
     if (props.ability) k["cobblemon:ability"] = props.ability.toLowerCase().replace(/[^a-z]/g, "");
     if (props.held_item) k["cobblemon:held"] = props.held_item.includes(":") ? props.held_item : `cobblemon:${props.held_item}`;
-    if (/^(true|yes)$/i.test(String(props.neutered ?? ""))) k[cobbreeding.NEUTERED] = true;   // Cobbreeding's NeuterProperty   // #part cobbreeding
+
     return extraRecord({ t: typeId, v: variantFor(typeId, props), lv: level, xp: expFor(info.expGroup, level), mv: JSON.stringify(movesAt(formInfo(typeId, variantFor(typeId, props)), level)), f: false, hp: 1, n: props.nickname ?? null, k }, props, propApi());
 }
 // properties put on a Pokemon that exists (pokemonedit, spawnpokemon)
@@ -15328,7 +15328,7 @@ function applyProps(e, props) {
     if (props.held_item) setProp(e, "cobblemon:held", props.held_item.includes(":") ? props.held_item : `cobblemon:${props.held_item}`);
     if (props.nickname) setProp(e, "cobblemon:nickname", props.nickname);
     if (props.region_bias) setProp(e, REGION_BIAS, props.region_bias.toLowerCase());
-    if (props.neutered !== undefined) setProp(e, cobbreeding.NEUTERED, /^(true|yes)$/i.test(String(props.neutered)) || undefined);   // Cobbreeding's NeuterProperty   // #part cobbreeding
+
     extraEntity(e, props, propApi());
     if (props.shiny !== undefined || props.form) {
         // a form alone keeps the shininess it has (a spawned one's own roll)
@@ -15337,36 +15337,36 @@ function applyProps(e, props) {
         else try { e.triggerEvent(`cobblemon:set_variant_${n}`); } catch (err) { }
     }
 }
-// #part cobblemonsizevariation
-// ChangeSizeCommand: the party resized at the sizer's random (getSize, no chance and no custom size), one member resized
-// at random or to the size given, or its size told. A member is a slot (Slot1 to Slot6) or a species name, the last of
-// that species in the party. The mod's failure text "You have a have a" is put as it means, "You don't have a"
-function pokesizer(origin, who, member, size) {
-    const self = String(who).toLowerCase() === "self";
-    const player = self ? commandPlayer(origin) : world.getPlayers({ name: who })[0];
-    if (!player) return bad(self ? "You must be a player to run this command" : `No player named ${who}`);
-    const party = summaryParty(player), name = player.name, random = () => sizeVar.sizeBetween(sizeVar.SETTINGS.minSizeModifier, sizeVar.SETTINGS.maxSizeModifier);
-    const resize = (m, to) => { setProp(m, SCALE, to); showScale(m); };
-    if (member === undefined) {
-        if (!party.length) return bad(self ? "You don't have any Pokemon!" : `${name} doesn't have any Pokemon!`);
-        system.run(() => { for (const m of party) resize(m, random()); saveParty(player.id); });
-        return ok(self ? "The size of your team has been randomized" : `The size of ${name}'s team has been randomized`);
-    }
-    let arg = { size: undefined };
-    if (size !== undefined) { arg = sizeVar.parseSizeArgument(size); if (arg.error) return bad(arg.error); }
-    const slot = sizeVar.partySlot(member), species = (m) => POKEMON[m.typeId]?.name ?? "";
-    const m = slot >= 0 ? party[slot] : party.filter((x) => species(x).toLowerCase() === String(member).toLowerCase()).at(-1);
-    const what = slot >= 0 ? `pokemon in Slot ${slot + 1}` : m ? species(m) : member;
-    if (!m) return bad(self ? `You don't have a ${what}` : `${name} doesn't have a ${what}`);
-    if (arg.check) {
-        const at = scaleOf(m).toFixed(2);
-        return ok(self ? `The size of your ${what} is ${at}` : `The size of ${name}'s ${what} is ${at}${slot >= 0 ? "!" : ""}`);
-    }
-    const to = arg.size ?? random();
-    system.run(() => { resize(m, to); saveParty(player.id); });
-    return ok(self ? `The size of your ${what} was changed!` : `The size of ${name}'s ${what} was changed!`);
-}
-// #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 function commandPlayer(origin, players) {
     if (players?.length) return players[0];
     const src = origin.sourceEntity ?? origin.initiator;
@@ -15413,62 +15413,62 @@ function registerCommands(registry) {
         return ok();
     });
 
-    // #part cobblemontrainerbattle
-    // Cobblemon Trainer Battle's commands (trainerbattle.js, GPL-3.0), each an operator's: a trainer is its preset id
-    // ("radicalred/leader_brock", the cobblemontrainerbattle: namespace optional) or "random"
-    registry.registerEnum("cobblemon:rentalaction", ["random", "clone", "trade", "showrental", "showtradable", "clear"]);
-    const tbTrainer = (name) => (String(name).trim() === "random" ? trainerbattle.randomBattleTrainer() : String(name).trim());
-    add("trainerbattle", "Starts a battle with a Trainer Battle trainer (an id, or random)", [{ type: P.String, name: "trainer" }], [], (origin, name) => {
-        const player = commandPlayer(origin);
-        if (!player) return bad("Run this as a player.");
-        later(() => trainerbattle.startTrainerBattle(player, tbTrainer(name), null));
-        return ok();
-    });
-    add("trainerbattleother", "Starts a battle between a player and a Trainer Battle trainer", [{ type: P.PlayerSelector, name: "player" }, { type: P.String, name: "trainer" }], [], (origin, players, name) => {
-        const player = players?.[0];
-        if (!player) return bad("No player");
-        later(() => trainerbattle.startTrainerBattle(player, tbTrainer(name), null));
-        return ok();
-    });
-    add("rentalbattle", "Starts a rental battle with a Trainer Battle trainer (an id, or random)", [{ type: P.String, name: "trainer" }], [], (origin, name) => {
-        const player = commandPlayer(origin);
-        if (!player) return bad("Run this as a player.");
-        later(() => trainerbattle.startRentalBattle(player, tbTrainer(name)));
-        return ok();
-    });
-    add("rentalbattleother", "Starts a rental battle between a player and a Trainer Battle trainer", [{ type: P.PlayerSelector, name: "player" }, { type: P.String, name: "trainer" }], [], (origin, players, name) => {
-        const player = players?.[0];
-        if (!player) return bad("No player");
-        later(() => trainerbattle.startRentalBattle(player, tbTrainer(name)));
-        return ok();
-    });
-    add("rentalpokemon", "Your rental Pokemon: random, clone, trade <your slot> <trainer slot>, showrental, showtradable, clear",
-        [{ type: P.Enum, name: "cobblemon:rentalaction" }], [{ type: P.Integer, name: "playerslot" }, { type: P.Integer, name: "trainerslot" }], (origin, action, a, b) => {
-            const player = commandPlayer(origin);
-            if (!player) return bad("Run this as a player.");
-            later(() => trainerbattle.rentalCommand(player, action, a, b));
-            return ok();
-        });
-    add("exportpokemon", "Exports your party as a Showdown team", [], [], (origin) => {
-        const player = commandPlayer(origin);
-        if (!player) return bad("Run this as a player.");
-        later(() => trainerbattle.exportPokemon(player));
-        return ok();
-    });
-    add("exportpokemonother", "Exports a player's party as a Showdown team", [{ type: P.PlayerSelector, name: "player" }], [], (origin, players) => {
-        const player = players?.[0], viewer = commandPlayer(origin) ?? player;
-        if (!player) return bad("No player");
-        later(() => trainerbattle.exportPokemon(player, viewer));
-        return ok();
-    });
-    // the advancements screen's stand-in: anyone may look at their own
-    add("trainerbattleadvancements", "Shows your Trainer Battle advancements", [], [], (origin) => {
-        const player = commandPlayer(origin);
-        if (!player) return bad("Run this as a player.");
-        later(() => trainerbattle.showAdvancements(player));
-        return ok();
-    }, CommandPermissionLevel.Any);
-    // #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     // CobblemonInfoCommand
     add("cobblemon", "Shows the add-on's version and what it carries (cobblemon info)", [], [{ type: P.Enum, name: "cobblemon:info" }], () => ok(`Cobblemon for Bedrock, from Cobblemon 1.8.4: ${Object.keys(POKEMON).length} Pokemon, ${Object.keys(MOVES).length} moves`), CommandPermissionLevel.Any);
@@ -15526,7 +15526,7 @@ function registerCommands(registry) {
         later(() => {
             for (const m of summaryParty(player)) { setProp(m, FAINTED, undefined); setProp(m, STATUS, undefined); try { m.getComponent(EntityComponentTypes.Health)?.resetToMaxValue(); } catch (e) { } if (m.isProxy) { m.slot.rec.f = false; m.slot.rec.hp = 1; } }
             saveParty(player.id);
-            rechargeTeraOrb(player);   // healedPokemons: a full heal charges the Tera Orb (tera.js)   // #part mega_showdown
+
             player.sendMessage("§aYour Pokemon were healed.");
         });
         return ok("Healed");
@@ -15704,139 +15704,139 @@ function registerCommands(registry) {
         if (!m) return bad("No Pokemon in that slot");
         return ok(`${nicknameOf(m) || POKEMON[m.typeId].name}'s friendship is ${friendshipOf(m)}`);
     });
-    // #part cobblemonalphas
-    // Alpha Project's SpawnAlphaCommand: an alpha by its species, or "random" (a surface one), where the player stands
-    add("alphaspawn", "Alpha Project: spawns an alpha, with its herd or without, where you stand", [{ type: P.String, name: "pokemon" }, { type: P.Boolean, name: "spawnHerd" }], [], (origin, name, herd) => {
-        const player = commandPlayer(origin);
-        if (!player) return bad("Source player not found!");
-        const key = String(name).toLowerCase() === "random" ? alphaProject.randomAlpha() : alphaProject.alphaNamed(name);
-        if (!key) return bad("Alpha not found!");
-        const at = { x: Math.trunc(player.location.x), y: Math.trunc(player.location.y), z: Math.trunc(player.location.z) };
-        later(() => apSpawnAlpha(key, player.dimension, at, herd));
-        return ok();
-    });
-    // #end
-    // #part cobbled_counter
-    // Counter's /cobbled_counter (GetScoreCommand and the rest): anyone may read a score, an operator change one
-    registry.registerEnum("cobblemon:counteraction", counter.ACTIONS);
-    registry.registerEnum("cobblemon:countertype", counter.COUNTER_TYPES);
-    registry.registerEnum("cobblemon:scoretype", counter.SCORE_TYPES);
-    add("cobbled_counter", "Counter: a player's capture, KO, resurrection, fishing, hatching or snacking count or streak",
-        [{ type: P.Enum, name: "cobblemon:counteraction" }, { type: P.PlayerSelector, name: "player" }, { type: P.Enum, name: "cobblemon:countertype" }, { type: P.Enum, name: "cobblemon:scoretype" }],
-        [{ type: P.String, name: "species" }, { type: P.String, name: "form" }, { type: P.Integer, name: "score" }],
-        (origin, action, players, type, scoreType, species, form, score) => {
-            const src = commandPlayer(origin);
-            if (counter.OPERATOR_ACTIONS.includes(action) && src && src.playerPermissionLevel < 2) return bad("You do not have permission to change a score");
-            const player = players?.[0];
-            if (!player) return bad("No player was found");
-            return ctrCommand(player, { action, type, scoreType, species, form, score });
-        }, CommandPermissionLevel.Any);
-    // #end
-    // #part cobblemonresearchtasks
-    // Research Tasks' /cobblemonresearchtasks (ResearchTasksCommand, permission level 2): <player> reset tasks|rewards,
-    // <player> complete all|<species>
-    registry.registerEnum("cobblemon:researchaction", ["reset", "complete"]);
-    add("cobblemonresearchtasks", "Research Tasks: resets a player's tasks or rewards, or completes all their tasks or one species'",
-        [{ type: P.PlayerSelector, name: "player" }, { type: P.Enum, name: "cobblemon:researchaction" }, { type: P.String, name: "what" }], [],
-        (origin, players, action, what) => {
-            const targets = (players ?? []).filter((p) => p?.isValid), w = String(what ?? "").toLowerCase().trim();
-            if (action === "reset" && w !== "tasks" && w !== "rewards") return bad("Reset tasks or rewards");
-            rtMaster();
-            let changed = 0;
-            for (const target of targets) {
-                const data = rtData(target);
-                if (action === "reset") (w === "tasks" ? research.resetTasks : research.resetRewards)(data);
-                else changed += w === "all" ? research.completeAll(data) : research.completeSpecies(data, w);
-                later(() => rtSave(target));   // persistNow
-            }
-            if (action === "reset") return ok(`Reset ${w} for ${targets.length} player(s)`);
-            return ok(`Completed tasks (${changed} updates) for ${targets.length} player(s)`);
-        });
-    // #end
-    // #part cobblenav
-    // PokeNav's /pokenav catalogue <player> grant|revoke id <id>|species <species>|all, and list (CatalogueCommand,
-    // Cobblemon's POKEDEX permission)
-    registry.registerEnum("cobblemon:pncatalogue", ["catalogue"]);
-    registry.registerEnum("cobblemon:pnaction", ["grant", "revoke", "list"]);
-    registry.registerEnum("cobblemon:pnwhat", ["id", "species", "all"]);
-    add("pokenav", "PokeNav: grants or revokes spawns in a player's catalogue, by id, species or all, or lists it",
-        [{ type: P.Enum, name: "cobblemon:pncatalogue" }, { type: P.PlayerSelector, name: "player" }, { type: P.Enum, name: "cobblemon:pnaction" }],
-        [{ type: P.Enum, name: "cobblemon:pnwhat" }, { type: P.String, name: "value" }],
-        (origin, _, players, action, what, value) => {
-            const targets = (players ?? []).filter((p) => p?.isValid);
-            if (action !== "list" && !what) return bad("Name id <id>, species <species> or all");
-            const said = pokenav.catalogueCommand(targets, action, what, value);
-            return said === null ? bad(`Name the ${what}`) : ok(said);
-        });
-    // #end
-    // #part cobblemonsizevariation
-    // Size Variations' ChangeSizeCommand: /pokesizer <player|self> [Pokemon or Slot1 to Slot6] [size|check] (game
-    // directors for both forms, as the mod's permissions default to level 2). A Bedrock parameter is a number or a word,
-    // never either, so the size is a number here and its "check" is a command of its own, pokesizercheck
-    add("pokesizer", "Size Variations: randomizes a party's sizes, or one member's, or sets one to a size",
-        [{ type: P.String, name: "player" }], [{ type: P.String, name: "member" }, { type: P.Float, name: "size" }],
-        (origin, who, member, size) => pokesizer(origin, who, member, size === undefined ? undefined : String(size)));
-    add("pokesizercheck", "Size Variations: tells a party member's size", [{ type: P.String, name: "player" }, { type: P.String, name: "member" }], [],
-        (origin, who, member) => pokesizer(origin, who, member, "check"));
-    // #end
-    // #part cobbreeding
-    // Cobbreeding's commands (CobbreedingCommand): givepokemonegg (egg give), hatchpokemonegg (egg hatch) and cobbreeding
-    // info and decrypt; its reload is the cobblemon:cobbreeding_config script event here, which reads the settings at once
-    const cbHolding = (player) => {
-        const inv = player?.getComponent(EntityComponentTypes.Inventory)?.container, item = inv?.getItem(player.selectedSlotIndex);
-        return item?.typeId === cobbreeding.EGG ? { inv, item, slot: player.selectedSlotIndex } : null;
-    };
-    add("givepokemonegg", "Gives a player a Pokemon egg of these properties (Cobbreeding's egg give)", [{ type: P.PlayerSelector, name: "player" }, { type: P.String, name: "properties" }],
-        words(COMMAND_PROPS), (origin, players, ...w) => {
-            const player = commandPlayer(origin, players), props = parseProps(w);
-            if (!player) return bad("No player");
-            // getEggFromPokemonProperties: a species, or "random" for the egg two Ditto lay
-            const typeId = props.species === "random" ? null : speciesNamed(props.species);
-            if (!typeId && props.species !== "random") return bad(cobbreeding.TEXT.noSpecies);
-            if (typeId) props.species = cobbreeding.keyOfType(typeId);
-            const all = Object.keys(POKEMON);
-            later(() => {
-                const left = player.getComponent(EntityComponentTypes.Inventory)?.container?.addItem(cbEggItem({ p: props, m: cobbreeding.eggTimer(typeId ?? all[Math.floor(Math.random() * all.length)]) }));
-                if (left) player.dimension.spawnItem(left, player.location);
-            });
-            return ok(cobbreeding.TEXT.gave(player.name));
-        });
-    add("hatchpokemonegg", "Hatches the Pokemon egg a player holds (Cobbreeding's egg hatch)", [{ type: P.PlayerSelector, name: "player" }], [], (origin, players) => {
-        const player = commandPlayer(origin, players), held = cbHolding(player);
-        if (!held) return bad("No Pokemon egg in the main hand.");
-        later(() => { held.item.setDynamicProperty(cobbreeding.TIMER, 0); held.inv.setItem(held.slot, held.item); });
-        return ok(cobbreeding.TEXT.hatched(player.name));
-    });
-    registry.registerEnum("cobblemon:cobbreedingaction", ["info", "decrypt"]);
-    add("cobbreeding", "Cobbreeding: info, or decrypt to show the Pokemon in the egg a player holds", [{ type: P.Enum, name: "cobblemon:cobbreedingaction" }],
-        [{ type: P.PlayerSelector, name: "player" }], (origin, action, players) => {
-            if (action === "info") return ok(cobbreeding.TEXT.info());
-            const player = commandPlayer(origin, players), held = cbHolding(player);
-            if (!held) return bad("No Pokemon egg in the main hand.");
-            const egg = cbEggOf(held.item) ?? {};
-            return ok(`${cobbreeding.propertiesString(egg)}
-${cobbreeding.TEXT.decrypted(player.name)}`);
-        });
-    // #end
-    // #part catchrate_display
-    // Catch Rate Display: its K key's toggle, its G key's comparison and its /catchrate info, for any player
-    registry.registerEnum("cobblemon:catchrateaction", ["toggle", "compare", "info"]);
-    add("catchrate", "Catch Rate Display: toggle the catch rate HUD, compare every ball on the Pokemon you look at, or info", [],
-        [{ type: P.Enum, name: "cobblemon:catchrateaction" }], (origin, action) => {
-            const player = commandPlayer(origin);
-            if (!player) return bad("Only a player can use this");
-            later(() => {
-                // chat reads "%" as the start of a format and drops it, so each is doubled
-                const say = (line) => player.sendMessage(line.replace(/%/g, "%%"));
-                if (action === "compare") { catchComparison(player).forEach(say); return; }
-                const on = catchRate.hudOn(player.getDynamicProperty(catchRate.HUD_PROPERTY));
-                if (action === "info") { catchRate.infoLines(on).forEach(say); return; }
-                player.setDynamicProperty(catchRate.HUD_PROPERTY, !on);
-                player.sendMessage(`Catch Rate: ${!on ? "§aEnabled" : "§cDisabled"}`);
-            });
-            return ok("");
-        }, CommandPermissionLevel.Any);
-    // #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     // PokemonEditCommand (pokemoneditother is in rules.js)
     add(["pokemonedit", "pokeedit"], "Changes a party Pokemon's properties: level=, shiny, gender=, nature=, ability=, form=, nickname=", [{ type: P.Integer, name: "slot" }, { type: P.String, name: "properties" }], words(COMMAND_PROPS), (origin, slot, ...w) => {
         const player = commandPlayer(origin), m = player && memberAt(player, slot);
@@ -15947,28 +15947,28 @@ battleGuard(() => battles);
 watchNaturalSpawns({ POKEMON, prop, OWNER, LEVEL, PID, cause: EntityInitializationCause.Spawned });
 system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRegistry }) => {
     try { registerCommands(customCommandRegistry); } catch (e) { console.warn(`[cobblemon] commands: ${e}`); }
-    try { cobbleDollars.registerCommands(customCommandRegistry); } catch (e) { console.warn(`[cobbledollars] commands: ${e}`); }   // #part cobbledollars
-    try { raid.registerRaidCommands(customCommandRegistry, CustomCommandParamType, CommandPermissionLevel.GameDirectors, ok, bad); } catch (e) { console.warn(`[raid dens] commands: ${e}`); }   // #part cobblemonraiddens
-    try { raid.registerRaidComponents(blockComponentRegistry); } catch (e) { console.warn(`[raid dens] crystal: ${e}`); }   // #part cobblemonraiddens
-    try { cl.registerCommands(customCommandRegistry, CustomCommandParamType, CommandPermissionLevel.GameDirectors, ok, bad); } catch (e) { console.warn(`[cobbleloots] commands: ${e}`); }   // #part cobbleloots
-    try { mal.registerCommands(customCommandRegistry, CustomCommandParamType, ok, bad); } catch (e) { console.warn(`[myths and legends] commands: ${e}`); }   // #part mythsandlegends
-    try { cl.registerComponents(blockComponentRegistry); } catch (e) { console.warn(`[cobbleloots] spot: ${e}`); }   // #part cobbleloots
+
+
+
+
+
+
     registerApricornComponents(blockComponentRegistry);
     registerWoodComponents(blockComponentRegistry);
     registerModelBlockComponents(blockComponentRegistry);
-    registerFurnitureComponents(blockComponentRegistry);   // CobbleFurnies' seats, lamps and TV (scripts/furniture.js)   // #part cobblefurnies
+
     // the terrain seeds and plants, the redstone decorations, Wistensu, Pauvillea, the honeyed log and the herb's mutation (scripts/decor_blocks.js)
     registerDecorComponents(blockComponentRegistry, { consumeHand, damageHeld, giveOrDrop, pickApricorn, weatherIn,
         unslather: (block) => saveSlathered(slatheredLogs().filter((l) => !(l.x === block.x && l.y === block.y && l.z === block.z))) });
     // the Monitor on its own, the Disc Shelf's slots, the fossil machine's redstone and hoppers, the gilded chests'
     // hoppers and the healing machine's recall (block_logic.js), lent what they need of this file
     const blockLogic = { findMachine, stateFor, machines, loadMachines, saveMachines, show, resultFor, FOSSILS, MOVES, TM_INDEX, learnTms, rollAlpha, variantOf, VARIANT_LOOKS, hopperAt, HOPPER_INTO, partyOf, recallMember, setProp, LEVEL };
-    blockLogic.resizeVariation = resizeVariation;   // Size Variations' onFossilRevived   // #part cobblemonsizevariation
+
     initBlockLogic(blockLogic);
-    blockComponentRegistry.registerCustomComponent("cobblemon:alpha_spawner", { onTick({ block }) { apSpawnerTick(block); } });   // Alpha Project   // #part cobblemonalphas
+
     blockComponentRegistry.registerCustomComponent("cobblemon:jigsaw_start", { onTick({ block }) { growJigsaw(block); }, onRandomTick({ block }) { growJigsaw(block); } });
     blockComponentRegistry.registerCustomComponent("cobblemon:display_case", { onPlayerInteract({ block, player, face }) { if (player) useDisplayCase(block, player, face); } });
-    registerPedestal(blockComponentRegistry);   // Mega Showdown's Pedestal   // #part mega_showdown
+
     // SaccharineSaplingBlock, a SaplingBlock: two steps to the tree, each one random tick in seven (three in seven
     // here) where the light above is 9 or more, or 45 times in 100 from bone meal (advanceSapling)
     blockComponentRegistry.registerCustomComponent("cobblemon:saccharine_sapling", {
@@ -16103,15 +16103,15 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRe
             if (age < 8 && Math.random() < cropGrowthChance(block)) block.setPermutation(block.permutation.withState("cobblemon:age", age + 1));
         }
     });
-    blockComponentRegistry.registerCustomComponent("cobblemon:league_anchor", { onRandomTick({ block }) { completeLeague(block); } });   // #part radical_gyms
-    // #part radical_gyms
-    blockComponentRegistry.registerCustomComponent("cobblemon:gym_site", {
-        onRandomTick({ block }) {
-            const m = gymMarker(block);
-            if (m?.role === "spot") noteGymSite(m.trainer, block.dimension, block.location);
-        }
-    });
-    // #end
+
+
+
+
+
+
+
+
+
     blockComponentRegistry.registerCustomComponent("cobblemon:structure_site", {
         onRandomTick({ block }) { noteStructureSite(block); }
     });
@@ -16121,7 +16121,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRe
     blockComponentRegistry.registerCustomComponent("cobblemon:pasture", {
         onPlayerInteract({ block, player }) {
             if (!player) return;
-            if (cbCollectEgg(block, player)) return;   // Cobbreeding: the bottom with eggs in it gives one instead   // #part cobbreeding
+
             openPasture(block, player);
         }
     });
@@ -16233,129 +16233,129 @@ world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
             if (!entity.isValid || prop(entity, LEVEL) !== undefined || prop(entity, OWNER) !== undefined || entity.getTags().length) return;
             // a natural spawn in an add-on's exclusion zone (rule.spawn_exclusion: a Repel's) is cancelled
             if (spawnExcluded(entity.dimension, entity.location)) { entity.remove(); return; }
-            // #part mythsandlegends
-            // Myths and Legends: a legendary or mythical spawn about a player who has turned them off
-            if (mal.refusesWild(entity)) { entity.remove(); return; }
-            // #end
+
+
+
+
             const cx = Math.floor(entity.location.x / 16) * 16, cz = Math.floor(entity.location.z / 16) * 16;
             const near = entity.dimension.getEntities({ families: ["pokemon"], location: { x: cx - 16, y: -64, z: cz - 16 }, volume: { x: 48, y: 384, z: 48 } });
             if (near.filter((e) => e.id !== entity.id).length >= POKEMON_PER_AREA) { entity.remove(); return; }
             apiEmit("pokemon.spawned", { entity: entity.id, species: entity.typeId, cause: "natural", player: null, bucket: null });
-            // #part cobblecuisine
-            // CobbleCuisine: a spawn about a player with an active meal is kept at its share of the meal's leaning, or not at all
-            const eater = cc.nearestPlayer(entity.dimension, entity.location);
-            if (eater && !cc.keepsSpawn(eater, ccForm(entity.typeId, variantOf(entity)))) { entity.remove(); return; }
-            // #end
-            // #part unchained,cobblecuisine,mythsandlegends
-            // a natural spawn kept: Unchained's spawn boosters for the player it spawned about (PlayerSpawner's cause),
-            // the nearest, once its wild level is set
-            system.runTimeout(() => {
-                try {
-                    if (!entity.isValid || prop(entity, OWNER) !== undefined) return;
-                    const player = entity.dimension.getPlayers({ location: entity.location, maxDistance: UNCHAINED_SPAWN_REACH, closest: 1 })[0];
-                    if (player) unchainedBoost(player, entityView(entity), "spawn");
-                    if (eater?.isValid) cc.onSpawn(eater, ccView(entity));
-                    mal.broadcast(entity, player);   // Myths and Legends' spawn broadcast
-                } catch (e) { }
-            }, 2);
-            // #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
         } catch (e) { }
     }, 3);
 });
 const POKEMON_PER_AREA = 9;   // pokemonPerChunk 1.0 over 3 by 3 chunks
-// #part cobblecuisine
-// CobbleCuisine (cobblecuisine.js): a form as its influences read it, and a wild Pokemon as its powers change it
-function ccForm(typeId, variant = 0) {
-    const info = formInfo(typeId, variant) ?? POKEMON[typeId] ?? {}, form = VARIANT_LOOKS[typeId]?.[variant]?.[0];
-    let eggGroups = [];
-    try { eggGroups = cobbreeding.groupsOf({ t: typeId, aspects: form ? [form] : [] }); } catch (e) { }
-    return { types: info.types ?? POKEMON[typeId]?.types ?? [], eggGroups, evYield: info.evYield ?? POKEMON[typeId]?.evYield ?? {} };
-}
-let ccForms;
-cc.init({ allForms: () => (ccForms ??= Object.keys(POKEMON).map((t) => ccForm(t))), NATURES, inBattle: (player) => battles.has(player.id),
-    partySelect: (player, id, title, apply) => partySelect(player, id, title, () => true, apply), feeding: (e, player) => ccFeeding(e, player),
-    consume: (player, bottle) => { consumeHand(player); if (bottle && player.getGameMode?.() !== "Creative") giveOrDrop(player, "minecraft:glass_bottle"); } });
-// a Pokemon as CobbleCuisine's feeding items change it: friendship, health in battle HP, EVs, fullness, the Dynamax Level,
-// levels (as candy gives them), PP and egg moves
-function ccFeeding(e, player) {
-    if (!e?.isValid) return null;
-    const health = () => { try { return e.getComponent(EntityComponentTypes.Health); } catch (err) { return undefined; } };
-    const ppState = () => { const f = fighter(e); return { f, ups: storedObject(e, PP_UPS, () => ({})), left: Object.fromEntries((f?.moves ?? []).map((m) => [m.id, m.left])) }; };
-    return {
-        name: () => nicknameOf(e) || POKEMON[e.typeId]?.name || "Pokemon",
-        nature: () => natureOf(e), fainted: () => !!prop(e, FAINTED),
-        isFull: () => fullnessOf(e) >= maxFullness(e.typeId), feed: (n) => feedPokemon(e, n),
-        friendship: () => friendshipOf(e),
-        addFriendship: (n) => { const before = friendshipOf(e); if (n <= 0 || before >= 255) return false; setProp(e, "cobblemon:friendship", Math.min(255, before + n)); return true; },
-        fullHealth: () => { const h = health(); return !h || prop(e, FAINTED) || h.currentValue >= h.effectiveMax; },
-        heal: (amount) => {
-            const h = health(), f = fighter(e);
-            if (!h || !f || prop(e, FAINTED) || amount <= 0 || h.currentValue >= h.effectiveMax) return false;
-            const per = h.effectiveMax / Math.max(1, f.stats.hp);
-            h.setCurrentValue(Math.min(h.effectiveMax, h.currentValue + Math.max(1, Math.round(amount * per))));
-            return true;
-        },
-        evs: () => evsOf(e), addEvs: (stat, n) => { const added = addEvs(e, stat, n); refreshHealth(e); return added; },
-        clearEvs: () => { setProp(e, "cobblemon:evs", JSON.stringify(Object.fromEntries(STAT_KEYS.map((k) => [k, 0])))); refreshHealth(e); },
-        dmax: () => Math.max(0, Math.min(10, Number(prop(e, DMAX_LEVEL) ?? 0))), setDmax: (n) => setProp(e, DMAX_LEVEL, n),
-        level: () => prop(e, LEVEL) ?? fighter(e)?.level ?? 1,
-        raiseLevels: (n) => {
-            const f = fighter(e);
-            if (!f || n <= 0) return;
-            const group = f.info.expGroup, to = Math.min(100, f.level + n);
-            applyCandy(player, e, expFor(group, to) - Math.max(prop(e, EXP) ?? 0, expFor(group, f.level)));
-        },
-        restorePp: () => {
-            const { f, left } = ppState(), low = (f?.moves ?? []).filter((m) => m.left < m.pp);
-            if (!low.length) return false;
-            for (const m of low) left[m.id] = m.pp;
-            setProp(e, PP_LEFT, JSON.stringify(left));
-            return true;
-        },
-        raisePp: (stages) => {
-            const { f, ups, left } = ppState();
-            let raised = 0;
-            for (const m of f?.moves ?? []) {
-                if ((ups[m.id] ?? 0) >= 3) continue;
-                const share = m.left / Math.max(1, m.pp);
-                ups[m.id] = Math.min(3, (ups[m.id] ?? 0) + stages);
-                left[m.id] = Math.ceil(share * maxPp(m.id, ups[m.id]));
-                raised++;
-            }
-            if (raised) { setProp(e, PP_UPS, JSON.stringify(ups)); setProp(e, PP_LEFT, JSON.stringify(left)); }
-            return raised;
-        },
-        learnEggMoves: (max, rand) => {
-            const egg = [...(formInfo(e.typeId, variantOf(e))?.egg ?? [])].filter((m) => MOVES[m]);
-            for (let i = egg.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [egg[i], egg[j]] = [egg[j], egg[i]]; }
-            let moves = [];
-            try { moves = JSON.parse(prop(e, MOVESET) ?? "[]"); } catch (err) { }
-            const benched = benchedOf(e);
-            let added = 0;
-            for (const m of egg) {
-                if (added >= max) break;
-                if (moves.includes(m) || benched.includes(m)) continue;
-                benched.push(m); added++;
-            }
-            if (added) setProp(e, BENCHED, JSON.stringify(benched));
-            return added;
-        },
-        eatSound: (drink) => { if (drink) try { e.dimension.playSound("random.drink", e.location); } catch (err) { } },
-    };
-}
-function ccView(e) {
-    const v = entityView(e);
-    return {
-        setIvs: v.setIvs, shiny: v.shiny, makeShiny: v.makeShiny, shinyRate: () => SHINY_ODDS,
-        setTera: (t) => setProp(e, "cobblemon:tera_type", t),
-        setNature: (n) => { if (NATURES[n]) setProp(e, "cobblemon:nature", n); },
-        setHiddenAbility: () => { const h = formInfo(e.typeId, variantOf(e))?.hidden ?? POKEMON[e.typeId]?.hidden ?? []; if (h.length) setProp(e, "cobblemon:ability", h[0]); },
-        isAlpha: () => isAlpha(e), makeAlpha: () => makeAlpha(e),
-        sizeRange: () => [SIZE_MIN, SIZE_MAX], setScale: (x) => { setProp(e, SCALE, x); showScale(e); },
-    };
-}
-// #end
-const UNCHAINED_SPAWN_REACH = 128;   // Bedrock spawns mobs up to 128 blocks from a player   // #part unchained
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // Sleep (DrowsySensor, RestBehaviour): once a second a Pokemon that can sleep, in one of its sleeping hours, not hurt
 // lately and not in battle, grows drowsy at its drowsyChance and then naps; it rouses at its rouseChance, when its hours
@@ -16430,14 +16430,14 @@ system.runInterval(() => {
             alive.add(e.id);
             if (!firstSeen.has(e.id)) firstSeen.set(e.id, now);
             const age = now - firstSeen.get(e.id);
-            // #part cobblemonalphas
-            if (e.hasTag(alphaProject.TAG) && prop(e, OWNER) === undefined) {   // Alpha Project's AlphaDespawner
-                let near = Infinity;
-                for (const p of players) near = Math.min(near, Math.hypot(p.location.x - e.location.x, p.location.y - e.location.y, p.location.z - e.location.z));
-                if (alphaProject.shouldDespawn(age, busy.has(e.id), near)) { snDespawned(e); try { e.remove(); } catch (err) { } }
-                continue;
-            }
-            // #end
+
+
+
+
+
+
+
+
             if (age < DESPAWN_MIN_AGE || busy.has(e.id) || prop(e, OWNER) !== undefined || e.hasTag("trainer_pokemon")) continue;
             try { if (e.getComponent("minecraft:rideable")?.getRiders().length) continue; } catch (err) { }
             let d = Infinity;
@@ -16445,7 +16445,7 @@ system.runInterval(() => {
             if (d < DESPAWN_NEAR) continue;
             const share = 1 - (d - DESPAWN_NEAR) / (DESPAWN_FAR - DESPAWN_NEAR);
             if (d > DESPAWN_FAR || age > DESPAWN_MAX_AGE || age > share * (DESPAWN_MAX_AGE - DESPAWN_MIN_AGE)) {
-                snDespawned(e);   // Spawn Notification's despawn broadcast   // #part spawn_notification
+
                 try { e.remove(); } catch (err) { }
             }
         }
@@ -16489,27 +16489,27 @@ function sizeCategory(e) {
     const range = SIZE_MAX - SIZE_MIN, seg = range / SIZE_CATEGORIES.length;
     return SIZE_CATEGORIES[Math.max(0, Math.min(SIZE_CATEGORIES.length - 1, Math.floor(Math.min(range, Math.max(0, scaleOf(e) - SIZE_MIN)) / seg)))];
 }
-// #part cobblemonsizevariation
-// Size Variations (size_variations.js): a Pokemon resized as the mod's ModEvents.resizer resizes it, the new size kept as
-// its scaleModifier
-function resizeVariation(e) {
-    if (!e?.isValid || !POKEMON[e.typeId]) return;
-    const size = sizeVar.rollSize(speciesKey(e.typeId));
-    if (size === undefined) return;
-    setProp(e, SCALE, size); showScale(e);
-}
-// the Pokemon the mod's POKEMON_ENTITY_SPAWN hook hears of: one a spawner puts in the world (a natural spawn, a bite, a
-// Poke Snack's or a herd's), wild and new as spawnMarks takes it, and not a command's, a trainer's, a raid boss or a
-// fossil let out of a broken machine (FOSSIL_REVIVED's)
-function spawnerSpawn(e) {
-    if (prop(e, OWNER) !== undefined || prop(e, POTENTIAL_MARKS) !== undefined || prop(e, PID) !== undefined || prop(e, TRAINER_MEMBER) !== undefined) return false;
-    try { const tags = e.getTags(); return !["cobblemon:commanded", "trainer_pokemon", "cobblemon:revived"].some((t) => tags.includes(t)); } catch (err) { return false; }
-}
-// #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 world.afterEvents.entitySpawn.subscribe(({ entity }) => {
     if (!POKEMON[entity?.typeId]) return;
     system.runTimeout(() => { if (entity.isValid) showScale(entity); }, 2);
-    system.runTimeout(() => { if (entity.isValid && spawnerSpawn(entity)) resizeVariation(entity); }, 4);   // before its size marks   // #part cobblemonsizevariation
+
     system.runTimeout(() => { if (entity.isValid) updateSeason(entity); }, 3);   // after a send-out has put its stored look back
     system.runTimeout(() => { if (entity.isValid) spawnMarks(entity); }, 6);   // after the spawner has made it an alpha
 });
@@ -16681,7 +16681,7 @@ function captureRoll(player, pokemon, ballId, battle) {
     try { owned = dexStatus(player, pokemon.typeId) >= 2; } catch (e) { }
     if (mult === Infinity) return owned ? { shakes: 1, caught: true, critical: true } : { shakes: 3, caught: true };
     let catchRateOf = f.info.catchRate;
-    catchRateOf = cc.catchRateFor(player, catchRateOf);   // CobbleCuisine's catch meal   // #part cobblecuisine
+
     const rate = modifiedCatchRate({ maxHp: f.stats.hp, hp: f.hp, catchRate: catchRateOf, inBattle: !!battle, mult, level: f.level, status: f.status });
     const chance = shakeProbability(rate);
     // CriticalCaptureProvider: more likely the more the player has caught; a critical capture is one check, one shake
@@ -16716,89 +16716,89 @@ function worldBallMultiplier(player, f, ballId) {
     }
 }
 
-// #part catchrate_display
-// Catch Rate Display (catch_rate_display.js): the odds a ball has on a Pokemon, as captureRoll would roll them, with the
-// mod's reason for the ball's multiplier
-function catchOdds(player, pokemon, ballId, battle) {
-    const f = battle ? battle.foe : fighter(pokemon);
-    if (!f) return undefined;
-    const ball = BALLS[ballId], mult = battle ? ballMultiplier(battle, ballId) : worldBallMultiplier(player, f, ballId);
-    const rate = mult === Infinity ? Infinity : catchRate.modifiedRate({ maxHp: f.stats.hp, hp: f.hp, catchRate: cc.catchRateFor(player, f.info.catchRate), inBattle: !!battle, mult, level: f.level, status: f.status });
-    const { percent, guaranteed } = catchRate.catchPercent(rate);
-    let caught = 0;
-    try { caught = caughtSpecies(player); } catch (e) { }
-    const ctx = { inBattle: !!battle, turn: battle?.turn ?? 0, level: f.level, speed: f.info.stats.spe, weight: f.info.weight };
-    if (ball?.rule === "dusk") ctx.light = maxLocalRawBrightness(f.entity);
-    if (ball?.rule === "moon") { ctx.moonPhase = 0; try { ctx.moonPhase = world.getMoonPhase(); } catch (e) { } }
-    if (ball?.rule === "love" && battle?.ally?.entity?.isValid) ctx.love = { wild: genderOf(f.entity), battler: genderOf(battle.ally.entity) };
-    const { met, reason } = catchRate.ballCondition({ ...ball, id: ballId }, mult, ctx);
-    return { name: f.info.name, level: f.level, wild: !battle, percent, guaranteed, crit: guaranteed ? 0 : catchRate.critChance(rate, caught),
-        hpFactor: (3 - (2 * f.hp) / f.stats.hp) / 3, status: f.status, ballName: ball?.name ?? ballId, mult, met, reason,
-        turn: battle?.turn ?? 0, timed: ball?.rule === "timer" || ball?.rule === "quick" };
-}
-// the Pokemon the panel is for: in a wild battle its foe; outside one, the nearest wild Pokemon within 8 blocks that the
-// player looks straight at (BallComparisonCalculator's look-up), one a throw could catch
-function catchTarget(player) {
-    const battle = battles.get(player.id);
-    if (battle) return battle.trainer || battle.pvp || battle.raid || !battle.foe?.entity?.isValid ? undefined : { pokemon: battle.foe.entity, battle };
-    if (!catchRate.SETTINGS.showOutOfCombat) return undefined;
-    let eye, look, near = [];
-    try { eye = player.getHeadLocation(); look = player.getViewDirection(); near = player.dimension.getEntities({ location: eye, maxDistance: catchRate.LOOK_DISTANCE + 2 }); } catch (e) { return undefined; }
-    let best, bestD = catchRate.LOOK_DISTANCE;
-    for (const e of near) {
-        if (!POKEMON[e.typeId] || prop(e, OWNER) || capturing.has(e.id)) continue;
-        try { if (e.hasComponent(EntityComponentTypes.IsTamed) || e.hasTag("trainer_pokemon") || prop(e, TRAINER_MEMBER) || e.getProperty("cobblemon:battle")) continue; } catch (err) { continue; }
-        if (prop(e, "cobblemon:uncatchable") || fof.refusesBall(e) || raid.refusesBall(e)) continue;
-        const c = bodyCentre(e), v = { x: c.x - eye.x, y: c.y - eye.y, z: c.z - eye.z }, d = Math.hypot(v.x, v.y, v.z);
-        if (!d || d > bestD) continue;
-        if ((v.x * look.x + v.y * look.y + v.z * look.z) / d > catchRate.LOOK_DOT) { best = e; bestD = d; }
-    }
-    return best ? { pokemon: best } : undefined;
-}
-function catchEncountered(player, pokemon) {
-    if (!catchRate.SETTINGS.hideUnencounteredInfo) return true;
-    try { return dexStatus(player, pokemon.typeId) >= 1; } catch (e) { return true; }
-}
-function heldBall(player) {
-    try { const id = player.getComponent(EntityComponentTypes.Inventory)?.container?.getItem(player.selectedSlotIndex)?.typeId; return BALLS[id] ? id : undefined; } catch (e) { return undefined; }
-}
-// the panel's lines for a player now, or none: a Poke Ball held, the HUD on, a Pokemon to catch
-function catchPanel(player) {
-    const ballId = heldBall(player);
-    if (!ballId || !catchRate.hudOn(player.getDynamicProperty(catchRate.HUD_PROPERTY))) return undefined;
-    const target = catchTarget(player);
-    if (!target) return undefined;
-    if (!catchEncountered(player, target.pokemon)) return catchRate.panelLines({ encountered: false, wild: !target.battle });
-    const odds = catchOdds(player, target.pokemon, ballId, target.battle);
-    if (!odds) return undefined;
-    return catchRate.panelLines({ ...odds, encountered: true });
-}
-// the panel goes to the resource pack's HUD as a title when it changes (port.py create_catch_hud keeps the last one up
-// until another hides it), and again every two seconds while it shows, since one sent while the client is still
-// loading its HUD (just after joining) is lost; the HUD ignores a title the same as the one it holds
-const catchHud = new Map();   // player id: { title, at } last sent
-system.runInterval(() => {
-    const now = system.currentTick;
-    for (const player of world.getAllPlayers()) {
-        let lines;
-        try { lines = catchPanel(player); } catch (e) { lines = undefined; }
-        const title = catchRate.hudTitle(lines), was = catchHud.get(player.id);
-        if (!lines && (!was || was.title === title)) continue;
-        if (was?.title === title && now - was.at < 40) continue;
-        catchHud.set(player.id, { title, at: now });
-        try { player.onScreenDisplay.setTitle(title, { fadeInDuration: 0, stayDuration: 1, fadeOutDuration: 0 }); } catch (e) { }
-    }
-}, 5);
-world.afterEvents.playerLeave.subscribe(({ playerId }) => catchHud.delete(playerId));
-// the G key's comparison: every ball the mod compares on this Pokemon, best first
-function catchComparison(player) {
-    const target = catchTarget(player);
-    if (!target) return ["§7Look at a wild Pokemon, or be in a wild battle, to compare balls."];
-    if (!catchEncountered(player, target.pokemon)) return ["§6Not yet encountered"];
-    const list = catchRate.COMPARABLE_BALLS.filter((id) => BALLS[id]).map((id) => catchOdds(player, target.pokemon, id, target.battle)).filter(Boolean);
-    return catchRate.comparisonLines(list, { wild: !target.battle, turn: target.battle?.turn ?? 0 });
-}
-// #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 const captureBattles = new Map();   // the battle a capture belongs to, by the Pokemon's id
 function startCapture(player, projectileId, pokemon, hit, velocity, battle) {
@@ -16810,14 +16810,14 @@ function startCapture(player, projectileId, pokemon, hit, velocity, battle) {
     const refusal = battleRules.captureRefusal({ name: POKEMON[pokemon.typeId]?.name ?? "Pokemon", wild: !!wild, inBattle, capturing: capturing.has(pokemon.id), asked: !!battle,
         mine: mine ? { foe: mine.foe?.entity?.id === pokemon.id, minimised: !!mine.minimised, trainer: !!mine.trainer, doubles: !!mine.doubles } : null });
     if (refusal) { try { player.sendMessage(`§c${refusal}`); } catch (e) { } dropBall(dim, ballId, hit, player); if (battle) system.runTimeout(() => foeTurn(battle), 20); return; }
-    // #part fightorflight
-    // Fight or Flight: a wild Pokemon fighting someone out of battle cannot be caught; the ball drops
-    if (!battle && !inBattle && fof.refusesBall(pokemon)) { dropBall(dim, ballId, hit, player); return; }
-    // #end
-    // #part cobblemonraiddens
-    // a raid boss is never caught: the reward is offered once it is beaten (raid_dens.js)
-    if (raid.refusesBall(pokemon)) { try { player.sendMessage("§cA raid boss cannot be caught."); } catch (e) { } dropBall(dim, ballId, hit, player); if (battle) system.runTimeout(() => foeTurn(battle), 20); return; }
-    // #end
+
+
+
+
+
+
+
+
     if (!battle && mine?.foe?.entity?.id === pokemon.id) { restore(mine); battle = mine; }
     capturing.add(pokemon.id);
     if (battle) captureBattles.set(pokemon.id, battle);
@@ -16918,77 +16918,77 @@ function caught(ball, pos, player, pokemon, ballId, gone) {
             try { pokemon.teleport(pos); } catch (e) { }
             player.sendMessage(`§aGotcha! ${name} was caught!`);
             if (isAlpha(pokemon)) unlockWallpaper(player, "pokemon_alpha");
-            // #part cobblemonalphas
-            // Alpha Project's retainAlphaStatus off: its alpha is one no more once caught, and keeps the Alpha Mark
-            if (!alphaProject.SETTINGS.retainAlphaStatus && pokemon.hasTag(alphaProject.TAG) && isAlpha(pokemon)) { setProp(pokemon, ALPHA, undefined); showScale(pokemon); }
-            // #end
+
+
+
+
             // callbacks/pokemon_captured/remove_aspects
             setProp(pokemon, "cobblemon:honey_drenched", undefined); setProp(pokemon, SNACK_CRUMBED, undefined);
             const battle = captureBattles.get(pokemon.id);
             captureBattles.delete(pokemon.id);
-            const paying = captureXpFor(player, pokemon, battle);   // what it was and who faced it, before it is the player's   // #part capture_xp
-            const level = prop(pokemon, LEVEL) ?? fighter(pokemon)?.level ?? 1;   // the same: one sent to the PC leaves the world   // #part playerxp
-            // #part cobbled_counter
-            // Counter's CatchHandler, then Unchained's capture boosters (a lower priority), on the Pokemon before it is kept
-            ctrRecord(player, pokemon.typeId, variantOf(pokemon), "capture");
-            // #end
-            rtEvent(player, (d) => research.onCapture(d, pokemon.typeId));   // Research Tasks' POKEMON_CAPTURED   // #part cobblemonresearchtasks
-            unchainedBoost(player, entityView(pokemon), "capture");   // #part unchained
-            // #part spawn_notification
-            // Spawn Notification's CaptureTrigger, at the player, and its leaving is not told again
-            snNotify(pokemon, "captured", player, player.location); setProp(pokemon, sn.DESPAWN_BROADCASTED, true);
-            // #end
+
+
+
+
+
+
+
+
+
+
+
+
             const species = pokemon.typeId;
             const kept = keepCaught(player, pokemon, ballId, battle?.foe);   // first, so the battle's end does not heal it as a wild one
             apiEmit("pokemon.captured", { player: player.id, pid: kept?.slot?.pid ?? null, box: kept?.box ?? null, species, ball: ballId, battle: battle ? realBattle(battle).apiId ?? null : null });
             if (battle) battle.captured = true;   // a win for CobbleDollars (payCobbleDollars)
-            payCaptureXp(player, pokemon, battle, paying);   // #part capture_xp
-            playerXp.handleXP(player, level);   // PlayerXP's POKEMON_CAPTURED   // #part playerxp
+
+
             if (battle && battles.has(battle.player.id)) endBattle(battle);
         }
         gone();
     }, BALLS[ballId]?.ancient ? 36 : 20);
 }
 
-// #part capture_xp
-// Capture XP (capture_xp.js): a catch pays the party experience as a defeat would. In battle (CaptureInBattleHandler) it is
-// the battle's own foe and those that faced it are paid; a player in a battle who catches something else gets nothing,
-// as the in-battle handler finds no such Pokemon in the battle. Out of battle (CaptureOutOfBattleHandler) the lead is
-// paid. Worked out before the caught Pokemon becomes the player's, since that changes who it is
-function captureXpFor(player, pokemon, battle) {
-    const inBattle = !!battle || battles.has(player.id);
-    if (inBattle && (!battle || realBattle(battle).foe?.entity?.id !== pokemon.id)) return null;
-    const foe = inBattle ? realBattle(battle).foe : fighter(pokemon);
-    if (!foe) return null;
-    return { inBattle, foe, faced: inBattle ? new Set(facedBy(battle, foe)) : new Set() };
-}
-function payCaptureXp(player, pokemon, battle, paying) {
-    if (!paying || !player.isValid) return;
-    const view = paying.inBattle ? battle : { player, log: [] };
-    const members = [];
-    for (const e of summaryParty(player)) {
-        if (!e?.isValid || e.id === pokemon.id) continue;
-        const live = paying.inBattle ? allActives(realBattle(battle)).find((f) => f?.entity?.id === e.id) : undefined;
-        const f = live ?? fighter(e);
-        if (!f || f.clone) continue;
-        members.push({ key: e.id, f, alive: !prop(e, FAINTED) && f.hp > 0, faced: paying.faced.has(memberKey(e)), expShare: held(f) === "exp_share" });
-    }
-    const byKey = new Map(members.map((m) => [m.key, m]));
-    for (const r of captureXp.recipients(members, paying.inBattle)) {
-        const f = byKey.get(r.key).f;
-        try {
-            if (r.evs) {
-                // Cobblemon's evYieldCalculator: the caught Pokemon's EV yield, a power item adding 8 to its own stat
-                for (const [stat, n] of Object.entries(paying.foe.info.evYield ?? {})) addEvs(f.entity, stat, n);
-                if (POWER_ITEMS[held(f)]) addEvs(f.entity, POWER_ITEMS[held(f)], 8);
-            }
-            if (!(r.share > 0) || !(r.scale > 0)) continue;   // a multiplier of 0 pays nothing (experience > 0)
-            gainExperience(view, f, null, battleExperience(view, f, paying.foe, r.share, r.scale));
-        } catch (err) { console.warn(`[cobblemon] capture experience not paid: ${err}`); }
-    }
-    if (!paying.inBattle) offerLevelEvolutions(player);
-}
-// #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // A caught Pokemon becomes the player's, as Cobblemon's party.add does, and joins the party in its ball; with six
 // already there it goes to the first free PC slot. The ball's capture effects apply (CaptureEffects): the Friend Ball
@@ -17151,12 +17151,12 @@ function brokeFree(ball, pos, pokemon, ballId, gone, player) {
             // WakeUpTask only runs once POKEMON_DROWSY is gone). PokemonBrain.onCaptureFailed's avoid_target does
             // nothing in 1.8.4 (no behaviour moves a Pokemon into the avoid activity), so cobblemon:wary is not sent
             breakFreeWakes(pokemon);
-            // #part fightorflight
-            // Fight or Flight counts the failed capture as provocation instead (EmptyPokeBallEntityMixin.breakFree), a tick
-            // on: freeze's cobblemon:battle = false only reads back once the tick ends, and provoke skips a Pokemon still
-            // marked as battling
-            system.runTimeout(() => { if (player?.isValid && pokemon.isValid) fof.provoke(pokemon, player); }, 1);
-            // #end
+
+
+
+
+
+
         }
     }, 2);
     system.runTimeout(() => { try { if (ball.isValid) ball.remove(); } catch (e) { } }, 24);
@@ -17210,10 +17210,10 @@ world.afterEvents.projectileHitEntity.subscribe((event) => {
     flying.delete(projectile.id);
     const target = event.getEntityHit()?.entity;
     const player = source?.typeId === "minecraft:player" ? source : undefined;
-    // #part tim_core
-    // Tim Core's PokeballHitReserved: a Pokemon an Unchained booster reserved for someone else is not theirs to catch
-    if (target && POKEMON[target.typeId] && player && reservedForOther(target, player)) { dropBall(dimension, ballId, location, player); return; }
-    // #end
+
+
+
+
     if (target && POKEMON[target.typeId] && player) startCapture(player, projectile.typeId, target, { ...location }, hitVector ?? { x: 0, y: 0, z: 1 });
     else dropBall(dimension, ballId, location, player);
 });
@@ -17343,7 +17343,7 @@ function giveStarter(player, chosen) {
             // the doShinyStarters game rule (CobbledStarterHandler): the starter is shiny
             if (ruleOn("doShinyStarters")) { const n = variantFor(chosen.id, { shiny: true }); if (n) try { entity.triggerEvent(`cobblemon:set_variant_${n}`); } catch (e) { } }
             if (chosen.bias) setProp(entity, REGION_BIAS, chosen.bias);
-            resizeVariation(entity);   // Size Variations' onStarterChosen   // #part cobblemonsizevariation
+
         } catch (e) { }
         register(player, chosen.id, 2);
         sendOutEffect(player, entity, chosen.ball);
@@ -17476,13 +17476,13 @@ function openMart(player, clerk) {
 // the entities whose shop or trades a click opens, and what opens the shop
 const MART_ENTITIES = new Set(["cobblemon:poke_mart_clerk", "cobblemon:nurse"]);
 let openShop = (player, clerk) => openMart(player, clerk);
-// #part cobbledollars
-// CobbleDollars (cobbledollars.js): the Poke Mart, the League's Shopkeeper and the Cobble Merchant are its merchants:
-// Right Click opens the shop, Shift + Right Click the bank
-cobbleDollars.init({ itemName, itemIcon: (id) => (id ? potIcon(id) : undefined) });
-MART_ENTITIES.add(cobbleDollars.MERCHANT);
-openShop = (player, clerk, sneaking) => cobbleDollars.interactMerchant(player, clerk, sneaking);
-// #end
+
+
+
+
+
+
+
 world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
     const type = event.target?.typeId;
     if (!MART_ENTITIES.has(type)) return;
@@ -18240,299 +18240,299 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
 initStorageNpc({ prop, setProp, summaryParty, missingShare, healerRecords, healerCharge, healingAt, useHealingMachine, recall, setPastureLamp,
                  startNpcBattle, showScene, POKEMON, NPC_BATTLER, PASTURE_AT, OWNER, STATUS, PP_LEFT, pastureViewers });
 system.runInterval(tickStorageNpc, 20);
-// #part pastureloot
-// scripts/pasture_loot.js: Pasture Loot's drops from pastured Pokemon, rolled every second
-initPastureLoot({ prop, friendshipOf, formInfo, variantOf, getDrops, filterPasses, parsePastureKey, PASTURE_AT, FAINTED });
-system.runInterval(tickPastureLoot, 20);
-// #end
-// #part mega_showdown
-// scripts/mega.js: Mega Showdown's Mega Evolution in battle
-initMega({ say, itemName, changeForm, realBattle, memberKey, entryAbility, POKEMON });
-// #end
-// #part fightorflight
-fof.initFightOrFlight({ POKEMON, MOVES, TYPES, prop, LEVEL, OWNER, FAINTED, MOVESET, statsOf, formInfo, movesAt, effectiveNature, isAlpha, isShiny, sizeCategory,
-    aspectsOf: (e) => { const form = VARIANT_FORMS[e.typeId]?.[e.getComponent?.("minecraft:variant")?.value ?? 0]; return form ? [form] : []; },
-    inBattle: (player) => battles.has(player.id), friendshipOf, nameOf: memberName, fofYield,
-    // the selected party Pokemon, when it is out (the Poke Staff's orders go to it)
-    selectedOut: (player) => { const slot = partyOf(player.id)[selIndex(player)]; return slot ? memberEntity(slot) : undefined; },
-    recallEntity: (e) => { const player = world.getPlayers().find((p) => p.id === prop(e, OWNER)), slot = slotOf(player, e); if (player && slot) recallMember(player, slot); },
-    countMoveUse: (e, id) => countProgress({ entity: e }, (p) => { p.used ??= {}; p.used[id] = (p.used[id] ?? 0) + 1; }),
-    // the forced battles (off by default): a wild battle led by the Pokemon given, or a battle between two players
-    forceWildBattle: (player, wild, lead) => {
-        if (!player?.isValid || battles.has(player.id) || !wild?.isValid || prop(wild, OWNER)) return false;
-        if (lead?.isValid) { try { const i = partyOf(player.id).findIndex((s) => s.pid === memberKey(lead)); if (i >= 0) player.setDynamicProperty(PARTY_SEL, i); } catch (e) { } }
-        startBattle(player, wild, false);
-        return battles.has(player.id);
-    },
-    forcePvp: (a, b) => { if (!a?.isValid || !b?.isValid || a.id === b.id || battles.has(a.id) || battles.has(b.id)) return false; startPvp(a, b); return battles.has(a.id); } });
-fof.start();
-// #end
-system.run(() => { try { captureXp.loadSettings(); } catch (err) { } });   // Capture XP's saved settings   // #part capture_xp
-// #part pokerus
-system.run(() => { try { pokerus.loadSettings(); } catch (err) { } });   // Pokerus's saved settings
-// Pokerus's days are the owner's PLAY_TIME; Bedrock keeps no such statistic, so count each player's ticks in the world
-system.runInterval(() => {
-    for (const p of world.getPlayers()) { try { p.setDynamicProperty(pokerus.PLAY_TICKS, Number(p.getDynamicProperty(pokerus.PLAY_TICKS) ?? 0) + 20); } catch (err) { } }
-}, 20);
-// #end
-// #part cobbreeding
-// scripts/cobbreeding.js: Cobbreeding. A pasture's breeding is kept as a world property by its key (its eggs and
-// timing, PastureBreedingData), the activated pastures as one map of key to the player who switched it on (the mod's
-// pastures file, for maxNumberOfActivatedPasturePerPlayer), and an egg's Pokemon on the egg item
-const CB_PASTURE = "cobbreeding:pasture|", CB_INDEX = "cobbreeding:pastures", CB_ACTIVE = "cobbreeding:activated", CB_CLOCK = "cobbreeding:game_time";
-system.run(() => { try { cobbreeding.loadSettings(); } catch (err) { } });   // Cobbreeding's saved settings
-const cbVariantFor = (t, aspects) => {
-    for (const a of aspects) { const n = (VARIANT_LOOKS[t] ?? []).findIndex((l) => l[0] === a && !l[1] && !l[2]); if (n >= 0) return n; }
-    return 0;
-};
-const cbIo = {
-    eggMoves: (t, aspects) => formInfo(t, cbVariantFor(t, aspects))?.egg ?? [],
-    abilities: (t, aspects) => { const i = formInfo(t, cbVariantFor(t, aspects)) ?? {}; return { n: i.abilities?.length ? i.abilities : i.ability ? [i.ability] : [], h: i.hidden ?? [] }; },
-    randomNature: () => { const all = Object.keys(NATURES); return all[Math.floor(Math.random() * all.length)]; },
-    shinyRate: SHINY_ODDS,
-};
-// a pastured (or party) Pokemon as cobbreeding.js reads it: its form's aspects (its look and its gender), what it
-// holds, its IVs, nature, ability, ball, shininess, original trainer (OT, else the one who has it), alpha, region bias,
-// and every move it knows or can relearn (Pokemon.allAccessibleMoves and its moveset)
-function cbParent(e) {
-    const look = VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null, gender = genderOf(e), level = prop(e, LEVEL) ?? POKEMON[e.typeId]?.level ?? 1;
-    let moves = [];
-    try { moves = JSON.parse(prop(e, MOVESET) ?? "[]"); } catch (err) { }
-    return { e, t: e.typeId, look, aspects: [...(look ? [look] : []), gender], gender, neutered: !!prop(e, cobbreeding.NEUTERED),
-             held: String(heldItem(e) ?? "").replace(/^cobblemon:/, ""), ivs: ivsOf(e), nature: natureOf(e),
-             ability: prop(e, "cobblemon:ability") ?? fighter(e)?.ability, ball: prop(e, "cobblemon:caught_ball") ?? "cobblemon:poke_ball",
-             shiny: isShiny(e), ot: prop(e, OT) ?? prop(e, OWNER_NAME) ?? prop(e, OWNER), alpha: isAlpha(e), bias: prop(e, REGION_BIAS),
-             known: [...accessibleMoves(e.typeId, level, moves, benchedOf(e))] };
-}
-function cbData(key) { try { return JSON.parse(world.getDynamicProperty(CB_PASTURE + key) ?? "null"); } catch (e) { return null; } }
-function cbSave(key, data) {
-    world.setDynamicProperty(CB_PASTURE + key, data ? JSON.stringify(data) : undefined);
-    const index = new Set(cbIndex());
-    if (data) index.add(key); else index.delete(key);
-    world.setDynamicProperty(CB_INDEX, JSON.stringify([...index]));
-}
-function cbIndex() { try { return JSON.parse(world.getDynamicProperty(CB_INDEX) ?? "[]"); } catch (e) { return []; } }
-function cbActivated() { try { return JSON.parse(world.getDynamicProperty(CB_ACTIVE) ?? "{}"); } catch (e) { return {}; } }
-function cbBottom(block) { return block.permutation.getState("cobblemon:part") === "top" ? block.below() : block; }
-// addEgg: the egg chosen, with its timer (calculateTimer, of a random species for a random egg)
-function cbMakeEgg(eggs) {
-    const p = cobbreeding.chooseEgg(eggs, cbIo);
-    if (!p) return null;
-    const sp = p.species === "random" ? null : cobbreeding.eggSpecies(p), all = Object.keys(POKEMON);
-    return { p, m: cobbreeding.eggTimer(sp?.t ?? all[Math.floor(Math.random() * all.length)]) };
-}
-// the egg as an item: its Pokemon's properties and timer on it, the species, form and time to hatch in its lore
-function cbEggItem(egg) {
-    const item = new ItemStack(cobbreeding.EGG, 1);
-    item.setDynamicProperty(cobbreeding.EGG_DATA, JSON.stringify(egg.p));
-    item.setDynamicProperty(cobbreeding.TIMER, egg.m);
-    cbLore(item, egg.p, egg.m);
-    return item;
-}
-function cbLore(item, props, timer) {
-    const lines = cobbreeding.eggName(props, (t) => POKEMON[t]?.name ?? t);
-    try { item.setLore([...lines, cobbreeding.ticksToTime(timer)].map((l) => `§r§f${l}`)); } catch (e) { }
-}
-function cbEggOf(item) { try { return JSON.parse(item.getDynamicProperty(cobbreeding.EGG_DATA) ?? "null"); } catch (e) { return null; } }
-// PokemonEgg.hatchEgg: the Pokemon its properties make, at friendship 120, rolled an alpha at alphaChances, its egg moves
-// laid into its first moveset, resized by Size Variations, a Wooloo or Mareep shorn, into the party or the PC and the
-// Pokedex. A random egg (two Ditto) picks its species now (randomEgg)
-const CB_SHORN = ["wooloo", "mareep"];
-function cbHatch(player, props) {
-    const sp = props?.species === "random" ? cobbreeding.randomEgg((t) => POKEMON[t]) : props && cobbreeding.eggSpecies(props);
-    if (!sp?.t || !POKEMON[sp.t]) { player.sendMessage(cobbreeding.TEXT.unresolved); return null; }
-    try {
-        const { looks, bias } = cobbreeding.resolveForm(sp.t, sp.form, props);
-        const look = looks.find((a) => (VARIANT_LOOKS[sp.t] ?? []).some((l) => l[0] === a)) ?? null;
-        const alpha = cobbreeding.rollAlpha(props);
-        const rec = recordFor(sp.t, { ...props, species: undefined, form: look ?? undefined, moves: undefined, look: undefined, region_bias: undefined, alpha: false });
-        if (props.moves?.length) {
-            let base = [];
-            try { base = JSON.parse(rec.mv ?? "[]"); } catch (e) { }
-            rec.mv = JSON.stringify(cobbreeding.applyEggMoves(base, props.moves.filter((m) => MOVES[m])));
-        }
-        rec.k["cobblemon:friendship"] = 120;
-        if (alpha) rec.k[ALPHA] = true;
-        if (bias) rec.k[REGION_BIAS] = bias;
-        if (props.neutered === true || props.neutered === "true") rec.k[cobbreeding.NEUTERED] = true;
-        const size = sizeVar.rollSize(speciesKey(sp.t));
-        if (size !== undefined) rec.k[SCALE] = size;
-        if (CB_SHORN.includes(cobbreeding.keyOfType(sp.t))) rec.k[SHEARED] = true;
-        // HATCH_EGG_POST: Counter's EggHatchHandler, then Unchained's egg boosters, on the record before it is kept
-        ctrRecord(player, rec.t, rec.v ?? 0, "hatch");
-        unchainedBoost(player, recordView(rec), "egg");
-        snHatched(player, rec);   // Spawn Notification's HatchTrigger
-        const where = addRecord(player, rec);
-        if (!where) { player.sendMessage("§cThe party and the PC are full."); return null; }
-        register(player, sp.t, 2, rec.v);
-        return rec;
-    } catch (e) {
-        console.warn(`[cobblemon] egg hatching failed: ${e}`);
-        player.sendMessage(`§c${cobbreeding.TEXT.hatchFail}`);
-        return null;
-    }
-}
-// the eggs in each player's inventory, once a second
-system.runInterval(() => {
-    for (const player of world.getPlayers()) {
-        let inv;
-        try { inv = player.getComponent(EntityComponentTypes.Inventory)?.container; } catch (e) { continue; }
-        if (!inv) continue;
-        let incubating;
-        for (let i = 0; i < inv.size; i++) {
-            let item;
-            try { item = inv.getItem(i); } catch (e) { continue; }
-            if (item?.typeId !== cobbreeding.EGG) continue;
-            incubating ??= summaryParty(player).some((m) => cobbreeding.INCUBATORS.includes(prop(m, "cobblemon:ability")));
-            const step = cobbreeding.tickEgg(item.getDynamicProperty(cobbreeding.TIMER), incubating);
-            if (step.hatch) { inv.setItem(i, undefined); cbHatch(player, cbEggOf(item)); continue; }
-            item.setDynamicProperty(cobbreeding.TIMER, step.timer);
-            cbLore(item, cbEggOf(item) ?? {}, step.timer);
-            inv.setItem(i, item);
-        }
-    }
-}, 20);
-// the pastures, every pastureBlockUpdateTicks: each with Pokemon out in it, and each holding eggs or counting
-function cbTickPasture(key, entities, now, mirrorNow) {
-    const home = parsePastureKey(key);
-    if (!home) return;
-    let block;
-    try { block = world.getDimension(home.dim).getBlock(home); } catch (e) { return; }   // unloaded: it waits, as an unloaded block entity does
-    if (!block) return;
-    if (block.typeId !== "cobblemon:pasture") { if (cbData(key)) cbSave(key, null); return; }
-    const parents = entities.filter((e) => e.isValid && POKEMON[e.typeId]).map(cbParent);
-    if (mirrorNow) {
-        for (const holder of parents) {
-            if (holder.held !== "mirror_herb") continue;
-            const benched = benchedOf(holder.e), add = cobbreeding.mirrorHerbMoves(holder, parents, cbIo.eggMoves).filter((m) => !benched.includes(m));
-            if (add.length) setProp(holder.e, BENCHED, JSON.stringify([...benched, ...add]));
-        }
-    }
-    const eggs = cobbreeding.possibleEggs(parents), active = !!block.permutation.getState("cobbreeding:breeding");
-    let data = cbData(key), before = data && JSON.stringify(data);   // a new pasture's data is saved whatever its first pass does
-    if (!data) {
-        if (!active || !eggs.length) { if (block.permutation.getState("cobbreeding:has_egg")) setState(block, "cobbreeding:has_egg", false); return; }
-        data = cobbreeding.newPasture(now);
-    }
-    const laid = cobbreeding.tickPasture(data, now, active, eggs, cbMakeEgg);
-    if (laid) {
-        setState(block, "cobbreeding:has_egg", cobbreeding.hasEggs(data));
-        try { block.dimension.playSound("mob.chicken.plop", { x: block.location.x + 0.5, y: block.location.y + 0.5, z: block.location.z + 0.5 }); } catch (e) { }
-    }
-    if (block.permutation.getState("cobbreeding:has_egg") && !cobbreeding.hasEggs(data)) setState(block, "cobbreeding:has_egg", false);
-    if (JSON.stringify(data) !== before) cbSave(key, data);
-}
-// Java's world.getGameTime: ticks the world has run, which always advance. getAbsoluteTime is the time of day's count and
-// stands still with the daylight cycle off, so the pastures keep their own, saved as it goes, starting from that count
-function cbGameTime(step) {
-    const now = (Number(world.getDynamicProperty(CB_CLOCK) ?? world.getAbsoluteTime()) || 0) + step;
-    world.setDynamicProperty(CB_CLOCK, now);
-    return now;
-}
-system.runInterval(() => {
-    const now = cbGameTime(cobbreeding.PASTURE_TICKS), { mirror } = cobbreeding.timing();
-    // the TICKER runs when the game time is a multiple of 40, and the Mirror Herb when it is one of mirrorHerbTimeInTicks
-    const mirrorNow = Math.floor(now / mirror) !== Math.floor((now - cobbreeding.PASTURE_TICKS) / mirror);
-    const groups = new Map();
-    for (const dim of ["overworld", "nether", "the_end"]) {
-        let owned = [];
-        try { owned = world.getDimension(dim).getEntities({ families: ["owned"] }); } catch (e) { continue; }
-        for (const e of owned) { const key = prop(e, PASTURE_AT); if (key) { if (!groups.has(key)) groups.set(key, []); groups.get(key).push(e); } }
-    }
-    for (const key of new Set([...groups.keys(), ...cbIndex()])) {
-        try { cbTickPasture(key, groups.get(key) ?? [], now, mirrorNow); } catch (e) { console.warn(`[cobblemon] cobbreeding pasture ${key}: ${e}`); }
-    }
-}, cobbreeding.PASTURE_TICKS);
-// PastureBlockMixin.onUse: the bottom with eggs in it gives one, in place of the pasture screen
-function cbCollectEgg(block, player) {
-    if (block.permutation.getState("cobblemon:part") !== "bottom") return false;
-    const key = pastureKey(block), data = cbData(key);
-    if (!cobbreeding.hasEggs(data)) return false;
-    const egg = cobbreeding.takeEgg(data);
-    cbSave(key, data);
-    const inv = player.getComponent(EntityComponentTypes.Inventory)?.container, left = inv?.addItem(cbEggItem(egg));
-    if (left) player.dimension.spawnItem(left, player.location);
-    setState(block, "cobbreeding:has_egg", cobbreeding.hasEggs(data));
-    return true;
-}
-// PastureBlockMixin.onBroken: its breeding goes, eggs and all, and it is no longer activated
-function cbPastureBroken(key) {
-    if (cbData(key)) cbSave(key, null);
-    const active = cbActivated();
-    if (active[key] !== undefined) { delete active[key]; world.setDynamicProperty(CB_ACTIVE, JSON.stringify(active)); }
-}
-// ToggleBreedingPacket: off for anyone; on for a player under the activation limit
-function cbToggleBreeding(block, player) {
-    const bottom = cbBottom(block), key = pastureKey(block), active = cbActivated();
-    if (bottom.permutation.getState("cobbreeding:breeding")) {
-        delete active[key];
-        world.setDynamicProperty(CB_ACTIVE, JSON.stringify(active));
-        setState(bottom, "cobbreeding:breeding", false);
-        return;
-    }
-    const mine = Object.values(active).filter((id) => id === player.id).length;
-    if (!cobbreeding.canActivate(mine)) { player.sendMessage(cobbreeding.TEXT.tooMany); return; }
-    active[key] = player.id;
-    world.setDynamicProperty(CB_ACTIVE, JSON.stringify(active));
-    setState(bottom, "cobbreeding:breeding", true);
-}
-// #end
-startSafePastures();   // SafePastures: a pastured Pokemon takes no damage (safe_pastures.js)   // #part safepastures
-playerXp.startPlayerXp();   // PlayerXP: the player earns experience from battles and catches (player_xp.js)   // #part playerxp
-system.run(() => { try { sizeVar.loadSettings(); } catch (err) { } });   // Size Variations' saved settings   // #part cobblemonsizevariation
-system.run(() => { try { alphaProject.loadSettings(); } catch (err) { } });   // Alpha Project's saved settings   // #part cobblemonalphas
-system.run(() => { try { counter.loadSettings(); } catch (err) { } });   // Counter's saved settings   // #part cobbled_counter
-system.run(() => { try { unchained.loadSettings(); } catch (err) { } });   // Unchained's saved settings   // #part unchained
-system.run(() => { try { catchRate.loadSettings(); } catch (err) { } });   // Catch Rate Display's saved settings   // #part catchrate_display
-// #part cobblemonraiddens
-// scripts/raid_dens.js: Cobblemon Raid Dens, its crystals, raids in the reserved arena, rewards, pouches, cheers and shards
-raid.initRaidDens({ POKEMON, MOVES, BALLS, TMS, TM_SPECIES, MOVESET, prop, setProp, speciesNamed, formInfo, fighter, applyProps, recordFor, addRecord, register,
-    consumeHand, findParty, realBattle, syncHealth, say, endBattle, foeTurn, startBattle, restoreBattle: restore, battles, earn: (p, n) => cobbleDollars.earn(p, n),
-    healParty: (player) => { healAround(player.dimension, player.location, player); for (const e of summaryParty(player)) setProp(e, STATUS, undefined); } });
-raid.start();
-// #end
-// #part cobbleloots
-// scripts/cobbleloots.js: Cobbleloots' Loot Balls, where they turn up, opening them, the creative editing and /cobbleloots
-cl.start();
-// #end
-// #part mega_showdown
-initDynamax({ say, itemName, changeForm, realBattle, POKEMON, MOVES, syncHealth, prop, setProp, boost, inflict, confuse, attract, setWeather, setTerrain,
-    sideOf, hurt, opponentsOf, livingIn, trap, held, HAZARDS, nicknameOf });
-initTera({ say, prop, setProp, realBattle, memberKey, isZCrystal, canMega, MOVES, stage,
-    formTypes: (e) => formInfo(e.typeId, variantOf(e))?.types,
-    // Ogerpon and Terapagos (fusion.js): their fixed Tera Types, their forms on Terastallizing, Terapagos keeping the Orb
-    // charged (PlayerUtils.hasPokemon: in the party) and wearing no Tera hat
-    fixedTera: (e) => fusion.fixedTera(e), teraForm: (battle, f) => fusion.teraForm(battle, f), teraLookless: (e) => fusion.teraLookless(e),
-    hasTerapagos: (player) => partyOf(player.id).some((s) => s.rec?.t === "cobblemon:p1024_terapagos") });
-// the Tera Pouch (tera.js): using it opens it
-world.afterEvents.itemUse.subscribe(({ source, itemStack }) => { if (source?.typeId === "minecraft:player" && isTeraPouch(itemStack?.typeId)) openTeraPouch(source); });
-// Mega Showdown's fusions and Ultra Burst (fusion.js): a fusion item used on a Pokemon, and in the air
-fusion.initFusion({ VARIANT_LOOKS, variantOf, formInfo, prop, setProp, PID, OWNER, PASTURE_AT, POKEMON, slotOf, partyOf, partySnapshot, saveParty,
-    addRecord, removeMember, heldItem, hasZRing, changeForm, realBattle, memberKey, say, entryAbility, inBattle: battling,
-    TERA_TYPE, boost, stage, teraformZero, spawnWild });
-// Liko's Pendant (fusion.js): each second, every pendant carried counts down, and at nought gives a Terapagos
-system.runInterval(() => {
-    for (const player of world.getAllPlayers()) {
-        const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
-        for (let i = 0; inv && i < inv.size; i++) {
-            const it = inv.getItem(i);
-            if (it?.typeId !== "mega_showdown:likos_pendant") continue;
-            try { inv.setItem(i, fusion.pendantTick(player, i, it)); } catch (e) { }
-        }
-    }
-}, 20);
-world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
-    const { player, target, itemStack } = event;
-    if (!fusion.isFusionItem(itemStack?.typeId) || !POKEMON[target?.typeId] || player.isSneaking) return;
-    event.cancel = true;
-    fusion.noteEntityUse(player);
-    const id = itemStack.typeId;
-    system.run(() => fusion.useOn(player, target, id));
-});
-world.afterEvents.itemUse.subscribe(({ source, itemStack }) => { if (source?.typeId === "minecraft:player" && fusion.isFusionItem(itemStack?.typeId)) fusion.useInAir(source, itemStack.typeId); });
-initZMoves({ say, MOVES, syncHealth, sideOf, boost, setTerrain, terrainOf,
-    clearTerrain: (battle) => { say(battle, `§7${TERRAIN_TEXT[terrainOf(battle)][1]}`); realBattle(battle).terrain = null; } });
-// #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // the item behaviours module's hold on this file's helpers (item_behaviours.js: regional foods, Aprijuice party select)
 registerItemBehaviours({ consumeHand, giveOrDrop, prop, setProp, statusOf, STATUS, OWNER, FAINTED, nicknameOf, partyOf, partyMember, stackSlot, useAprijuiceOn, RIDES,
     inBattle: (playerId) => battles.has(playerId) });
@@ -18590,1031 +18590,1031 @@ startApiHost({ version: CORE_VERSION, ops: {
     "party.get": ({ player }) => partyOf(String(player)).map((s) => ({ pid: s.pid, species: s.rec?.t ?? null, level: s.rec?.lv ?? null, fainted: !!s.rec?.f, entity: s.out ?? null })),
 } });
 
-// #part cobblemonalphas
-// Alpha Project (alpha_project.js): its alphas, their herds, the timed spawner and the Alpha Spawner block
-// AlphaSpawner.spawnAlphaEntity: the alpha (AlphaGenerator.generate) at the spot, made one of Cobblemon's alphas, with
-// its boosts, then its herd there too. Both are tagged for the AlphaDespawner, and kept as a command's are (not a spawner's
-// spawn, so no spawn marks or size roll, and staying with doPokemonSpawning off). The alpha, or null for a species the port lacks
-function apSpawnAlpha(key, dim, at, withHerd) {
-    const a = alphaProject.ALPHAS[key];
-    if (!a?.t || !POKEMON[a.t]) { console.warn(`[cobblemon] Alpha Project: attempted to spawn an alpha with invalid species '${a?.s ?? key}'`); return null; }
-    const pos = { x: at.x + 0.5, y: at.y, z: at.z + 0.5 };
-    let alpha;
-    try { alpha = dim.spawnEntity(a.t, pos); alpha.addTag(alphaProject.TAG); alpha.addTag("cobblemon:commanded"); } catch (e) { return null; }
-    const draws = withHerd ? alphaProject.herdDraws(key) : [];
-    const herd = draws.map(([t]) => { try { const m = dim.spawnEntity(t, pos); m.addTag(alphaProject.TAG); m.addTag("cobblemon:commanded"); return m; } catch (e) { return null; } });
-    system.run(() => {
-        try {
-            if (!alpha.isValid) return;
-            applyProps(alpha, { level: alphaProject.alphaLevel(a.lv), shiny: alphaProject.shinyRoll() });
-            makeAlpha(alpha, true);
-            setProp(alpha, "cobblemon:ivs", JSON.stringify(alphaProject.maximizeIvs(ivsOf(alpha), alphaProject.SETTINGS.maximumBestIVs)));
-            let moves = [];
-            try { moves = JSON.parse(prop(alpha, MOVESET) ?? "[]"); } catch (e) { }
-            setProp(alpha, MOVESET, JSON.stringify(alphaProject.withTutorMove(moves, alpha.typeId)));
-            const hidden = alphaProject.hiddenAbility(formInfo(alpha.typeId, variantOf(alpha)).hidden);
-            if (hidden) setProp(alpha, "cobblemon:ability", hidden);
-        } catch (e) { console.warn(`[cobblemon] Alpha Project alpha: ${e}`); }
-        herd.forEach((m, n) => {
-            try {
-                if (!m?.isValid) return;
-                applyProps(m, { level: draws[n][1], shiny: alphaProject.shinyRoll() });
-                setProp(m, alphaProject.ALPHA_ID, alpha.id);
-                try { m.triggerEvent("cobblemon:herd_lead"); } catch (e) { }   // its own herd's following, Cobblemon's, off
-                m.triggerEvent("cobblemon:ap_herd_follow");
-            } catch (e) { }
-        });
-    });
-    return alpha;
-}
-// AlphaSpawner.doSpawnAttempt for one player: true once an alpha is spawned
-function apTrySpawn(player, playerCount) {
-    if (Math.random() > alphaProject.spawnChance(playerCount)) return false;
-    const dim = player.dimension, col = alphaProject.spawnColumn(player.location);
-    const { min, max } = dim.heightRange;
-    const isAir = (y) => { const b = dim.getBlock({ x: col.x, y, z: col.z }); if (!b) throw new Error("unloaded"); return b.isAir; };
-    let y, ground;
-    try {
-        y = alphaProject.settle(col.y, isAir, min, max - 1);
-        if (y === null) return false;
-        let g = y;
-        while (g >= min && isAir(g)) g--;
-        ground = dim.getBlock({ x: col.x, y: g, z: col.z })?.typeId;
-    } catch (e) { return false; }   // a chunk Bedrock has not loaded, which Java would have loaded to look
-    const at = { x: col.x, y, z: col.z };
-    if (!alphaProject.safeSpot(y, ground)) return false;
-    let biome, underground;
-    try { biome = dim.getBiome(at).id; } catch (e) { return false; }
-    try { underground = (dim.getTopmostBlock({ x: col.x, z: col.z })?.location.y ?? -Infinity) >= y; } catch (e) { underground = false; }   // !canSeeSky
-    const key = alphaProject.pickAlpha(biome, underground);
-    if (!key) return false;
-    apSpawnAlpha(key, dim, at, alphaProject.SETTINGS.doHerdSpawning);
-    if (alphaProject.SETTINGS.doSpawnAnnouncementMessage) world.sendMessage(alphaProject.announcement(at));
-    return true;
-}
-// AlphaSpawner.attemptSpawn: up to spawnAttempts tries
-function apAttemptSpawn() {
-    const players = world.getPlayers();
-    for (const player of alphaProject.attemptOrder(players)) { try { if (apTrySpawn(player, players.length)) return true; } catch (e) { } }
-    if (players.length) console.warn("[cobblemon] Alpha Project: Maximum spawn attempts reached. Skipping this alpha spawn");
-    return false;
-}
-// AlphaSpawner.tick: the countdown from secondsBetweenSpawns, from the server's start
-let apCountdown = null;
-system.runInterval(() => {
-    const ticks = alphaProject.SETTINGS.secondsBetweenSpawns * 20;
-    if (apCountdown === null) apCountdown = ticks;
-    if ((apCountdown -= 20) > 0) return;
-    apCountdown = ticks;
-    if (alphaProject.SETTINGS.doAlphaSpawning) apAttemptSpawn();
-}, 20);
-// HerdMemberFleeBehavior: a herd member runs while its alpha battles and stops once it does not; one in a battle itself,
-// or caught, does neither
-const apFleeing = new Set();
-system.runInterval(() => {
-    for (const id of ["overworld", "nether", "the_end"]) {
-        let members = [];
-        try { members = world.getDimension(id).getEntities({ tags: [alphaProject.TAG], families: ["pokemon"] }); } catch (e) { continue; }
-        for (const m of members) {
-            const alphaId = prop(m, alphaProject.ALPHA_ID);
-            if (!alphaId) continue;
-            let alpha;
-            try { alpha = world.getEntity(alphaId); } catch (e) { }
-            const flee = !!alpha?.isValid && !!battleOf(alpha) && prop(m, OWNER) === undefined && !battleOf(m);
-            if (flee === apFleeing.has(m.id)) continue;
-            try { m.triggerEvent(flee ? "cobblemon:ap_herd_flee" : "cobblemon:ap_herd_calm"); } catch (e) { }
-            if (flee) apFleeing.add(m.id); else apFleeing.delete(m.id);
-        }
-    }
-}, 20);
-// AlphaSpawnBlockEntity.tick (every 40 ticks, the block's minecraft:tick): a player within 8 blocks, not in creative or
-// spectator, turns the spawner into an alpha of its biome (a surface one) and the alpha's herd
-function apSpawnerTick(block) {
-    const dim = block.dimension, centre = { x: block.location.x + 0.5, y: block.location.y + 0.5, z: block.location.z + 0.5 };
-    let near = [];
-    try { near = dim.getPlayers({ location: centre, maxDistance: alphaProject.SPAWNER_REACH }); } catch (e) { return; }
-    if (!near.some((p) => { try { return !["creative", "spectator"].includes(String(p.getGameMode()).toLowerCase()); } catch (e) { return false; } })) return;
-    let biome;
-    try { biome = dim.getBiome(block.location).id; } catch (e) { return; }
-    const key = alphaProject.pickAlpha(biome, false);
-    if (!key) return;
-    const at = { ...block.location };
-    try { block.setType("minecraft:air"); } catch (e) { return; }
-    apSpawnAlpha(key, dim, at, alphaProject.SETTINGS.doHerdSpawning);
-}
-// #end
 
-// #part cobbled_counter
-// Counter (counter.js) and Unchained (unchained.js). A player's records live in their own dynamic property, in pieces as a
-// PC box does (Bedrock's 32767 byte limit), cached while they are online
-const ctrCache = new Map();   // player id -> their records
-const ctrKey = (i) => (i ? `${counter.DATA}_${i}` : counter.DATA);
-function ctrDist2(a, b) { return (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2; }
-function ctrData(player) {
-    let data = ctrCache.get(player.id);
-    if (data) return data;
-    let text = "";
-    try {
-        text = player.getDynamicProperty(ctrKey(0)) ?? "";
-        for (let i = 1; ; i++) { const more = player.getDynamicProperty(ctrKey(i)); if (typeof more !== "string") break; text += more; }
-    } catch (e) { }
-    try { data = counter.normalize(JSON.parse(text || "{}")); } catch (e) { data = counter.emptyData(); }
-    ctrCache.set(player.id, data);
-    return data;
-}
-function ctrSave(player) {
-    const pieces = textPieces(JSON.stringify(ctrData(player)));
-    pieces.forEach((piece, i) => player.setDynamicProperty(ctrKey(i), piece));
-    for (let i = pieces.length; player.getDynamicProperty(ctrKey(i)) !== undefined; i++) player.setDynamicProperty(ctrKey(i), undefined);
-}
-world.afterEvents.playerLeave.subscribe(({ playerId }) => ctrCache.delete(playerId));
-// a species' name from Counter's identifier (cobblemon.species.<path>.name)
-let ctrSpecies;
-function ctrNameOf(species) {
-    ctrSpecies ??= new Map(Object.keys(POKEMON).map((t) => [counter.speciesOf(t), t]));
-    return POKEMON[ctrSpecies.get(species)]?.name ?? species;
-}
-// told in chat, or over the hotbar (broadcastLocation)
-function ctrTell(player, line) {
-    if (!line) return;
-    try { if (counter.SETTINGS.broadcastLocation === "ACTION_BAR") player.onScreenDisplay.setActionBar(line); else player.sendMessage(line); } catch (e) { }
-}
-// ServerPlayer.record: one more of this species and form for the player, saved, told and shown on their Counters
-function ctrRecord(player, typeId, variant, type) {
-    if (!player?.isValid || !POKEMON[typeId]) return;
-    try {
-        const r = counter.record(ctrData(player), type, counter.speciesOf(typeId), counter.formOf(typeId, variant));
-        ctrSave(player);
-        ctrTell(player, counter.broadcastLine(type, ctrNameOf(r.species), r.form, r.count, r.streak));
-        ctrLore(player);
-    } catch (e) { console.warn(`[cobblemon] Counter: ${e}`); }
-}
-// /cobbled_counter for one player: the species by name or identifier, the form by name (any case); a changed count is
-// told to them as a record is, a changed streak is not (CounterManager.setCountScore and setStreakScore's patches)
-function ctrCommand(player, args) {
-    let species = null, form = null;
-    if (args.species) {
-        const typeId = speciesNamed(args.species);
-        if (!typeId) return bad(`Unknown species ${args.species}`);
-        species = counter.speciesOf(typeId);
-        if (args.form) {
-            const forms = ["Normal", ...new Set(Object.values(COUNTER_FORMS_OF(typeId)))];
-            form = forms.find((f) => f.toLowerCase() === String(args.form).toLowerCase());
-            if (!form) return bad(`Unknown form ${args.form} for ${POKEMON[typeId].name}`);
-        }
-    }
-    const data = ctrData(player);
-    const r = counter.runCommand(data, { ...args, player: player.name, species, form }, ctrNameOf);
-    if (r.error) return bad(r.error);
-    if (r.changed) system.run(() => {
-        try {
-            ctrSave(player);
-            if (args.scoreType === "count") ctrTell(player, counter.broadcastLine(args.type, ctrNameOf(species), form, counter.countScore(data, args.type, species, form), null));
-            ctrLore(player);
-        } catch (e) { }
-    });
-    return ok(r.text);
-}
-function COUNTER_FORMS_OF(typeId) {
-    const out = {}, n = (VARIANT_LOOKS[typeId] ?? [0]).length;
-    for (let v = 0; v < n; v++) out[v] = counter.formOf(typeId, v);
-    return out;
-}
-// the Counter's tooltip as its lore: on every Counter the player carries, after a record, and on the one in hand once a
-// second (a new one, or one switched between modes)
-function ctrMode(player) { try { const m = JSON.parse(player.getDynamicProperty(counter.MODE) ?? "null"); return m?.species ? m : null; } catch (e) { return null; } }
-function ctrLines(player) { return counter.tooltipLines(ctrData(player), ctrMode(player), ctrNameOf); }
-function ctrSetLore(item, lines) {
-    try { item.setLore(lines); } catch (e) { try { item.setLore(lines.slice(0, 20).map((l) => l.slice(0, 50))); } catch (err) { } }
-}
-function ctrLore(player) {
-    let inv;
-    try { inv = player.getComponent(EntityComponentTypes.Inventory)?.container; } catch (e) { return; }
-    if (!inv) return;
-    const lines = ctrLines(player);
-    for (let i = 0; i < inv.size; i++) {
-        const item = inv.getItem(i);
-        if (item?.typeId !== counter.ITEM) continue;
-        ctrSetLore(item, lines); inv.setItem(i, item);
-    }
-}
-system.runInterval(() => {
-    for (const player of world.getPlayers()) {
-        try {
-            const inv = player.getComponent(EntityComponentTypes.Inventory)?.container, item = inv?.getItem(player.selectedSlotIndex);
-            if (item?.typeId !== counter.ITEM) continue;
-            const lines = ctrLines(player);
-            if (JSON.stringify(item.getLore()) === JSON.stringify(lines)) continue;
-            ctrSetLore(item, lines); inv.setItem(player.selectedSlotIndex, item);
-        } catch (e) { }
-    }
-}, 20);
-// CounterItem: used on a Pokemon it shows that species and form's counts (Count Mode); used in the air, the streaks
-world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
-    const { player, target, itemStack } = event;
-    if (itemStack?.typeId !== counter.ITEM || !POKEMON[target?.typeId]) return;
-    event.cancel = true;
-    const mode = ctrModeFor(target);
-    system.run(() => { try { player.setDynamicProperty(counter.MODE, JSON.stringify(mode)); ctrLore(player); } catch (e) { } });
-});
-// A usable item's right press reaches the scripts as a use, on a Pokemon or not, so the use looks where the player
-// does: a Pokemon within reach is the Count Mode's, and anything else switches back to Streak Mode
-const CTR_REACH = 6;
-function ctrModeFor(target) { return { species: counter.speciesOf(target.typeId), form: counter.formOf(target.typeId, variantOf(target)) }; }
-world.afterEvents.itemUse.subscribe(({ source: player, itemStack }) => {
-    if (itemStack?.typeId !== counter.ITEM || !player?.isValid) return;
-    let target;
-    try { target = player.getEntitiesFromViewDirection({ maxDistance: CTR_REACH }).map((hit) => hit.entity).find((e) => e?.isValid && POKEMON[e.typeId]); } catch (e) { }
-    const mode = target ? JSON.stringify(ctrModeFor(target)) : undefined;
-    if (player.getDynamicProperty(counter.MODE) === mode) return;
-    player.setDynamicProperty(counter.MODE, mode); ctrLore(player);
-});
-// #end
 
-// #part unchained
-// Unchained's boosters for a context, in order, for the player the Pokemon came to, on a view of it (entityView or
-// recordView). Each booster reads the player's scores for its species and form afresh, as the one before may have
-// broken a streak
-function unchainedBoost(player, view, context) {
-    if (!player?.isValid || !view || !POKEMON[view.typeId]) return;
-    for (const name of unchained.boostersFor(context)) {
-        try {
-            const data = ctrData(player), variant = view.variant(), species = counter.speciesOf(view.typeId), form = counter.formOf(view.typeId, variant);
-            const pokemon = {
-                species, form, speciesName: POKEMON[view.typeId].name, info: formInfo(view.typeId, variant), ability: view.ability(), ivs: view.ivs(), shiny: view.shiny(),
-                matches: (m) => unchained.matcherMatches(m, view.matchView()), setAbility: view.setAbility, setIvs: view.setIvs, makeShiny: view.makeShiny,
-            };
-            const r = unchained.runBooster(name, pokemon, (ct, st) => counter.score(data, ct, st, species, form));
-            for (const line of r.log) console.warn(`[cobblemon] Unchained: ${line}`);
-            if (!r.applied) continue;
-            if (r.breaks.length) { for (const t of r.breaks) counter.breakStreak(data, t); ctrSave(player); ctrLore(player); }
-            if (r.reserve) view.reserve(player.id);
-            if (r.notify) player.sendMessage(r.notify);
-        } catch (e) { console.warn(`[cobblemon] Unchained ${name}: ${e}`); }
-    }
-}
-// #end
-// #part tim_core
-// the look with the same form and gender, shiny
-function shinyLookOf(typeId, variant) {
-    const looks = VARIANT_LOOKS[typeId], [form, female] = looks?.[variant] ?? [null, 0];
-    return (looks ?? []).findIndex(([f, g, sh]) => f === form && g === female && sh);
-}
-// the ability a Pokemon has: its own, or (one that has not been in battle yet) rolled now as fighter() would
-function abilityRolled(typeId, variant, current) {
-    const info = formInfo(typeId, variant);
-    if (current && [...(info.abilities ?? []), ...(info.hidden ?? [])].includes(current)) return current;
-    const list = info.abilities?.length ? info.abilities : [info.ability];
-    return list[Math.floor(Math.random() * list.length)];
-}
-// what Tim Core's matcher reads of a Pokemon: rec is it as a PC record ({ t, v, lv, n, k })
-function matchViewOf(rec) {
-    const info = formInfo(rec.t, rec.v ?? 0), k = rec.k ?? {}, look = VARIANT_LOOKS[rec.t]?.[rec.v ?? 0];
-    let ivs = {}, moves = [];
-    try { ivs = JSON.parse(k["cobblemon:ivs"] ?? "{}"); } catch (e) { }
-    try { moves = JSON.parse(rec.mv ?? "[]"); } catch (e) { }
-    const aspects = [look?.[0], look?.[2] ? "shiny" : null, k["cobblemon:gender"]].filter(Boolean);
-    // its form's labels (FormData.labels: gen1, legendary, paradox, mega...), as spawn_notification_data.js has them
-    const own = sn.labelsOf(rec.t, rec.v ?? 0);
-    const labels = own.length ? own : [info.legendary && "legendary", info.mythical && "mythical", info.ultraBeast && "ultra_beast"].filter(Boolean);
-    return {
-        level: rec.lv ?? 1, ivs, friendship: k["cobblemon:friendship"] ?? info.friendship ?? 50, labels, types: info.types ?? [], primaryType: info.types?.[0],
-        secondaryType: info.types?.[1], eggGroups: cobbreeding.groupsOf({ t: rec.t, aspects: look?.[0] ? [look[0]] : [] }), ability: k["cobblemon:ability"] ?? info.ability,
-        bucket: k[sn.SPAWNED_IN_BUCKET] || undefined,
-        form: counter.formOf(rec.t, rec.v ?? 0), aspects, moves: Array.isArray(moves) ? moves : [],
-        matchesProps: (words) => pcMatches(rec, parseProps(words), { POKEMON, SHINY_VARIANTS, VARIANT_LOOKS, speciesNamed }),
-    };
-}
-function entityView(e) {
-    return {
-        typeId: e.typeId, variant: () => variantOf(e),
-        ability: () => { const a = abilityRolled(e.typeId, variantOf(e), prop(e, "cobblemon:ability")); setProp(e, "cobblemon:ability", a); return a; },
-        setAbility: (a) => setProp(e, "cobblemon:ability", a),
-        ivs: () => ivsOf(e), setIvs: (ivs) => setProp(e, "cobblemon:ivs", JSON.stringify(ivs)),
-        shiny: () => isShiny(e),
-        makeShiny: () => { const n = shinyLookOf(e.typeId, variantOf(e)); if (n >= 0) try { e.triggerEvent(`cobblemon:set_variant_${n}`); } catch (err) { } },
-        reserve: (id) => setProp(e, unchained.RESERVED_FOR, id),
-        matchView: () => {
-            const k = {};
-            try { for (const id of e.getDynamicPropertyIds()) k[id] = e.getDynamicProperty(id); } catch (err) { }
-            return matchViewOf({ t: e.typeId, v: variantOf(e), lv: prop(e, LEVEL), n: prop(e, NICK), mv: prop(e, MOVESET), k });
-        },
-    };
-}
-function recordView(rec) {
-    rec.k ??= {};
-    return {
-        typeId: rec.t, variant: () => rec.v ?? 0,
-        ability: () => (rec.k["cobblemon:ability"] = abilityRolled(rec.t, rec.v ?? 0, rec.k["cobblemon:ability"])),
-        setAbility: (a) => { rec.k["cobblemon:ability"] = a; },
-        ivs: () => {
-            let ivs;
-            try { ivs = JSON.parse(rec.k["cobblemon:ivs"] ?? "null"); } catch (e) { }
-            if (!ivs || typeof ivs !== "object") { ivs = Object.fromEntries(STAT_KEYS.map((s) => [s, Math.floor(Math.random() * 32)])); rec.k["cobblemon:ivs"] = JSON.stringify(ivs); }
-            return ivs;
-        },
-        setIvs: (ivs) => { rec.k["cobblemon:ivs"] = JSON.stringify(ivs); },
-        shiny: () => (SHINY_VARIANTS[rec.t] ?? []).includes(rec.v ?? 0),
-        makeShiny: () => { const n = shinyLookOf(rec.t, rec.v ?? 0); if (n >= 0) rec.v = n; },
-        reserve: (id) => { rec.k[unchained.RESERVED_FOR] = id; },
-        matchView: () => matchViewOf(rec),
-    };
-}
-// Tim Core's reservations: a Pokemon reserved for another player is not this one's to catch (PokeballHitReserved) or
-// hurt (CantHurtPokemonEntityHelper, reservedPokemonEntitiesAreInvulnerable); they are told who it is reserved for
-function reservedForOther(pokemon, player) {
-    const holder = prop(pokemon, unchained.RESERVED_FOR);
-    if (holder === undefined || holder === player.id || prop(pokemon, OWNER) !== undefined) return false;
-    const who = world.getPlayers().find((p) => p.id === holder)?.name ?? unchained.TEXT["tim_core.bits.someone_else"];
-    try { player.sendMessage(unchained.TEXT["tim_core.feedback.reserved"].replace("%1$s", POKEMON[pokemon.typeId]?.name ?? "Pokemon").replace("%2$s", who)); } catch (e) { }
-    return true;
-}
-world.afterEvents.entityHurt.subscribe(({ hurtEntity, damage, damageSource }) => {
-    const attacker = damageSource?.damagingEntity;
-    if (!POKEMON[hurtEntity?.typeId] || attacker?.typeId !== "minecraft:player" || prop(hurtEntity, unchained.RESERVED_FOR) === undefined) return;
-    if (!reservedForOther(hurtEntity, attacker)) return;
-    try { const h = hurtEntity.getComponent(EntityComponentTypes.Health); h?.setCurrentValue(Math.min(h.effectiveMax, h.currentValue + damage)); } catch (e) { }
-});
-// #end
 
-// #part cobblemonresearchtasks
-// Research Tasks (research_tasks.js). A player's records live in their own dynamic property in pieces, as Counter's do,
-// cached while they are online; the world's changes to the master config (the editor's, a preset loaded) and its presets
-// in world properties the same way
-const rtCache = new Map();   // player id -> their records
-const rtRides = new Map();   // player id -> the ride being measured (MasteryManager.RideTrack)
-const rtPiece = (base, i) => (i ? `${base}_${i}` : base);
-function rtRead(holder, base) {
-    let text = "";
-    try {
-        text = holder.getDynamicProperty(rtPiece(base, 0)) ?? "";
-        for (let i = 1; ; i++) { const more = holder.getDynamicProperty(rtPiece(base, i)); if (typeof more !== "string") break; text += more; }
-    } catch (e) { }
-    return text;
-}
-function rtWrite(holder, base, value) {
-    const pieces = textPieces(JSON.stringify(value));
-    pieces.forEach((piece, i) => holder.setDynamicProperty(rtPiece(base, i), piece));
-    for (let i = pieces.length; holder.getDynamicProperty(rtPiece(base, i)) !== undefined; i++) holder.setDynamicProperty(rtPiece(base, i), undefined);
-}
-function rtData(player) {
-    let data = rtCache.get(player.id);
-    if (data) return data;
-    try { data = research.normalize(JSON.parse(rtRead(player, research.DATA) || "{}")); } catch (e) { data = research.emptyData(); }
-    rtCache.set(player.id, data);
-    return data;
-}
-function rtSave(player) { try { rtWrite(player, research.DATA, rtData(player)); } catch (e) { console.warn(`[cobblemon] research tasks save: ${e}`); } }
-world.afterEvents.playerLeave.subscribe(({ playerId }) => { rtCache.delete(playerId); rtRides.delete(playerId); });
-let rtMasterLoaded = false;
-function rtMaster() {
-    if (rtMasterLoaded) return;
-    rtMasterLoaded = true;
-    try { research.setChanges(JSON.parse(rtRead(world, research.CONFIG) || "{}")); } catch (e) { research.setChanges(research.emptyChanges()); }
-}
-function rtSaveMaster() { rtWrite(world, research.CONFIG, research.getChanges()); }
-// the presets: the mod's default_preset (its default master config, no changes) unless one was saved over it
-function rtPresets() {
-    let presets = {};
-    try { presets = JSON.parse(rtRead(world, research.PRESETS) || "{}"); } catch (e) { }
-    return { [research.DEFAULT_PRESET]: research.emptyChanges(), ...presets };
-}
-// MasteryManager.sendActionBar: gold, over the hotbar
-function rtTell(player, message) { try { player.onScreenDisplay.setActionBar(`§6${message}`); } catch (e) { } }
-// a handler run on a player's records: saved when it changed them, each task it finished told
-function rtEvent(player, run) {
-    if (!player?.isValid) return;
-    try {
-        rtMaster();
-        const out = run(rtData(player));
-        if (out?.changed) rtSave(player);
-        for (const label of out?.done ?? []) rtTell(player, `Completed: ${label}`);
-    } catch (e) { console.warn(`[cobblemon] research tasks: ${e}`); }
-}
-// tryResolveOwnerPlayer: the player who owns a Pokemon, when they are online
-function rtOwner(entity) {
-    let id;
-    try { id = entity && prop(entity, OWNER); } catch (e) { }
-    return id ? world.getPlayers().find((p) => p.id === id) : undefined;
-}
-// BATTLE_FAINTED: the knock-out counts for the species of the Pokemon that dealt it (the faint's context origin), a
-// player's, with the species and types of the one knocked out
-function rtDefeat(foe) {
-    const by = foe?.lastHit?.by, player = rtOwner(by?.entity), target = foe?.entity?.typeId;
-    if (!player || !target || by === foe) return;
-    rtEvent(player, (d) => research.onDefeat(d, by.entity.typeId, target, foe.info?.types ?? POKEMON[target]?.types ?? []));
-}
-// EXPERIENCE_GAINED_EVENT_POST and LEVEL_UP_EVENT: the levels a player's Pokemon gained
-function rtLevelUp(entity, levels) {
-    const player = rtOwner(entity);
-    if (player) rtEvent(player, (d) => research.onLevelUp(d, entity.typeId, levels));
-}
-// giveRewards: each stack into the inventory, what does not fit dropped at the player's feet; an item that does not
-// exist is skipped
-function rtGive(player, items) {
-    const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
-    for (const { id, count } of items ?? []) {
-        let left = Math.max(1, count ?? 1);
-        while (left > 0) {
-            let stack;
-            try { stack = new ItemStack(id, 1); } catch (e) { break; }
-            stack.amount = Math.min(left, stack.maxAmount); left -= stack.amount;
-            let rest = stack;
-            try { rest = inv ? inv.addItem(stack) : stack; } catch (e) { }
-            if (rest) try { player.dimension.spawnItem(rest, player.location); } catch (e) { }
-        }
-    }
-}
-// ensureResearchBookGranted: the book, once, on joining
-world.afterEvents.playerSpawn.subscribe(({ player, initialSpawn }) => {
-    if (!initialSpawn) return;
-    system.runTimeout(() => {
-        if (!player.isValid) return;
-        const data = rtData(player);
-        if (data.b) return;
-        rtGive(player, [{ id: research.BOOK, count: 1 }]);
-        data.b = true; rtSave(player);
-    }, 60);
-});
-// the server tick's scans: a party's friendship every half second (scanAndUpdateFriendship), a ride every second
-// (scanAndUpdateRiding)
-system.runInterval(() => {
-    for (const player of world.getPlayers()) {
-        const party = partyOf(player.id);
-        if (!party.length || trainerbattle.swappedFor(player)) continue;   // Trainer Battle's clones are not theirs
-        rtEvent(player, (d) => {
-            const out = { changed: false, done: [] };
-            for (const slot of party) {
-                if (!slot?.rec?.t || !POKEMON[slot.rec.t]) continue;
-                const r = research.onFriendship(d, slot.rec.t, friendshipOf(memberEntity(slot) ?? ballProxy(player, slot)));
-                out.changed ||= r.changed; out.done.push(...r.done);
-            }
-            return out;
-        });
-    }
-}, research.FRIENDSHIP_TICKS);
-system.runInterval(() => {
-    for (const player of world.getPlayers()) {
-        let ride;
-        try { ride = player.getComponent(EntityComponentTypes.Riding)?.entityRidingOn; } catch (e) { }
-        if (!ride?.isValid || !POKEMON[ride.typeId]) { rtRides.delete(player.id); continue; }
-        const { track, blocks } = research.rideStep(rtRides.get(player.id), player.location);
-        rtRides.set(player.id, track);
-        if (blocks > 0) rtEvent(player, (d) => research.onRide(d, ride.typeId, blocks));
-    }
-}, research.RIDE_TICKS);
 
-// The Research Book (MasteryScreen): the tasks done of all of them and the milestones, the species by dex number with a
-// search, and each species' page with its tasks and reward
-world.afterEvents.itemUse.subscribe(({ source: player, itemStack }) => {
-    if (itemStack?.typeId === research.BOOK && player?.isValid) rtOpen(player);
-});
-const RT_LAST = "cobblemon:research_tasks_last";   // ClientPrefs' lastSpecies
-const RT_PAGE = 40;
-let rtSpeciesList;
-// every species with tasks, sorted by dex number: { key, dex, name, typeId }
-function rtEntries() {
-    rtMaster();
-    const typeIds = new Map(Object.keys(POKEMON).map((t) => [research.keyOf(t), t]));
-    const list = research.allSpecies().map((key) => {
-        const typeId = typeIds.get(key), dex = research.dexOf(key) || (typeId ? Number(typeId.slice("cobblemon:p".length, "cobblemon:p".length + 4)) : 0);
-        const name = POKEMON[typeId]?.name ?? research.pathOf(key).split(/[\s_-]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
-        return { key, dex, name, typeId };
-    });
-    if (!rtSpeciesList || rtSpeciesList.length !== list.length) rtSpeciesList = list.sort((a, b) => a.dex - b.dex);
-    return rtSpeciesList;
-}
-const rtCanEdit = (player) => { try { return player.playerPermissionLevel >= 2 && player.getGameMode() === "Creative"; } catch (e) { return false; } };
-const rtStacks = (items) => (items ?? []).map((s) => `${s.count} ${itemName(s.id)}`).join(", ");
-function rtHeader(data) {
-    const o = research.overall(data), bars = Math.round(o.pct / 5);
-    return `${o.done}§7 / ${o.total} §7tasks (§a${o.pct.toFixed(1)}§7%%)§r\n§a${"|".repeat(bars)}§8${"|".repeat(20 - bars)}§r`;
-}
-// a form, shown again a second later while the player is busy in another screen
-function rtShow(player, form, then, busy = 0) {
-    form.show(player).then((r) => {
-        if (r.canceled && r.cancelationReason === FormCancelationReason.UserBusy && busy < 10) {
-            system.runTimeout(() => { if (player.isValid) rtShow(player, form, then, busy + 1); }, 20);
-            return;
-        }
-        then(r);
-    }).catch((e) => console.warn(`[cobblemon] research book: ${e}`));
-}
-function rtOpen(player) {
-    const data = rtData(player), last = rtEntries().find((e) => e.key === player.getDynamicProperty(RT_LAST));
-    const form = new ActionFormData().title("Research Tasks").body(rtHeader(data));
-    const go = [];
-    form.button("Milestone Rewards", research.ICON_GIFT); go.push(() => rtMilestones(player));
-    form.button("Pokémon"); go.push(() => rtList(player, 0, ""));
-    form.button("Search Pokémon..."); go.push(() => rtSearch(player));
-    if (last) { form.button(`${last.name} #${last.dex}`, last.typeId ? `${PC_UI}/icons/${iconOf(last.typeId)}` : undefined); go.push(() => rtSpecies(player, last.key)); }
-    rtShow(player, form, (r) => { if (!r.canceled) go[r.selection]?.(); });
-}
-// the ten milestones: claimed (a check), ready to claim (a gift) or out of reach yet; one pressed is claimed
-// (ClaimGlobalRewardPayload), one out of reach shows what it gives
-function rtMilestones(player, note = "") {
-    const data = rtData(player), pct = research.overall(data).pct;
-    const form = new ActionFormData().title("Research Tasks").body(`${rtHeader(data)}${note ? `\n\n${note}` : ""}`);
-    research.TIER_REQUIRED.forEach((need, i) => {
-        const claimed = data.g.includes(i + 1), unlocked = pct >= need - 0.1;
-        // plain text: the icon tells claimed from claimable, and a colour code goes unreadable on the hover's green
-        form.button(`${need}%%${claimed ? " (claimed)" : ""}\n${rtStacks(research.tierRewards(i + 1))}`, claimed ? research.ICON_DONE : unlocked ? research.ICON_GIFT : undefined);
-    });
-    form.button("Back");
-    rtShow(player, form, (r) => {
-        if (r.canceled) return;
-        if (r.selection === 10) { rtOpen(player); return; }
-        const tier = r.selection + 1;
-        if (data.g.includes(tier)) { rtMilestones(player); return; }
-        if (pct < research.TIER_REQUIRED[tier - 1] - 0.1) { rtMilestones(player, `§7${research.TIER_REQUIRED[tier - 1]}%%: §f${rtStacks(research.tierRewards(tier))}`); return; }
-        rtMaster();
-        const { message, items } = research.claimTier(data, tier);
-        if (items.length) { rtGive(player, items); rtSave(player); }
-        if (message) rtTell(player, message);
-        rtMilestones(player);
-    });
-}
-function rtSearch(player) {
-    new ModalFormData().title("Research Tasks").textField("Search", "Search Pokémon...").show(player).then((r) => {
-        if (!r.canceled) rtList(player, 0, String(r.formValues?.[0] ?? "").replace(/[%§]/g, "").trim());
-    }).catch(() => { });
-}
-// the species, forty to a page: a name or dex number searched for narrows them (onSearch)
-function rtList(player, page, query) {
-    const data = rtData(player), q = query.toLowerCase();
-    const shown = q ? rtEntries().filter((e) => e.name.toLowerCase().includes(q) || String(e.dex).includes(q)) : rtEntries();
-    const pages = Math.max(1, Math.ceil(shown.length / RT_PAGE));
-    page = Math.min(Math.max(0, page), pages - 1);
-    const form = new ActionFormData().title("Research Tasks").body(`${q ? `§7"${query}": ` : ""}§7${shown.length} Pokémon, page ${page + 1} of ${pages}`);
-    const go = [];
-    if (page > 0) { form.button("Previous page"); go.push(() => rtList(player, page - 1, query)); }
-    for (const e of shown.slice(page * RT_PAGE, page * RT_PAGE + RT_PAGE)) {
-        const done = research.isSpeciesComplete(data, e.key), claimed = data.r.includes(e.key);
-        form.button(`${e.name} #${e.dex}${done ? (claimed ? " (claimed)" : " (reward ready)") : ""}`, e.typeId ? `${PC_UI}/icons/${iconOf(e.typeId)}` : undefined);
-        go.push(() => rtSpecies(player, e.key, () => rtList(player, page, query)));
-    }
-    if (page < pages - 1) { form.button("Next page"); go.push(() => rtList(player, page + 1, query)); }
-    form.button("Back"); go.push(() => rtOpen(player));
-    rtShow(player, form, (r) => { if (!r.canceled) go[r.selection]?.(); });
-}
-// a species' page (drawPokemonDetailsFixed): its tasks, done ones in green and the rest with their progress, and its reward
-// once every task is done; an operator in creative edits its tasks from here
-function rtSpecies(player, key, back = () => rtOpen(player)) {
-    rtMaster();
-    const data = rtData(player), e = rtEntries().find((x) => x.key === key) ?? { key, dex: research.dexOf(key), name: research.pathOf(key) };
-    player.setDynamicProperty(RT_LAST, key);
-    const tasks = research.tasksOf(key) ?? [], complete = research.isSpeciesComplete(data, key), claimed = data.r.includes(key);
-    const lines = [`§6§l${e.name} §r§7#${e.dex}`];
-    if (complete && claimed) lines.push("§2Completed & Claimed");
-    lines.push("", "§l§7Tasks§r");
-    if (!tasks.length) lines.push("§8No tasks defined");
-    for (const t of tasks) {
-        const done = research.isDone(data, key, t), target = research.targetOf(t), cur = research.progress(data, key, t);
-        lines.push(done ? `§a${research.bookLabel(e.name, t)}` : `§f${research.bookLabel(e.name, t)}${target > 1 ? ` §7${Math.min(cur, target)}/${target}` : ""}`);
-    }
-    const rewards = research.speciesRewards(key);
-    if (rewards.length) lines.push("", `§7Reward: §f${rtStacks(rewards)}`);
-    const form = new ActionFormData().title("Research Tasks").body(lines.join("\n").replaceAll("%", "%%"));
-    const go = [];
-    if (complete && !claimed) {
-        form.button("Complete - Claim Reward!", research.ICON_GIFT);
-        go.push(() => {
-            const { message, items } = research.claimSpecies(data, key);
-            if (items.length) { rtGive(player, items); rtSave(player); }
-            if (message) rtTell(player, message);
-            rtSpecies(player, key, back);
-        });
-    }
-    if (rtCanEdit(player)) { form.button("Edit Tasks"); go.push(() => rtEditor(player, key, tasks.map((t) => ({ ...t })), back)); }
-    form.button("Back"); go.push(back);
-    rtShow(player, form, (r) => { if (!r.canceled) go[r.selection]?.(); });
-}
 
-// The task editor (TaskEditorScreen), for an operator in creative: the species' tasks as cards, each deleted from its
-// own card; a task added (TaskCreationDialog), saved (SaveTasksPayload), and the whole set saved or loaded as a preset
-function rtEditor(player, key, work, back) {
-    if (!rtCanEdit(player)) return;
-    const e = rtEntries().find((x) => x.key === key) ?? { name: research.pathOf(key) };
-    const form = new ActionFormData().title(`Task Editor: ${e.name}`)
-        .body(`§7${work.length} task${work.length !== 1 ? "s" : ""} configured${work.length ? "" : "\n§8No tasks yet. Click '+ Add New Task' to get started!"}`.replaceAll("%", "%%"));
-    const go = [];
-    work.forEach((t, i) => {
-        const title = t.title ? t.title : t.type;
-        form.button(`#${i + 1} ${title.length > 45 ? `${title.slice(0, 42)}...` : title}\n${research.taskDetails(t)}`.replaceAll("%", "%%"));
-        go.push(() => {
-            new ActionFormData().title(`Task Editor: ${e.name}`).body(`#${i + 1} ${title}\n${research.taskDetails(t)}`.replaceAll("%", "%%"))
-                .button("Delete").button("Back").show(player).then((r) => {
-                    if (!r.canceled && r.selection === 0) work.splice(i, 1);
-                    rtEditor(player, key, work, back);
-                }).catch(() => { });
-        });
-    });
-    form.button("+ Add New Task"); go.push(() => rtNewTask(player, key, work, back));
-    form.button("Save"); go.push(() => {
-        rtMaster();
-        research.saveTasks(key, work); rtSaveMaster();
-        player.sendMessage(`§aTasks saved for cobblemon:${key}`);
-        rtSpecies(player, key, back);
-    });
-    form.button("Save Preset"); go.push(() => rtSavePreset(player, key, work, back));
-    form.button("Load Preset"); go.push(() => rtLoadPreset(player, key, work, back));
-    form.button("Cancel"); go.push(() => rtSpecies(player, key, back));
-    rtShow(player, form, (r) => { if (!r.canceled) go[r.selection]?.(); });
-}
-// TaskCreationDialog: the kind first (each with its tooltip), then the fields that kind asks for
-function rtNewTask(player, key, work, back) {
-    const e = rtEntries().find((x) => x.key === key) ?? { name: research.pathOf(key) };
-    const kinds = research.TYPES;
-    const pick = new ActionFormData().title("Create New Task").body(`§7for §f${e.name}\n§7Select Task Type:`);
-    for (const type of kinds) pick.button(`${type}\n${research.TYPE_HELP[type]}`);
-    pick.button("Cancel");
-    rtShow(player, pick, (r) => {
-        if (r.canceled || r.selection >= kinds.length) { rtEditor(player, key, work, back); return; }
-        const type = kinds[r.selection], fields = ["title"];
-        const form = new ModalFormData().title("Create New Task").textField("Display Title", "e.g. Master Catcher");
-        if (research.needsAmount(type)) { form.textField("Amount", "e.g. 5"); fields.push("amount"); }
-        if (research.needsTargetSpecies(type)) { form.textField("Target Species", "e.g. pikachu"); fields.push("targetSpecies"); }
-        if (research.needsTargetType(type)) { form.textField("Target Type", "e.g. electric"); fields.push("targetType"); }
-        if (research.needsFriendship(type)) { form.textField("Min Friendship", "0-255"); fields.push("friendship"); }
-        if (research.needsMove(type)) { form.textField("Required Move", "e.g. tackle"); fields.push("move"); }
-        form.submitButton("Create Task");
-        form.show(player).then((res) => {
-            if (!res.canceled) {
-                const values = Object.fromEntries(fields.map((f, i) => [f, res.formValues?.[i] ?? ""]));
-                work.push(research.newTask(type, values, rtUuid()));
-            }
-            rtEditor(player, key, work, back);
-        }).catch(() => { });
-    });
-}
-function rtUuid() {
-    const hex = () => Math.floor(Math.random() * 16).toString(16);
-    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => (c === "x" ? hex() : (8 + Math.floor(Math.random() * 4)).toString(16)));
-}
-// PresetNameDialog and SavePresetPayload: the master config as saved, under a name of letters, digits, _ and -
-function rtSavePreset(player, key, work, back) {
-    new ModalFormData().title("Save Preset").textField("Enter Preset Name:", "Preset Name").submitButton("Save").show(player).then((r) => {
-        if (!r.canceled) {
-            const name = research.presetName(r.formValues?.[0]);
-            if (name) {
-                rtMaster();
-                const saved = JSON.parse(rtRead(world, research.PRESETS) || "{}");
-                saved[name] = research.getChanges();
-                rtWrite(world, research.PRESETS, saved);
-                player.sendMessage(`§aPreset saved: ${name}`);
-            }
-        }
-        rtEditor(player, key, work, back);
-    }).catch(() => { });
-}
-// ConfirmationDialog, then PresetLoadDialog and LoadPresetPayload: the preset becomes the master config
-function rtLoadPreset(player, key, work, back) {
-    new MessageFormData().title("Load Preset?").body("All unsaved changes will be lost.").button1("Confirm").button2("Cancel").show(player).then((c) => {
-        if (c.canceled || c.selection !== 0) { rtEditor(player, key, work, back); return; }
-        const presets = rtPresets(), names = Object.keys(presets).sort();
-        const form = new ActionFormData().title("Load Preset").body("§7Select a Preset to Load:");
-        for (const name of names) form.button(name);
-        form.button("Cancel");
-        rtShow(player, form, (r) => {
-            if (r.canceled || r.selection >= names.length) { rtEditor(player, key, work, back); return; }
-            const name = names[r.selection];
-            research.setChanges(presets[name]); rtMasterLoaded = true; rtSaveMaster(); rtSpeciesList = undefined;
-            player.sendMessage(`§aPreset loaded: ${name}`);
-            rtEditor(player, key, (research.tasksOf(key) ?? []).map((t) => ({ ...t })), back);
-        });
-    }).catch(() => { });
-}
-// #end
 
-// #part cobblenav
-// Cobblemon PokeNav (scripts/pokenav.js, MPL-2.0): the spawn tables and helpers its screens read, its items' uses, and
-// its catalogue's hooks (a battle's start, a wild Pokemon spawning about a player, a reel, a snack's draw)
-const pnCast0 = () => ({ effects: [], luck: 0, lure: 0 });
-function pnTags(dim, at) { try { return BIOME_TAGS[dim.getBiome(at).id] ?? []; } catch (e) { return []; } }
-// the spawns about a player as the Location screen weighs them: spots sampled across the spawning zone (checkSpawns'),
-// or a Poke Snack's own draw within its radius
-function pnLocationSamples(player, snack) {
-    const dim = player.dimension, samples = [];
-    if (snack) {
-        for (let n = 0; n < 24; n++) {
-            const where = snackWhere(snack);
-            if (!where) continue;
-            const tags = pnTags(dim, where.spot), place = placeTest(dim, where.spot, where.ground, tags);
-            const atPos = SNACK_SPAWNS.filter((sp) => (sp.pos ?? "grounded") === where.pos);
-            const pool = (place ? atPos.filter(place.fits) : atPos.filter((sp) => !(sp.near || sp.base || sp.village || sp.mansion || sp.structures || sp.vanilla)));
-            const rec = snackRecords()[snackKey(dim, snack.location)] ?? { s: [] };
-            const cast = { ...pnCast0(), effects: baitEffects({ id: null, s: rec.s }) }, at = { dimension: dim, location: where.spot, sky: where.sky };
-            samples.push({ pool: pool.filter((sp) => spawnAllowed(sp, cast, at, tags)), here: { cast, at, tags, snack: true } });
-        }
-        return samples;
-    }
-    for (let n = 0; n < 48; n++) {
-        const angle = Math.random() * Math.PI * 2, r = Math.random() * SPECIAL_RANGE[0];
-        const where = spawnerSpot(dim, { x: Math.floor(player.location.x + Math.cos(angle) * r), y: Math.floor(player.location.y), z: Math.floor(player.location.z + Math.sin(angle) * r) });
-        const here = where && spawnsAt(dim, where, true);
-        if (here) samples.push({ pool: here.pool, here: { ...here, snack: false } });
-    }
-    return samples;
-}
-const pnLocationWeight = (sp, here) => (here.snack ? baitWeight(here.cast, sp) : sp.weight) * weightMultiplier(sp, here.cast, here.at, here.tags, here.snack);
-// what the FishingNav reads: the bobber's spot, or the player's, and the rod cast or the first in the inventory
-// (checkFishingSpawns), with the rod's lure, Luck of the Sea and bait
-function pnFishingContext(player) {
-    const cast = fishing.get(player.id);
-    if (cast?.phase === "flying") return null;   // Fishingnav.use: not while the bobber is travelling
-    let rodItem, inv;
-    try { inv = player.getComponent(EntityComponentTypes.Inventory)?.container; } catch (e) { }
-    if (!cast && inv) for (let i = 0; i < inv.size; i++) { const it = inv.getItem(i); if (it && RODS[it.typeId] !== undefined) { rodItem = it; break; } }
-    const bobber = cast?.bobber?.isValid ? cast.bobber : null, dim = player.dimension;
-    const at = bobber ? { dimension: dim, location: bobber.location, sky: cast.sky } : { dimension: dim, location: player.location };
-    const bait = cast ? cast.bait : rodBait(rodItem);
-    const c = cast ?? { rod: rodItem?.typeId, lure: lureLevel(rodItem), luck: luckLevel(rodItem), bait, effects: baitEffects(bait) };
-    const tags = pnTags(dim, at.location), tier = c.effects.filter((e) => e.t === "rarity_bucket").reduce((t, e) => t + e.value, 0) + c.luck;
-    return {
-        rod: c.rod, rodName: c.rod ? itemName(c.rod) : "", bait: c.bait, baitName: c.bait ? baitName(c.bait) : "", bobber: !!bobber,
-        factor: tier > 0 ? 1.29 + 0.2 * (tier - 1) : 1, pokemonChance: 0.85,
-        sample: { pool: FISHING_SPAWNS.filter((sp) => spawnAllowed(sp, c, at, tags)), here: { cast: c, at, tags } },
-        weightOf: (sp, here) => baitWeight(here.cast, sp) * weightMultiplier(sp, here.cast, here.at, here.tags, false),
-    };
-}
-// a wild Pokemon as the Finder rates it
-function pnFeatures(e) {
-    const variant = variantOf(e), info = formInfo(e.typeId, variant), view = entityView(e), level = prop(e, LEVEL) ?? info.level;
-    let moves;
-    try { moves = JSON.parse(prop(e, MOVESET) ?? "null"); } catch (err) { }
-    if (!Array.isArray(moves)) moves = movesAt(info, level);
-    const ability = view.ability(), egg = pokenav.eggMoveOf([...moves, ...benchedOf(e)], info, EVOLUTION_MOVES[e.typeId] ?? []);
-    return { level, shiny: view.shiny(), stars: pokenav.perfectIvs(view.ivs()), hidden: (info.hidden ?? []).includes(ability),
-             ability: ABILITY_NAMES[ability] ?? itemName(`x:${ability}`), types: (info.types ?? []).map(cap), eggMove: !!egg, eggMoveName: egg ? MOVES[egg]?.name ?? egg : "" };
-}
-// a Pokemon as the PokeFinder's filters see it
-function pnMonView(player, e) {
-    const variant = variantOf(e), info = formInfo(e.typeId, variant);
-    return {
-        name: info?.name ?? POKEMON[e.typeId]?.name ?? "", labels: pokenav.labelsOf(e.typeId), evYield: info?.evYield ?? {}, caught: dexStatus(player, e.typeId) === 2,
-        size: scaleOf(e), owned: prop(e, OWNER) !== undefined,
-        matchesProps: (words) => entityView(e).matchView().matchesProps(words),
-    };
-}
-function pnBiomeName(player) {
-    try { const id = player.dimension.getBiome(player.location)?.id; if (id) return itemName(id); } catch (e) { }
-    return pokenav.TEXT.unknownBiome;
-}
-system.run(() => {
-    try {
-        pokenav.loadSettings();
-        pokenav.init({
-            POKEMON, BUCKETS, SNACK_BUCKETS, FISHING_BUCKETS, WORLD_SPAWNS, SPECIAL_SPAWNS, FISHING_SPAWNS, SNACK_SPAWNS,
-            dexStatus, isOwned: (e) => prop(e, OWNER) !== undefined, aspectOf: (e) => VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null,
-            allowedAt: (sp, e) => spawnAllowed(sp, pnCast0(), { dimension: e.dimension, location: e.location }, pnTags(e.dimension, e.location)),
-            features: pnFeatures, monView: pnMonView, locationSamples: pnLocationSamples, locationWeight: pnLocationWeight,
-            fishingContext: pnFishingContext, biomeName: pnBiomeName,
-        });
-    } catch (e) { console.warn(`[cobblemon] PokeNav: ${e}`); }
-});
-world.afterEvents.itemUse.subscribe(({ source: player, itemStack }) => {
-    const id = itemStack?.typeId;
-    if (!player?.isValid || !id?.startsWith("cobblenav:")) return;
-    if (pokenav.isPokenav(id)) pokenav.usePokenav(player);
-    else if (pokenav.isPokefinder(id)) pokenav.openPokefinder(player);
-    else if (id === pokenav.FISHINGNAV) pokenav.openFishingnav(player);
-});
-// a wild Pokemon that came by the spawn rules, once it has settled (one sent out or hatched is owned by then)
-world.afterEvents.entitySpawn.subscribe(({ entity }) => {
-    if (!POKEMON[entity?.typeId]) return;
-    system.runTimeout(() => { try { pokenav.onWildSpawn(entity); } catch (e) { } }, 10);
-});
-system.runInterval(() => pokenav.tickOverlays(), 5);
-// #end
 
-// #part spawn_notification
-// Spawn Notification (scripts/spawn_notification.js, MIT): the context of a trigger, and the triggers the hooks above
-// do not call. A wild Pokemon is one with no owner, not a trainer's (Tim Core's IsActuallyWild)
-function snWild(e) {
-    try { return !!POKEMON[e?.typeId] && prop(e, OWNER) === undefined && !e.hasTag("trainer_pokemon"); } catch (err) { return false; }
-}
-const snGameMode = (p) => { try { return String(p.getGameMode()).toLowerCase(); } catch (e) { return ""; } };
-let snSpawnById = null;
-// the bucket a Pokemon spawned from (Tim Core's getBucket): kept on it, or that of the spawn PokeNav found it came by
-function snBucket(e) {
-    const kept = prop(e, sn.SPAWNED_IN_BUCKET);
-    if (kept !== undefined) return kept || undefined;
-    const id = prop(e, pokenav.DETAIL);
-    if (typeof id !== "string") return undefined;
-    snSpawnById ??= new Map([WORLD_SPAWNS, SPECIAL_SPAWNS, FISHING_SPAWNS, SNACK_SPAWNS].flat().filter((sp) => sp?.id).map((sp) => [sp.id, sp]));
-    const bucket = snSpawnById.get(id)?.bucket;
-    if (bucket) setProp(e, sn.SPAWNED_IN_BUCKET, bucket);
-    return bucket;
-}
-function snPokemonOf(view, displayName, typeId, variant, bucket) {
-    const mv = view.matchView();
-    return { matches: (m) => unchained.matcherMatches(m, mv), displayName, formName: counter.formOf(typeId, variant), bucket };
-}
-function snBiomeName(dimension, at) {
-    try { const id = dimension.getBiome(at)?.id; if (id) return itemName(id); } catch (e) { }
-    return undefined;
-}
-function snPlayer(player) { return player?.isValid ? { name: player.name, spectator: snGameMode(player) === "spectator" } : null; }
-// a trigger on a Pokemon in the world: at it, or (at) where its player stands
-function snNotify(e, trigger, player, at) {
-    try {
-        if (!e?.isValid) return;
-        const where = at ?? e.location, dim = e.dimension;
-        const ctx = {
-            pokemon: snPokemonOf(entityView(e), prop(e, NICK) ?? POKEMON[e.typeId]?.name ?? e.typeId, e.typeId, variantOf(e), snBucket(e)),
-            dimension: dim.id, position: { ...where }, player: snPlayer(player), biomeName: snBiomeName(dim, where),
-            // PlayerName: the player, or the nearest within 10 blocks of the Pokemon
-            nearestPlayerName: () => { try { return dim.getPlayers({ location: e.location, maxDistance: 10, closest: 1 })[0]?.name ?? null; } catch (err) { return null; } },
-        };
-        for (const a of sn.notify(ctx, trigger)) if (a.kind === "chat") console.warn(`[cobblemon] Spawn Notification ${trigger}: ${a.situation} to ${a.to.length} player(s)`);
-    } catch (err) { console.warn(`[cobblemon] Spawn Notification ${trigger}: ${err}`); }
-}
-// a spawn the scripts made for a cause (fished, snacked, resurrected): its bucket kept, told, and not told again as spawned
-function snSpawnedBy(e, trigger, player, bucket) {
-    if (bucket !== undefined) setProp(e, sn.SPAWNED_IN_BUCKET, bucket);
-    snNotify(e, trigger, player);
-    setProp(e, sn.SPAWN_BROADCASTED, true);
-}
-// HatchTrigger: the new Pokemon is a record, at the player
-function snHatched(player, rec) {
-    try {
-        const ctx = {
-            pokemon: snPokemonOf(recordView(rec), rec.n ?? POKEMON[rec.t]?.name ?? rec.t, rec.t, rec.v ?? 0, undefined),
-            dimension: player.dimension.id, position: { ...player.location }, player: snPlayer(player), biomeName: snBiomeName(player.dimension, player.location),
-            nearestPlayerName: () => player.name,
-        };
-        sn.notify(ctx, "hatched");
-    } catch (err) { console.warn(`[cobblemon] Spawn Notification hatched: ${err}`); }
-}
-// DespawnTrigger: a wild Pokemon that leaves the world, not told before
-function snDespawned(e) {
-    if (!snWild(e) || prop(e, sn.DESPAWN_BROADCASTED)) return;
-    snNotify(e, "despawned");
-    setProp(e, sn.DESPAWN_BROADCASTED, true);
-}
-// SpawnTriggers and UnnaturalSpawnTrigger: a wild Pokemon that appears, by the spawn rules, a habitat, a command or a
-// chunk loading, not told before; after Unchained's boosters (which may make it shiny) and PokeNav's spawn, whose bucket
-// it reads, have run
-world.afterEvents.entitySpawn.subscribe(({ entity }) => {
-    if (!POKEMON[entity?.typeId]) return;
-    system.runTimeout(() => {
-        try {
-            if (!entity.isValid || !snWild(entity) || prop(entity, sn.SPAWN_BROADCASTED)) return;
-            snNotify(entity, "spawned");
-            setProp(entity, sn.SPAWN_BROADCASTED, true);
-        } catch (e) { }
-    }, 12);
-});
-// DieTrigger, for one a player slew (any Pokemon, as the mod's); one that died otherwise was removed, and DespawnTrigger
-// tells that of a wild one
-world.afterEvents.entityDie.subscribe(({ deadEntity: e, damageSource }) => {
-    if (!POKEMON[e?.typeId]) return;
-    const by = damageSource?.damagingEntity;
-    if (by?.typeId === "minecraft:player") { snNotify(e, "died", by); setProp(e, sn.DESPAWN_BROADCASTED, true); }
-    else snDespawned(e);
-});
-system.run(() => { try { sn.loadSettings(); } catch (e) { } });
-// #end
 
-// #part mythsandlegends
-// Myths and Legends (scripts/myths_and_legends.js, with its author's permission): what it reads of the party, the
-// spawner and the forms, its key items and Zygarde Cube used in the air, and its settings
-mal.initMal({ POKEMON, VARIANT_LOOKS, PARTY_SIZE, OWNER, LEVEL, NICK, prop, setProp, variantOf, partyOf, saveParty, slotOf, memberEntity, partySnapshot,
-    addRecord, removeMember, itemName, weatherIn, spawnerSpot, spawnsAt, spawnDrawn, markSpawn: (e, d, p) => pokenav.markSpawn(e, d, p),
-    inBattle: battling, formOf: fusion.formOf, setForm: fusion.setForm, speciesName: (id) => id.slice(id.indexOf("_") + 1).replace(/_/g, "") });
-system.run(() => { try { mal.loadSettings(); } catch (e) { } });
-world.afterEvents.itemUse.subscribe(({ source, itemStack }) => {
-    const id = itemStack?.typeId;
-    if (source?.typeId !== "minecraft:player" || !id?.startsWith("mythsandlegends:")) return;
-    try { mal.useInAir(source, id); } catch (e) { console.warn(`[myths and legends] ${e}`); }
-});
-// #end
 
-// #part simpletms
-// SimpleTMs (scripts/simpletms.js, MPL-2.0): what it reads of a Pokemon and the party, its items' uses in the air and on
-// a Pokemon, and the knock-outs outside battle (onEntityFainted: a wild Pokemon killed by a player)
-system.run(() => {
-    try {
-        simpletms.loadSettings();
-        simpletms.init({
-            MOVES, party: summaryParty, movesOf: (e) => (fighter(e)?.moves ?? []).map((m) => m.id), benchedOf,
-            setMoves: (e, ids) => setProp(e, MOVESET, JSON.stringify(ids)), setBenched: (e, ids) => setProp(e, BENCHED, JSON.stringify(ids)),
-            speciesName: (e) => POKEMON[e.typeId]?.name ?? "Pokemon", typesOf: (e) => formInfo(e.typeId, variantOf(e))?.types ?? [],
-            variantOf, levelOf: (e) => prop(e, LEVEL) ?? POKEMON[e.typeId]?.level ?? 1, nicknameOf,
-            inBattle: (player) => battles.has(player.id), isMine: (e, player) => prop(e, OWNER) === player.id,
-        });
-    } catch (e) { console.warn(`[cobblemon] SimpleTMs: ${e}`); }
-});
-world.afterEvents.itemUse.subscribe(({ source: player, itemStack }) => {
-    const id = itemStack?.typeId;
-    if (!player?.isValid || !simpletms.isSimpleTms(id)) return;
-    simpletms.useItem(player, id);
-});
-world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
-    const { player, target, itemStack } = event, id = itemStack?.typeId;
-    if (!simpletms.isSimpleTms(id) || !POKEMON[target?.typeId]) return;
-    // a TM, TR or blank used sneaking passes (to the interaction wheel on one's own); a case always looks
-    if (player.isSneaking && id !== simpletms.CASE_TM && id !== simpletms.CASE_TR) return;
-    event.cancel = true;
-    system.run(() => { if (target.isValid && player.isValid) simpletms.useOnPokemon(player, target, id); });
-});
-world.afterEvents.entityDie.subscribe(({ deadEntity: e, damageSource }) => {
-    const by = damageSource?.damagingEntity;
-    if (by?.typeId !== "minecraft:player" || !POKEMON[e?.typeId] || prop(e, OWNER) !== undefined) return;
-    try { simpletms.onWildKnockedOut(by, e, false); } catch (err) { console.warn(`[cobblemon] SimpleTMs: ${err}`); }
-});
-// #end
 
-// #part tmcraft
-// TMCraft (scripts/tmcraft.js, GPL-3.0): what it reads of a Pokemon and the party, its move items on a Pokemon and on a
-// block, its recorders in the air and on a Pokemon, and its tables, which villagers take as their job sites
-system.run(() => {
-    try {
-        tmcraft.init({
-            MOVES, party: summaryParty, movesOf: (e) => (fighter(e)?.moves ?? []).map((m) => m.id), benchedOf,
-            setMoves: (e, ids) => setProp(e, MOVESET, JSON.stringify(ids)), setBenched: (e, ids) => setProp(e, BENCHED, JSON.stringify(ids)),
-            speciesName: (e) => POKEMON[e.typeId]?.name ?? "Pokemon", variantOf, nicknameOf, levelOf: (e) => prop(e, LEVEL) ?? POKEMON[e.typeId]?.level ?? 1,
-            accessibleMoves, ruleOn, inBattle: (player) => battles.has(player.id), isMine: (e, player) => prop(e, OWNER) === player.id,
-        });
-    } catch (e) { console.warn(`[cobblemon] TMCraft: ${e}`); }
-});
-world.afterEvents.itemUse.subscribe(({ source: player, itemStack }) => {
-    if (player?.isValid && tmcraft.recorderOf(itemStack?.typeId)) tmcraft.useInAir(player, itemStack.typeId);
-});
-world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
-    const { player, target, itemStack } = event, id = itemStack?.typeId;
-    if (!tmcraft.isTmcraft(id) || !POKEMON[target?.typeId] || player.isSneaking) return;   // sneaking passes to the wheel
-    if (!tmcraft.moveItem(id) && !tmcraft.recorderOf(id)) return;
-    event.cancel = true;
-    system.run(() => { if (target.isValid && player.isValid) tmcraft.useOnPokemon(player, target, id); });
-});
-// the before event: the after one fires only when the block itself did something, which grass with a plain item does not
-world.beforeEvents.playerInteractWithBlock.subscribe(({ player, itemStack, isFirstEvent }) => {
-    const id = itemStack?.typeId;
-    if (isFirstEvent && tmcraft.moveItem(id)) system.run(() => { if (player.isValid) tmcraft.listParty(player, id); });
-});
-world.afterEvents.playerPlaceBlock.subscribe(({ block }) => { if (tmcraft.professionOf(block?.typeId)) tmcraft.onPlaced(block); });
-world.afterEvents.playerBreakBlock.subscribe(({ block, brokenBlockPermutation }) => {
-    if (tmcraft.professionOf(brokenBlockPermutation?.type?.id)) tmcraft.onBroken(block.dimension.id, block.location);
-});
-world.afterEvents.entityDie.subscribe(({ deadEntity: e }) => {
-    try { if (e?.typeId === "minecraft:villager_v2") tmcraft.onVillagerDied(e.id); } catch (err) { }
-});
-system.runInterval(() => { try { tmcraft.tickSites(); } catch (e) { console.warn(`[cobblemon] TMCraft: ${e}`); } }, 100);
-// #end
 
-// #part cobblemontrainerbattle
-// Cobblemon Trainer Battle (scripts/trainerbattle.js, GPL-3.0): what it reads of the party and the battles, the
-// trainers and mannequins used, hit, hurt and killed, the tickets, the VS Seekers' spawner and the flee check
-system.run(() => {
-    try {
-        trainerbattle.loadSettings();
-        trainerbattle.init({
-            POKEMON, MOVES, NATURES, ABILITY_NAMES, TYPES, STRUGGLE, movesAt, expFor, newPid, recordFor, canPick, effectiveness, hudToast, prop,
-            inBattle: (player) => battles.has(player.id), battleOf: (player) => battles.get(player.id), allBattles: () => [...new Set(battles.values())],
-            startTeamBattle, startDoubleBattle, endBattle, summaryParty, partyOf, swapParty, restoreParty,
-            recallAll: (player) => { for (const slot of partyOf(player.id)) if (slot.out) recallMember(player, slot, false); },
-            recordOf: (e) => (e.isProxy ? e.slot.rec : partySnapshot(e)),
-            // a trainer's team member as a party record: its species, look, level, moves, IVs, EVs, nature, ability, held item
-            specRecord: (spec) => {
-                const looks = VARIANT_LOOKS[spec.t], female = spec.female && looks?.some((l) => l[1]);
-                const v = looks ? Math.max(0, looks.findIndex(([form, f, shiny]) => form === spec.form && !!f === !!female && !!shiny === spec.shiny)) : 0;
-                const rec = recordFor(spec.t, { level: spec.lv, shiny: spec.shiny, gender: (POKEMON[spec.t]?.maleRatio ?? 0.5) < 0 ? "genderless" : spec.female ? "female" : "male" });
-                rec.v = v; rec.mv = JSON.stringify(spec.moves.filter((m) => MOVES[m]).slice(0, 4));
-                rec.k = { ...(rec.k ?? {}), "cobblemon:ivs": JSON.stringify(spec.ivs), "cobblemon:evs": JSON.stringify(spec.evs) };
-                if (spec.nature) rec.k["cobblemon:nature"] = spec.nature;
-                if (spec.ability) rec.k["cobblemon:ability"] = spec.ability;
-                if (spec.held) rec.k["cobblemon:held"] = spec.held;
-                return rec;
-            },
-            isFainted: (e) => !!prop(e, FAINTED), levelOf: (e) => prop(e, LEVEL) ?? POKEMON[e.typeId]?.level ?? 1,
-            typesOf: (e) => formInfo(e.typeId, variantOf(e))?.types ?? POKEMON[e.typeId]?.types ?? [],
-            heldOf: (e) => prop(e, "cobblemon:held") ?? undefined, abilityOf: (e) => prop(e, "cobblemon:ability") ?? POKEMON[e.typeId]?.ability,
-            moveIdsOf: (e) => { try { return JSON.parse(prop(e, MOVESET) ?? "null") ?? movesAt(formInfo(e.typeId, variantOf(e)), prop(e, LEVEL) ?? 1); } catch (err) { return []; } },
-            formName: (e) => VARIANT_FORMS[e.typeId]?.[variantOf(e)], statusOf, setStatus: keepStatus, genderOf, natureOf, nicknameOf, isShiny,
-        });
-    } catch (e) { console.warn(`[cobblemon] Trainer Battle: ${e}`); }
-});
-system.runInterval(() => { try { trainerbattle.tickSpawner(); } catch (e) { } }, 20);
-system.runInterval(() => { try { trainerbattle.checkFlee(); } catch (e) { } }, 10);
-world.afterEvents.entitySpawn.subscribe(({ entity }) => trainerbattle.onEntitySpawned(entity));
-world.afterEvents.entityLoad.subscribe(({ entity }) => trainerbattle.onEntityLoaded(entity));
-world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
-    const { player, target } = event;
-    if (target?.typeId !== trainerbattle.TRAINER && target?.typeId !== trainerbattle.MANNEQUIN) return;
-    event.cancel = true;
-    system.run(() => { if (target.isValid && player.isValid) trainerbattle.onInteract(player, target); });
-});
-world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
-    const { player, block, itemStack, isFirstEvent } = event;
-    if (!trainerbattle.isTicket(itemStack?.typeId)) return;
-    event.cancel = true;
-    if (isFirstEvent) trainerbattle.useTicket(player, itemStack, block);
-});
-world.afterEvents.entityHurt.subscribe(({ hurtEntity, damageSource }) => {
-    if (hurtEntity?.typeId === "minecraft:player" && damageSource?.damagingEntity?.typeId === trainerbattle.TRAINER) trainerbattle.onTrainerHit(hurtEntity);
-});
-world.afterEvents.entityDie.subscribe(({ deadEntity, damageSource }) => {
-    if (deadEntity?.typeId === trainerbattle.TRAINER || deadEntity?.typeId === trainerbattle.MANNEQUIN) trainerbattle.onTrainerDied(deadEntity, damageSource?.damagingEntity);
-});
-// #end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

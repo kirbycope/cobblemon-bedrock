@@ -4,143 +4,19 @@
         "controller.animation.rotom.pose": {
             "initial_state": "spawn",
             "states": {
-                "battle_standing": {
+                "standing": {
                     "animations": [
                         {
-                            "battle_idle": "1 - (v.primary_w ?? 0)"
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
                         }
                     ],
-                    "transitions": [
-                        {
-                            "standing": "v.pose == 1"
-                        },
-                        {
-                            "walking": "v.pose == 2"
-                        },
-                        {
-                            "hovering": "v.pose == 3"
-                        },
-                        {
-                            "flying": "v.pose == 4"
-                        }
-                    ],
-                    "blend_transition": 0.5
-                },
-                "standing": {
-                    "transitions": [
-                        {
-                            "battle_standing": "v.pose == 0"
-                        },
-                        {
-                            "walking": "v.pose == 2"
-                        },
-                        {
-                            "hovering": "v.pose == 3"
-                        },
-                        {
-                            "flying": "v.pose == 4"
-                        }
-                    ],
-                    "blend_transition": 0.5
-                },
-                "walking": {
-                    "transitions": [
-                        {
-                            "battle_standing": "v.pose == 0"
-                        },
-                        {
-                            "standing": "v.pose == 1"
-                        },
-                        {
-                            "hovering": "v.pose == 3"
-                        },
-                        {
-                            "flying": "v.pose == 4"
-                        }
-                    ],
-                    "blend_transition": 0.5
-                },
-                "hovering": {
-                    "transitions": [
-                        {
-                            "battle_standing": "v.pose == 0"
-                        },
-                        {
-                            "standing": "v.pose == 1"
-                        },
-                        {
-                            "walking": "v.pose == 2"
-                        },
-                        {
-                            "flying": "v.pose == 4"
-                        }
-                    ],
-                    "blend_transition": 0.5
-                },
-                "flying": {
-                    "transitions": [
-                        {
-                            "battle_standing": "v.pose == 0"
-                        },
-                        {
-                            "standing": "v.pose == 1"
-                        },
-                        {
-                            "walking": "v.pose == 2"
-                        },
-                        {
-                            "hovering": "v.pose == 3"
-                        }
-                    ],
+                    "transitions": [],
                     "blend_transition": 0.5
                 },
                 "spawn": {
                     "transitions": [
                         {
-                            "battle_standing": "v.pose == 0"
-                        },
-                        {
-                            "standing": "v.pose == 1"
-                        },
-                        {
-                            "walking": "v.pose == 2"
-                        },
-                        {
-                            "hovering": "v.pose == 3"
-                        },
-                        {
-                            "flying": "v.pose == 4"
-                        }
-                    ]
-                }
-            }
-        },
-        "controller.animation.rotom.quirk": {
-            "initial_state": "wait",
-            "states": {
-                "wait": {
-                    "transitions": [
-                        {
-                            "play": "!q.is_sleeping && !q.property('cobblemon:battle') && q.modified_move_speed < 0.1 && math.random(0, 900) < 1"
-                        }
-                    ]
-                },
-                "play": {
-                    "animations": [
-                        {
-                            "quirk_0": "v.quirk == 0 && (1)"
-                        }
-                    ],
-                    "on_entry": [
-                        "v.quirk = math.floor(math.random(0, 1));",
-                        "v.quirking = 1;"
-                    ],
-                    "on_exit": [
-                        "v.quirking = 0;"
-                    ],
-                    "transitions": [
-                        {
-                            "wait": "q.all_animations_finished || q.is_sleeping"
+                            "standing": "v.pose == 0"
                         }
                     ]
                 }

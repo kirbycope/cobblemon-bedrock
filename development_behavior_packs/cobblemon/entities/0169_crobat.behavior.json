@@ -59,38 +59,6 @@
                     "default": 1.0,
                     "client_sync": true
                 },
-                "cobblemon:dynamax": {
-                    "type": "int",
-                    "range": [
-                        0,
-                        2
-                    ],
-                    "default": 0,
-                    "client_sync": true
-                },
-                "cobblemon:tera": {
-                    "type": "int",
-                    "range": [
-                        0,
-                        19
-                    ],
-                    "default": 0,
-                    "client_sync": true
-                },
-                "cobblemon:tera_rgb": {
-                    "type": "int",
-                    "range": [
-                        0,
-                        16777215
-                    ],
-                    "default": 0,
-                    "client_sync": true
-                },
-                "cobblemon:tera_play": {
-                    "type": "bool",
-                    "default": false,
-                    "client_sync": true
-                },
                 "cobblemon:red": {
                     "type": "float",
                     "range": [
@@ -766,8 +734,8 @@
                 "value": 1
             },
             "minecraft:health": {
-                "value": 34,
-                "max": 34
+                "value": 133,
+                "max": 133
             },
             "minecraft:attack": {
                 "damage": 7
@@ -847,18 +815,6 @@
             },
             "minecraft:damage_sensor": {
                 "triggers": [
-                    {
-                        "on_damage": {
-                            "filters": {
-                                "test": "has_component",
-                                "subject": "self",
-                                "value": "minecraft:home"
-                            },
-                            "event": "cobblemon:pasture_safe",
-                            "target": "self"
-                        },
-                        "deals_damage": "no"
-                    },
                     {
                         "cause": "lightning",
                         "deals_damage": "no",
@@ -1885,8 +1841,7 @@
                         "cobblemon:herd_follower"
                     ]
                 }
-            },
-            "cobblemon:pasture_safe": {}
+            }
         }
     }
 }

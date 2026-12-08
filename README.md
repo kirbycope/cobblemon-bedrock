@@ -1557,20 +1557,32 @@ Bedrock that drives the same controller and reads the world through its own beha
 repository (`C:\GitHub\baritone-bedrock`), where the skill's `nav.py` looks for it.
 
 ## Developing against a local Bedrock Dedicated Server
-Keep this repository where it is and junction its two pack folders into the world on the server, so an
-edit here is live on the next server restart:
+Keep this repository where it is and junction the pack folders into the world on the server, so an edit here is live on
+the next server restart. Since the 2.0 split the committed packs are Cobblemon Vanilla and each extracted add-on's own
+pair (`development_*_packs/<id>`), and the test world plays Cobblemon EX, every add-on in one pair of packs, which
+`tools/split/compose_ex.py` writes into the git-ignored `build/ex` (docs/split_ex.md). `tools/deploy.py` sets the
+junctions and the world's pack lists and restarts the server:
+
+```powershell
+python tools/deploy.py                                  # compose EX, junction the world to build/ex, restart
+python tools/deploy.py --no-compose                     # the same with the last build/ex
+$env:BDS_WORLD = "vanilla"; python tools/deploy.py --vanilla   # another world on Vanilla and the extracted add-ons
+```
+
+`--vanilla` refuses a world that plays EX: the two have different UUIDs, and a world's data stays under the UUIDs it was
+made with. A junction made by hand is the same thing:
 
 ```powershell
 $w = "C:\GitHub\bedrock-server\worlds\cobblemon"
-New-Item -ItemType Junction -Path "$w\behavior_packs\cobblemon" -Target "C:\GitHub\cobblemon-bedrock\development_behavior_packs\cobblemon"
-New-Item -ItemType Junction -Path "$w\resource_packs\cobblemon" -Target "C:\GitHub\cobblemon-bedrock\development_resource_packs\cobblemon"
+New-Item -ItemType Junction -Path "$w\behavior_packs\cobblemon" -Target "C:\GitHub\cobblemon-bedrock\build\ex\development_behavior_packs\cobblemon"
+New-Item -ItemType Junction -Path "$w\resource_packs\cobblemon" -Target "C:\GitHub\cobblemon-bedrock\build\ex\development_resource_packs\cobblemon"
 ```
 
-Then list both packs by the `uuid` and `version` from their `manifest.json` in the world's
-`world_behavior_packs.json` and `world_resource_packs.json`. The client renders the copy the server
-sends from the world, not the one under its own `development_resource_packs`, so a resource pack
-change needs a server restart and a rejoin to show. The same junctions under
-`%APPDATA%\Minecraft Bedrock\Users\Shared\games\com.mojang\development_*_packs\cobblemon` make the
+Then list the packs by the `uuid` and `version` from their `manifest.json` in the world's `world_behavior_packs.json`
+and `world_resource_packs.json`, an add-on's resource pack above Cobblemon's, since of two packs with the same key the
+one listed first wins. The client renders the copy the server sends from the world, not the one under its own
+`development_resource_packs`, so a resource pack change needs a server restart and a rejoin to show. The same
+junctions under `%APPDATA%\Minecraft Bedrock\Users\Shared\games\com.mojang\development_*_packs\cobblemon` make the
 packs show up in the Minecraft client.
 
 ## Battle tests without the game
@@ -1579,7 +1591,9 @@ temporary folder, exports every top-level function from the copy, and loads it w
 modules (`tools/battle_test/stub_server.mjs`), so a test can build two Pokemon, put them in a battle and call `useMove`,
 `boost`, `endOfTurn` and the rest directly, reading the battle's text from `battle.log`. The tests are in
 `tools/battle_test/tests/`, one file a topic (`held_items.mjs`, `abilities_damage.mjs`, `abilities_hit.mjs`, `abilities_entry.mjs`, `abilities_turn.mjs`, `abilities_block.mjs`, `abilities_form.mjs`, `moves_1.mjs`, `moves_2.mjs`, `moves_3.mjs`, `moves_4.mjs`); `node tools/battle_test/run.mjs held` runs the files
-whose names contain "held". `damage()` in the harness builds two Pokemon with every random roll fixed and returns what one move took off, so an ability or item is tested by comparing the same hit with and without it. The add-on's own files are not changed, and nothing of the game is needed.
+whose names contain "held". It runs on the committed packs, Vanilla and each extracted add-on's own, and skips the tests of
+an add-on not yet extracted; `node tools/battle_test/run.mjs --ex` runs every test on `build/ex` instead, the scripts and
+every pack file a test reads. `damage()` in the harness builds two Pokemon with every random roll fixed and returns what one move took off, so an ability or item is tested by comparing the same hit with and without it. The add-on's own files are not changed, and nothing of the game is needed.
 
 ## Commands
 Cobblemon's commands are Bedrock custom commands under the `cobblemon:` namespace, typed with it (`/cobblemon:givepokemon

@@ -6,13 +6,8 @@
       "bones": {
         "head": {
           "rotation": [
-            "-1.25+math.sin(q.anim_time*90*1.5-120)*3",
+            2.5,
             0,
-            "-math.sin(q.anim_time*90*0.75)*3"
-          ],
-          "position": [
-            0,
-            "-math.sin(q.anim_time*90*1.5-120)*0.25",
             0
           ]
         },
@@ -36,48 +31,159 @@
             0,
             -2.5
           ]
+        }
+      }
+    },
+    "animation.mareanie.ground_walk": {
+      "loop": true,
+      "bones": {
+        "head": {
+          "rotation": [
+            -7.5,
+            0,
+            0
+          ]
+        },
+        "hair_dread_front_angle": {
+          "rotation": [
+            0,
+            0,
+            -2.5
+          ]
+        },
+        "hair_dread_front2": {
+          "rotation": [
+            0,
+            0,
+            2.5
+          ]
+        },
+        "hair_dread_back2": {
+          "rotation": [
+            0,
+            0,
+            -5
+          ]
+        },
+        "body": {
+          "position": [
+            0,
+            0,
+            "math.cos((query.anim_time) * 90 * 2) * 0.6"
+          ]
+        },
+        "torso": {
+          "rotation": [
+            2.5,
+            0,
+            0
+          ]
+        },
+        "neck": {
+          "rotation": [
+            10,
+            0,
+            0
+          ]
         },
         "hair_dread_left_angle": {
           "rotation": [
             0,
-            0,
-            "0+math.sin(q.anim_time*90*1.5-120)*-2"
+            -5,
+            0
           ]
         },
         "hair_dread_right_angle": {
           "rotation": [
             0,
-            0,
-            "0+math.sin(q.anim_time*90*1.5-120)*2"
+            5,
+            0
           ]
         },
-        "hair_dread_front_left_angle": {
+        "hair_dread_front_left2": {
           "rotation": [
             0,
             0,
-            "math.sin(q.anim_time*90*0.75)*-3"
+            -2.5
           ]
         },
-        "hair_dread_front_right_angle": {
+        "hair_dread_front_left3": {
           "rotation": [
             0,
             0,
-            "math.sin(q.anim_time*90*0.75)*3"
+            -10
           ]
         },
-        "hair_dread_back_left_angle": {
+        "hair_dread_front_right2": {
           "rotation": [
             0,
             0,
-            "math.sin(q.anim_time*90*0.75)*3"
+            2.5
           ]
         },
-        "hair_dread_back_right_angle": {
+        "hair_dread_front_right3": {
           "rotation": [
             0,
             0,
-            "0+math.sin(q.anim_time*90*0.75)*-3"
+            10
           ]
+        },
+        "hair_dread_back_left2": {
+          "rotation": [
+            0,
+            0,
+            -5
+          ]
+        },
+        "hair_dread_back_right2": {
+          "rotation": [
+            0,
+            0,
+            5
+          ]
+        }
+      }
+    },
+    "animation.mareanie.blink": {
+      "animation_length": 0.1667,
+      "bones": {
+        "eyelid_left": {
+          "position": {
+            "0.0": [
+              0.6,
+              0.0,
+              -0.75
+            ],
+            "0.125": [
+              0.6,
+              0.0,
+              -0.75
+            ],
+            "0.1667": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "eyelid_right": {
+          "position": {
+            "0.0": [
+              -0.6,
+              0.0,
+              -0.75
+            ],
+            "0.125": [
+              -0.6,
+              0.0,
+              -0.75
+            ],
+            "0.1667": [
+              0,
+              0,
+              0
+            ]
+          }
         }
       }
     },
@@ -195,7 +301,7 @@
         }
       }
     },
-    "animation.mareanie.recoil": {
+    "animation.mareanie.hurt": {
       "loop": true,
       "bones": {
         "eyelid_recoil_left": {
@@ -214,152 +320,11 @@
         }
       }
     },
-    "animation.mareanie.ground_walk": {
-      "loop": true,
-      "bones": {
-        "torso": {
-          "position": [
-            0,
-            0,
-            "-math.sin(q.anim_time*90*2*2+130)*0.5+0.1"
-          ]
-        },
-        "neck": {
-          "rotation": [
-            "10+math.sin(q.anim_time*90*2*2-45)*2",
-            0,
-            0
-          ],
-          "position": [
-            0,
-            "-math.sin(q.anim_time*90*2*2-20)*0.2-0.1",
-            "-math.sin(q.anim_time*90*2*2+90)*0.2-0.05"
-          ]
-        },
-        "hair_dread_left_angle": {
-          "rotation": [
-            0,
-            0,
-            "math.sin(q.anim_time*90*2*2-90)*-4"
-          ]
-        },
-        "hair_dread_right_angle": {
-          "rotation": [
-            0,
-            0,
-            "math.sin(q.anim_time*90*2*2+90)*-4"
-          ]
-        },
-        "hair_dread_front_left_angle": {
-          "rotation": [
-            0,
-            0,
-            "math.sin(q.anim_time*90*2*2-45)*-4"
-          ]
-        },
-        "hair_dread_front_right_angle": {
-          "rotation": [
-            0,
-            0,
-            "math.sin(q.anim_time*90*2*2-45)*4"
-          ]
-        },
-        "hair_dread_back_left_angle": {
-          "rotation": [
-            0,
-            0,
-            "math.sin(q.anim_time*90*2*2-135)*4"
-          ]
-        },
-        "hair_dread_back_right_angle": {
-          "rotation": [
-            0,
-            0,
-            "math.sin(q.anim_time*90*2*2-135)*-4"
-          ]
-        }
-      }
-    },
-    "animation.mareanie.blink": {
-      "animation_length": 0.625,
-      "bones": {
-        "eye_left": {
-          "scale": {
-            "0.0": [
-              1,
-              1,
-              1
-            ],
-            "0.2083": [
-              1,
-              1,
-              1
-            ],
-            "0.2917": [
-              1,
-              0,
-              1
-            ],
-            "0.375": [
-              1,
-              0,
-              1
-            ],
-            "0.4583": [
-              1,
-              1.1,
-              1
-            ],
-            "0.5": [
-              1,
-              1,
-              1
-            ],
-            "0.625": [
-              1,
-              1,
-              1
-            ]
-          }
-        },
-        "eye_right": {
-          "scale": {
-            "0.0": [
-              1,
-              1,
-              1
-            ],
-            "0.2083": [
-              1,
-              1,
-              1
-            ],
-            "0.2917": [
-              1,
-              0,
-              1
-            ],
-            "0.375": [
-              1,
-              0,
-              1
-            ],
-            "0.4583": [
-              1,
-              1.1,
-              1
-            ],
-            "0.5": [
-              1,
-              1,
-              1
-            ],
-            "0.625": [
-              1,
-              1,
-              1
-            ]
-          }
+    "animation.mareanie.cry": {
+      "animation_length": 1.2,
+      "sound_effects": {
+        "0.04": {
+          "effect": "pokemon.mareanie.cry"
         }
       }
     }

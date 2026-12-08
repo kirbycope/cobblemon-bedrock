@@ -11,7 +11,7 @@
           "type": "int",
           "range": [
             0,
-            1356
+            1151
           ],
           "default": 0,
           "client_sync": true
@@ -20,7 +20,7 @@
           "type": "int",
           "range": [
             0,
-            563
+            552
           ],
           "default": 0,
           "client_sync": true
@@ -64,22 +64,6 @@
         "max": 1
       },
       "minecraft:persistent": {}
-    },
-    "component_groups": {
-      "cobbleloots:small": {
-        "minecraft:scale": {
-          "value": 0.75
-        }
-      }
-    },
-    "events": {
-      "cobbleloots:small": {
-        "add": {
-          "component_groups": [
-            "cobbleloots:small"
-          ]
-        }
-      }
     }
   }
 }

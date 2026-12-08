@@ -4,7 +4,7 @@
     "animation.machamp.ground_idle": {
       "loop": true,
       "bones": {
-        "body_": {
+        "body": {
           "position": [
             0,
             0,
@@ -474,7 +474,7 @@
     "animation.machamp.ground_walk": {
       "loop": true,
       "bones": {
-        "body_": {
+        "body": {
           "rotation": [
             "math.clamp(math.sin(query.anim_time*180*4/2+20)*1,0.2,2)+math.clamp(-math.sin(query.anim_time*180*4/2+20)*1,0.2,2)+10",
             "math.sin(query.anim_time*90*4+20)*10",

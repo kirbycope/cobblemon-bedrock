@@ -107,67 +107,6 @@
                 }
             }
         },
-        "controller.animation.snorlax.pose_gmax": {
-            "initial_state": "spawn",
-            "states": {
-                "battle_idle": {
-                    "transitions": [
-                        {
-                            "standing": "v.pose_gmax == 1"
-                        },
-                        {
-                            "walking": "v.pose_gmax == 2"
-                        }
-                    ],
-                    "blend_transition": 0.5
-                },
-                "standing": {
-                    "animations": [
-                        {
-                            "gmax_pose_standing": "1 - (v.primary_w ?? 0)"
-                        }
-                    ],
-                    "transitions": [
-                        {
-                            "battle_idle": "v.pose_gmax == 0"
-                        },
-                        {
-                            "walking": "v.pose_gmax == 2"
-                        }
-                    ],
-                    "blend_transition": 0.5
-                },
-                "walking": {
-                    "animations": [
-                        {
-                            "gmax_pose_walking": "1 - (v.primary_w ?? 0)"
-                        }
-                    ],
-                    "transitions": [
-                        {
-                            "battle_idle": "v.pose_gmax == 0"
-                        },
-                        {
-                            "standing": "v.pose_gmax == 1"
-                        }
-                    ],
-                    "blend_transition": 0.5
-                },
-                "spawn": {
-                    "transitions": [
-                        {
-                            "battle_idle": "v.pose_gmax == 0"
-                        },
-                        {
-                            "standing": "v.pose_gmax == 1"
-                        },
-                        {
-                            "walking": "v.pose_gmax == 2"
-                        }
-                    ]
-                }
-            }
-        },
         "controller.animation.snorlax.quirk": {
             "initial_state": "wait",
             "states": {

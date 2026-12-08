@@ -54,7 +54,7 @@
     "animation.0604_eelektross.pose_swim": {
       "loop": true,
       "bones": {
-        "body_": {
+        "body": {
           "rotation": [
             "(q.has_rider ? 0 : -math.clamp(math.atan2(q.vertical_speed, q.ground_speed), -45, 45))",
             "0",
@@ -78,7 +78,7 @@
     "animation.0604_eelektross.pose_fly": {
       "loop": true,
       "bones": {
-        "body_": {
+        "body": {
           "rotation": [
             "(q.has_rider ? 0 : -math.clamp(math.atan2(q.vertical_speed, q.ground_speed), -45, 45))",
             "0",

@@ -7,6 +7,9 @@
                 "standing": {
                     "animations": [
                         {
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
                             "pose_standing": "1 - (v.primary_w ?? 0)"
                         }
                     ],
@@ -19,6 +22,9 @@
                 },
                 "walking": {
                     "animations": [
+                        {
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
                         {
                             "pose_walking": "1 - (v.primary_w ?? 0)"
                         }
