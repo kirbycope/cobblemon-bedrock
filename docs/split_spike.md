@@ -79,7 +79,28 @@ Each trivial pack subscribes to `scriptEventReceive` and runs an empty `runInter
 | E1. 1, 10 and 33 trivial script packs | Each additional trivial script pack added about 9.4 MB of working set and 9.6 MB of private memory (1 to 33 packs); the first one added 31 MB of working set over no packs. Idle packs cost no measurable tick time. Loading took about 25 ms per pack. | `RESULT n33 working_set_MB=686.0 private_MB=591.1`; `SPIKE\|N01\|e\|wall_ms_per_tick n=600 min=35 median=47 mean=49.98 p95=63 max=64`; `12_n33.log`: `N01\|toplevel` 16:17:41:853, `N33\|toplevel` 16:17:42:639. |
 | E2. 33 packs each importing a 1 MB generated object literal | With default settings the server never finished starting. Packs 1 to 30 loaded in 4.25 s; pack 31's module evaluation then used one full CPU core for almost six minutes with no output, and the server did not act on `stop`. About 30 s after `stop` the log printed `[spike_n31] InternalError: interrupted`, and the process had to be killed by PID. No script memory warning was printed, although the default warning threshold is 100 MB. The server's defaults include `script-watchdog-memory-limit=250` ("Saves and shuts down the world when the combined script memory usage exceeds the given threshold (in megabytes)"). With that limit raised to 2000 the same packs started in 5.8 s, so the stall comes from that limit; about 8 MB of script memory per module times 30 modules is near 250 MB (an estimate). With the limit raised, each 1 MB module added about 8.6 MB of working set and 8.9 MB of private memory, and tick time stayed at 50 ms. | `13_n33big_hung.log`: last line before `stop` is `SPIKE\|N30\|toplevel` 16:19:48:387, then `ERROR] [Scripting] [spike_n31] InternalError: interrupted at <anonymous> (@minecraft/server:2)` at 16:25:34; CPU sample: 4.92 s of CPU in 5 s; `14_n33big_limit2000.log`: `N33\|toplevel` 16:26:01:149, `Server started.` 16:26:01:990; `RESULT n33big_limit2000 working_set_MB=969.4 private_MB=884.5`. |
 
-## F. Resource packs (researched, not measured)
+## F. Resource packs (measured on the client, 7 Dec 2026)
+
+Measured with `tools/split/rp_probe/make.py`: a pack pair beside Vanilla on BDS 1.26.52, joined from the Windows client
+26.65, the probe's resource pack listed first and then second in `world_resource_packs.json`. Captures are
+`captures/rp_*.png` (git-ignored).
+
+- **Everything merged.** In both orders the probe's new item icon (`item_texture.json`), its block's texture
+  (`terrain_texture.json`) cycling through its frames (`flipbook_textures.json`), its item and block names (`.lang`) and
+  its HUD label (`ui/_ui_defs.json` naming a new file, inserted into `hud_screen.json`'s `root_panel` with
+  `insert_back`) all showed, and so did all of Cobblemon's: its starter form, party HUD, items, blocks and names.
+- **The first resource pack in the list is the higher one.** Listed first, the probe won all three collisions: the
+  Poke Ball's icon short name `poke_ball`, its name key `item.cobblemon:poke_ball.name`, and the terrain short name
+  `cobblemon_block_wood_apricorn_planks`. Listed second, Cobblemon won all three. The same rule as behavior packs
+  (sections C and D).
+- Not seen: `sound_definitions.json`, `sounds.json` and `blocks.json` (a block's sound) were in the probe and raised no
+  content log error, but nothing on screen shows them.
+- Unrelated to merging: `/give`'s chat line shows the raw keys (`item.probe:icon_new`, `item.cobblemon:poke_ball.name`)
+  while the hotbar shows the names, for Cobblemon's items as for the probe's.
+
+The research below stands; the table's merge column is now measured for every row but the three not seen.
+
+### F as researched before the measurement
 
 These answers come from documentation; no client was run. Which of two resource packs counts as "higher" was not measured. For behavior packs, the first pack in the world's list won every conflict in sections C and D.
 
@@ -126,7 +147,7 @@ Pages read for this section:
 
 ## Not determined
 
-- Resource pack merging (section F) and which resource pack counts as higher were not measured, because they need the client.
+- Resource pack merging (section F) and which resource pack counts as higher were measured on the client on 7 Dec 2026: merged by key, the first listed is higher.
 - Whether the client (local worlds and Realms) has the same 250 MB script memory limit and the same stall at the limit was not tested.
 - How much of a trivial pack's 9.4 MB counts as script memory toward that limit is not known; 33 trivial packs started under the default limit, so it is not most of it.
 - Item custom components (`itemComponentRegistry`) were not tested; they are expected to match block components.

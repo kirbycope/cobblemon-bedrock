@@ -102,6 +102,10 @@ A legacy run takes about 39 minutes, so `compose_ex.py` reuses the worktree's la
 `worlds/issue79` loads the committed packs by junction. From the flip on it points at `build/ex` instead, so it keeps
 every add-on; `tools/deploy.py` composes EX before a restart. EX keeps today's UUIDs, so the world's data stays.
 
-## Open
+## Resource packs across packs
 
-- Resource pack merging across packs, measured on a client, before the first add-on ships.
+Measured on the client on 7 Dec 2026 (spike section F): every shared list merges by key, and of two packs with the same
+key the one listed first in `world_resource_packs.json` wins. So an add-on's resource pack goes above Vanilla's in a
+world's list (where a player's own world settings put a pack activated later is still to be checked), and an add-on that must replace one
+of Cobblemon's own textures or models (MissingMons, Mega Showdown) can do it by short name, as long as it is listed
+first. EX merges the same lists itself and treats a clash as an error, so nothing depends on order inside EX.
