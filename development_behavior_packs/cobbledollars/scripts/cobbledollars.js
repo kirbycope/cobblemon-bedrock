@@ -2,12 +2,11 @@
 // COBBLEDOLLARS_CREDITS.txt): money, the Cobble Merchant who sells for it and buys items for it, and the commands
 // around it, read from the mod's own code (2.0.0 Beta-6.1, decompiled into the git-ignored java_cobbledollars/).
 // The balance is a player's (PlayerMixin's CobbleDollars tag, kept through death by ServerPlayerMixin.restoreFrom), here
-// a dynamic property on the player, which a death leaves alone too. main.js hands the functions it needs to init, so
-// this module holds no copy of its data.
+// a dynamic property on the player, which a death leaves alone too. main.js wires it to Cobblemon through the
+// cobblemon-api; the items' icons and the League Shopkeeper's stock are port.py's (cobbledollars_data.js).
 import { world, system, BlockVolume, CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus, EntityComponentTypes, ItemStack } from "@minecraft/server";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
-import { DEFAULT_SHOP, DEFAULT_BANK, POKE_MART_SHOP } from "./cobbledollars_data.js";
-import { GYM_LEAGUE } from "./gyms.js";
+import { DEFAULT_SHOP, DEFAULT_BANK, POKE_MART_SHOP, LEAGUE_SHOP, ITEM_ICONS } from "./cobbledollars_data.js";
 
 // CommonConfig's defaults: money from beating NPC trainers and wild Pokemon, and the multiplier on both
 export const EARN_FROM_NPC = true, EARN_FROM_WILD = true, INCOME_MULTIPLIER = "1.0";
@@ -19,8 +18,15 @@ const MAX_AMOUNT = 9999;   // ShopScreen: the amount box's ceiling, and getMaxAm
 // (1) and the unemployed villager (10), so one villager spot in 13 holds a merchant
 export const VILLAGE_MERCHANT_CHANCE = 1 / 13;
 
-let api = { itemName: (id) => id, itemIcon: () => undefined };
-export function init(given) { api = { ...api, ...given }; }
+// an item's name from its identifier (Cobblemon's itemName), and its icon (Cobblemon's screens' item icons, for the
+// items the shops and the bank name)
+const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1);
+export const itemName = (id) => String(id).slice(String(id).indexOf(":") + 1).split("_").map(cap).join(" ");
+export const itemIcon = (id) => (id && ITEM_ICONS[id] ? `textures/${ITEM_ICONS[id]}` : undefined);
+const api = { itemName, itemIcon };
+// the Poke Mart clerk, Cobblemon's, whose shop this add-on takes over (rule.shop), and the League's Shopkeeper among
+// them: marked with this tag (or, in a world Cobblemon EX built it in, Cobblemon's cobblemon:shop property)
+export const CLERK = "cobblemon:poke_mart_clerk", LEAGUE_TAG = "cobblemon:league_shop";
 
 // --- money -------------------------------------------------------------------------------------------------------
 
@@ -97,6 +103,21 @@ export function payForBattle(player, levels, npc) {
     earn(player, amount, true);
     return amount;
 }
+// CobbleDollarsEvents.battleVictory, from Cobblemon's battle.ended: a battle won against a wild Pokemon or an NPC trainer
+// pays its winner for the levels of the Pokemon knocked out on the losing side, or for the wild Pokemon caught in it (Java
+// posts BattleVictoryEvent for a capture too, wasWildCapture); a battle between players, fled, forfeited or lost pays
+// nothing, and each battle pays once. playerOf finds a player by id. The amount paid, or 0
+const paidBattles = new Set();
+export function battleEnded({ battle, kind, winners, wiped, defeated, captured, capturedLevel }, playerOf) {
+    if (kind === "pvp" || !winners?.length) return 0;
+    if (battle != null) {
+        if (paidBattles.has(battle)) return 0;
+        paidBattles.add(battle);
+        if (paidBattles.size > 256) paidBattles.delete(paidBattles.values().next().value);
+    }
+    const levels = wiped?.includes("foe") ? defeated ?? [] : captured && capturedLevel != null ? [capturedLevel] : [];
+    return levels.length ? payForBattle(playerOf(winners[0]), levels, kind === "npc") : 0;
+}
 
 // every player's last balance by id, for the leaderboard (the cobbledollarsplayerdata folder's name and cobbledollars)
 function accounts() { try { return JSON.parse(world.getDynamicProperty(ACCOUNTS) ?? "{}"); } catch (e) { return {}; } }
@@ -143,16 +164,15 @@ system.runInterval(() => { for (const p of world.getAllPlayers()) sendMoney(p); 
 
 function storedJson(entity, key) { try { const v = entity?.getDynamicProperty(key); return v ? JSON.parse(v) : undefined; } catch (e) { return undefined; } }
 // a holder's shop: its own when it has one, else the default shop (BuyHandler: a shop with no categories is the default
-// one). The Poke Mart clerks have theirs: the League's Shopkeeper (marked cobblemon:shop when the League was built, which
-// in a world from before CobbleDollars holds its old emerald list) sells Radical Gyms' merchant's stock, the hub's clerk
-// its own list at those prices
+// one). The Poke Mart clerks have theirs: the League's Shopkeeper (marked when the League was built) sells Radical Gyms'
+// merchant's stock, the hub's clerk its own list at those prices
 export function shopOf(holder) {
     const own = storedJson(holder, SHOP_PROP);
     if (own?.length) return own;
-    if (holder?.typeId === "cobblemon:poke_mart_clerk") {
+    if (holder?.typeId === CLERK) {
         let league = false;
-        try { league = !!holder.getDynamicProperty("cobblemon:shop"); } catch (e) { }
-        return league && GYM_LEAGUE.shop?.length ? GYM_LEAGUE.shop : POKE_MART_SHOP;
+        try { league = !!holder.hasTag?.(LEAGUE_TAG) || !!holder.getDynamicProperty("cobblemon:shop"); } catch (e) { }
+        return league && LEAGUE_SHOP.length ? LEAGUE_SHOP : POKE_MART_SHOP;
     }
     return DEFAULT_SHOP;
 }
@@ -399,10 +419,11 @@ export function leaderboardLines(page = 1) {
     return lines;
 }
 
-export function registerCommands(registry) {
+// ns: the command namespace, cobblemon in Cobblemon EX as before, cobbledollars in its own pack
+export function registerCommands(registry, ns = "cobblemon") {
     const P = CustomCommandParamType, any = CommandPermissionLevel.Any;
-    registry.registerEnum("cobblemon:cdaction", ["pay", "query", "give", "remove", "set", "leaderboard", "reload"]);
-    registry.registerEnum("cobblemon:cdmenu", ["shop", "bank"]);
+    registry.registerEnum(`${ns}:cdaction`, ["pay", "query", "give", "remove", "set", "leaderboard", "reload"]);
+    registry.registerEnum(`${ns}:cdmenu`, ["shop", "bank"]);
     // CobbleDollarsCommand (alias cd): pay, query, give, remove, set, leaderboard and reload. The amount is a whole
     // number: Bedrock's parser takes no bare number as a string, so the mod's suffixes (1.5K) cannot be typed. For the
     // leaderboard the number is the page (/cd leaderboard @s 2)
@@ -437,15 +458,15 @@ export function registerCommands(registry) {
         return ok(verb.replace("%s", formatMoney(value)).replace("%s", list.length === 1 ? list[0].name : `${list.length} players`));
     };
     for (const name of ["cobbledollars", "cd"]) {
-        registry.registerCommand({ name: `cobblemon:${name}`, description: "CobbleDollars: pay, query, give, remove, set, leaderboard", permissionLevel: any,
-            mandatoryParameters: [{ type: P.Enum, name: "cobblemon:cdaction" }],
+        registry.registerCommand({ name: `${ns}:${name}`, description: "CobbleDollars: pay, query, give, remove, set, leaderboard", permissionLevel: any,
+            mandatoryParameters: [{ type: P.Enum, name: `${ns}:cdaction` }],
             optionalParameters: [{ type: P.PlayerSelector, name: "target" }, { type: P.Integer, name: "amount" }] },
         (origin, action, targets, amount) => money(origin, action, targets, amount));
     }
     // CobbleMerchantCommand (alias cm): open the default shop or bank for a player, at the cheat level
     for (const name of ["cobblemerchant", "cm"]) {
-        registry.registerCommand({ name: `cobblemon:${name}`, description: "Opens the CobbleDollars shop or bank", permissionLevel: CommandPermissionLevel.GameDirectors,
-            mandatoryParameters: [{ type: P.Enum, name: "cobblemon:cdmenu" }], optionalParameters: [{ type: P.PlayerSelector, name: "target" }] },
+        registry.registerCommand({ name: `${ns}:${name}`, description: "Opens the CobbleDollars shop or bank", permissionLevel: CommandPermissionLevel.GameDirectors,
+            mandatoryParameters: [{ type: P.Enum, name: `${ns}:cdmenu` }], optionalParameters: [{ type: P.PlayerSelector, name: "target" }] },
         (origin, menu, targets) => {
             const player = targets?.[0] ?? sourcePlayer(origin);
             if (!player) return bad("Name a player.");

@@ -1,8 +1,17 @@
-// CobbleDollars (scripts/cobbledollars.js): the battle payout, the money's formatting and parsing, the overlay's title,
-// the shop's limits and the bank, as the mod's decompiled code has them (java_cobbledollars/)
-import { M, mon, battle, check, flush, mod } from "../harness.mjs";
+// CobbleDollars, an add-on in its own packs (development_*_packs/cobbledollars): the battle payout, the money's
+// formatting and parsing, the overlay's title, the shop's limits and the bank, as the mod's decompiled code has them
+// (java_cobbledollars/); the money from Cobblemon's battle.ended, the Poke Mart clerk's clicks through rule.shop, and
+// the packs port.py writes
+import { M, mon, battle, check, flush, mod, addonMod } from "../harness.mjs";
+import { readFileSync, existsSync } from "node:fs";
 
-const C = await mod("cobbledollars.js");
+const EX = !!process.env.COBBLEMON_EX;   // run.mjs --ex: the scripts are build/ex's, CobbleDollars' under scripts/addons
+const own = (name) => (EX ? mod(`addons/cobbledollars/${name}`) : addonMod("cobbledollars", name));
+const C = await own("cobbledollars.js");
+const core = globalThis[Symbol.for("cobblemon-api")];   // the core's host, as main.js started it
+const root = new URL("../../../", import.meta.url);
+const read = (path) => readFileSync(new URL(path, root), "utf-8");
+const json = (path) => JSON.parse(read(path));
 const fixed = (value, fn) => { const random = Math.random; Math.random = () => value; try { return fn(); } finally { Math.random = random; } };
 
 // MiscUtils.calculateAndAwardCobbleDollars: s = the levels summed, round(s * 5 * s / 50) at least 1, plus nextInt(a / 2, a * 2)
@@ -70,36 +79,43 @@ const stack = (typeId, amount) => ({ typeId, amount, maxAmount: 64 });
 }
 check("the default shop is CobbleDollars' two categories", C.shopOf(undefined).length === 2 && C.shopOf(undefined)[0].offers[0].item === "cobblemon:poke_ball");
 {
-    const clerk = { typeId: "cobblemon:poke_mart_clerk", getDynamicProperty: () => undefined }, league = { typeId: "cobblemon:poke_mart_clerk", getDynamicProperty: (k) => (k === "cobblemon:shop" ? "league" : undefined) };
+    const clerk = { typeId: "cobblemon:poke_mart_clerk", getDynamicProperty: () => undefined, hasTag: () => false };
+    const league = { typeId: "cobblemon:poke_mart_clerk", getDynamicProperty: () => undefined, hasTag: (t) => t === "cobblemon:league_shop" };
+    const exLeague = { typeId: "cobblemon:poke_mart_clerk", getDynamicProperty: (k) => (k === "cobblemon:shop" ? "league" : undefined) };
     const old = { typeId: "cobblemon:poke_mart_clerk", getDynamicProperty: (k) => (k === "cobblemon:shop" ? "[[\"cobblemon:potion\",2]]" : undefined) };
     const price = (shop, id) => shop.flatMap((c) => c.offers).find((o) => o.item === id)?.price;
     check("the hub clerk sells a Potion at the League's 300", price(C.shopOf(clerk), "cobblemon:potion") === "300", JSON.stringify(C.shopOf(clerk)).slice(0, 200));
     check("and the Poke Rod, which the League does not", price(C.shopOf(clerk), "cobblemon:poke_rod") === "1250");
-    check("the League's Shopkeeper sells Radical Gyms' stock, Max Revive at 5000", price(C.shopOf(league), "cobblemon:max_revive") === "5000" && price(C.shopOf(old), "cobblemon:max_revive") === "5000");
+    check("the League's Shopkeeper, by its tag or Cobblemon EX's property, sells Radical Gyms' stock, Max Revive at 5000",
+        price(C.shopOf(league), "cobblemon:max_revive") === "5000" && price(C.shopOf(exLeague), "cobblemon:max_revive") === "5000" && price(C.shopOf(old), "cobblemon:max_revive") === "5000");
+    check("the shops' items have their icons", C.itemIcon("cobblemon:poke_ball") === "textures/items/poke_ball" && C.itemName("cobblemon:max_revive") === "Max Revive", C.itemIcon("cobblemon:poke_ball"));
 }
 
-// the battle's money (payCobbleDollars on CobbleDollarsEvents.battleVictory)
+// the battle's money (CobbleDollarsEvents.battleVictory, from the battle.ended Cobblemon sends)
+const players = new Map();
+const end = (b) => { players.set(b.player.id, b.player); return C.battleEnded(M.apiBattleResult(b), (id) => players.get(id)); };
+let ids = 0;
 fixed(0, () => {
     const won = battle(mon("Pikachu", { level: 30 }), mon("Rattata", { level: 30 }), { player: player() });
     won.wipedSides = new Set(["foe"]); won.pendingExp = [{ foe: won.foe, loser: "foe" }];
-    M.payCobbleDollars(won); M.payCobbleDollars(won); flush();
+    won.apiId = `b${++ids}`; end(won); end(won); flush();
     check("beating a level 30 wild Pokemon pays 90 plus 45, once", C.balanceOf(won.player) === 135n, String(C.balanceOf(won.player)));
 
     const caught = battle(mon("Pikachu", { level: 30 }), mon("Rattata", { level: 20 }), { player: player() });
     caught.captured = true;
-    M.payCobbleDollars(caught);
+    end(caught);
     check("catching a level 20 one in battle pays 40 plus 20", C.balanceOf(caught.player) === 60n, String(C.balanceOf(caught.player)));
 
     const trainer = battle(mon("Pikachu", { level: 30 }), mon("Geodude", { level: 14 }), { player: player(), trainer: "Brock" });
     trainer.wipedSides = new Set(["foe"]); trainer.pendingExp = [{ foe: mon("Onix", { level: 12 }), loser: "foe" }, { foe: trainer.foe, loser: "foe" }];
-    M.payCobbleDollars(trainer);
+    end(trainer);
     check("a trainer's team pays for its levels summed (12 + 14)", C.balanceOf(trainer.player) === 102n, String(C.balanceOf(trainer.player)));
 
     const fled = battle(mon("Pikachu", { level: 30 }), mon("Rattata", { level: 30 }), { player: player() });
-    M.payCobbleDollars(fled);
+    end(fled);
     const lost = battle(mon("Pikachu", { level: 30 }), mon("Rattata", { level: 30 }), { player: player() });
     lost.wipedSides = new Set(["ally"]); lost.pendingExp = [{ foe: lost.ally, loser: "ally" }];
-    M.payCobbleDollars(lost);
+    end(lost);
     check("fleeing or losing pays nothing", C.balanceOf(fled.player) === 0n && C.balanceOf(lost.player) === 0n);
 });
 
@@ -107,4 +123,36 @@ fixed(0, () => {
 {
     const lines = C.leaderboardLines(1);
     check("the leaderboard lists the balances highest first", lines[0].startsWith("CobbleDollars Leaderboard") && lines.length > 2, lines.join(" | "));
+}
+
+// --- Cobblemon's side, main.js and the packs -----------------------------------------------------------------------------
+{
+    await core.request("cobbledollars", "rule.shop", { entities: ["cobblemon:poke_mart_clerk"] });
+    check("rule.shop: a click on the Poke Mart clerk goes to the add-on that registered it", M.shopAddon("cobblemon:poke_mart_clerk") === "cobbledollars" && M.shopAddon("cobblemon:nurse") === undefined);
+    await core.request("cobbledollars", "rule.shop", { clear: true });
+    check("and back to Cobblemon's own Poke Mart once it clears it", M.shopAddon("cobblemon:poke_mart_clerk") === undefined);
+    const caught = battle(mon("Pikachu", { level: 30 }), mon("Rattata", { level: 20 }), { player: player() });
+    caught.captured = true;
+    const r = M.apiBattleResult(caught);
+    check("battle.ended tells the level of a wild Pokemon caught in the battle", r.capturedLevel === 20 && r.winners[0] === caught.player.id, JSON.stringify(r));
+    const main = read("development_behavior_packs/cobbledollars/scripts/main.js");
+    check("main.js: the clerk by rule.shop and shop.open, the money from battle.ended, payments from other add-ons, its own merchant",
+        main.includes('api.request("rule.shop", { entities: [cd.CLERK] })') && main.includes('api.answer("shop.open"') && main.includes('api.on("battle.ended"')
+        && main.includes('api.answer("earn"') && main.includes("cd.MERCHANT") && main.includes("cd.registerCommands(customCommandRegistry, ns)"));
+    const vanilla = read("development_behavior_packs/cobblemon/scripts/main.js");
+    check("Cobblemon's own scripts hold none of CobbleDollars", EX || (!vanilla.includes("cobbledollars.js") && !vanilla.includes("payCobbleDollars")
+        && !existsSync(new URL("development_behavior_packs/cobblemon/entities/cobble_merchant.behavior.json", root))));
+    const parts = json("tools/split/parts.json").parts.cobbledollars;
+    const bp = json("development_behavior_packs/cobbledollars/manifest.json"), rp = json("development_resource_packs/cobbledollars/manifest.json");
+    const cobblemon = json("development_resource_packs/cobblemon/manifest.json");
+    check("its own packs, on parts.json's UUIDs and Cobblemon's version, with the forms module", parts.extracted && bp.header.uuid === parts.uuids.behavior_header
+        && rp.header.uuid === parts.uuids.resource_header && (EX || bp.header.version.join() === cobblemon.header.version.join())
+        && bp.modules.some((m) => m.type === "script") && bp.dependencies.some((d) => d.module_name === "@minecraft/server-ui"));
+    check("its cobblemon-api library is the one in api/", read("development_behavior_packs/cobbledollars/scripts/cobblemon-api.js") === read("api/cobblemon-api.js"));
+    check("the merchant, its looks, the money box texture, its names and the credits", existsSync(new URL("development_behavior_packs/cobbledollars/entities/cobble_merchant.behavior.json", root))
+        && existsSync(new URL("development_resource_packs/cobbledollars/textures/entity/villager/cobble_merchant_taiga.png", root))
+        && existsSync(new URL("development_resource_packs/cobbledollars/textures/ui/cobblemon/cobbledollars/background.png", root))
+        && read("development_resource_packs/cobbledollars/texts/en_US.lang").includes("entity.cobbledollars:cobble_merchant.name=Cobble Merchant")
+        && read("development_behavior_packs/cobbledollars/COBBLEDOLLARS_CREDITS.txt").includes("Harmex"));
+    check("Cobblemon's HUD keeps the money box the add-on's title fills", read("development_resource_packs/cobblemon/ui/hud_screen.json").includes("cobblemon_money"));
 }

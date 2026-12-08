@@ -40,7 +40,8 @@ import { rctDefeats, onWon, setTrainerSites } from "./addons/rctmod/rct.js";
 import { noteGym, noteLeague } from "./gym_world.js";
 // #end
 import { GYM_ROLES, GYM_TRAINER_IDS, GYM_GEMS, GYM_BADGES, GYM_LEAGUE } from "./gyms.js";   // #part radical_gyms
-import * as cobbleDollars from "./cobbledollars.js";   // #part cobbledollars
+// CobbleDollars' money, which Cobblemon EX carries in scripts/addons/cobbledollars: Raid Dens pays its rewards into it
+import * as cobbleDollars from "./addons/cobbledollars/cobbledollars.js";   // #part cobbledollars
 import { MARKS } from "./marks.js";
 import { HABITAT_POOLS } from "./habitats.js";
 import { BERRY_CARE } from "./berry_care.js";
@@ -2668,7 +2669,6 @@ function endBattle(battle, text) {
     if (battle.side === 1) battle = battle.mirror;   // a battle between players, ended from the second player's side
     raid.raidBattleEnded(battle);   // a raider out of the battle loses a life (raid_dens.js)   // #part cobblemonraiddens
     if (apiWants("battle.ended")) apiEmit("battle.ended", apiBattleResult(battle));   // before the experience, which empties the list of foes knocked out
-    payCobbleDollars(battle);   // before the experience, which empties the list of foes knocked out   // #part cobbledollars
     payPlayerXp(battle);   // the same   // #part playerxp
     pokerusAfterBattle(battle);   // Pokerus: the infection, its spread and the day's tick after a wild battle won or lost (pokerus.js)   // #part pokerus
     payBattleExperience(battle);   // PokemonBattle.end: the experience and EVs for the foes knocked out, now that it is over
@@ -5460,23 +5460,6 @@ function recordBattleFaint(battle, foe, loser, winners) {
         try { simpletms.onWildKnockedOut(real.player, foe.entity, true); } catch (e) { console.warn(`[cobblemon] SimpleTMs: ${e}`); }
     // #end
 }
-// #part cobbledollars
-// CobbleDollarsEvents.battleVictory, on Cobblemon's BattleVictoryEvent (WinInstruction): in a battle that is not between
-// players, the player who won is paid for the levels of the losing side's Pokemon, a wild Pokemon or an NPC trainer's
-// team. A wild Pokemon caught in the battle is a win too (WinInstruction posts the event with wasWildCapture, which the
-// mod does not look at); a battle fled, forfeited or lost pays nothing
-function payCobbleDollars(battle) {
-    const real = realBattle(battle);
-    if (real.pvp || real.cobbleDollarsPaid || !real.player?.isValid) return;
-    const npc = !!(real.trainer || real.gym);
-    let levels = [];
-    if (real.wipedSides?.has("foe")) levels = (real.pendingExp ?? []).filter((p) => p.loser === "foe").map((p) => p.foe?.level ?? 0);
-    else if (real.captured && !npc) levels = [real.foe?.level ?? 0];
-    if (!levels.length) return;
-    real.cobbleDollarsPaid = true;
-    cobbleDollars.payForBattle(real.player, levels, npc);
-}
-// #end
 // #part playerxp
 // PlayerXP's BATTLE_VICTORY (player_xp.js): each winning player is paid for the levels of the losing side's Pokemon added
 // up, the foes knocked out once their team is wiped. A wild battle or a trainer's is won by its one player; a battle
@@ -6039,9 +6022,10 @@ function completeLeague(block) {
                 if (dim.getEntities({ type: "cobblemon:poke_mart_clerk", location: at, maxDistance: 2 }).length) continue;
                 const clerk = dim.spawnEntity("cobblemon:poke_mart_clerk", at);
                 clerk.nameTag = name || "Shopkeeper"; clerk.addTag("poke_mart_clerk");
-                // the Shopkeeper's own stock, Radical Gyms' CobbleDollars offers (gyms.js), which cobbledollars.js reads
+                // the Shopkeeper's own stock, Radical Gyms' CobbleDollars offers, which CobbleDollars reads
                 // for a clerk marked as the League's
                 try { clerk.setDynamicProperty("cobblemon:shop", "league"); } catch (e) { }
+                clerk.addTag("cobblemon:league_shop");   // the same, for CobbleDollars in a pack of its own
                 clerk.addEffect("slowness", 20000000, { amplifier: 255, showParticles: false });
             }
             // the League's display cases filled with Radical Gyms' medicine, and its box kept mob-free (gym_world.js)
@@ -15307,7 +15291,6 @@ battleGuard(() => battles);
 watchNaturalSpawns({ POKEMON, prop, OWNER, LEVEL, PID, cause: EntityInitializationCause.Spawned });
 system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRegistry }) => {
     try { registerCommands(customCommandRegistry); } catch (e) { console.warn(`[cobblemon] commands: ${e}`); }
-    try { cobbleDollars.registerCommands(customCommandRegistry); } catch (e) { console.warn(`[cobbledollars] commands: ${e}`); }   // #part cobbledollars
     try { raid.registerRaidCommands(customCommandRegistry, CustomCommandParamType, CommandPermissionLevel.GameDirectors, ok, bad); } catch (e) { console.warn(`[raid dens] commands: ${e}`); }   // #part cobblemonraiddens
     try { raid.registerRaidComponents(blockComponentRegistry); } catch (e) { console.warn(`[raid dens] crystal: ${e}`); }   // #part cobblemonraiddens
     try { cl.registerCommands(customCommandRegistry, CustomCommandParamType, CommandPermissionLevel.GameDirectors, ok, bad); } catch (e) { console.warn(`[cobbleloots] commands: ${e}`); }   // #part cobbleloots
@@ -16336,7 +16319,7 @@ function caught(ball, pos, player, pokemon, ballId, gone) {
             // the caught Pokemon's entity leaves the world: it answers by its id a while yet (rememberGone)
             if (kept?.rec && apiWants("pokemon.captured")) rememberGone(caughtId, kept.rec, player.dimension, caughtAt, [], { [OWNER]: player.id, [PID]: kept.slot?.pid });
             apiEmit("pokemon.captured", { player: player.id, pid: kept?.slot?.pid ?? null, box: kept?.box ?? null, entity: caughtId, species, ...look, ball: ballId, battle: battle ? realBattle(battle).apiId ?? null : null });
-            if (battle) battle.captured = true;   // a win for CobbleDollars (payCobbleDollars)
+            if (battle) battle.captured = true;   // a win, which battle.ended tells (CobbleDollars, PlayerXP)
             payCaptureXp(player, pokemon, battle, paying);   // #part capture_xp
             playerXp.handleXP(player, level);   // PlayerXP's POKEMON_CAPTURED   // #part playerxp
             if (battle && battles.has(battle.player.id)) endBattle(battle);
@@ -16869,24 +16852,27 @@ function openMart(player, clerk) {
         openMart(player, clerk);
     }).catch(() => { });
 }
-// the entities whose shop or trades a click opens, and what opens the shop
+// the entities whose shop or trades a click opens
 const MART_ENTITIES = new Set(["cobblemon:poke_mart_clerk", "cobblemon:nurse"]);
-let openShop = (player, clerk) => openMart(player, clerk);
-// #part cobbledollars
-// CobbleDollars (cobbledollars.js): the Poke Mart, the League's Shopkeeper and the Cobble Merchant are its merchants:
-// Right Click opens the shop, Shift + Right Click the bank
-cobbleDollars.init({ itemName, itemIcon: (id) => (id ? potIcon(id) : undefined) });
-MART_ENTITIES.add(cobbleDollars.MERCHANT);
-openShop = (player, clerk, sneaking) => cobbleDollars.interactMerchant(player, clerk, sneaking);
-// #end
+// rule.shop: the add-on that took over an entity's shop (CobbleDollars takes the Poke Mart clerk), the last to register it
+function shopAddon(type) {
+    let to;
+    for (const [addon, rule] of apiRule("rule.shop")) if (Array.isArray(rule?.entities) && rule.entities.includes(type)) to = addon;
+    return to;
+}
 world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
-    const type = event.target?.typeId;
-    if (!MART_ENTITIES.has(type)) return;
-    // a Name Tag names the Nurse (Nurse Joy) and the merchant
-    if (type !== "cobblemon:poke_mart_clerk" && event.itemStack?.typeId === "minecraft:name_tag") return;
+    const type = event.target?.typeId, addon = type ? shopAddon(type) : undefined;
+    if (!MART_ENTITIES.has(type) && !addon) return;
+    // a Name Tag names the Nurse (Nurse Joy)
+    if (type === "cobblemon:nurse" && event.itemStack?.typeId === "minecraft:name_tag") return;
     event.cancel = true;
     const target = event.target, player = event.player, sneaking = player.isSneaking;
-    system.run(() => type === "cobblemon:nurse" ? openNurse(player, target) : openShop(player, target, sneaking));
+    system.run(() => {
+        if (addon) apiRequest(addon, "shop.open", { player: player.id, entity: target.id, sneaking })
+            .catch((e) => console.warn(`[cobblemon] shop.open to ${addon}: ${e?.message ?? e}`));
+        else if (type === "cobblemon:nurse") openNurse(player, target);
+        else openMart(player, target);
+    });
 });
 
 // The Nurse's trades (CobblemonTradeOffers) by villager level, Novice to Master: what she wants, what she gives, its
@@ -18053,8 +18039,8 @@ function apiBattleResult(battle) {
     const winners = wiped.includes("foe") || (real.captured && !pvp) ? [real.player?.id] : pvp && wiped.length && !wiped.includes("foe") ? [real.opponent?.id] : [];
     const g = real.gym;
     return { battle: real.apiId ?? null, kind: pvp ? "pvp" : real.trainer || g ? "npc" : "wild", players, winners: winners.filter(Boolean),
-        defeated: (real.pendingExp ?? []).filter((p) => p.loser === "foe").map((p) => p.foe?.level ?? 0), captured: !!real.captured, wiped,
-        trainer: g ? { name: g.name ?? null, entity: g.npc?.isValid ? g.npc.id : null, actor: g.actor ?? null, data: g.data ?? null } : null };
+        defeated: (real.pendingExp ?? []).filter((p) => p.loser === "foe").map((p) => p.foe?.level ?? 0), captured: !!real.captured,
+        capturedLevel: real.captured && !pvp && !(real.trainer || g) ? real.foe?.level ?? 0 : null, wiped, trainer: g ? { name: g.name ?? null, entity: g.npc?.isValid ? g.npc.id : null, actor: g.actor ?? null, data: g.data ?? null } : null };
 }
 startApiHost({ version: CORE_VERSION, ops: {
     "item.name": ({ item }) => itemName(String(item)),

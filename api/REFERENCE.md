@@ -23,7 +23,7 @@ Sent by the core to every add-on that asks for them in its hello.
 | `pokemon.held_item_changed` | a held item is given or taken | `player`, `entity`, `old`, `new` | Mega Showdown, Myths and Legends |
 | `pokemon.sent_out` | a party member is sent out | `owner`, `pid`, `entity` | Trainer Battle |
 | `battle.started` | a battle begins | `battle`, `kind` (`wild`, `npc`, `pvp`), `players`, `foe` (an entity: the first one out) | PokeNav, Raid Dens |
-| `battle.ended` | a battle ends | `battle`, `kind`, `players`, `winners` (player ids), `defeated` (the levels of the losing side's Pokemon), `captured`, `wiped` (the sides with none left), `trainer` (`name`, `entity`, `actor`, `data` as `battle.start` gave them; none in a wild or player battle) | CobbleDollars, PlayerXP, Pokerus, Trainer Battle, RCT |
+| `battle.ended` | a battle ends | `battle`, `kind`, `players`, `winners` (player ids), `defeated` (the levels of the losing side's Pokemon), `captured`, `capturedLevel` (the level of the wild Pokemon caught, or none), `wiped` (the sides with none left), `trainer` (`name`, `entity`, `actor`, `data` as `battle.start` gave them; none in a wild or player battle) | CobbleDollars, PlayerXP, Pokerus, Trainer Battle, RCT |
 | `fishing.reeled` | a rod reels in with a bite | `player`, `rod`, `luck`, `at`, `caught` (a species or an item) | Cobbleloots |
 | `party.healed` | a party is healed fully | `player` | Mega Showdown |
 | `pasture.broken` | a pasture block is broken | `dimension`, `location` | Cobbreeding |
@@ -68,7 +68,7 @@ until the add-on changes it or the world closes; an add-on registers its rules a
 | `rule.spawn_exclusion` | `zones`: each `dimension` (`minecraft:overworld`), `x`, `y`, `z` (a block), `radius`, and `height` or none | a spawn from the core's natural spawner, a herd, a habitat or the script spawner is cancelled when the block the Pokemon would stand on (its place floored, one block down) is less than `radius` from a zone's block across and along, and less than `height` up and down (any height when a zone gives none); fished Pokemon and a Poke Snack's are not | Repel |
 | `rule.item_lore` | `items`: item id to lines | shows the lines as the item's tooltip | SimpleTMs, TMCraft, Trainer Battle, Repel, Cobbleloots |
 | `rule.item_use` | `items`, `party` (the party screen offers them too) | a use of one on a Pokemon goes to the add-on as `item.use` | CobbleCuisine, Mega Showdown |
-| `rule.shop` | `entities` | a click on one goes to the add-on as `shop.open` instead of opening the Poke Mart | CobbleDollars |
+| `rule.shop` | `entities` | a click on one goes to the add-on as `shop.open` instead of opening the Poke Mart (the last add-on to register an entity has it) | CobbleDollars |
 
 ## Tags and scores
 
@@ -113,6 +113,7 @@ An add-on's requests to another add-on go to it by its id (`api.request(op, args
 | `tim_core` | `match` | a Pokemon, and `matcher` (one Tim Core matcher: `labels=legendary any_label shiny`) or `matchers` (a list), `bucket` (to use instead of the one kept) | whether it matches, or a list of answers in the order of `matchers` | Unchained, Spawn Notification |
 | `tim_core` | `reserve` | `entity`, `player` (an id, or none to free it) | | Unchained |
 | `tim_core` | `bucket` | `entity` | `bucket`: the one it spawned from, or null | Spawn Notification |
+| `cobbledollars` | `earn` | `player`, `amount` (whole CobbleDollars) | `balance`: the player's new balance, as a string | Raid Dens |
 
 ## Battles
 
@@ -233,4 +234,6 @@ Cobblemon EX the core records into it in place instead, so Unchained's boosters 
 Spawn Notification, the seventh, tells of a wild Pokemon from its own spawn and death listeners and from
 `pokemon.spawned`, `pokemon.captured`, `pokemon.fainted`, `pokemon.despawned` and `pokemon.hatched`, asking `pokemon.get`
 and `species.get` of the core, and Tim Core's `match` (every matcher its situations name, in one request) and `bucket`.
+CobbleDollars, the eighth, pays from `battle.ended` (with `capturedLevel`), registers `rule.shop` for the Poke Mart clerk
+and answers `shop.open` (the core routes the clerk's clicks to it), and answers `earn` for the others.
 The rest of this reference is built as the add-ons that need it move onto the API, in the order of the split plan.

@@ -1,0 +1,66 @@
+{
+    "format_version": 2,
+    "header": {
+        "name": "CobbleDollars",
+        "description": "CobbleDollars Behavior Pack 2.0.0",
+        "uuid": "10f362dd-3f4f-4867-9c8f-eb93b1c6a467",
+        "version": [
+            2,
+            0,
+            0
+        ],
+        "min_engine_version": [
+            1,
+            21,
+            90
+        ]
+    },
+    "modules": [
+        {
+            "description": "CobbleDollars",
+            "type": "data",
+            "uuid": "a5a80290-9e49-47b1-afc7-926a9620e3f3",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "description": "CobbleDollars",
+            "type": "script",
+            "language": "javascript",
+            "uuid": "8323266a-9825-49eb-8d7f-f633fd57c826",
+            "entry": "scripts/main.js",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        }
+    ],
+    "dependencies": [
+        {
+            "uuid": "a073b483-eff5-48ff-b203-d30251c170b4",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "module_name": "@minecraft/server",
+            "version": "2.6.0"
+        },
+        {
+            "module_name": "@minecraft/server-ui",
+            "version": "2.0.0"
+        }
+    ],
+    "metadata": {
+        "authors": [
+            "Kirbycope"
+        ],
+        "license": "All Rights Reserved (ported with credit)"
+    }
+}
