@@ -94,5 +94,12 @@ class Lay(unittest.TestCase):
             self.assertEqual(set(json.load(file)["texture_data"]), {"a", "b"})
 
 
+
+class BuildNumber(unittest.TestCase):
+    def test_counts_up_from_one(self):
+        with tempfile.TemporaryDirectory() as folder:
+            counter = os.path.join(folder, "ex_build.txt")
+            self.assertEqual([compose_ex.next_build(counter) for _ in range(3)], [1, 2, 3])
+
 if __name__ == "__main__":
     unittest.main()

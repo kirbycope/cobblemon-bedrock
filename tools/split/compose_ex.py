@@ -15,7 +15,8 @@ The sources, merged in this order:
 
 A file at a path only one source has is copied. The same path in two sources must hold the same bytes, except the
 shared lists (SHARED), which merge by key, the same key with another value being an error. The manifests get the
-"ex" entry of parts.json: today's UUIDs, the name Cobblemon EX and the version. The entry becomes scripts/ex.js, which
+"ex" entry of parts.json: today's UUIDs, the name Cobblemon EX and its version, the patch raised by one more on every
+compose (build/ex_build.txt) so the client never keeps an older compose it cached. The entry becomes scripts/ex.js, which
 imports main.js and then each extracted add-on's entry. It fails on a conflict, and when refs.py finds something the
 legacy run defines that EX lacks.
 """
@@ -132,6 +133,18 @@ def lay(target, source_file, pack_relative, origin, owners):
             raise Conflict(f"{pack_relative}: {owners.get(target)} and {origin} both have it, differently")
 
 
+def next_build(counter):
+    """The number of this compose: one more than the file holds (none yet is 0), written back."""
+    try:
+        with open(counter, encoding="utf-8") as file:
+            build = int(file.read().strip() or 0) + 1
+    except FileNotFoundError:
+        build = 1
+    with open(counter, "w", encoding="utf-8") as file:
+        file.write(str(build))
+    return build
+
+
 def write_manifest(path, kind, ex, entry):
     with open(path, encoding="utf-8") as file:
         manifest = json.load(file)
@@ -218,6 +231,9 @@ def compose(legacy, out, root=ROOT):
         file.write("// Cobblemon EX: Cobblemon, then each add-on in the order parts.json extracts them "
                    "(tools/split/compose_ex.py writes this file)\n")
         file.write("".join(f'import "{module}";\n' for module in ["./main.js"] + entries))
+    # each compose a new patch version, counted in build/ex_build.txt: the client caches a pack by version, so a world
+    # pointed at a second compose under the same version would go on showing the first
+    ex = {**ex, "version": [*ex["version"][:2], ex["version"][2] + next_build(os.path.join(os.path.dirname(out), "ex_build.txt"))]}
     for kind, rel in PACKS.items():
         write_manifest(os.path.join(out, rel, "manifest.json"), kind, ex, "scripts/ex.js")
     print(f"Cobblemon EX: {count} files from the legacy run, src/ and {len(extracted)} extracted add-on(s) in "
