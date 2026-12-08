@@ -7,6 +7,7 @@ import { M, D, mon, battle, move, check, flush, mod, damage } from "../harness.m
 
 const T = await mod("tera.js"), TD = await mod("tera_data.js"), Z = await mod("zmoves.js");
 const BP = new URL("../../../development_behavior_packs/cobblemon/", import.meta.url), RP = new URL("../../../development_resource_packs/cobblemon/", import.meta.url);
+const TERA_TYPE = "cobblemon:tera_type";   // Pokemon.teraType, the core's own
 const json = (base, path) => JSON.parse(readFileSync(new URL(path, base), "utf-8"));
 const ORB = "mega_showdown:tera_orb", RING = "mega_showdown:omni_ring";
 
@@ -32,12 +33,12 @@ check("Cobblemon's battle line", TD.TERA_TEXT.terastallize === "%1$s has Terasta
 // the Tera Type
 {
     let n = 0; const seq = (...v) => () => v[n++ % v.length];
-    check("PokemonProperties.roll: nineteen times in twenty one of its own types", ["fire", "flying"].includes(T.rollTeraType(["fire", "flying"], seq(0.5, 0.9))));
+    check("PokemonProperties.roll: nineteen times in twenty one of its own types", ["fire", "flying"].includes(M.rollTeraType(["fire", "flying"], seq(0.5, 0.9))));
     n = 0;
-    const off = T.rollTeraType(["fire", "flying"], seq(0.01, 0.4));
+    const off = M.rollTeraType(["fire", "flying"], seq(0.01, 0.4));
     check("and one time in twenty another type, never Stellar", !["fire", "flying", "stellar"].includes(off) && TD.TERA_TYPES.includes(off), off);
-    const f = mon("Charizard", { level: 50 }), kept = f.entity.getDynamicProperty(T.TERA_TYPE);
-    check("a Pokemon's Tera Type is set the first time it is seen, and kept", TD.TERA_TYPES.includes(kept) && T.teraTypeOf(f.entity) === kept, kept);
+    const f = mon("Charizard", { level: 50 }), kept = f.entity.getDynamicProperty(TERA_TYPE);
+    check("a Pokemon's Tera Type is set the first time it is seen, and kept", TD.TERA_TYPES.includes(kept) && M.teraTypeOf(f.entity) === kept, kept);
     check("the Summary's field names the type's icon", T.teraCode("fire") === "x01" && T.teraCode("stellar") === "x18" && T.teraCode(undefined) === "x--");
 }
 
@@ -60,7 +61,7 @@ check("Cobblemon's battle line", TD.TERA_TEXT.terastallize === "%1$s has Terasta
 // Terastallizing
 {
     const f = mon("Charizard", { level: 50, moves: ["flamethrower", "airslash"] }), foe = mon("Snorlax", { level: 50 });
-    f.entity.setDynamicProperty(T.TERA_TYPE, "water");
+    f.entity.setDynamicProperty(TERA_TYPE, "water");
     const player = trainer([{ id: ORB, damage: 0 }]), b = battle(f, foe, { player });
     T.terastallize(b, f); flush();
     check("Terastallized: the Tera Type its one type, the line, the side's use spent", f.tera === "water" && f.info.types.join() === "water" && b.teraUsed
@@ -76,7 +77,7 @@ check("Cobblemon's battle line", TD.TERA_TEXT.terastallize === "%1$s has Terasta
 {
     const tera = (species, type, ability) => {
         const f = mon(species, { level: 50 }); if (ability) f.ability = ability;
-        f.entity.setDynamicProperty(T.TERA_TYPE, type);
+        f.entity.setDynamicProperty(TERA_TYPE, type);
         T.terastallize(battle(f, mon("Snorlax"), { player: trainer([RING]) }), f);
         return f;
     };
@@ -95,7 +96,7 @@ check("Cobblemon's battle line", TD.TERA_TEXT.terastallize === "%1$s has Terasta
     check("and another type 4915/4096 the first time, then 1", T.stabOf(stellar, "water", true) === 4915 / 4096 && T.stabOf(stellar, "water", true) === 1);
     const a = damage({ species: "Charizard", level: 100, moves: ["flamethrower"] }, { species: "Snorlax", level: 100 }, "flamethrower").dealt;
     const t = damage({ species: "Charizard", level: 100, moves: ["flamethrower"] }, { species: "Snorlax", level: 100 }, "flamethrower", (b, at) => {
-        at.entity.setDynamicProperty(T.TERA_TYPE, "fire"); b.player = trainer([RING]); T.terastallize(b, at);
+        at.entity.setDynamicProperty(TERA_TYPE, "fire"); b.player = trainer([RING]); T.terastallize(b, at);
     }).dealt;
     check("in the damage itself: a Fire Tera Charizard's Flamethrower a third stronger", Math.abs(t / a - 4 / 3) < 0.03, `${a} -> ${t}`);
 }
@@ -103,7 +104,7 @@ check("Cobblemon's battle line", TD.TERA_TEXT.terastallize === "%1$s has Terasta
 // the 60 power floor and Tera Blast
 {
     const f = mon("Charizard", { level: 50 });
-    f.entity.setDynamicProperty(T.TERA_TYPE, "fire");
+    f.entity.setDynamicProperty(TERA_TYPE, "fire");
     check("not Terastallized: Ember stays 40", T.teraPower(f, move("ember"), 40) === 40);
     T.terastallize(battle(f, mon("Snorlax"), { player: trainer([RING]) }), f);
     check("Terastallized: Ember of its Tera Type is 60", T.teraPower(f, move("ember"), 40) === 60);
@@ -117,7 +118,7 @@ check("Cobblemon's battle line", TD.TERA_TEXT.terastallize === "%1$s has Terasta
     check("and Special where Sp. Atk is", T.teraBlast(f, move("terablast")).category === "Special");
     check("not Terastallized it stays Normal", T.teraBlast(mon("Snorlax"), move("terablast")).type === "normal");
     const s = mon("Snorlax", { level: 50 });
-    s.entity.setDynamicProperty(T.TERA_TYPE, "stellar");
+    s.entity.setDynamicProperty(TERA_TYPE, "stellar");
     T.terastallize(battle(s, mon("Snorlax"), { player: trainer([RING]) }), s);
     const sb = T.teraBlast(s, move("terablast"));
     check("Stellar Tera Blast: 100 power, Stellar type", sb.power === 100 && sb.type === "stellar" && sb.stellarBlast);
@@ -130,13 +131,13 @@ check("Cobblemon's battle line", TD.TERA_TEXT.terastallize === "%1$s has Terasta
 // nothing changes a Terastallized Pokemon's types
 {
     const f = mon("Charizard", { level: 50 }), foe = mon("Blastoise", { level: 50, moves: ["soak"] });
-    f.entity.setDynamicProperty(T.TERA_TYPE, "dragon");
+    f.entity.setDynamicProperty(TERA_TYPE, "dragon");
     const b = battle(f, foe, { player: trainer([RING]) });
     T.terastallize(b, f);
     M.useMove(b, foe, f, move("soak")); flush();
     check("Soak fails on it", f.info.types.join() === "dragon" && b.log.some((l) => /failed/i.test(l)), `${f.info.types} ${b.log.slice(-2).join(" / ")}`);
     const p = mon("Greninja", { level: 50, moves: ["icebeam"] }); p.ability = "protean";
-    p.entity.setDynamicProperty(T.TERA_TYPE, "water");
+    p.entity.setDynamicProperty(TERA_TYPE, "water");
     const b2 = battle(p, mon("Snorlax", { level: 50 }), { player: trainer([RING]) });
     T.terastallize(b2, p);
     M.useMove(b2, p, b2.foe, move("icebeam")); flush();
@@ -151,13 +152,13 @@ check("Cobblemon's battle line", TD.TERA_TEXT.terastallize === "%1$s has Terasta
 // Tera Shards
 {
     const target = mon("Charizard", { level: 50 }).entity;
-    target.setDynamicProperty(T.TERA_TYPE, "fire");
+    target.setDynamicProperty(TERA_TYPE, "fire");
     const player = trainer([{ id: "mega_showdown:water_tera_shard", amount: 49 }]);
     const r = T.useTeraShard(player, target, "mega_showdown:water_tera_shard", player.stacks[0]);
-    check("49 shards: Mega Showdown's message, nothing spent", r.text?.includes("You need 50 of these to be used") && target.getDynamicProperty(T.TERA_TYPE) === "fire" && player.stacks[0].amount === 49, r.text);
+    check("49 shards: Mega Showdown's message, nothing spent", r.text?.includes("You need 50 of these to be used") && target.getDynamicProperty(TERA_TYPE) === "fire" && player.stacks[0].amount === 49, r.text);
     player.stacks[0].amount = 60;
     T.useTeraShard(player, target, "mega_showdown:water_tera_shard", player.stacks[0]);
-    check("50 change its Tera Type, and are spent", target.getDynamicProperty(T.TERA_TYPE) === "water" && player.stacks[0].amount === 10, player.stacks[0]?.amount);
+    check("50 change its Tera Type, and are spent", target.getDynamicProperty(TERA_TYPE) === "water" && player.stacks[0].amount === 10, player.stacks[0]?.amount);
     check("the type it has already does nothing", !T.useTeraShard(player, target, "mega_showdown:water_tera_shard", player.stacks[0]).used && player.stacks[0].amount === 10);
 }
 

@@ -6,6 +6,7 @@ import { M, D, mon, battle, move, check, flush, mod } from "../harness.mjs";
 import { BlockVolume } from "../stub_server.mjs";
 
 const G = await mod("dynamax.js"), { DYNAMAX_BANDS, CANNOT_DYNAMAX } = await mod("dynamax_data.js"), { VARIANT_LOOKS } = await mod("variants.js");
+const DMAX_LEVEL = "cobblemon:dmax_level", GMAX_FACTOR = "cobblemon:gmax_factor";   // Pokemon.dmaxLevel and gmaxFactor, the core's own
 const I = await mod("items.js");
 
 // a player carrying these items, with a Power Spot in reach or not (the cube containsBlock is asked about)
@@ -65,7 +66,7 @@ check("Charizard has a Gigantamax look", (VARIANT_LOOKS["cobblemon:p0006_chariza
 {
     // Dynamax Level 10: twice the HP
     const f = mon("Snorlax", { level: 50 }), b = battle(f, mon("Pikachu"), { player: trainer([BAND]) });
-    f.entity.setDynamicProperty(G.DMAX_LEVEL, 10);
+    f.entity.setDynamicProperty(DMAX_LEVEL, 10);
     const max = f.stats.hp;
     G.dynamax(b, f);
     check("Dynamax Level 10: max HP times 2", f.stats.hp === max * 2, `${f.stats.hp} from ${max}`);
@@ -111,7 +112,7 @@ check("Charizard has a Gigantamax look", (VARIANT_LOOKS["cobblemon:p0006_chariza
 {
     // Max Soup and Gigantamax: G-Max Wildfire in place of Max Flare, four turns of fire on the foe's side
     const f = watch(mon("Charizard", { level: 50, moves: ["flamethrower", "airslash"] }));
-    check("Max Soup on a species with a Gigantamax form turns the factor on", G.useDynamaxItem(f.entity, "mega_showdown:max_soup")?.text.includes("can gmax") && f.entity.getDynamicProperty(G.GMAX_FACTOR) === true);
+    check("Max Soup on a species with a Gigantamax form turns the factor on", G.useDynamaxItem(f.entity, "mega_showdown:max_soup")?.text.includes("can gmax") && f.entity.getDynamicProperty(GMAX_FACTOR) === true);
     const foe = mon("Snorlax", { level: 50 }), b = battle(f, foe, { player: trainer([BAND]) });
     G.dynamax(b, f); flush();
     check("with the factor it Gigantamaxes: the gmax look, cobblemon:dynamax 2", f.dmax?.gmax && f.form === "gmax" && f.entity.props["cobblemon:dynamax"] === 2 && b.log.some((l) => l.includes("Gigantamaxed")), `${f.form} ${b.log.join(" / ")}`);
@@ -123,7 +124,7 @@ check("Charizard has a Gigantamax look", (VARIANT_LOOKS["cobblemon:p0006_chariza
     check("G-Max Wildfire burns the foe a sixth of its HP at the turn's end", hp - foe.hp === Math.floor(foe.stats.hp / 6), `${hp}->${foe.hp}`);
     for (let i = 0; i < 4; i++) G.dynamaxEndOfTurn(b, [f, foe]);
     check("Gigantamax ends with the Dynamax, back to the base look", !f.dmax && f.form === null);
-    check("Max Soup again turns the factor off", G.useDynamaxItem(f.entity, "mega_showdown:max_soup")?.text.includes("no longer") && f.entity.getDynamicProperty(G.GMAX_FACTOR) === undefined);
+    check("Max Soup again turns the factor off", G.useDynamaxItem(f.entity, "mega_showdown:max_soup")?.text.includes("no longer") && f.entity.getDynamicProperty(GMAX_FACTOR) === undefined);
     check("Max Soup does nothing for a species without a Gigantamax form", G.useDynamaxItem(mon("Snorlax").entity, "mega_showdown:max_soup") === null || (VARIANT_LOOKS["cobblemon:p0143_snorlax"] ?? []).some((l) => l[0] === "gmax"));
 }
 {
@@ -137,10 +138,10 @@ check("Charizard has a Gigantamax look", (VARIANT_LOOKS["cobblemon:p0006_chariza
     // Dynamax Candy up to Level 10
     const e = mon("Pikachu").entity;
     const first = G.useDynamaxItem(e, "mega_showdown:dynamax_candy");
-    check("Dynamax Candy raises the Dynamax Level by one", e.getDynamicProperty(G.DMAX_LEVEL) === 1 && first.text.includes("Dynamax Level: 1"), first?.text);
-    e.setDynamicProperty(G.DMAX_LEVEL, 10);
+    check("Dynamax Candy raises the Dynamax Level by one", e.getDynamicProperty(DMAX_LEVEL) === 1 && first.text.includes("Dynamax Level: 1"), first?.text);
+    e.setDynamicProperty(DMAX_LEVEL, 10);
     const capped = G.useDynamaxItem(e, "mega_showdown:dynamax_candy");
-    check("not past Level 10, the candy kept", capped.keep && e.getDynamicProperty(G.DMAX_LEVEL) === 10);
+    check("not past Level 10, the candy kept", capped.keep && e.getDynamicProperty(DMAX_LEVEL) === 10);
     check("the Dynamax Level and Gigantamax Factor go with the Pokemon through the PC", M.snapshot && (() => { const k = M.snapshot(e).k; return k["cobblemon:dmax_level"] === 10; })());
 }
 {

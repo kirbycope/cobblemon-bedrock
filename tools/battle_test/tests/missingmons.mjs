@@ -68,4 +68,4 @@ check("missingmons: a Klefki out of its ball keeps its keys", k2.props["cobblemo
 const pika = stand("cobblemon:p0025_pikachu");
 M.syncLayerFeatures(pika);
 check("missingmons: other species are untouched", pika.getDynamicProperty("cobblemon:layer_features") === undefined && Object.keys(pika.props).length === 0);
-check("missingmons: the keys go through the PC", read(`${BP}/scripts/main.js`).includes(`TERA_TYPE, "cobblemon:layer_features"]`));
+check("missingmons: the keys go through the PC", read(`${BP}/scripts/main.js`).includes(`TERA_TYPE, DMAX_LEVEL, GMAX_FACTOR, "cobblemon:layer_features"]`));

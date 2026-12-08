@@ -79,23 +79,23 @@ check("Tera Shell's line, Mega Showdown's", FD.FUSION_TEXT.terashell === "%1$s m
 {
     clearParty();
     const p = trainer([]), og = owned("Ogerpon", null, { "cobblemon:ability": "defiant" });
-    check("a Teal Ogerpon's Tera Type is Grass, whatever it rolled", T.teraTypeOf(og.entity) === "grass");
+    check("a Teal Ogerpon's Tera Type is Grass, whatever it rolled", M.teraTypeOf(og.entity) === "grass");
     FU.heldChanged(p, og.entity, undefined, HEARTH); flush();
     check("given the Hearthflame Mask: its look, Mold Breaker, a Fire Tera Type", FU.formOf(og.entity) === "hearthflame-mask"
-          && og.entity.getDynamicProperty("cobblemon:ability") === "moldbreaker" && T.teraTypeOf(og.entity) === "fire", FU.formOf(og.entity));
+          && og.entity.getDynamicProperty("cobblemon:ability") === "moldbreaker" && M.teraTypeOf(og.entity) === "fire", FU.formOf(og.entity));
     FU.heldChanged(p, og.entity, HEARTH, WELL); flush();
     check("swapped for the Wellspring Mask: that look, Water Absorb, Water", FU.formOf(og.entity) === "wellspring-mask"
-          && og.entity.getDynamicProperty("cobblemon:ability") === "waterabsorb" && T.teraTypeOf(og.entity) === "water", FU.formOf(og.entity));
+          && og.entity.getDynamicProperty("cobblemon:ability") === "waterabsorb" && M.teraTypeOf(og.entity) === "water", FU.formOf(og.entity));
     check("and its party record keeps the look", M.partyOf("player")[0].rec.v === look(OGERPON, "wellspring-mask"));
     FU.heldChanged(p, og.entity, WELL, undefined); flush();
-    check("taken: Teal again, Defiant, Grass", FU.formOf(og.entity) === null && og.entity.getDynamicProperty("cobblemon:ability") === "defiant" && T.teraTypeOf(og.entity) === "grass");
+    check("taken: Teal again, Defiant, Grass", FU.formOf(og.entity) === null && og.entity.getDynamicProperty("cobblemon:ability") === "defiant" && M.teraTypeOf(og.entity) === "grass");
     const other = owned("Charizard");
     FU.heldChanged(p, other.entity, undefined, HEARTH); flush();
     check("a mask does nothing to another Pokemon", FU.formOf(other.entity) === null);
     const shard = T.useTeraShard(p, og.entity, "mega_showdown:water_tera_shard", { amount: 50 });
-    check("Tera Shards do nothing to Ogerpon (TeraShard.canUseOnPokemon)", !shard.used && T.teraTypeOf(og.entity) === "grass");
+    check("Tera Shards do nothing to Ogerpon (TeraShard.canUseOnPokemon)", !shard.used && M.teraTypeOf(og.entity) === "grass");
     const pag = owned("Terapagos");
-    check("Terapagos is always Stellar, and shards do nothing to it", T.teraTypeOf(pag.entity) === "stellar" && !T.useTeraShard(p, pag.entity, "mega_showdown:fire_tera_shard", { amount: 50 }).used);
+    check("Terapagos is always Stellar, and shards do nothing to it", M.teraTypeOf(pag.entity) === "stellar" && !T.useTeraShard(p, pag.entity, "mega_showdown:fire_tera_shard", { amount: 50 }).used);
 }
 
 // Ogerpon in battle

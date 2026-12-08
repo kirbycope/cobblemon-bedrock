@@ -114,8 +114,35 @@ import { ruleOn, registerRuleCommands, registerExtraCommands, battleGuard, watch
 
 const battles = new Map(); // player id -> battle
 const LEVEL = "cobblemon:level", EXP = "cobblemon:exp", MOVESET = "cobblemon:moves", FAINTED = "cobblemon:fainted";
-// Pokemon.teraType (PokemonProperties' tera_type): kept with the Pokemon, its first type while none is set
-const TERA_TYPE = "cobblemon:tera_type";
+// Pokemon.teraType (PokemonProperties' tera_type), dmaxLevel and gmaxFactor: Cobblemon's own, kept with the Pokemon, which
+// Mega Showdown's Terastallization and Dynamax read (pokemon.get, pokemon.edit)
+const TERA_TYPE = "cobblemon:tera_type", DMAX_LEVEL = "cobblemon:dmax_level", GMAX_FACTOR = "cobblemon:gmax_factor";
+const TERA_TYPES = ["normal", "fire", "water", "electric", "grass", "ice", "fighting", "poison", "ground", "flying", "psychic", "bug", "rock",
+    "ghost", "dragon", "dark", "steel", "fairy", "stellar"];
+const TERA_TYPE_RATE = 20;   // CobblemonConfig.teraTypeRate: one in this many Pokemon has a Tera Type other than its own types
+const MAX_DYNAMAX_LEVEL = 10;   // Pokemon.dmaxLevel's cap (DynamaxLevelHandler)
+// PokemonProperties.roll: one in teraTypeRate Pokemon gets a Tera Type at random from the eighteen (never Stellar, which
+// is not legalAsStatic) that is none of its types; the rest one of its own types at random
+function rollTeraType(types, random = Math.random) {
+    const own = (types ?? []).filter((t) => TERA_TYPES.includes(t));
+    if (!own.length || random() < 1 / TERA_TYPE_RATE) {
+        const others = TERA_TYPES.filter((t) => t !== "stellar" && !own.includes(t));
+        return others[Math.floor(random() * others.length)];
+    }
+    return own[Math.floor(random() * own.length)];
+}
+// Pokemon.teraType: rolled once, when the Pokemon is first seen, and kept from then on, through evolution too
+function teraTypeOf(entity, types) {
+    let fixed = null;
+
+    if (fixed) { if (prop(entity, TERA_TYPE) !== fixed) setProp(entity, TERA_TYPE, fixed); return fixed; }
+    const kept = prop(entity, TERA_TYPE);
+    if (TERA_TYPES.includes(kept)) return kept;
+    const rolled = rollTeraType(types ?? formInfo(entity.typeId, variantOf(entity))?.types);
+    setProp(entity, TERA_TYPE, rolled);
+    return rolled;
+}
+const dmaxLevelOf = (entity) => Math.max(0, Math.min(MAX_DYNAMAX_LEVEL, Number(prop(entity, DMAX_LEVEL) ?? 0)));
 const STAT_NAMES = { hp: "HP", atk: "Attack", def: "Defense", spa: "Sp. Atk", spd: "Sp. Def", spe: "Speed", accuracy: "accuracy", evasion: "evasiveness" };
 const STATUS_TEXT = { brn: "was burned", par: "is paralyzed! It may be unable to move", psn: "was poisoned", tox: "was badly poisoned", slp: "fell asleep", frz: "was frozen solid" };
 const STATUS_TAG = { brn: "§6BRN§r", par: "§ePAR§r", psn: "§5PSN§r", tox: "§5TOX§r", slp: "§7SLP§r", frz: "§bFRZ§r" };
@@ -378,7 +405,7 @@ function fighter(entity) {
     const status = statusOf(entity) ?? null;
     const f = { entity, info, level, stats, hp, moves, ability: rolled, status, sleep: status === "slp" ? 1 : 0, stages: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, accuracy: 0, evasion: 0 } };
     f.held = prop(entity, "cobblemon:held") ?? null;
-
+    teraTypeOf(entity, info.types);   // Pokemon.teraType, rolled the first time it is seen
     return f;
 }
 
@@ -8547,8 +8574,7 @@ const KEPT = ["cobblemon:ivs", "cobblemon:evs", "cobblemon:nature", "cobblemon:m
     "cobblemon:gimmighoul_coins", "cobblemon:gimmighoul_netherite", "cobblemon:ride_boosts", "cobblemon:status", "cobblemon:scale",
     "cobblemon:ot", "cobblemon:friendship_by", "cobblemon:cosmetic", "cobblemon:alpha", "cobblemon:progress", "cobblemon:region_bias",
     "cobblemon:tradeable", "cobblemon:uncatchable", "cobblemon:labels", "cobblemon:held_hidden",   // PokemonProperties' tradeable, uncatchable, label and held_item_visible
-    TERA_TYPE, "cobblemon:layer_features"];
-
+    TERA_TYPE, DMAX_LEVEL, GMAX_FACTOR, "cobblemon:layer_features"];
 // Pokemon.markings: six markings, each 0 (off) or one of two colours, cycled by the Summary's MarkingsWidget
 const MARKINGS = "cobblemon:markings";
 
@@ -13176,7 +13202,7 @@ function evolutionEffects(entity, evolution) {
 }
 function evolve(entity, evolution) {
     if (!entity.isValid || evolvingNow.has(entity.id)) return;
-
+    teraTypeOf(entity, formInfo(entity.typeId, variantOf(entity))?.types);   // the Tera Type it had before stays
     // a level evolution's held item went as it was queued (queueEvolutions), and the item evolutions keep theirs
     // (consumeHeldItem false in every one); the queue empties as it evolves
     setProp(entity, EVO_NOTE, undefined); setProp(entity, EVO_PENDING, undefined);
@@ -13725,7 +13751,7 @@ function ballProxy(player, slot) {
             const n = formed >= 0 ? formed : evolvedVariant(from, slot.rec.v ?? 0, to, slot.rec.k?.[COSMETIC]);
             if (slot.rec.k) delete slot.rec.k[EVO_FORM];
             const ability = evolvedAbility(from, to, slot.rec.k?.["cobblemon:ability"]);
-
+            (slot.rec.k ??= {})[TERA_TYPE] ??= rollTeraType(formInfo(from, slot.rec.v ?? 0)?.types);   // the Tera Type it had before stays
             slot.rec.t = to; slot.rec.v = Math.max(0, n);
             if (ability) (slot.rec.k ??= {})["cobblemon:ability"] = ability;
             saveParty(playerId);
@@ -17763,7 +17789,6 @@ system.runInterval(tickStorageNpc, 20);
 
 
 
-
 // the item behaviours module's hold on this file's helpers (item_behaviours.js: regional foods, Aprijuice party select)
 registerItemBehaviours({ consumeHand, giveOrDrop, prop, setProp, statusOf, STATUS, OWNER, FAINTED, nicknameOf, partyOf, partyMember, stackSlot, useAprijuiceOn, RIDES,
     inBattle: (playerId) => battles.has(playerId) });
@@ -17875,7 +17900,8 @@ function apiPokemonState(e) {
         ivs: ivsOf(e), evs: evsOf(e), nature: effectiveNature(e), ability: prop(e, "cobblemon:ability") ?? null, gender: genderOf(e), shiny: isShiny(e),
         heldItem: heldItem(e), moves, benchedMoves: benchedOf(e), friendship: friendshipOf(e), nickname: nicknameOf(e) || null,
         originalTrainer: prop(e, OT) ?? null, owner: prop(e, OWNER) ?? null, pid: prop(e, PID) ?? null, marks: marksOf(e), status: statusOf(e) ?? null,
-        fainted: !!prop(e, FAINTED), entity: e.isProxy ? null : e.id };
+        fainted: !!prop(e, FAINTED), entity: e.isProxy ? null : e.id,
+        teraType: TERA_TYPES.includes(prop(e, TERA_TYPE)) ? prop(e, TERA_TYPE) : e.isProxy ? null : teraTypeOf(e), dmaxLevel: dmaxLevelOf(e), gmaxFactor: !!prop(e, GMAX_FACTOR) };
 }
 // a battle's outcome for battle.ended, read before the experience is paid (which empties the foes knocked out)
 function apiBattleResult(battle) {
@@ -17887,6 +17913,7 @@ function apiBattleResult(battle) {
         defeated: (real.pendingExp ?? []).filter((p) => p.loser === "foe").map((p) => p.foe?.level ?? 0), captured: !!real.captured,
         capturedLevel: real.captured && !pvp && !(real.trainer || g) ? real.foe?.level ?? 0 : null, wiped, trainer: g ? { name: g.name ?? null, entity: g.npc?.isValid ? g.npc.id : null, actor: g.actor ?? null, data: g.data ?? null } : null };
 }
+const EDITABLE = ["moves", "benchedMoves", "teraType", "dmaxLevel", "gmaxFactor"];   // what pokemon.edit sets so far
 startApiHost({ version: CORE_VERSION, ops: {
     "item.name": ({ item }) => itemName(String(item)),
     // a Display Case's item, as a player puts one in: { dimension, location, item (an id, or none to empty it) } ->
@@ -17912,17 +17939,24 @@ startApiHost({ version: CORE_VERSION, ops: {
         if (!m) throw apiError("not_found", `no move ${move}`);
         return m;
     },
-    // a Pokemon's moveset (up to four) and the moves it can relearn, by move id; the Pokemon after
+    // a Pokemon's moveset (up to four), the moves it can relearn, its Tera Type, Dynamax Level and Gigantamax Factor; the
+    // Pokemon after
     "pokemon.edit": ({ set, ...ref }) => {
         const e = apiPokemon(ref);
         if (!e.isValid) throw apiError("denied", "that Pokemon is no longer in the world");
         const known = (list, most) => Array.isArray(list) && list.length <= most && new Set(list).size === list.length && list.every((id) => MOVES[String(id)]);
         const edits = set && typeof set === "object" ? set : {};
-        for (const key of Object.keys(edits)) if (key !== "moves" && key !== "benchedMoves") throw apiError("bad_args", `pokemon.edit cannot set ${key} yet`);
+        for (const key of Object.keys(edits)) if (!EDITABLE.includes(key)) throw apiError("bad_args", `pokemon.edit cannot set ${key} yet`);
+        if ("teraType" in edits && !TERA_TYPES.includes(edits.teraType)) throw apiError("bad_args", `teraType: one of ${TERA_TYPES.join(", ")}`);
+        if ("dmaxLevel" in edits && !(Number.isInteger(edits.dmaxLevel) && edits.dmaxLevel >= 0 && edits.dmaxLevel <= MAX_DYNAMAX_LEVEL)) throw apiError("bad_args", `dmaxLevel: 0 to ${MAX_DYNAMAX_LEVEL}`);
+        if ("gmaxFactor" in edits && typeof edits.gmaxFactor !== "boolean") throw apiError("bad_args", "gmaxFactor: true or false");
         if ("moves" in edits && !known(edits.moves, 4)) throw apiError("bad_args", "moves: up to four of Cobblemon's move ids, none twice");
         if ("benchedMoves" in edits && !known(edits.benchedMoves, 1000)) throw apiError("bad_args", "benchedMoves: Cobblemon's move ids, none twice");
         if ("moves" in edits) setProp(e, MOVESET, JSON.stringify(edits.moves.map(String)));
         if ("benchedMoves" in edits) setProp(e, BENCHED, JSON.stringify(edits.benchedMoves.map(String)));
+        if ("teraType" in edits) setProp(e, TERA_TYPE, edits.teraType);
+        if ("dmaxLevel" in edits) setProp(e, DMAX_LEVEL, edits.dmaxLevel);
+        if ("gmaxFactor" in edits) setProp(e, GMAX_FACTOR, edits.gmaxFactor || undefined);
         return apiPokemonState(e);
     },
     "type.chart": () => ({ types: Object.keys(TYPES), chart: Object.fromEntries(Object.keys(TYPES).map((at) => [at, Object.fromEntries(Object.keys(TYPES).map((dt) => [dt, effectiveness(at, [dt])]))])) }),

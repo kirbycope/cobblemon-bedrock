@@ -10,11 +10,10 @@
 import { system, ItemStack } from "@minecraft/server";
 import { ActionFormData } from "@minecraft/server-ui";
 import { TERA_TYPES, TERA_SHARDS, TERA_ORB, OMNI_RINGS, TERA_POUCHES, POUCH_SLOTS, TERA_TINT, SHARDS_REQUIRED, SHARD_DROP_RATE, STELLAR_DROP_RATE,
-    TERA_TYPE_RATE, TERA_TEXT } from "./tera_data.js";
+    TERA_TEXT } from "./tera_data.js";
 
 let D = null;   // main.js's functions and constants
 export function initTera(deps) { D = deps; }
-export const TERA_TYPE = "cobblemon:tera_type";
 const TERA_PROP = "cobblemon:tera", TINT_PROP = "cobblemon:tera_rgb", PLAY_PROP = "cobblemon:tera_play";
 const RINGS = new Set(OMNI_RINGS), POUCHES = new Set(TERA_POUCHES), POUCH_DATA = "mega_showdown:tera_pouch";
 export function isTeraShard(id) { return !!TERA_SHARDS[id]; }
@@ -22,26 +21,8 @@ export function isTeraPouch(id) { return POUCHES.has(id); }
 export function isOmniRing(id) { return RINGS.has(id); }
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-// PokemonProperties.roll: one in teraTypeRate Pokemon gets a Tera Type at random from the eighteen (never Stellar, which
-// is not legalAsStatic) that is none of its types; the rest one of its own types at random
-export function rollTeraType(types, random = Math.random) {
-    const own = (types ?? []).filter((t) => TERA_TYPES.includes(t));
-    if (!own.length || random() < 1 / TERA_TYPE_RATE) {
-        const others = TERA_TYPES.filter((t) => t !== "stellar" && !own.includes(t));
-        return others[Math.floor(random() * others.length)];
-    }
-    return own[Math.floor(random() * own.length)];
-}
-// Pokemon.teraType: rolled once, when the Pokemon is first seen, and kept from then on, through evolution too
-export function teraTypeOf(entity, types) {
-    const fixed = D.fixedTera?.(entity);   // Ogerpon's its mask's, Terapagos's Stellar (fusion.js)
-    if (fixed) { if (D.prop(entity, TERA_TYPE) !== fixed) D.setProp(entity, TERA_TYPE, fixed); return fixed; }
-    const kept = D.prop(entity, TERA_TYPE);
-    if (TERA_TYPES.includes(kept)) return kept;
-    const rolled = rollTeraType(types ?? D.formTypes(entity));
-    D.setProp(entity, TERA_TYPE, rolled);
-    return rolled;
-}
+// Pokemon.teraType, Cobblemon's own: the core rolls it and keeps it (main.js teraTypeOf)
+const teraTypeOf = (entity, types) => D.teraTypeOf(entity, types);
 // the Summary's and the PC's three-byte "tera" field: the type's place in TERA_TYPES, its icon tera_x<NN>
 export function teraCode(type) { const n = TERA_TYPES.indexOf(type); return n < 0 ? "x--" : `x${String(n).padStart(2, "0")}`; }
 
@@ -191,7 +172,7 @@ export function useTeraShard(player, target, id, itemStack) {
     const type = TERA_SHARDS[id];
     if (!type || D.fixedTera?.(target) || teraTypeOf(target) === type) return { text: null };   // not Ogerpon or Terapagos
     if ((itemStack?.amount ?? 0) < SHARDS_REQUIRED) return { text: `§c${TERA_TEXT.tera_requirements.replace("%d", SHARDS_REQUIRED)}`, keep: true };
-    D.setProp(target, TERA_TYPE, type);
+    D.setProp(target, D.TERA_TYPE, type);
     try {
         const inv = player.getComponent("minecraft:inventory")?.container, hand = inv?.getItem(player.selectedSlotIndex);
         if (hand?.typeId === id && player.getGameMode?.() !== "Creative") {

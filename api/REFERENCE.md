@@ -45,9 +45,9 @@ about it; `entity` in `pokemon.get`'s answer is then none. A hatched Pokemon's i
 | `species.get` | `species` (`cobblemon:pikachu` or a dex number), `form` (a look's aspect, `alolan`) | name, types, base stats, abilities, hidden ability, `eggGroups`, `labels` (`gen1`, `legendary`, `paradox`...), `formName` (Cobblemon's name for the form, `Alola`; `Normal` for the species itself), catch rate, experience group, forms; a form's own egg groups and labels where it has them | Tim Core, Spawn Notification, Counter, Trainer Battle, SimpleTMs, TMCraft, Size Variations |
 | `move.get` | `move`, or `moves` (a list) | `id`, `name`, `type`, `category` (`Physical`, `Special`, `Status`), `power`, `accuracy` (`true` for one that never misses), `pp`, `priority`, `flags`; for `moves`, `moves`: the ones it knows by id | SimpleTMs, TMCraft, Trainer Battle |
 | `item.name` | `item` | its display name | CobbleDollars, Research Tasks |
-| `pokemon.get` | a Pokemon | species, form, formName, level, experience, IVs, EVs, nature, ability, gender, shiny, held item, moves, benched moves, friendship, nickname, original trainer, marks, status, fainted, its entity if out | Tim Core, Unchained, SimpleTMs, TMCraft, Trainer Battle, Pokerus |
+| `pokemon.get` | a Pokemon | species, form, formName, level, experience, IVs, EVs, nature, ability, gender, shiny, held item, moves, benched moves, friendship, nickname, original trainer, marks, status, fainted, its entity if out, `teraType`, `dmaxLevel` (0 to 10), `gmaxFactor` | Tim Core, Unchained, SimpleTMs, TMCraft, Trainer Battle, Pokerus |
 | `pokemon.matches` | a Pokemon, `properties` (words as `/givepokemon` takes them: `pikachu shiny level=5`) | whether it has them all | Tim Core |
-| `pokemon.edit` | a Pokemon, `set` (any of: level, IVs, EVs, nature, ability, shiny, form, held item, moves, benched moves, friendship, nickname, marks, size) | the Pokemon after | Unchained, SimpleTMs, TMCraft, Size Variations, Alpha Project, Pokerus |
+| `pokemon.edit` | a Pokemon, `set` (any of: level, IVs, EVs, nature, ability, shiny, form, held item, moves, benched moves, friendship, nickname, marks, size, `teraType`, `dmaxLevel`, `gmaxFactor`) | the Pokemon after | Unchained, SimpleTMs, TMCraft, Size Variations, Alpha Project, Pokerus, Mega Showdown |
 | `pokemon.data.get` | a Pokemon, `key` | the add-on's value | Pokerus, Cobbreeding, Size Variations |
 | `pokemon.data.set` | a Pokemon, `key`, `value` (JSON, or none to clear) | | Pokerus, Cobbreeding, Size Variations |
 | `pokemon.experience` | a Pokemon, `amount`, `evs` (a yield to add) | the levels gained | Capture XP, Fight or Flight |
@@ -233,7 +233,8 @@ are empty until Mega Showdown's resource pack fills them.
 ## Built so far
 
 The core answers `core.info`, `item.name`, `species.get`, `move.get`, `pokemon.get`, `pokemon.matches`, `pokemon.edit`
-(the moves and benched moves so far; any other field is refused as `bad_args`), `party.get` and every `rule.` request, applies `rule.item_lore` and `rule.spawn_exclusion` (Repel, the first add-on out of the core's packs,
+(the moves, benched moves, Tera Type, Dynamax Level and Gigantamax Factor so far; any other field is refused as
+`bad_args`), `party.get` and every `rule.` request, applies `rule.item_lore` and `rule.spawn_exclusion` (Repel, the first add-on out of the core's packs,
 uses both), enforces the reservation tag, and sends `pokemon.captured`, `pokemon.spawned` (natural spawns, with the
 bucket and spawn the core draws for them, fossils revived, Pokemon fished up and drawn by a snack), `pokemon.fainted`, `pokemon.despawned`, `pokemon.hatched` (in Cobblemon EX), `pokemon.reservation_refused`, `battle.started`
 and `battle.ended`, and answers for a Pokemon just gone from the world a while. Tim Core, the second add-on out, answers
