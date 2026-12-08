@@ -35,6 +35,15 @@ class MergeJson(unittest.TestCase):
         self.assertEqual(len(merged), 1)
         self.assertEqual([g["group"]["name"] for g in merged[0]["groups"]], ["balls", "repels"])
 
+    def test_a_files_header_keeps_the_first_packs(self):
+        a = {"resource_pack_name": "cobblemon", "padding": 8, "texture_data": {"a": {"textures": "a"}}}
+        b = {"resource_pack_name": "cobblemonrepel", "padding": 8, "texture_data": {"b": {"textures": "b"}}}
+        merged = compose_ex.merge_json(a, b, header=True)
+        self.assertEqual(merged["resource_pack_name"], "cobblemon")
+        self.assertEqual(set(merged["texture_data"]), {"a", "b"})
+        with self.assertRaises(compose_ex.Conflict):   # deeper down a clash is still one
+            compose_ex.merge_json({"texture_data": {"a": {"textures": "a"}}}, {"texture_data": {"a": {"textures": "x"}}}, header=True)
+
     def test_plain_lists_union(self):
         self.assertEqual(compose_ex.merge_json(["en_US"], ["en_US", "de_DE"]), ["en_US", "de_DE"])
 

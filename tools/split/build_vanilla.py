@@ -1,11 +1,14 @@
 """Builds Cobblemon itself ("vanilla") out of the single pack the repository holds, without the add-ons.
 
     python tools/split/build_vanilla.py scripts [--out build/vanilla]
+    python tools/split/build_vanilla.py scripts --out .            the committed Vanilla pack's, after an edit in src/scripts
+    python tools/split/build_vanilla.py scripts --out . --check    whether the committed ones are the stripped src/scripts
     python tools/split/build_vanilla.py packs --from <worktree> [--out build/vanilla]
 
-scripts: the behavior pack's scripts without the add-ons' modules (parts.json), and with the code the add-ons have in
-Cobblemon's own scripts stripped (the "// #part" markers, tools/split/parts.py). Fails when a script left imports a
-module that is not there.
+scripts: the hand-written scripts (src/scripts since the committed packs became Vanilla, the pack's own before) without
+the add-ons' modules (parts.json), and with the code the add-ons have in Cobblemon's own scripts stripped (the "// #part"
+markers, tools/split/parts.py). Fails when a script left imports a module that is not there. Into the repository itself
+(--out .) it writes over the committed pack's copies and leaves the modules port.py generates there alone.
 
 packs: both packs, from a worktree where port.py has generated Cobblemon alone (PORT_PARTS=vanilla) under
 tools/split/trace_port.py --out trace_vanilla, after a full traced run whose static.json (the pack files no step of the
@@ -29,7 +32,10 @@ import audit  # noqa: E402
 import parts  # noqa: E402
 import refs  # noqa: E402
 
-SOURCE_SCRIPTS = os.path.join(ROOT, "development_behavior_packs", "cobblemon", "scripts")
+# the hand-written scripts with every add-on's code still marked in them: src/scripts once the committed packs are Vanilla
+SOURCE_SCRIPTS = os.path.join(ROOT, "src", "scripts")
+if not os.path.isdir(SOURCE_SCRIPTS):
+    SOURCE_SCRIPTS = os.path.join(ROOT, "development_behavior_packs", "cobblemon", "scripts")
 IMPORT = re.compile(r"""^\s*import\s[^;]*?from\s+["'](\./[^"']+)["']""", re.M)
 
 
@@ -41,11 +47,14 @@ def addon_modules():
     return owned
 
 
-def build_scripts(out):
+def build_scripts(out, check=False):
     target = os.path.join(out, "development_behavior_packs", "cobblemon", "scripts")
-    if os.path.isdir(target):
+    in_place = os.path.abspath(out) == ROOT   # the committed pack, whose generated modules stay
+    if check:
+        return check_scripts(target)
+    if os.path.isdir(target) and not in_place:
         shutil.rmtree(target)
-    os.makedirs(target)
+    os.makedirs(target, exist_ok=True)
     owned, known, problems = addon_modules(), parts.part_ids(), []
     copied = 0
     for name in sorted(os.listdir(SOURCE_SCRIPTS)):
@@ -77,6 +86,25 @@ def build_scripts(out):
     print(f"Vanilla scripts: {copied} written to {os.path.relpath(target, ROOT)}, {len(owned)} add-on modules left out, "
           f"{len(problems)} problem(s).")
     return not problems
+
+
+def check_scripts(target):
+    """Whether each of Cobblemon's own hand-written scripts in target is its stripped src/scripts copy."""
+    owned, known, differ = addon_modules(), parts.part_ids(), []
+    for name in sorted(os.listdir(SOURCE_SCRIPTS)):
+        if name in owned or not name.endswith(".js"):
+            continue
+        with open(os.path.join(SOURCE_SCRIPTS, name), encoding="utf-8") as file:
+            want = parts.strip(file.read())
+        path = os.path.join(target, name)
+        have = open(path, encoding="utf-8").read() if os.path.exists(path) else None   # text mode: line endings folded
+        if have != want:
+            differ.append(name)
+    for name in differ:
+        print(f"  {name}: not the stripped src/scripts/{name}")
+    print(f"Vanilla scripts: {len(differ)} of Cobblemon's own differ from src/scripts"
+          + ("; python tools/split/build_vanilla.py scripts --out . writes them" if differ else "."))
+    return not differ
 
 
 PACKS = {"behavior": "development_behavior_packs/cobblemon", "resource": "development_resource_packs/cobblemon"}
@@ -166,13 +194,14 @@ def main():
     parser.add_argument("what", choices=["scripts", "packs"])
     parser.add_argument("--out", default=os.path.join(ROOT, "build", "vanilla"))
     parser.add_argument("--from", dest="source", help="packs: the worktree Cobblemon was generated in")
+    parser.add_argument("--check", action="store_true", help="scripts: only say whether the scripts in --out are the stripped src/scripts")
     args = parser.parse_args()
     if args.what == "packs":
         if not args.source:
             parser.error("packs needs --from <worktree>")
         ok = build_packs(os.path.abspath(args.source), os.path.abspath(args.out))
     else:
-        ok = build_scripts(os.path.abspath(args.out))
+        ok = build_scripts(os.path.abspath(args.out), check=args.check)
     return 0 if ok else 1
 
 

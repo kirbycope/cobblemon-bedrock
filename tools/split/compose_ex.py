@@ -2,9 +2,13 @@
 
     python tools/split/compose_ex.py [--legacy <dir>] [--out build/ex]
 
+The legacy run lives in its own worktree, C:\GitHub\cobblemon-legacy by default (beside this repository), made with
+    git worktree add ../cobblemon-legacy HEAD   then, in it,   PORT_PARTS=all python port.py
+and run again there whenever port.py or a generated add-on changes; this prints how far behind it is.
+
 The sources, merged in this order:
 - the legacy run: a tree holding development_*_packs/cobblemon made by port.py with Cobblemon and every add-on not yet
-  extracted (until the first extraction that is the repository itself, the default; after it, the worktree);
+  extracted (the committed packs are Cobblemon Vanilla, so this is a worktree);
 - src/static/ and src/scripts/, when they exist: what EX needs that the committed Vanilla packs lack and no step of
   port.py makes, and the scripts unstripped;
 - every add-on parts.json marks "extracted", from development_*_packs/<id>, its scripts under scripts/addons/<id>/.
@@ -19,6 +23,7 @@ import argparse
 import json
 import os
 import shutil
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -51,13 +56,19 @@ def _list_key(item):
     return ("value", json.dumps(item, sort_keys=True))
 
 
-def merge_json(a, b, where=""):
+def merge_json(a, b, where="", header=False):
     """b laid over a: objects merge by key, lists by what names each item (LIST_KEYS, else the whole value), and
-    anything else must be equal."""
+    anything else must be equal. With header, a's own top-level values that are not objects or lists (a file's
+    resource_pack_name, texture_name, padding, format_version: what describes the file, not its entries) stand."""
     if isinstance(a, dict) and isinstance(b, dict):
         out = dict(a)
         for key, value in b.items():
-            out[key] = merge_json(a[key], value, f"{where}/{key}") if key in a else value
+            if key not in a:
+                out[key] = value
+            elif header and not isinstance(a[key], (dict, list)):
+                continue
+            else:
+                out[key] = merge_json(a[key], value, f"{where}/{key}")
         return out
     if isinstance(a, list) and isinstance(b, list):
         out, index = list(a), {_list_key(item): i for i, item in enumerate(a)}
@@ -112,7 +123,7 @@ def lay(target, source_file, pack_relative, origin, owners):
             a, b = refs.load(target), refs.load(source_file)
             if a is None or b is None:
                 raise Conflict(f"{pack_relative}: not JSON in {owners.get(target)} or {origin}")
-            merged = json.dumps(merge_json(a, b, pack_relative), indent=4) + "\n"
+            merged = json.dumps(merge_json(a, b, pack_relative, header=True), indent=4) + "\n"
         with open(target, "w", encoding="utf-8", newline="\n") as file:
             file.write(merged)
         return
@@ -220,11 +231,26 @@ def compose(legacy, out, root=ROOT):
     return True
 
 
+def staleness(legacy):
+    """One line on how the legacy run's commit stands against this repository's: port.py changed since it means EX is
+    composed from a run that no longer matches what port.py would make."""
+    git = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True).stdout.strip()
+    theirs, ours = git("-C", legacy, "rev-parse", "--short", "HEAD"), git("-C", ROOT, "rev-parse", "--short", "HEAD")
+    if not theirs or theirs == ours:
+        return
+    behind = git("-C", ROOT, "rev-list", "--count", f"{theirs}..HEAD")
+    changed = git("-C", ROOT, "diff", "--name-only", theirs, "HEAD", "--", "port.py", "tools/split/parts.json")
+    note = "port.py or parts.json changed since: run PORT_PARTS=all python port.py there" if changed else "port.py unchanged since"
+    print(f"Legacy run: {legacy} at {theirs}, {behind} commit(s) behind {ours}; {note}.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--legacy", default=ROOT, help="the tree holding the legacy run's packs (default: this repository)")
+    parser.add_argument("--legacy", default=os.path.join(os.path.dirname(ROOT), "cobblemon-legacy"),
+                        help="the tree holding the legacy run's packs (default: the cobblemon-legacy worktree beside this one)")
     parser.add_argument("--out", default=os.path.join(ROOT, "build", "ex"))
     args = parser.parse_args()
+    staleness(os.path.abspath(args.legacy))
     return 0 if compose(os.path.abspath(args.legacy), os.path.abspath(args.out)) else 1
 
 
