@@ -141,7 +141,7 @@ def write_addon_manifests(pid, version):
 class into_addon:
     """Writes what the steps called inside it write into an extracted add-on's packs (development_*_packs/<pid>) instead of
     Cobblemon's: every path this module keeps under Cobblemon's behavior or resource pack is pointed at the add-on's for
-    the while, and the terrain textures the steps add are the add-on's own terrain_texture.json."""
+    the while, and the terrain textures the steps add are the add-on's own terrain_texture.json (and flipbook_textures.json)."""
     def __init__(self, pid):
         self.pid = pid
     def __enter__(self):
@@ -155,8 +155,9 @@ class into_addon:
                     self.saved[name] = value
                     g[name] = new + value[len(old):]
                     break
-        self.saved["terrain_textures"] = g["terrain_textures"]
-        g["terrain_textures"] = {}
+        for name in ("terrain_textures", "ANIMATED_TEXTURES"):
+            self.saved[name] = g[name]
+            g[name] = {}
         return bp, rp
     def __exit__(self, *exc):
         g, (bp, rp) = globals(), addon_packs(self.pid)
@@ -165,6 +166,9 @@ class into_addon:
             with open(f"{rp}/textures/terrain_texture.json", "w", encoding="utf-8", newline="\n") as file:
                 file.write(json.dumps({"resource_pack_name": self.pid, "texture_name": "atlas.terrain", "padding": 8, "num_mip_levels": 4,
                                        "texture_data": g["terrain_textures"]}, indent=2) + "\n")
+        if g["ANIMATED_TEXTURES"]:   # an animated texture's flipbook (CobbleFurnies' TV channel)
+            with open(f"{rp}/textures/flipbook_textures.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps(list(g["ANIMATED_TEXTURES"].values()), indent=2) + "\n")
         g.update(self.saved)
         return False
 
@@ -5944,10 +5948,6 @@ def create_block_sounds():
     uses = {(block if block in present else re.sub(r"^campfire_pot_", "campfire_", block) if block.startswith("campfire_pot_") else f"{block}_block"): kind
             for block, kind in uses.items()}
     uses = {block: kind for block, kind in uses.items() if block in present}
-    # the furniture's blocks are cobblefurnies:<name>
-    furniture = {f[:-5] for f in os.listdir(blocksBedrock) if f.endswith(".json") and '"cobblefurnies:' in open(f"{blocksBedrock}/{f}", encoding="utf-8").read()}
-    for block, kind in (furniture_block_sounds() if part_on("cobblefurnies") else {}).items():
-        if block in furniture: uses[block] = kind
     # the berries are made in a loop under their berry's name (registerBerries, BERRY_BUSH_SOUNDS); here they are bushes
     for block in present:
         if (block.endswith("_berry_bush") or block == "galarica_nut_bush") and "BERRY_BUSH_SOUNDS" in types: uses[block] = "BERRY_BUSH_SOUNDS"
@@ -5964,7 +5964,7 @@ def create_block_sounds():
     with open(sounds_path, "w", encoding="utf-8") as file: file.write(json.dumps(sounds, indent=4))
     blocks = {"format_version": [1, 1, 0]}
     for block, kind in sorted(uses.items()):
-        blocks[f"{'cobblefurnies' if block in furniture else 'cobblemon'}:{block}"] = {"sound": f"cobblemon_{kind[:-len('_SOUNDS')].lower()}" if kind in types else kind}
+        blocks[f"cobblemon:{block}"] = {"sound": f"cobblemon_{kind[:-len('_SOUNDS')].lower()}" if kind in types else kind}
     with open(f"{resourcePack}/blocks.json", "w", encoding="utf-8") as file: file.write(json.dumps(blocks, indent=4))
     print(f"Block sounds: {len(uses)} blocks, {len(block_sounds)} Cobblemon sound types, {len(present) - len(uses)} blocks with the stone default.")
 
@@ -23667,7 +23667,7 @@ def model_furniture(name, variants):
     traits = {}
     if horizontal: traits["minecraft:placement_direction"] = {"enabled_states": ["minecraft:cardinal_direction"]}
     if two_part: traits["minecraft:multi_block"] = {"enabled_states": ["minecraft:multi_block_part"], "parts": 2, "direction": "up"}
-    extra = {"cobblemon:openable": {}} if "open" in props else {}
+    extra = {"cobblefurnies:curtain": {}} if "open" in props else {}   # a curtain draws both its halves (scripts/furniture.js)
     write_furniture(name, states, traits, {**{k: v for k, v in base.items() if k != "minecraft:transformation"}, **furniture_base(name), **extra},
                     [pm for pm in permutations if pm["condition"] != "1"] or permutations)
     FURNITURE_STATES[name] = mapping
@@ -23756,8 +23756,10 @@ def furniture_icon(name):
 
 
 def furniture_behaviour_blocks(classes, blocks, seats):
-    """A seat gets cobblemon:seat, a cobblemon:signal state and the comparator's 15 (redstone_producer) while it is sat on;
-    a lamp cobblemon:lamp, a cobblemon:powered state and a tick every ten to watch its redstone; the TV cobblemon:tv."""
+    """A seat gets cobblefurnies:seat, a cobblemon:signal state and the comparator's 15 (redstone_producer) while it is sat
+    on; a lamp cobblefurnies:lamp, a cobblemon:powered state and a tick every ten to watch its redstone; the TV
+    cobblefurnies:tv. The states keep the names they had inside Cobblemon's packs, so the furniture in an old world keeps
+    its state."""
     for name in sorted(blocks):
         kind = classes.get(name)
         path = f"{blocksBedrock}/{name}.json"
@@ -23767,16 +23769,16 @@ def furniture_behaviour_blocks(classes, blocks, seats):
         permutations = body.setdefault("permutations", [])
         if f"cobblefurnies:{name}" in seats:
             states["cobblemon:signal"] = [0, 15]
-            body["components"]["cobblemon:seat"] = {}
+            body["components"]["cobblefurnies:seat"] = {}
             # a block of format 1.26.20 or later may raise redstone_producer in a permutation only over a base one
             body["components"]["minecraft:redstone_producer"] = {"power": 0}
             permutations[:] = [p for p in permutations if "cobblemon:signal" not in p["condition"]]
             permutations.append({"condition": "q.block_state('cobblemon:signal') == 15", "components": {"minecraft:redstone_producer": {"power": 15}}})
         elif kind == "LampBlock":
             states["cobblemon:powered"] = [False, True]
-            body["components"]["cobblemon:lamp"] = {}
+            body["components"]["cobblefurnies:lamp"] = {}
             body["components"]["minecraft:tick"] = {"interval_range": [10, 10], "looping": True}
-        elif kind == "TVBlock": body["components"]["cobblemon:tv"] = {}
+        elif kind == "TVBlock": body["components"]["cobblefurnies:tv"] = {}
         else: continue
         if not body["description"]["states"]: del body["description"]["states"]
         if not permutations: del body["permutations"]
@@ -23793,7 +23795,7 @@ def write_seat_entity():
             "bones": [{"name": "seat", "pivot": [0, 0, 0]}]}]}, indent=2))
     with open(f"{entityBedrock}/seat.entity.json", "w", encoding="utf-8") as file:
         file.write(json.dumps({"format_version": "1.10.0", "minecraft:client_entity": {"description": {
-            "identifier": "cobblemon:seat", "materials": {"default": "entity_alphatest"}, "textures": {"default": "textures/entity/blank"},
+            "identifier": "cobblemon:seat", "materials": {"default": "entity_alphatest"}, "textures": {"default": "textures/entity/cobblefurnies_seat"},
             "geometry": {"default": "geometry.cobblemon_seat"}, "render_controllers": ["controller.render.default"]}}}, indent=2))
     with open(f"{entitiesBedrock}/seat.behavior.json", "w", encoding="utf-8") as file:
         file.write(json.dumps({"format_version": "1.21.50", "minecraft:entity": {
@@ -23807,14 +23809,18 @@ def write_seat_entity():
                 "minecraft:health": {"value": 1, "max": 1},
                 "minecraft:rideable": {"seat_count": 1, "family_types": ["player", "mob"], "crouching_skip_interact": True, "pull_in_entities": False,
                                        "seats": [{"position": [0, 0.35, 0], "min_rider_count": 0, "max_rider_count": 1}]}}}}, indent=2))
-    with open(f"{textsBedrock}/en_US.lang", "a", encoding="utf-8") as file: file.write("entity.cobblemon:seat.name=Seat" + chr(10))
+    os.makedirs(texturesEntityBedrock, exist_ok=True)
+    Image.new("RGBA", (16, 16)).save(f"{texturesEntityBedrock}/cobblefurnies_seat.png")   # nothing to draw
+    with open(f"{textsBedrock}/en_US.lang", "a", encoding="utf-8") as file:
+        file.write("entity.cobblemon:seat.name=Seat" + chr(10))
+        file.write("action.hint.exit.cobblemon:seat=Sneak to stand up" + chr(10))   # the hint Bedrock shows a rider, else its raw key
 
 
-def furniture_recipe_table(blocks, names):
+def furniture_recipe_table(blocks, names, items):
     """FurniCraftingRecipe (recipe/furni_crafting/*.json): [result, count, name, icon, [[material, count], ...]] for each
     recipe whose result and materials the pack has, in recipe id order as FurniCrafterMenu lists them; a material is one
-    item (CountedIngredient), a pack item, a pack block or a vanilla one."""
-    items = defined_items() | {f"cobblemon:{os.path.basename(p)[:-5]}" for p in glob.glob(f"{blocksBedrock}/*.json")} | {f"cobblefurnies:{b}" for b in blocks}
+    item (CountedIngredient), a Cobblemon item or block (items), a furniture block or a vanilla one."""
+    items = items | {f"cobblefurnies:{b}" for b in blocks}
     out, dropped, seen = [], 0, set()
     for path in sorted(glob.glob(f"{furniRepo}/common/src/main/resources/data/cobblefurnies/recipe/furni_crafting/*.json")):
         with open(path, encoding="utf-8") as file: recipe = json.load(file)
@@ -23829,10 +23835,10 @@ def furniture_recipe_table(blocks, names):
     return out, dropped
 
 
-def furniture_table_recipes(blocks):
+def furniture_table_recipes(blocks, items):
     """CobbleFurnies' crafting table recipes (recipe/*.json: the Poke Wool carpets, the fridges and toilets, and the Furni
     Crafter from shears and an iron axe over two planks) as Bedrock recipes, for the pieces the pack has."""
-    items = defined_items() | {f"cobblemon:{os.path.basename(p)[:-5]}" for p in glob.glob(f"{blocksBedrock}/*.json")} | {f"cobblefurnies:{b}" for b in blocks}
+    items = items | {f"cobblefurnies:{b}" for b in blocks}
     def ingredient(entry):
         if "tag" in entry: return {"tag": entry["tag"]} if entry["tag"] in BEDROCK_TAGS else None
         item = entry.get("item")
@@ -23868,18 +23874,47 @@ def write_furniture_data(seats, recipes):
         file.write("export const FURNI_RECIPES = " + json.dumps(recipes) + ";" + chr(10))
 
 
-def create_furniture_behaviours():
-    """The seats, lamps, TV and Furni Crafter of the furniture blocks, after create_furniture wrote them."""
+def create_furniture_behaviours(items):
+    """The seats, lamps, TV and Furni Crafter of the furniture blocks, after create_furniture wrote them; items are
+    Cobblemon's items and blocks, which recipes may take."""
     print("Creating furniture behaviours...")
     classes, blocks = furniture_classes(), furniture_blocks()
     seats = furniture_seats(classes, blocks)
     furniture_behaviour_blocks(classes, blocks, seats)
     write_seat_entity()
     with open(f"{cobblefurnies}/lang/en_us.json", encoding="utf-8") as file: names = json.load(file)
-    recipes, dropped = furniture_recipe_table(blocks, names)
+    recipes, dropped = furniture_recipe_table(blocks, names, items)
     write_furniture_data(seats, recipes)
-    table = furniture_table_recipes(blocks)
+    table = furniture_table_recipes(blocks, items)
     print(f"Create furniture behaviours complete: {len(seats)} seats, {len(recipes)} Furni Crafter recipes ({dropped} for pieces the pack lacks left out), {table} crafting table recipes.")
+
+
+def create_cobblefurnies():
+    """CobbleFurnies, in its own packs (development_*_packs/cobblefurnies; tools/split/parts.json marks it extracted): the
+    furniture blocks Radical Gyms' buildings use and the Furni Crafter (create_furniture), their textures, models, loot,
+    sounds and names, the seat entity, the recipes and the crafter's table (create_furniture_behaviours), and the
+    credits. Its scripts (scripts/main.js, furniture.js) are written by hand and kept; furniture_data.js is generated."""
+    print("Creating CobbleFurnies...")
+    # Cobblemon's items and blocks, which a recipe may take, read while the pack paths are still Cobblemon's
+    items = defined_items() | {f"cobblemon:{os.path.basename(p)[:-5]}" for p in glob.glob(f"{blocksBedrock}/*.json")}
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    bp, rp = addon_packs("cobblefurnies")
+    for generated in (f"{bp}/blocks", f"{bp}/entities", f"{bp}/loot_tables", f"{bp}/recipes", f"{rp}/models", f"{rp}/textures", f"{rp}/texts", f"{rp}/entity"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    with into_addon("cobblefurnies"):
+        for folder in (blocksBedrock, lootBlocksBedrock, blockModelsBedrock, entitiesBedrock, entityBedrock, modelsBedrock, textsBedrock, scriptsBedrock, f"{behaviorPack}/recipes"):
+            os.makedirs(folder, exist_ok=True)
+        with open(f"{textsBedrock}/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(["en_US"]) + "\n")
+        open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8").close()
+        made = create_furniture()
+        create_furniture_behaviours(items)
+        # blocks.json: each piece's SoundType (CFBlocks' Properties), Bedrock's own sounds
+        sounds = {"format_version": [1, 1, 0]}
+        for block, kind in sorted(furniture_block_sounds().items()):
+            if block in made: sounds[f"cobblefurnies:{block}"] = {"sound": kind}
+        with open(f"{resourcePack}/blocks.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(sounds, indent=4) + "\n")
+    write_addon_manifests("cobblefurnies", version)
+    print(f"CobbleFurnies: {len(made)} blocks in {os.path.relpath(bp, pwd)}.")
 
 
 def create_building_blocks():
@@ -24154,8 +24189,6 @@ def main():
     create_habitat_pools()
     create_berry_care()
     write_item_names(general_items)
-    if part_on("cobblefurnies"):
-        create_furniture()   # before create_model_blocks, which writes the terrain textures
     create_lectern()   # the same
     create_model_blocks()
     create_leaf_decay()   # after every block is written, the saccharine leaves among the model blocks
@@ -24202,8 +24235,8 @@ def main():
     if part_on("mega_showdown"):
         create_pedestal()   # before create_recipes, which checks its recipe's result is a block the pack has
     create_recipes()
-    if part_on("cobblefurnies"):
-        create_furniture_behaviours()   # after the furniture blocks and the recipes folder
+    if "cobblefurnies" in EXTRACTED:
+        create_cobblefurnies()   # after the recipes and the items its recipes take, before the gyms that place its blocks
     add_chest_loot_states()   # after the blocks, before the structures that set the states
     if part_on("mega_showdown"):
         create_mega_blocks()   # before the structures, whose pieces place them

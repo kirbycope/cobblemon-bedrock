@@ -222,5 +222,5 @@ when it gives no usable answer; the turn hooks are not built yet. The core caps 
 third add-on out, is the first actor: it starts its trainers' battles with `battle.start`, chooses their side with
 RCT's own battle AI over the views, keeps the level cap score, and speaks on the `cbm:dialogue` screen. Counter, the
 fourth, records from `pokemon.captured`, `pokemon.fainted` and `pokemon.spawned` by each Pokemon's `formName`; inside
-Cobblemon EX the core records into it in place instead, so Unchained's boosters read each record just after it is made. Badges, the fifth, is items only and uses none of the API.
+Cobblemon EX the core records into it in place instead, so Unchained's boosters read each record just after it is made. Badges, the fifth, is items only and CobbleFurnies, the sixth, blocks and their scripts; neither uses the API.
 The rest of this reference is built as the add-ons that need it move onto the API, in the order of the split plan.

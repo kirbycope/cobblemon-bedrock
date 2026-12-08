@@ -116,7 +116,7 @@ Radical Cobblemon Trainers with a full team to beat:
   twice as long after each one in a row. The display cases in each gym hold an item from Radical Gyms (a Metal Coat in
   Pewter, a stone in most, medicine in the League), and no monsters spawn inside the buildings.
 
-The buildings are furnished with CobbleFurnies furniture: sofas, stools, chairs, tables, lamps (lit ones give light),
+The buildings are furnished with CobbleFurnies furniture (its own add-on, see CobbleFurnies below): sofas, stools, chairs, tables, lamps (lit ones give light),
 cabinetry, curtains you can open (both halves together), plants, the ancient statues, a TV and Poke Wool. These blocks
 also turn up in the creative inventory under Construction. A click sits you on a sofa, stool or chair (a comparator
 reads 15 while it is taken), switches a lamp (redstone lights it too) or turns the TV's channel. A Furni Crafter
@@ -1292,6 +1292,20 @@ Reserved, credited in the behavior pack's `BADGES_CREDITS.txt`.
 
 `node tools/battle_test/run.mjs badges` checks the eight items, their icons and names, and the packs port.py writes.
 
+## CobbleFurnies
+LunazStudios' [CobbleFurnies](https://modrinth.com/mod/cobblefurnies) 1.2, the sixth add-on out of Cobblemon's packs:
+`development_behavior_packs/cobblefurnies` and `development_resource_packs/cobblefurnies`, credited with its MIT licence
+in `COBBLEFURNIES_CREDITS.txt` (its art is All Rights Reserved and used with credit). It holds the 62 pieces Radical
+Gyms' buildings use and the Furni Crafter (how they behave is under Gyms and the Elite Four), with their models,
+textures, sounds and names, the seat entity and the recipes. It needs nothing of Cobblemon's API: its script registers
+the blocks' seat, lamp, TV and curtain components and opens the Furni Crafter's screen, and a recipe may take a
+Cobblemon item. The block ids and states are the ones Cobblemon EX used when it carried them (`cobblefurnies:red_sofa`,
+`cobblemon:open`), so the furniture in an old world keeps its state. Radical Gyms needs it, since its buildings place
+these blocks.
+
+`node tools/battle_test/run.mjs furniture` checks the seats, lamps, TV, curtains and crafter, and the packs port.py
+writes.
+
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
 (it is over GitHub's 100 MB limit for a file in the repository, so it is git-ignored). Pushing a
@@ -1353,7 +1367,7 @@ python tools/check_block_permutations.py            # the total and the heaviest
 - https://gitlab.com/srcmc/rct/mod
     - Radical Cobblemon Trainers by HDainester, Mod Community License (MCOML): every trainer's team, bag, order and skin, the Trainer Card's icon, and the Trainer Association's texture, series and text, in `rct_trainers/`, and the battle AI, level cap, progression rules and Trainer Association the script re-implements. That data and the scripts stay under the MCOML in the add-on's own packs (`development_*_packs/rctmod`, `scripts/rct_trainers.js` among them, with the licence as `RCT_LICENSE.txt`); the changes are listed in `rct_trainers/README.md`.
 - https://modrinth.com/mod/cobblefurnies
-    - CobbleFurnies by LunazStudios, MIT: the furniture in the gyms, converted from its models and textures (All Rights Reserved), which `port.py` reads from a git-ignored clone at `java_cobblefurnies/`. It is credited, as its README asks, in the behavior pack's `COBBLEFURNIES_CREDITS.txt`.
+    - CobbleFurnies by LunazStudios, MIT: the furniture in the gyms, converted from its models and textures (All Rights Reserved), which `port.py` reads from a git-ignored clone at `java_cobblefurnies/`. It is its own add-on's packs (`cobblefurnies`), credited, as its README asks, in its behavior pack's `COBBLEFURNIES_CREDITS.txt`.
 - https://modrinth.com/mod/cobblemon-pokemon-badges
     - Cobblemon Pokemon Badges by Jamesssssssssssssss, designs by SireSolo: the eight badge icons and names (All Rights Reserved), read from the mod's jar in the git-ignored `java_badges/`. They are their own add-on's packs (`cobblemonpokemonbadges`), credited in its behavior pack's `BADGES_CREDITS.txt`. Which leader gives which badge follows RCT's badge datapack by hd42.
 - https://modrinth.com/mod/cobbledollars

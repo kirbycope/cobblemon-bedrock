@@ -1,0 +1,66 @@
+{
+    "format_version": 2,
+    "header": {
+        "name": "CobbleFurnies",
+        "description": "CobbleFurnies Behavior Pack 2.0.0",
+        "uuid": "7e45104f-47eb-4ad5-b091-9ed8c24ef7e7",
+        "version": [
+            2,
+            0,
+            0
+        ],
+        "min_engine_version": [
+            1,
+            21,
+            90
+        ]
+    },
+    "modules": [
+        {
+            "description": "CobbleFurnies",
+            "type": "data",
+            "uuid": "1d483d3c-8153-488e-8b7f-7d9df6a1de1a",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "description": "CobbleFurnies",
+            "type": "script",
+            "language": "javascript",
+            "uuid": "c8573255-347d-4be0-be65-1a9272ec55b4",
+            "entry": "scripts/main.js",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        }
+    ],
+    "dependencies": [
+        {
+            "uuid": "57ebf55a-2f10-4e70-87af-470e1ef2593a",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "module_name": "@minecraft/server",
+            "version": "2.6.0"
+        },
+        {
+            "module_name": "@minecraft/server-ui",
+            "version": "2.0.0"
+        }
+    ],
+    "metadata": {
+        "authors": [
+            "Kirbycope"
+        ],
+        "license": "MIT (art All Rights Reserved, ported with credit)"
+    }
+}

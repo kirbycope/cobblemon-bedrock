@@ -1,8 +1,9 @@
 // CobbleFurnies' furniture behaviour (by LunazStudios, credited in COBBLEFURNIES_CREDITS.txt), on the blocks port.py's
 // create_furniture draws: the seats a player sits on (SeatBlock, SeatEntity), the lamps a click or redstone switches
-// (LampBlock), the TV's channels (TVBlock) and the Furni Crafter, whose screen makes furniture from what the player
-// carries (FurniCrafterBlock, FurniCrafterMenu, FurniCrafterScreen). port.py's create_furniture_behaviours gives the
-// blocks their states and custom components, writes the seat entity and furniture_data.js.
+// (LampBlock), the TV's channels (TVBlock), the curtains (CurtainBlock) and the Furni Crafter, whose screen makes
+// furniture from what the player carries (FurniCrafterBlock, FurniCrafterMenu, FurniCrafterScreen). port.py's
+// create_furniture_behaviours gives the blocks their states and custom components, writes the seat entity and
+// furniture_data.js. The states keep the cobblemon: names they had inside Cobblemon's packs, so old worlds keep them.
 import { world, system, EntityComponentTypes, ItemStack } from "@minecraft/server";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { FURNI_SEATS, FURNI_RECIPES } from "./furniture_data.js";
@@ -201,10 +202,22 @@ world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
     system.run(() => openFurniCrafter(block, player));
 });
 
-export function registerFurnitureComponents(registry) {
-    registry.registerCustomComponent("cobblemon:seat", { onPlayerInteract({ block, player }) { useSeat(block, player); } });
-    registry.registerCustomComponent("cobblemon:lamp", { onPlayerInteract({ block }) { useLamp(block); }, onTick({ block }) { tickLamp(block); } });
-    registry.registerCustomComponent("cobblemon:tv", { onPlayerInteract({ block }) { useTv(block); } });
+// --- Curtains --------------------------------------------------------------------------------------------------------
+// CurtainBlock.useWithoutItem: a click opens or closes the curtain, both its halves, with wool's sound
+function useCurtain(block) {
+    const open = !getState(block, "cobblemon:open");
+    setStates(block, { "cobblemon:open": open });
+    const part = getState(block, "minecraft:multi_block_part");
+    const other = part === 0 ? block.above() : part === 1 ? block.below() : undefined;
+    if (other?.typeId === block.typeId) setStates(other, { "cobblemon:open": open });
+    try { block.dimension.playSound("use.cloth", block.location); } catch (e) { }
 }
 
-export { useSeat, tickSeat, seatYaw, canSit, useLamp, tickLamp, redstoneNear, useTv, countOf, canCraftFurni, craftFurni, furniShown, openFurniCrafter };
+export function registerFurnitureComponents(registry) {
+    registry.registerCustomComponent("cobblefurnies:seat", { onPlayerInteract({ block, player }) { useSeat(block, player); } });
+    registry.registerCustomComponent("cobblefurnies:lamp", { onPlayerInteract({ block }) { useLamp(block); }, onTick({ block }) { tickLamp(block); } });
+    registry.registerCustomComponent("cobblefurnies:tv", { onPlayerInteract({ block }) { useTv(block); } });
+    registry.registerCustomComponent("cobblefurnies:curtain", { onPlayerInteract({ block }) { useCurtain(block); } });
+}
+
+export { useSeat, tickSeat, seatYaw, canSit, useLamp, tickLamp, redstoneNear, useTv, useCurtain, countOf, canCraftFurni, craftFurni, furniShown, openFurniCrafter };

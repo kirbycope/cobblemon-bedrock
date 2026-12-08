@@ -103,7 +103,6 @@ import { DEX_EVO_TREES, DEX_EVO_OF } from "./dex_evolution.js";
 import { HELD_ITEMS, MEDICINE, CANDIES, EV_ITEMS, MINTS, EV_BERRIES, HOLD_BLACKLIST, TOOLTIPS, POKE_FOOD, HYPER_CANDIES, MOCHIS } from "./items.js";
 import { HELD_INDEX, HELD_ICONS } from "./held_display.js";
 import { DISPLAY_INDEX, DISPLAY_BLOCK } from "./display_case.js";
-import { registerFurnitureComponents } from "./furniture.js";   // #part cobblefurnies
 import { TRADE_LAYOUT, TRADE_EVOLUTIONS } from "./trade_layout.js";
 import { COSMETICS, COSMETIC_ICONS } from "./cosmetics.js";
 import { registerRequestIcons } from "./request_icons.js";
@@ -12377,17 +12376,6 @@ function registerModelBlockComponents(registry) {
         onPlayerInteract({ block }) {
             const open = !block.permutation.getState("cobblemon:open");
             block.setPermutation(block.permutation.withState("cobblemon:open", open));
-            // #part cobblefurnies
-            if (block.typeId.startsWith("cobblefurnies:")) {
-                // a curtain draws both its halves
-                let part;
-                try { part = block.permutation.getState("minecraft:multi_block_part"); } catch (e) { }
-                const other = part === 0 ? block.above() : part === 1 ? block.below() : undefined;
-                if (other?.typeId === block.typeId) other.setPermutation(other.permutation.withState("cobblemon:open", open));
-                try { block.dimension.playSound("use.cloth", block.location); } catch (e) { }
-                return;
-            }
-            // #end
             const kind = block.typeId === "cobblemon:tm_machine" ? "tm_machine" : "campfire_pot";
             try { block.dimension.playSound(`cobblemon.block.${kind}.${open ? "open" : "close"}`, block.location); } catch (e) { }
         }
@@ -15346,7 +15334,6 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRe
     registerApricornComponents(blockComponentRegistry);
     registerWoodComponents(blockComponentRegistry);
     registerModelBlockComponents(blockComponentRegistry);
-    registerFurnitureComponents(blockComponentRegistry);   // CobbleFurnies' seats, lamps and TV (scripts/furniture.js)   // #part cobblefurnies
     // the terrain seeds and plants, the redstone decorations, Wistensu, Pauvillea, the honeyed log and the herb's mutation (scripts/decor_blocks.js)
     registerDecorComponents(blockComponentRegistry, { consumeHand, damageHeld, giveOrDrop, pickApricorn, weatherIn,
         unslather: (block) => saveSlathered(slatheredLogs().filter((l) => !(l.x === block.x && l.y === block.y && l.z === block.z))) });

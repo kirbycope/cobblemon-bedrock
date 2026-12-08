@@ -61,7 +61,9 @@ check("a Z-Move has no Z power of its own", D.MOVES.infernooverdrive.zPower === 
     // Z-Will-O-Wisp: +1 Attack from the Z-Power, then the burn, and through Taunt
     const f = holding(mon("Charizard", { level: 50, moves: ["willowisp"] }), FIRIUM), foe = mon("Snorlax", { level: 50 }), b = battle(f, foe, { player: trainer([RING]) });
     f.taunt = 3;
-    M.useMove(b, f, foe, Z.zMoveFor(f, f.moves[0])); flush();
+    // a low roll: Will-O-Wisp's 85 accuracy would miss one run in seven
+    const random = Math.random; Math.random = () => 0.01;
+    try { M.useMove(b, f, foe, Z.zMoveFor(f, f.moves[0])); flush(); } finally { Math.random = random; }
     check("a Z status move goes through Taunt, its Z effect first: +1 Attack", f.stages.atk === 1 && b.log.some((l) => l.includes("Charizard boosted its Attack using its Z-Power!")), b.log.join(" / "));
     check("and the move itself still works", foe.status === "brn", foe.status);
 }
