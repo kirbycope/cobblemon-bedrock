@@ -2,6 +2,7 @@
 // into the engine's actions (a move, a switch, a medicine, or StrongBattleAI's when it gives none it may take), battle.next
 // for the one sent in, battle.start's checks and team specs, battle.ended's trainer and the type chart
 import { M, D, mon, battle, check, flush } from "../harness.mjs";
+import { world } from "../stub_server.mjs";
 
 const core = globalThis[Symbol.for("cobblemon-api")];
 const settle = () => new Promise((r) => setImmediate(r));
@@ -137,4 +138,19 @@ function teamBattle(foeName, bench, allyName, extra = {}) {
     const chart = await core.request("test_actor", "type.chart", {});
     check("type.chart: every type against every type", chart.chart.fire.grass === 2 && chart.chart.water.fire === 2 && chart.chart.normal.ghost === 0 && chart.types.length >= 18,
         JSON.stringify(chart.types));
+}
+
+{
+    // the cobblemon_api.level_cap score: an add-on sets it, the core caps experience at it; out of 1 to 99, no cap
+    const board = world.scoreboard, objective = board.getObjective("cobblemon_api.level_cap") ?? board.addObjective("cobblemon_api.level_cap", "Level cap");
+    const p = { id: "cap-player", name: "Cap", sendMessage() { }, playSound() { }, location: { x: 0, y: 0, z: 0 }, getComponent: () => ({ container: { size: 0, addItem() { } } }), onScreenDisplay: { setActionBar() { } } };
+    check("no score, no cap", M.levelCapOf(p) === 100, String(M.levelCapOf(p)));
+    objective.setScore(p, 20);
+    check("a score of 20 is a cap of 20", M.levelCapOf(p) === 20, String(M.levelCapOf(p)));
+    const a = mon("Raticate", { level: 19 }), b = battle(a, mon("Pidgey", { level: 5 }), { player: p });
+    M.gainExperience(b, a, null, 50000);
+    check("experience stops at the score's level", a.level === 20 && (M.prop(a.entity, "cobblemon:exp") ?? 0) === M.expFor("medium_fast", 20), `Lv ${a.level}`);
+    objective.setScore(p, 0);
+    check("a score of 0 is no cap", M.levelCapOf(p) === 100, String(M.levelCapOf(p)));
+    objective.removeParticipant(p);
 }

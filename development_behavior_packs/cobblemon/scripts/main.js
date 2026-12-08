@@ -5349,6 +5349,15 @@ function battleExperience(battle, f, foe, participation = 1, scale = 1) {
 
 
 
+// the cobblemon_api.level_cap score (the reference's scores): a player's level cap, kept by an add-on (RCT); 100, no
+// cap, when the objective or the score is missing or out of 1 to 99
+const LEVEL_CAP_OBJECTIVE = "cobblemon_api.level_cap";
+function levelCapOf(player) {
+    try {
+        const score = world.scoreboard.getObjective(LEVEL_CAP_OBJECTIVE)?.getScore(player);
+        return Number.isInteger(score) && score >= 1 && score < 100 ? score : 100;
+    } catch (e) { return 100; }
+}
 function gainExperience(battle, f, foe, amount) {
     let gain = amount ?? battleExperience(battle, f, foe);
 
@@ -5366,17 +5375,15 @@ function gainExperience(battle, f, foe, amount) {
     const startLevel = level, before = Math.max(prop(f.entity, EXP) ?? 0, expFor(group, level));
     let exp = before + gain;
     if (level >= 100) return;   // Pokemon.addExperience: nothing past the top level, and no message (canLevelUpFurther)
-
-
-
-
-
-
-
-
-
-
-
+    // a player with a level cap (the cobblemon_api.level_cap score, which RCT keeps: its ModServer, allowOverLeveling
+    // false) gains nothing past it; what is said and noted is the part the cap let through
+    const levelCap = levelCapOf(battle.player);
+    if (levelCap < 100 && exp > expFor(group, levelCap)) {
+        exp = Math.max(expFor(group, levelCap), before);
+        say(battle, `§e${f.info.name} can't gain experience past the level cap (Lv. ${levelCap}).`);
+        if (exp <= before) { setProp(f.entity, EXP, exp); return; }
+        gain = exp - before;
+    }
     say(battle, `§b${f.info.name} gained ${gain} Exp. Points!`);
     try { battle.player.playSound("cobblemon.gui.levelup_start"); } catch (e) { }   // PartyOverlayDataControl's bar filling up
     const note = gained.get(f.entity) ?? { exp: 0, move: false };
@@ -5565,6 +5572,14 @@ const GYM_ITEM = { name: "(item)", priority: 6 };   // the trainer used an item 
 // the trainer switches this turn instead of moving (to: its party index); the switch comes before any move
 const gymSwitchTo = (to) => ({ name: "(switch)", priority: 7, gymSwitch: true, to });
 const gymRest = new Map();   // trainer entity id -> { until: the tick it battles again, extra: TrainerMob.extraCooldown then }
+
+
+
+
+
+
+
+
 
 
 
@@ -6426,6 +6441,7 @@ function gymWon(battle) {
 
 
 
+
 // the battle is over, won or lost: the trainer's Pokemon still out goes, and the trainer rests
 function gymEnded(battle) {
     const g = battle.gym;
@@ -6875,9 +6891,13 @@ function villageAt(dim, at) {
 
 
 
-
-
-
+// a trainer's death ends its battle at once (RCT's TrainerMob.cancelBattle, #113), the player's Pokemon kept as they
+// are: any trainer entity, RCT's or one an add-on's battle.start named
+world.afterEvents.entityDie.subscribe(({ deadEntity }) => {
+    if (!deadEntity || deadEntity.typeId === "minecraft:player") return;
+    let id; try { id = deadEntity.id; } catch (e) { return; }
+    for (const b of [...battles.values()]) if (b.gym?.npc?.id === id) endBattle(b, "§7The trainer is gone. The battle is over.");
+});
 
 
 
@@ -8032,6 +8052,7 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
     if (event.id === "cobblemon:battle") {
         const player = nearestPlayer(source);
         if (player) startBattle(player, source, false);
+
 
 
 

@@ -5349,6 +5349,15 @@ function fofYield(entity, foe, count) {
     offerLevelEvolutions(player);
 }
 // #end
+// the cobblemon_api.level_cap score (the reference's scores): a player's level cap, kept by an add-on (RCT); 100, no
+// cap, when the objective or the score is missing or out of 1 to 99
+const LEVEL_CAP_OBJECTIVE = "cobblemon_api.level_cap";
+function levelCapOf(player) {
+    try {
+        const score = world.scoreboard.getObjective(LEVEL_CAP_OBJECTIVE)?.getScore(player);
+        return Number.isInteger(score) && score >= 1 && score < 100 ? score : 100;
+    } catch (e) { return 100; }
+}
 function gainExperience(battle, f, foe, amount) {
     let gain = amount ?? battleExperience(battle, f, foe);
     // #part cobblecuisine
@@ -5366,17 +5375,15 @@ function gainExperience(battle, f, foe, amount) {
     const startLevel = level, before = Math.max(prop(f.entity, EXP) ?? 0, expFor(group, level));
     let exp = before + gain;
     if (level >= 100) return;   // Pokemon.addExperience: nothing past the top level, and no message (canLevelUpFurther)
-    // #part rctmod
-    // a player on the gym challenge gains nothing past their level cap (RCT's ModServer, allowOverLeveling false); what is
-    // said and noted is the part the cap let through
-    const levelCap = rctLevelCap(battle.player);
+    // a player with a level cap (the cobblemon_api.level_cap score, which RCT keeps: its ModServer, allowOverLeveling
+    // false) gains nothing past it; what is said and noted is the part the cap let through
+    const levelCap = levelCapOf(battle.player);
     if (levelCap < 100 && exp > expFor(group, levelCap)) {
         exp = Math.max(expFor(group, levelCap), before);
         say(battle, `§e${f.info.name} can't gain experience past the level cap (Lv. ${levelCap}).`);
         if (exp <= before) { setProp(f.entity, EXP, exp); return; }
         gain = exp - before;
     }
-    // #end
     say(battle, `§b${f.info.name} gained ${gain} Exp. Points!`);
     try { battle.player.playSound("cobblemon.gui.levelup_start"); } catch (e) { }   // PartyOverlayDataControl's bar filling up
     const note = gained.get(f.entity) ?? { exp: 0, move: false };
@@ -5630,6 +5637,14 @@ function rctLevelCap(player) {
     if (!sid || sid === "freeroam") return 100;
     const next = rctNext(player);
     return next.length ? Math.max(RCT_INITIAL_CAP, Math.min(...next.map((id) => RCT_TRAINERS[id].level))) : 100;
+}
+// RCT's side of the level cap: the score the core reads, set whenever the series or its defeats change (and on joining)
+function rctSyncCap(player) {
+    try {
+        const board = world.scoreboard;
+        const objective = board.getObjective(LEVEL_CAP_OBJECTIVE) ?? board.addObjective(LEVEL_CAP_OBJECTIVE, "Level cap");
+        objective.setScore(player, rctLevelCap(player));
+    } catch (e) { }
 }
 const gymTrainerOf = rctTrainerOf;
 
@@ -6368,6 +6383,7 @@ function rctWon(battle) {
     const before = rctLevelCap(player), defeats = rctDefeats(player), sid = rctSeries(player), wasDone = rctSeriesDone(player);
     defeats[g.id] = (defeats[g.id] ?? 0) + 1;
     player.setDynamicProperty(RCT_DEFEATS, JSON.stringify(defeats));
+    rctSyncCap(player);
     // TrainerBattle.distributeRewards: the entity's own defeat (its record), and the trainer's line on losing
     if (g.npc?.isValid) { rctAddRecord(g.npc, player, 0, 1); rctSpeak(g.npc, rctLine("on_battle_lost", "Oh no...")); }
     g.won = true;
@@ -6762,6 +6778,7 @@ function showSeriesOffer(player, ta, sid) {
                 player.setDynamicProperty(RCT_DEFEATS, undefined);   // a new series starts from nothing
             }
             player.setDynamicProperty(RCT_SERIES, sid);
+            rctSyncCap(player);
             const title = sid === "freeroam" ? "gui.rctmod.title.series_paused" : resuming ? "gui.rctmod.title.series_continued" : "gui.rctmod.title.series_started";
             try { player.onScreenDisplay.setTitle(t(title), { subtitle: RCT_SERIES_DATA[sid === "freeroam" ? before : sid]?.title ?? data.title, fadeInDuration: 10, stayDuration: 60, fadeOutDuration: 20 }); } catch (e) { }
             // the one sent to this player has done its job: it stops following them
@@ -6863,11 +6880,6 @@ function showTrainerCard(player) {
             .button("Back").show(player).then((b) => { if (!b.canceled) showTrainerCard(player); }).catch(() => { });
     }).catch(() => { });
 }
-// a gym trainer's death ends its battle at once (TrainerMob.cancelBattle, #113), the player's Pokemon kept as they are
-world.afterEvents.entityDie.subscribe(({ deadEntity }) => {
-    if (deadEntity?.typeId !== "cobblemon:rct_trainer") return;
-    for (const b of [...battles.values()]) if (b.gym?.npc?.id === deadEntity.id) endBattle(b, "\u00a77The trainer is gone. The battle is over.");
-});
 // what rct_world.js needs from here: the party and its levels, the series, the cap, the progression and the battles
 initRctWorld({
     party: (player) => summaryParty(player), levelOf: (e) => prop(e, LEVEL) ?? POKEMON[e.typeId]?.level ?? 1,
@@ -6877,7 +6889,15 @@ initRctWorld({
 world.afterEvents.itemUse.subscribe(({ itemStack, source }) => {
     if (isCard(itemStack?.typeId) && source?.typeId === "minecraft:player") showTrainerCard(source);
 });
+world.afterEvents.playerSpawn.subscribe(({ player }) => rctSyncCap(player));
 // #end
+// a trainer's death ends its battle at once (RCT's TrainerMob.cancelBattle, #113), the player's Pokemon kept as they
+// are: any trainer entity, RCT's or one an add-on's battle.start named
+world.afterEvents.entityDie.subscribe(({ deadEntity }) => {
+    if (!deadEntity || deadEntity.typeId === "minecraft:player") return;
+    let id; try { id = deadEntity.id; } catch (e) { return; }
+    for (const b of [...battles.values()]) if (b.gym?.npc?.id === id) endBattle(b, "§7The trainer is gone. The battle is over.");
+});
 
 // #part radical_gyms
 // the markers' jobs (port.py's GYM_ROLES), when the plate or button above one is used
@@ -8046,6 +8066,7 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
     // #part rctmod
     } else if (event.id === "cobblemon:gym_reset" && source.typeId === "minecraft:player") {
         source.setDynamicProperty(RCT_DEFEATS, undefined); source.setDynamicProperty(RCT_SERIES, undefined); source.setDynamicProperty(RCT_PREVIOUS, undefined);
+        rctSyncCap(source);
         source.sendMessage("§7Your gym challenge is reset: no trainers beaten, no level cap.");
     // #end
     } else if (event.id === "cobblemon:speed_probe") {

@@ -69,7 +69,19 @@ Shared state the core reads synchronously. Any pack may set these.
 | `cobblemon:no_catch` | tag | a Pokemon | a ball thrown at it drops without a capture | Fight or Flight, Raid Dens |
 | `cobblemon:reserved:<player id>` | tag | a wild Pokemon | only that player may catch or hurt it: another player's ball drops and their damage is undone, and the core sends `pokemon.reservation_refused` | Tim Core |
 | `cobblemon:keep_level` | tag | a wild Pokemon | the core does not roll its level | Alpha Project |
-| `cobblemon_api.level_cap` | score | a player | their Pokemon gain no experience past this level | RCT |
+| `cobblemon_api.level_cap` | score | a player | their Pokemon gain no experience past this level, and the battle log says so; a score outside 1 to 99, or none, is no cap. The objective is made by whichever pack sets a score first | RCT |
+
+## Screens
+
+The core's resource pack lays out some server forms by their title, so any pack can open them with `@minecraft/server-ui`
+and needs no request (a form waits on the player, far past a request's timeout).
+
+| Title | Body | Buttons | Used by |
+| --- | --- | --- | --- |
+| `cbm:dialogue` and the speaker's name | the face's key padded with spaces to 16 bytes of UTF-8, one layout letter (`n` no options, `h` two side by side, `v` a column), then the text, `%` written `%%` | the options, in order; the form's answer is the chosen index | RCT, Radical Gyms |
+
+A dialogue's face is the texture `textures/ui/cobblemon/dialogue/face_<key>`, which the add-on's own resource pack
+supplies (RCT's are `face_rct_0` and on, one for each trainer).
 
 ## Requests the core sends to add-ons
 
@@ -200,5 +212,6 @@ uses both), enforces the reservation tag, and sends `pokemon.captured`, `pokemon
 bucket yet), `pokemon.reservation_refused`, `battle.started` and `battle.ended`. Tim Core, the second add-on out, answers
 `match`, `reserve` and `bucket`. The battle extension's actors are built: `battle.start` (a trainer's team, or a wild
 Pokemon), `type.chart`, and the core's `battle.choose` and `battle.next` to an actor, with StrongBattleAI in its place
-when it gives no usable answer; the turn hooks are not built yet.
+when it gives no usable answer; the turn hooks are not built yet. The core caps experience at the
+`cobblemon_api.level_cap` score and ends a trainer battle when its trainer entity dies.
 The rest of this reference is built as the add-ons that need it move onto the API, in the order of the split plan.

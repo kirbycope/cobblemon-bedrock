@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { M, mon, battle, check } from "../harness.mjs";
-import { system } from "../stub_server.mjs";
+import { system, world } from "../stub_server.mjs";
 
 // the harness copies the scripts to a temporary folder (an ES module package) and main.js imports its modules from
 // there, so the same instances are read from the newest such copy, not from the scripts folder itself
@@ -231,6 +231,8 @@ W.initRctWorld({ party: () => [], levelOf: () => 1, series: M.rctSeries, levelCa
     p.sendMessage = (t) => lines.push(String(t).replace(/§./g, ""));
     p.location = { x: 0, y: 0, z: 0 }; p.getComponent = () => ({ container: { size: 0, addItem() { } } }); p.onScreenDisplay = { setActionBar() { } };
     const b = battle(a, mon("Pidgey", { level: 5 }), { player: p });
+    M.rctSyncCap(p);   // RCT keeps the cobblemon_api.level_cap score the core reads
+    check("RCT's level cap is in the score", world.scoreboard.getObjective("cobblemon_api.level_cap")?.getScore(p) === M.rctLevelCap(p), `${world.scoreboard.getObjective("cobblemon_api.level_cap")?.getScore(p)} for ${M.rctLevelCap(p)}`);
     M.gainExperience(b, a, null, 5000);
     const expOf = (f) => M.prop(f.entity, "cobblemon:exp") ?? 0, allowed = M.expFor("medium_fast", 15) - M.expFor("medium_fast", 14);
     check("the level cap stops the gain at the cap", expOf(a) === M.expFor("medium_fast", 15) && a.level === 15, `${expOf(a)} Lv ${a.level}`);

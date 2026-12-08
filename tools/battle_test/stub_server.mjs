@@ -34,7 +34,22 @@ export function checkProperty(k, v) {
 }
 const worldProps = new Map();   // the world's dynamic properties, kept for a test to read back
 export const clock = { ticks: 0 };   // world.getAbsoluteTime, which a test moves on
+// world.scoreboard: objectives and their scores, by a participant's id (or the name given), for a test to set and read
+const objectives = new Map(), participant = (p) => (typeof p === "string" ? p : p?.id);
+export const scoreboard = {
+    getObjective(id) { return objectives.get(id); },
+    getObjectives() { return [...objectives.values()]; },
+    addObjective(id, displayName = id) {
+        if (objectives.has(id)) throw new Error(`objective ${id} exists`);
+        const scores = new Map();
+        const objective = { id, displayName, getScore: (p) => scores.get(participant(p)), setScore: (p, n) => { scores.set(participant(p), n); }, removeParticipant: (p) => scores.delete(participant(p)) };
+        objectives.set(id, objective);
+        return objective;
+    },
+    removeObjective(o) { return objectives.delete(typeof o === "string" ? o : o?.id); },
+};
 export const world = new Proxy({
+    scoreboard,
     getAbsoluteTime() { return clock.ticks; },
     getDynamicProperty(k) { return worldProps.get(k); },
     getDynamicPropertyIds() { return [...worldProps.keys()]; },
