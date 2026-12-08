@@ -23,7 +23,7 @@ import { initStorageNpc, tickStorageNpc, sceneNext, sceneAction, tellStarterSkip
 
 
 // Tera, Dynamax and Z-Moves in battle, keyed by a fighter's state, which Mega Showdown sets (gimmicks.js)
-import { initGimmicks, keepTera, typeLocked, stabOf, teraPower, teraBlast, teraEffectiveness, endDynamax, clearDynamaxLook, maxMoveFor, maxMoveEffect,
+import { initGimmicks, applyTera, startDynamax, zMoveFrom, keepTera, typeLocked, stabOf, teraPower, teraBlast, teraEffectiveness, endDynamax, clearDynamaxLook, maxMoveFor, maxMoveEffect,
     dynamaxEndOfTurn, zStatusEffect, zHealOnEntry, zMoveEffect, ivyCudgelType, starstorm, embody, teraShell, shellGleam } from "./gimmicks.js";
 
 
@@ -110,7 +110,7 @@ import { installWorld, adjustSendOut, sendOutRaft, babyScale, airAbove } from ".
 installWorld({ prop: (e, k) => prop(e, k), setProp: (e, k, v) => setProp(e, k, v), isAlpha: (e) => isAlpha(e), battling: (e) => battling(e),
                natureOf: (e) => natureOf(e), ivsOf: (e) => ivsOf(e), variantOf: (e) => variantOf(e) });
 import { registerItemBehaviours, handBack, regionalFoodInteract } from "./item_behaviours.js";
-import { startApiHost, apiEmit, apiWants, apiRule, apiError, apiRequest, spawnExcluded } from "./api_host.js";
+import { startApiHost, apiEmit, apiWants, apiRule, apiError, apiRequest, apiAnswering, spawnExcluded } from "./api_host.js";
 
 import { initBlockLogic, machineSignals, fossilBroken, recallPartyToHealer, healerParticles, REVIVED_LEVEL } from "./block_logic.js";
 import { ruleOn, registerRuleCommands, registerExtraCommands, battleGuard, watchNaturalSpawns, healPcBoxes, PROP_KEYS, PROP_FLAGS, parseExtraProp, parseExtraFlag, extraRecord, extraEntity, pcMatches, canLearn, tmStacks, dexCommand, fillPokecenterChest } from "./rules.js";
@@ -2692,6 +2692,7 @@ function endBattle(battle, text) {
 
 
     payBattleExperience(battle);   // PokemonBattle.end: the experience and EVs for the foes knocked out, now that it is over
+    battle.over = true;   // an add-on's answer coming after the end changes nothing (battle.switch_in)
     battles.delete(battle.player.id);
     battleRules.endSpectating(battle);
     endBattleMusic(battle.player);
@@ -2743,6 +2744,8 @@ function enter(battle, f, other) {
 
 
 
+    restoreKept(battle, f);   // a form or Tera Type an add-on gave it for the battle (battle.before_moves' keep)
+    apiSwitchIn(battle, f);   // and the add-ons' battle.switch_in
     alphaBoost(battle, f);
     if (f.entity && prop(f.entity, OWNER) !== undefined) (realBattle(battle).faced ??= new Set()).add(memberKey(f.entity));
     f.magicRoom = realBattle(battle).magicroom > 0;
@@ -4796,7 +4799,7 @@ function turn(battle) {
 
     faceEachOther(battle);
     battle.turn++;
-
+    battle.megaArmed = false; battle.dmaxArmed = false; battle.zArmed = false; battle.teraArmed = false; battle.ultraArmed = false;   // the gimmick buttons start each turn off
     recordTurnFaced(battle);   // PokemonBattle.turn: who faced whom, for the experience
     const usable = ally.moves.filter((m) => canPick(ally, m));
     const options = usable.length ? ally.moves.map((m) => ({ kind: "move", move: m, blocked: blockedWhy(ally, m) })) : [{ kind: "move", move: STRUGGLE }];
@@ -4846,7 +4849,7 @@ function turn(battle) {
             }).catch((e) => battleFailed(battle, e));
             return;
         }
-
+        if (choice.kind !== "move") { battle.megaArmed = false; battle.dmaxArmed = false; battle.zArmed = false; battle.teraArmed = false; battle.ultraArmed = false; }
         if (choice.locked) { say(battle, `§7${ally.info.name} can only use ${MOVES[battle.choiceLock]?.name}!`); battle.turn--; turn(battle); return; }
         if (choice.blocked) { say(battle, `§7${choice.blocked}`); battle.turn--; turn(battle); return; }
         const move = choice.move;
@@ -4860,7 +4863,13 @@ function turn(battle) {
             if (gymNextPokemon(battle, { to, then: () => runTurn() })) { ally.chosenMove = move; return; }
         }
         runTurn();
+        // the add-ons' battle.before_moves first (a gimmick picked, its form or state), then the moves
         function runTurn() {
+            const waiting = apiBeforeMoves(battle, [{ f: ally, gimmick: choice.gimmick ?? null, move }]);
+            if (waiting) waiting.then(runMoves).catch((e) => battleFailed(battle, e)); else runMoves();
+        }
+        function runMoves() {
+        if (!battles.has(battle.player.id)) return;
 
 
 
@@ -4888,6 +4897,8 @@ function turn(battle) {
             if (m === RECHARGE) { a.mustRecharge = false; say(battle, `§7${a.info.name} must recharge!`); step(i + 1); return; }
             if (a.encore && m.id !== a.encore.id && !a.charging && !a.locked && !a.rolling && !a.bide) m = a.moves.find((x) => x.id === a.encore.id && x.left > 0) ?? m;
             m = maxMoveFor(a, m);   // a Dynamaxed Pokemon's move becomes its Max Move
+            const zNext = battle.zNext?.get(a);   // and the move an add-on turned into another (battle.before_moves: a Z-Move)
+            if (zNext) { battle.zNext.delete(a); m = zMoveFrom(m, zNext.move, zNext.signature) ?? m; }
 
             useMove(battle, a, d, m);
 
@@ -4999,14 +5010,21 @@ function pickAction(battle, options) {
             return sw;
         }
         const moves = options.filter((o) => o.kind === "move");
-        const showMoves = () => {
+        const cur = battle.doubles ? battle.slots?.[battle.side === 1 ? "b" : "a"]?.find((x) => x && String(x.slot) === battle.choosing) : battle.ally;
+        // the gimmick buttons the add-ons offer it this turn (battle.gimmicks), asked once and kept for the turn
+        const showMoves = (offer) => {
+        if (offer === undefined) return apiGimmicks(battle, cur).then((o) => showMoves(o ?? {}));
         const form = new ActionFormData().title(battleTitle(battle, "moves")).body(battleBody(battle));
         // Mega Showdown's gimmick buttons (BattleGimmickButton), toggled on and off, for the Pokemon choosing: the one out in
         // a single battle, the one whose turn it is to choose in a double or triple battle, where no Pokemon picked before it
         // this turn is set to use that gimmick already: Mega Evolution (mega.js), Z-Power (zmoves.js), and Dynamax (dynamax.js)
         // where Mega Evolution may not, each a place right of the last (ShowdownMoveset.getGimmicks, port.py's GIMMICK_PLACES)
-        const cur = battle.doubles ? battle.slots?.[battle.side === 1 ? "b" : "a"]?.find((x) => x && String(x.slot) === battle.choosing) : battle.ally;
         let mega = false, zmove = false, dmax = false, tera = false, ultra = false;
+        const taken = (g) => (battle.picks ?? []).some((p) => p.gimmick === g);
+        if (cur && !battle.pvp) {
+            mega = !!offer.mega && !taken("mega"); ultra = !!offer.ultra && !taken("ultra"); zmove = !!offer.zmove && !taken("zmove");
+            dmax = !!offer.max && !mega && !taken("max"); tera = !!offer.terastal && !taken("terastal");
+        }
 
 
 
@@ -5016,22 +5034,22 @@ function pickAction(battle, options) {
 
         // in ShowdownMoveset.getGimmicks' order, as many as the screen has places for
         const gimmicks = [mega && "mega", ultra && "ultra", zmove && "zmove", dmax && "max", tera && "terastal"].filter(Boolean).slice(0, GIMMICK_PLACES.length);
-
-
-
-
-
-
-
+        if (!tera) battle.teraArmed = false;
+        if (!ultra) battle.ultraArmed = false;
+        if (!mega) battle.megaArmed = false;
+        if (!zmove) battle.zArmed = false;
+        if (!dmax) battle.dmaxArmed = false;
         // with the Z-Power button on, each tile shows the Z-Move its move becomes, and one with none is off (ZPowerTile)
         const zShown = zmove && battle.zArmed;
         // while Dynamaxed, or with the button on, each tile shows the Max Move its move becomes
-        let preview = cur?.dmax ? cur : null;
+        let preview = cur?.dmax ? cur : dmax && battle.dmaxArmed ? { ...cur, dmax: { gmax: !!offer.max?.gmax, gmaxMove: offer.max?.gmaxMove ?? null } } : null;
+
+        // the Z-Move a move becomes: the offer's
+        let zOf = (b) => offeredZ(offer, b);
 
         for (const o of moves) {
             const base = o.move;
-            let z = null;
-
+            const z = zShown && base !== STRUGGLE ? zOf(base) : null;
             const off = o.locked || (z ? blockedWhy(cur, { ...base, zPowered: true }) : o.blocked) || (base !== STRUGGLE && base.left <= 0) || (zShown && !z);
             let m = z ?? (preview && base !== STRUGGLE ? maxMoveFor(preview, base) : base);
             const colour = m === STRUGGLE ? "§f" : m.left === 0 ? "§c" : m.left <= Math.floor(m.pp / 2) ? "§6" : "§f";
@@ -5063,6 +5081,8 @@ function pickAction(battle, options) {
             const picked = moves[m.selection];
             const blocked = zShown && picked.move !== STRUGGLE ? blockedWhy(cur, { ...picked.move, zPowered: true }) : picked.blocked;
             if (picked.locked || blocked || (picked.move !== STRUGGLE && picked.move.left <= 0)) return showMoves();
+            if (zShown && !zOf(picked.move)) return showMoves();
+            picked.gimmick = gimmicks.find((g) => battle[GIMMICK_ARMED[g]]) ?? null;   // battle.before_moves is told it
 
 
 
@@ -5070,8 +5090,7 @@ function pickAction(battle, options) {
 
 
 
-
-
+            if (battle.doubles) { battle.megaArmed = false; battle.dmaxArmed = false; battle.zArmed = false; battle.teraArmed = false; battle.ultraArmed = false; }
             return picked;
         });
         };
@@ -5831,6 +5850,100 @@ function apiBattleView(battle, f, slot = f?.slot ?? 0) {
         field: { weather: weatherOf(battle), terrain: terrainOf(battle), trickRoom: real.trickRoom ?? 0, gravity: real.gravity ?? 0, magicRoom: real.magicRoom ?? 0,
             wonderRoom: real.wonderRoom ?? 0, own: plainCopy(own), opponent: plainCopy(theirs) } };
 }
+// --- the turn hooks (api/REFERENCE.md, "Turn hooks"): what the add-ons answering them add to a battle -----------------
+// What a hook is shown about one Pokemon out: the battle, the turn, the player and the Pokemon as an actor sees one
+function hookView(battle, f) {
+    const real = realBattle(battle), opponents = battle.doubles ? battle.slots[otherSide(sideKeyOf(battle, f))].filter(alive)
+        : [f === battle.ally ? battle.foe : battle.ally].filter((o) => o?.hp > 0);
+    return { battle: real.apiId ?? null, turn: battle.turn, format: battle.triples ? "triples" : battle.doubles ? "doubles" : "singles",
+        player: battle.player?.id ?? null, side: sideKeyOf(battle, f) === "a" ? "player" : "opponent", pokemon: apiFighterView(battle, f, opponents),
+        used: [...(real.gimmicksUsed?.[sideKeyOf(battle, f)] ?? [])] };
+}
+function sideKeyOf(battle, f) { return f?.sideKey ?? (f === battle.foe ? "b" : "a"); }
+// each add-on answering op, one after another in the order they connected, the answers in that order; one that fails or
+// takes over a second is passed over, with a warning once a battle
+function askHooks(battle, op, args) {
+    const ids = apiAnswering(op);
+    if (!ids.length) return null;
+    const real = realBattle(battle);
+    return Promise.all(ids.map((id) => apiRequest(id, op, args).then((v) => [id, v], (e) => {
+        const warned = (real.hookWarned ??= new Set());
+        if (!warned.has(`${id} ${op}`)) { warned.add(`${id} ${op}`); console.warn(`[cobblemon] ${id} ${op}: ${e?.message ?? e}`); }
+        return [id, null];
+    })));
+}
+const GIMMICKS = ["mega", "ultra", "zmove", "max", "terastal"];
+// battle.gimmicks: the gimmick buttons the add-ons offer the player's Pokemon choosing, asked once a turn for each and
+// merged: mega, ultra and terastal as true, zmove as { moves: { move id: Z-Move id }, signature }, max as { gmax, gmaxMove }
+function apiGimmicks(battle, f) {
+    if (!f?.entity || battle.pvp) return Promise.resolve({});
+    const cache = (battle.offers ??= new Map()), at = `${battle.turn}:${f.entity.id}`;
+    if (cache.has(at)) return cache.get(at);
+    const asked = askHooks(battle, "battle.gimmicks", hookView(battle, f));
+    const offer = (asked ?? Promise.resolve([])).then((answers) => {
+        const out = {};
+        for (const [, a] of answers) for (const g of GIMMICKS) if (a?.[g] && !out[g]) out[g] = a[g] === true ? true : { ...a[g] };
+        return out;
+    });
+    cache.set(at, offer);
+    return offer;
+}
+// the Z-Move an offer turns a move into, or null
+function offeredZ(offer, m) {
+    const id = m && m !== STRUGGLE ? offer?.zmove?.moves?.[m.id] : null;
+    return id && MOVES[id] ? zMoveFrom(m, id, !!offer.zmove.signature) : null;
+}
+// battle.before_moves: the turn's choices made, the add-ons answering it are shown each Pokemon's pick (its gimmick and
+// move) and answer effects, applied in their order before anyone moves. Null when none answers (the turn goes on at once)
+function apiBeforeMoves(battle, picks) {
+    const real = realBattle(battle);
+    for (const p of picks) if (p.gimmick && alive(p.f)) ((real.gimmicksUsed ??= {})[sideKeyOf(battle, p.f)] ??= new Set()).add(p.gimmick);
+    battle.zNext = new Map();
+    const shown = picks.filter((p) => alive(p.f));
+    const asked = shown.length ? askHooks(battle, "battle.before_moves", { battle: real.apiId ?? null, turn: battle.turn, player: battle.player?.id ?? null,
+        picks: shown.map((p) => ({ ...hookView(battle, p.f), gimmick: p.gimmick ?? null, move: p.move?.id ?? null })) }) : null;
+    return asked && asked.then((answers) => { for (const [id, effects] of answers) applyHookEffects(battle, effects, id); });
+}
+// battle.switch_in: a Pokemon coming in, after what it kept for the battle is back on it; the answers come a moment later
+function apiSwitchIn(battle, f) {
+    const asked = askHooks(battle, "battle.switch_in", hookView(battle, f));
+    if (asked) asked.then((answers) => { if (!realBattle(battle).over) for (const [id, effects] of answers) applyHookEffects(battle, effects, id); }).catch((e) => console.warn(`[cobblemon] battle.switch_in: ${e}`));
+}
+const keptOf = (battle, f) => ((realBattle(battle).kept ??= {})[memberKey(f.entity) ?? f.entity?.id] ??= {});
+// a form or Tera Type given with keep comes back on the Pokemon each time it comes in, quietly, until the battle ends
+function restoreKept(battle, f) {
+    const k = realBattle(battle).kept?.[memberKey(f?.entity) ?? f?.entity?.id];
+    if (!k) return;
+    if (k.form && f.form !== k.form && changeForm(battle, f, k.form, null)) f.ability = f.info.ability ?? f.ability;
+    if (k.tera && !f.tera) applyTera(f, k.tera);
+}
+// a hook's effects: say, form (a form for the battle, its ability with it), state (a Tera Type, a Dynamax) and move (the
+// move it uses this turn becomes another: a Z-Move), each naming its Pokemon by entity id; anything else is passed over
+function applyHookEffects(battle, effects, from) {
+    if (!Array.isArray(effects)) return;
+    const actives = allActives(battle);
+    for (const fx of effects) {
+        if (!fx || typeof fx !== "object") continue;
+        if (typeof fx.say === "string") { say(battle, fx.say); continue; }
+        const spec = fx.form ?? fx.state ?? fx.move;
+        const f = spec && actives.find((x) => alive(x) && x.entity?.id === spec.pokemon);
+        if (!f) continue;
+        if (fx.form) {
+            const form = typeof spec.form === "string" ? spec.form : null;
+            if (!changeForm(battle, f, form, typeof spec.text === "string" ? spec.text : null)) continue;
+            if (spec.keep) keptOf(battle, f).form = form;
+            if (spec.ability) {
+                f.ability = f.info.ability ?? f.ability;
+                const other = battle.doubles ? battle.slots[otherSide(sideKeyOf(battle, f))].find(alive) : (f === battle.ally ? battle.foe : battle.ally);
+                if (alive(other)) entryAbility(battle, f, other);
+            }
+        } else if (fx.state) {
+            if (TERA_TYPES.includes(spec.tera) && !f.tera) { applyTera(f, spec.tera); if (spec.keep) keptOf(battle, f).tera = spec.tera; }
+            const d = spec.dynamax;
+            if (d && typeof d === "object" && !f.dmax) startDynamax(battle, f, { level: Number.isInteger(d.level) ? d.level : 0, gmax: !!d.gmax, gmaxMove: MOVES[d.gmaxMove] ? d.gmaxMove : null });
+        } else if (fx.move && MOVES[spec.move]) (battle.zNext ??= new Map()).set(f, { move: spec.move, signature: !!spec.signature });
+    }
+}
 function actorFailed(g, e) {
     if (g.actorWarned) return;
     g.actorWarned = true;
@@ -6367,7 +6480,13 @@ function resolveDouble(battle) {
     };
     nextSwitch(0);
 }
+// the add-ons' battle.before_moves first (a gimmick picked, its form or state), then the moves
 function resolveMoves(battle) {
+    const waiting = apiBeforeMoves(battle, battle.picks.filter((p) => p.move));
+    if (waiting) waiting.then(() => runPicks(battle)).catch((e) => battleFailed(battle, e)); else runPicks(battle);
+}
+function runPicks(battle) {
+    if (!battles.has(battle.player.id)) return;
 
 
 
@@ -6394,6 +6513,8 @@ function resolveMoves(battle) {
         if (m === RECHARGE) { a.mustRecharge = false; say(battle, `§7${a.info.name} must recharge!`); step(i + 1); return; }
         if (a.encore && m.id !== a.encore.id && !a.charging && !a.locked && !a.rolling && !a.bide) m = a.moves.find((x) => x.id === a.encore.id && x.left > 0) ?? m;
         m = maxMoveFor(a, m);   // a Dynamaxed Pokemon's move becomes its Max Move
+        const zNext = battle.zNext?.get(a);   // and the move an add-on turned into another (battle.before_moves: a Z-Move)
+        if (zNext) { battle.zNext.delete(a); m = zMoveFrom(m, zNext.move, zNext.signature) ?? m; }
 
         const targets = moveTargets(battle, a, m, target, ally);
         if (!targets.length) { focus(battle, a); say(battle, `§e${a.info.name} used ${m.name}!§r §7But there was no target...`); step(i + 1); return; }

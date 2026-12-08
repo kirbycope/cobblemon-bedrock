@@ -180,7 +180,7 @@ An action is one of:
 `battle.next` answers `{ switch: index }`, one of its `choices`. The actor hears the battle's end as `battle.ended`, whose
 `trainer` names it and whose `winners` say who won.
 
-### Turn hooks (designed for 2.0, built as Raid Dens, Fight or Flight and Mega Showdown move out)
+### Turn hooks (2.0; built so far: `battle.gimmicks`, `battle.before_moves`, `battle.switch_in`)
 
 Requests the core sends, in every battle, to the add-ons that list them in their hello's `answers`, at the points where
 the engine already waits: each gets the battle's view and answers a list of effects, applied in the order the add-ons
@@ -189,17 +189,46 @@ connected. An add-on with nothing to do answers an empty list.
 | Hook | When | Effects it may answer | For |
 | --- | --- | --- | --- |
 | `battle.starting` | before a battle begins | `refuse` (with a message), `say` | Raid Dens (only its raiders battle a boss) |
+| `battle.gimmicks` | the move screen opens for the player's Pokemon, once a turn for each | the buttons it offers (below) | Mega Showdown |
 | `battle.turn_start` | before the choices are asked | `no_switch`, `no_run`, `end`, `say` | Raid Dens |
-| `battle.before_moves` | the choices made, before anyone moves | `form` (a Pokemon's form, with its stats and types), `state`, `say` | Mega Showdown (Mega Evolution, Terastallization, Dynamax, Ultra Burst) |
+| `battle.before_moves` | the choices made, before anyone moves | `form` (a Pokemon's form, with its stats, types and ability), `state`, `move`, `say` | Mega Showdown (Mega Evolution, Terastallization, Dynamax, Ultra Burst, Z-Moves) |
 | `battle.after_move` | after each move | `hp`, `status`, `boost`, `say`, `end` | Raid Dens (support moves, the shared HP pool) |
-| `battle.switch_in` | a Pokemon comes in | `form`, `hp`, `state`, `say` | Mega Showdown (a Mega comes back Mega, Z-Move healing) |
+| `battle.switch_in` | a Pokemon comes in, after what it kept for the battle is back | `form`, `state`, `say` (`hp` planned) | Mega Showdown (Terapagos' Tera Shift) |
 | `battle.faint` | a Pokemon faints | `end` (the add-on settles the battle), `say` | Raid Dens (the raid won for every raider) |
-| `battle.turn_end` | after the turn's end effects | `hp`, `status`, `form`, `say`, `end` | Mega Showdown (Dynamax's three turns, G-Max effects) |
+| `battle.turn_end` | after the turn's end effects | `hp`, `status`, `form`, `say`, `end` | none yet (Dynamax's three turns and G-Max effects are the core's) |
 
 `end` carries `text` and `winner` (`player`, `trainer` or `none`). The gimmicks' effects inside a move (Tera's STAB and
 60 power floor, Max and Z-Moves in place of a move, Tera Shell's resistance) cannot wait on another pack in the middle of
-the damage formula, so they become the core's own mechanics, keyed by `state` an add-on sets on a Pokemon (its Tera
-Type, its Dynamax), and are designed with Mega Showdown's extraction alongside content registration.
+the damage formula, so they are the core's own mechanics (`scripts/gimmicks.js`), keyed by `state` an add-on sets on a
+Pokemon (its Tera Type, its Dynamax) and by its ability and form (Tera Shell, Embody Aspect, Ivy Cudgel, Tera Starstorm,
+Teraform Zero).
+
+What the built hooks are shown and may answer:
+
+- Every hook is shown `battle` (its id, as in `battle.started`), `turn`, `format` and `player`; `battle.gimmicks` and
+  `battle.switch_in` also `side` (`player` or `opponent`), `pokemon` (the Pokemon, as an actor sees one out: `entity`,
+  `key`, `species`, `form`, `types`, `ability`, `heldItem`, `hp`, `moves` and the rest) and `used` (the gimmicks its side
+  picked so far in the battle). `battle.before_moves` is shown `picks`: each Pokemon about to move, as above, with the
+  `gimmick` its trainer picked (or null) and its `move`'s id.
+- `battle.gimmicks` answers an object of the buttons the move screen draws: `mega`, `ultra` and `terastal` as `true`,
+  `zmove` as `{ moves: { <move id>: <Z-Move id> }, signature }` (with Z-Power on, each move shows the Z-Move it becomes,
+  and one with none cannot be picked; `signature` keeps a signature Z-Move's own power) and `max` as `{ gmax, gmaxMove }`
+  (with Dynamax on, the moves show as Max Moves, those of the Pokemon's type as `gmaxMove`). Several add-ons' answers are
+  merged, the first to offer a button keeping it. Nothing is offered in a battle between players, Dynamax not beside Mega
+  Evolution, and in a double battle a gimmick another Pokemon of the side picked this turn is not offered again.
+- The effects, each naming its Pokemon by entity id in `pokemon`:
+  - `{ say: "text" }`: a line in the battle.
+  - `{ form: { pokemon, form, ability, keep, text } }`: the form (a look's aspect, as `pokemon.get` names it; null for its
+    own) for the battle; `ability: true` gives it that form's ability, which then starts as on entering; `keep: true`
+    brings the form back each time it comes in; `text` is said.
+  - `{ state: { pokemon, tera, keep } }`: Terastallized into that Tera Type (`stellar` too); `keep` as above.
+  - `{ state: { pokemon, dynamax: { level, gmax, gmaxMove } } }`: Dynamaxed at that Dynamax Level for three turns (a
+    `gmax` one's moves of its type become `gmaxMove`); the form a Gigantamax takes is a `form` effect before it.
+  - `{ move: { pokemon, move, signature } }` (`battle.before_moves` only): the move it uses this turn becomes that one,
+    built as a Z-Move from it.
+- Effects are applied in the order the add-ons connected. `battle.before_moves` holds the turn until every add-on has
+  answered (or failed, or let a second pass); `battle.switch_in` does not hold the battle, and its effects come a moment
+  after the Pokemon is out. An add-on that fails is passed over, with one warning a battle in the log.
 
 ## Planned for 2.0
 

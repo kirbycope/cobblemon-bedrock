@@ -127,6 +127,8 @@ export function apiEmit(event, data = {}) {
     }
     if (remote) send(`${BROADCAST}:event`, { v: V, from: CORE, event, tick, data });
 }
+// the add-ons that answer op, in the order they connected (the turn hooks ask each in turn)
+export function apiAnswering(op) { return [...addons.values()].filter((a) => a.answers.has(op)).map((a) => a.id); }
 // a request from the core to an add-on, which must list op in its hello's answers; resolves to its value
 export function apiRequest(id, op, args = {}) {
     const a = addons.get(id);
