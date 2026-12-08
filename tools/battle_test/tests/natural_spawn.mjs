@@ -33,6 +33,6 @@ check("the spawn tables have Bulbasaur's jungle spawn, and the biome tags a jung
 {
     const main = readFileSync(new URL("../../../development_behavior_packs/cobblemon/scripts/main.js", import.meta.url), "utf-8");
     check("pokemon.spawned for a natural spawn names its bucket and spawn, and the spawn is kept on it",
-        main.includes('apiEmit("pokemon.spawned", { entity: entity.id, species: entity.typeId, cause: "natural", player: null, bucket: drawn?.bucket ?? null, spawn: drawn?.id ?? null })')
+        main.includes('apiEmit("pokemon.spawned", { entity: entity.id, species: entity.typeId, ...apiLook(entity.typeId, variantOf(entity)), cause: "natural", player: null, bucket: drawn?.bucket ?? null, spawn: drawn?.id ?? null })')
         && main.includes("if (drawn) setProp(entity, NATURAL_SPAWN, drawn.id);"));
 }

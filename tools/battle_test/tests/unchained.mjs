@@ -1,86 +1,16 @@
-// scripts/counter.js and scripts/unchained.js (Cobblemon Counter and Cobblemon Unchained, which use Tim Core's matcher and
-// reservations, tests/tim_core.mjs): the records, streaks and scores, the chat line, the Counter's lines and commands, the
-// boosters' points, rolls and boosts, main.js's hooks and views, the object settings, and what port.py writes for them
+// scripts/unchained.js (Cobblemon Unchained, which reads the Counter add-on's records, tests/counter.mjs, and uses Tim
+// Core's matcher and reservations, tests/tim_core.mjs): the boosters' points, rolls and boosts, main.js's hooks and views,
+// the object settings, and what port.py writes for it
 import { M, D, check, mod, flush } from "../harness.mjs";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync } from "node:fs";
 
-const C = await mod("counter.js");
+const C = await mod("addons/cobbled_counter/counter.js");   // Cobblemon EX's copy, which main.js records into
+const St = await mod("addons/cobbled_counter/store.js");
 const U = await mod("unchained.js");
 const { makeSettings } = await mod("settings.js");
 const root = new URL("../../../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf-8");
 const seq = (...values) => { let i = 0; return () => values[Math.min(i++, values.length - 1)]; };
-const name = (s) => ({ pikachu: "Pikachu", vulpix: "Vulpix", unown: "Unown", aegislash: "Aegislash" })[s] ?? s;
-const S = (over = {}) => ({ ...C.SETTINGS, ...over });
-
-// --- Counter: the data ------------------------------------------------------------------------------------------------
-check("a species is its identifier's path, the dex number left off", C.speciesOf("cobblemon:p0025_pikachu") === "pikachu" && C.speciesOf("cobblemon:p0122_mrmime") === "mrmime");
-check("a look's form is Cobblemon's name for it, Normal for the species itself",
-    C.formOf("cobblemon:p0037_vulpix", 0) === "Normal" && C.formOf("cobblemon:p0037_vulpix", 2) === "Alola" && C.formOf("cobblemon:p0201_unown", 6) === "B");
-check("the mod's 33 species form overrides", (await mod("counter_data.js")).COUNTER_OVERRIDES.length === 33);
-check("an override counts Blade Aegislash as the Normal one, and an Unown letter as Normal",
-    C.overrideFor("aegislash", "Blade")?.form === "Normal" && C.overrideFor("unown", "B")?.form === "Normal" && C.overrideFor("pikachu", "Normal") === null);
-
-// --- Counter: records and streaks ---------------------------------------------------------------------------------------
-{
-    const d = C.emptyData();
-    C.record(d, "ko", "pikachu", "Normal"); const r = C.record(d, "ko", "pikachu", "Normal");
-    check("a record adds to the count and the streak goes on", r.count === 2 && r.streak === 2 && d.ko.streak.species === "pikachu");
-    const v = C.record(d, "ko", "vulpix", "Normal");
-    check("another species starts the streak again at 1, the counts kept", v.streak === 1 && C.countScore(d, "ko", "pikachu") === 2 && C.streakScore(d, "ko", "pikachu") === 0);
-    const a = C.record(d, "ko", "vulpix", "Alola");
-    check("another form of the same species breaks the streak too", a.streak === 1 && d.ko.streak.form === "Alola");
-    check("each counter type keeps its own", C.countScore(d, "capture") === 0 && C.countScore(d, "ko") === 4);
-    const u = C.emptyData(); C.record(u, "capture", "unown", "B"); const u2 = C.record(u, "capture", "unown", "C");
-    check("overridden forms share a streak (every Unown letter is Normal)", u2.streak === 2 && u2.form === "Normal" && C.countScore(u, "capture", "unown", "Z") === 2);
-    const g = C.emptyData(), s = S({ ignoreFormFor: ["hatch"] });
-    C.record(g, "hatch", "vulpix", "Normal", s); const g2 = C.record(g, "hatch", "vulpix", "Alola", s);
-    check("a counter type in ignoreFormFor counts every form as one (untracked)", g2.form === "untracked" && g2.streak === 2 && C.streakScore(g, "hatch", "vulpix", "Normal", s) === 2);
-    check("a species' count is every form's, a form's its own", C.countScore(d, "ko", "vulpix") === 2 && C.countScore(d, "ko", "vulpix", "Alola") === 1);
-    check("a streak score with no species is the streak's count", C.streakScore(d, "ko") === 1);
-    C.breakStreak(d, "ko");
-    check("breakStreak with no cause leaves no streak at all", d.ko.streak.species === C.EMPTY && d.ko.streak.count === 0);
-    C.setScore(d, "capture", "streak", "pikachu", "Normal", 30);
-    check("a streak set is that species and form's", C.streakScore(d, "capture", "pikachu", "Normal") === 30 && C.streakScore(d, "capture", "vulpix", "Normal") === 0);
-    C.adjustScore(d, "capture", "count", "pikachu", "Normal", -5);
-    check("a score is never taken under 0", C.countScore(d, "capture", "pikachu", "Normal") === 0);
-    const old = C.normalize({ ko: { count: { pikachu: { Normal: 3 } }, streak: { species: "pikachu", form: "Normal", count: 3 } } });
-    check("saved records missing a counter type get an empty one", old.capture.streak.species === C.EMPTY && old.ko.count.pikachu.Normal === 3);
-}
-
-// --- Counter: what is told and shown -------------------------------------------------------------------------------------
-check("a record is told with its count and streak", C.broadcastLine("ko", "Pikachu", "Normal", 12, 5) === "Knocked out a Pikachu (Count 12/Streak 5)");
-check("a form other than Normal is named after the species", C.broadcastLine("capture", "Vulpix", "Alola", 1, 1) === "Captured a Vulpix Alola (Count 1/Streak 1)");
-check("a set count is told without a streak", C.broadcastLine("fish", "Magikarp", "Normal", 30, null) === "Fished a Magikarp (Count 30)");
-check("noBroadcastFor and minimumStreakForBroadcast keep it quiet",
-    C.broadcastLine("ko", "Pikachu", "Normal", 1, 1, S({ noBroadcastFor: ["ko"] })) === null && C.broadcastLine("ko", "Pikachu", "Normal", 1, 4, S({ minimumStreakForBroadcast: 5 })) === null
-    && C.broadcastLine("ko", "Pikachu", "Normal", 1, 5, S({ minimumStreakForBroadcast: 5 })) !== null);
-{
-    const d = C.emptyData();
-    C.record(d, "capture", "pikachu", "Normal"); C.record(d, "capture", "pikachu", "Normal"); C.record(d, "ko", "vulpix", "Alola");
-    const streak = C.tooltipLines(d, null, name);
-    check("the Counter in Streak Mode: each counter type's streak, or none", streak[0] === "§3Streak Mode" && streak[1] === "Captured 2 Pikachu in a row"
-        && streak[2] === "Knocked out 1 Alola Vulpix in a row" && streak[3] === "No active resurrection streak" && streak.at(-1) === "§2Use on a Pokemon to switch to Count Mode", streak.join(" | "));
-    const count = C.tooltipLines(d, { species: "pikachu", form: "Normal" }, name);
-    check("used on a Pokemon, its species and form's counts (Count Mode)", count[0] === "§2Count Mode" && count[1] === "Captured 2 Pikachu" && count[2] === "Knocked out 0 Pikachu"
-        && count.at(-1) === "§3Use to switch to Streak Mode", count.join(" | "));
-}
-{
-    const d = C.emptyData();
-    C.record(d, "capture", "pikachu", "Normal"); C.record(d, "capture", "vulpix", "Normal");
-    const get = C.runCommand(d, { action: "get", player: "Ash", type: "capture", scoreType: "count" }, name);
-    check("/cobbled_counter get: the player's total", get.score === 2 && get.text === "Ash Capture Count: 2", get.text);
-    const sp = C.runCommand(d, { action: "get_species", player: "Ash", type: "capture", scoreType: "streak", species: "vulpix" }, name);
-    check("get_species: a species' score", sp.score === 1 && sp.text === "Ash Vulpix Capture Streak: 1", sp.text);
-    const fm = C.runCommand(d, { action: "get_form", player: "Ash", type: "capture", scoreType: "count", species: "pikachu", form: "Normal" }, name);
-    check("get_form: a form's score", fm.text === "Ash Pikachu Normal Capture Count: 1", fm.text);
-    const set = C.runCommand(d, { action: "set", player: "Ash", type: "ko", scoreType: "streak", species: "pikachu", form: "Normal", score: 30 }, name);
-    check("set, add and reduce change a score and say so in the mod's words", set.text === "Set Ash Knock Out Streak to 30" && C.streakScore(d, "ko", "pikachu", "Normal") === 30
-        && C.runCommand(d, { action: "add", player: "Ash", type: "ko", scoreType: "streak", species: "pikachu", form: "Normal", score: 5 }, name).text === "Added 5 to Ash Knock Out Streak"
-        && C.runCommand(d, { action: "reduce", player: "Ash", type: "ko", scoreType: "streak", species: "pikachu", form: "Normal", score: 10 }, name).text === "Reduced 10 by Ash Knock Out Streak"
-        && C.streakScore(d, "ko", "pikachu", "Normal") === 25);
-    check("a change needs a species, a form and a score", !!C.runCommand(d, { action: "set", player: "Ash", type: "ko", scoreType: "count" }, name).error);
-}
 
 // --- Unchained: the boosters -------------------------------------------------------------------------------------------
 check("18 boosters: hidden, iv and shiny, for spawn, egg, resurrection, fish, capture and snack", Object.keys(U.BOOSTERS).length === 18
@@ -180,28 +110,6 @@ const fakeMon = (typeId, variant = 0) => {
 };
 const PIKACHU = "cobblemon:p0025_pikachu", VULPIX = "cobblemon:p0037_vulpix";
 {
-    const player = fakePlayer("rec1");
-    M.ctrRecord(player, PIKACHU, 0, "ko"); M.ctrRecord(player, PIKACHU, 0, "ko");
-    check("a record is saved on the player and told in chat", player.said.at(-1) === "Knocked out a Pikachu (Count 2/Streak 2)" && JSON.parse(player.props.get(C.DATA)).ko.count.pikachu.Normal === 2, player.said.join(" | "));
-    M.ctrRecord(player, VULPIX, 2, "capture");
-    check("a regional look is recorded as its form", player.said.at(-1) === "Captured a Vulpix Alola (Count 1/Streak 1)");
-    const big = fakePlayer("rec2"), data = M.ctrData(big);
-    for (let n = 0; n < 1200; n++) (data.ko.count[`species_with_a_long_name_${n}`] = { Normal: n });
-    M.ctrSave(big);
-    check("records too long for one property are kept in pieces, and read back whole", big.props.has(`${C.DATA}_1`) && [...big.props.values()].every((v) => typeof v !== "string" || v.length <= 8000));
-    const fresh = fakePlayer("rec3"); for (const [k, v] of big.props) fresh.props.set(k, v);
-    check("the pieces read back as the records", M.ctrData(fresh).ko.count.species_with_a_long_name_1199.Normal === 1199);
-}
-{
-    const player = fakePlayer("ko1"), foe = { entity: fakeMon(PIKACHU) };
-    M.recordBattleFaint({ player, foe, trainer: null }, foe, "foe", null);
-    check("a wild Pokemon knocked out in a player's battle is a KO", M.ctrData(player).ko.count.pikachu?.Normal === 1);
-    M.recordBattleFaint({ player, foe, trainer: { id: "x" } }, foe, "foe", null);
-    const owned = { entity: fakeMon(PIKACHU) }; owned.entity.props.set("cobblemon:owner", "someone");
-    M.recordBattleFaint({ player, foe: owned, trainer: null }, owned, "foe", null);
-    check("a trainer's Pokemon, or anyone's, is not", M.ctrData(player).ko.count.pikachu.Normal === 1);
-}
-{
     const keep = JSON.parse(JSON.stringify(U.SETTINGS.shinySpawnBooster));
     U.SETTINGS.shinySpawnBooster = { ...keep, thresholds: { 0: 8192 } };   // a boost of 8192 in 8192: always shiny
     const player = fakePlayer("boost1"), wild = fakeMon(VULPIX, 2);
@@ -209,7 +117,7 @@ const PIKACHU = "cobblemon:p0025_pikachu", VULPIX = "cobblemon:p0037_vulpix";
     const look = (await mod("variants.js")).VARIANT_LOOKS[VULPIX][wild.variant];
     check("a boosted spawn turns the shiny look of its own form", look[0] === "alolan" && look[2] === 1 && player.said.some((t) => t === "Your hunt draws out a shiny Alola Vulpix!"), `${JSON.stringify(look)} ${player.said.join(" | ")}`);
     U.SETTINGS.shinySpawnBooster = keep;
-    const eggPlayer = fakePlayer("egg1"), d = M.ctrData(eggPlayer);
+    const eggPlayer = fakePlayer("egg1"), d = St.data(eggPlayer);
     C.setScore(d, "hatch", "streak", "pikachu", "Normal", 120);
     const rec = { t: PIKACHU, v: 0, lv: 1, k: {} };
     M.unchainedBoost(eggPlayer, M.recordView(rec), "egg");
@@ -224,7 +132,6 @@ const PIKACHU = "cobblemon:p0025_pikachu", VULPIX = "cobblemon:p0037_vulpix";
     check("a booster's lockToPlayer reserves a wild Pokemon with Cobblemon's tag, which Cobblemon enforces",
         wild.hasTag("cobblemon:reserved:holder") && M.reservedForOther(wild, other, "ball") && !M.reservedForOther(wild, holder, "ball"));
 }
-check("the Counter used on a Pokemon counts its species and form", JSON.stringify(M.ctrModeFor(fakeMon(VULPIX, 2))) === '{"species":"vulpix","form":"Alola"}');
 flush();
 
 // --- the hooks, the commands and the pack -----------------------------------------------------------------------------
@@ -232,14 +139,8 @@ flush();
     const main = read("development_behavior_packs/cobblemon/scripts/main.js");
     check("every context records and boosts", ["\"capture\");", "\"resurrection\");", "\"hatch\");", "\"fish\");", "\"snack\");", "\"ko\");"].every((s) => main.includes(`ctrRecord(`) && main.includes(s))
         && ["\"capture\");", "\"resurrection\");", "\"egg\");", "\"fish\");", "\"snack\");", "\"spawn\");"].every((s) => main.includes(`unchainedBoost(`) && main.includes(s)));
-    check("the command, the settings events and the reservations are wired", main.includes('add("cobbled_counter"') && main.includes('"cobblemon:counter_config"') && main.includes('"cobblemon:unchained_config"')
-        && main.includes("counter.loadSettings();") && main.includes("unchained.loadSettings();") && main.includes('reservedForOther(target, player, "ball")'));
-    check("a use of the Counter looks where the player does, since a usable item's press on a Pokemon arrives as a use", /itemUse\.subscribe\(\(\{ source: player, itemStack \}\) => \{\s+if \(itemStack\?\.typeId !== counter\.ITEM[\s\S]{0,200}getEntitiesFromViewDirection/.test(main));
-    const item = JSON.parse(read("development_behavior_packs/cobblemon/items/counter/counter.json"));
-    check("the Counter item stacks to one and shows its icon", item["minecraft:item"].description.identifier === "cobblemon:counter" && item["minecraft:item"].components["minecraft:max_stack_size"] === 1
-        && existsSync(new URL("development_resource_packs/cobblemon/textures/items/cobbled_counter_counter.png", root)));
-    const recipe = JSON.parse(read("development_behavior_packs/cobblemon/recipes/cobbled_counter_counter.json"))["minecraft:recipe_shaped"];
-    check("its recipe is the mod's: a stone button over stone round a redstone", recipe.pattern.join("|") === "AB |BCB| B " && recipe.key.A.item === "minecraft:stone_button" && recipe.key.C.item === "minecraft:redstone");
-    check("its name", read("development_resource_packs/cobblemon/texts/en_US.lang").includes("item.cobblemon:counter.name=Counter"));
+    check("the settings event and the reservations are wired", main.includes('"cobblemon:unchained_config"') && main.includes("unchained.loadSettings();")
+        && main.includes('reservedForOther(target, player, "ball")'));
+    check("Unchained's text is its own generated module", (await mod("unchained_data.js")).UNCHAINED_TEXT["unchained.notification.hidden.spawn"] !== undefined);
     check("the three mods' licences ship with the pack", ["UNCHAINED_LICENSE.txt", "COUNTER_LICENSE.txt", "TIM_CORE_LICENSE.txt"].every((f) => /MIT License/.test(read(`development_behavior_packs/cobblemon/${f}`))));
 }

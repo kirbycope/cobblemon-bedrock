@@ -742,10 +742,18 @@ spot, the boosts, the herd, the despawn rule, the settings, the spawning of an a
 ## Unchained and Counter
 Chains and streaks raise the odds of shinies, perfect IVs and hidden abilities, from a port of
 [Cobblemon Unchained](https://modrinth.com/mod/cobblemon-unchained) by timinc at its default settings, with the
-[Cobblemon Counter](https://modrinth.com/mod/cobblemon-counter) it builds on, in full (`scripts/unchained.js`,
-`scripts/counter.js` and their hooks in `scripts/main.js`; modified versions of those MIT mods, whose licences ship as
-`UNCHAINED_LICENSE.txt` and `COUNTER_LICENSE.txt` in the behavior pack). The matcher and the reservations it uses are
-Tim Core's (below).
+[Cobblemon Counter](https://modrinth.com/mod/cobblemon-counter) it builds on, in full (modified versions of those MIT
+mods, whose licences ship as `UNCHAINED_LICENSE.txt` and `COUNTER_LICENSE.txt`). The matcher and the reservations it
+uses are Tim Core's (below).
+
+Counter is the fourth add-on out of Cobblemon's packs: its own behavior and resource pack,
+`development_behavior_packs/cobbled_counter` and `development_resource_packs/cobbled_counter` (`scripts/counter.js` the
+rules, `scripts/store.js` the records, `scripts/main.js` the item, command and settings). Beside Cobblemon alone it
+records from the cobblemon-api's events: `pokemon.captured`, `pokemon.fainted` (a wild Pokemon on the other side of a
+player's battle) and `pokemon.spawned` (a fossil revived, a Pokemon fished up, one drawn by a snack), by the form name
+each carries. In Cobblemon EX, Cobblemon records into it in place instead, at the moment Java's events come, so
+Unchained's boosters read each record just after it is made, and hatching counts too. Unchained (`scripts/unchained.js`
+and its hooks in `scripts/main.js`) is still in Cobblemon EX only.
 
 - **Records.** Each player's count of the Pokemon they have captured, knocked out (a wild one fainting in their battle,
   not a trainer's or a raid's), resurrected (a revived fossil handed over), fished up, hatched and drawn with a Poke
@@ -771,21 +779,24 @@ Tim Core's (below).
   boost the nearest player who is not in creative or spectator, unless `boostActivatedHabitatSpawns` is off.
 - **Reservations.** A booster with `lockToPlayer` on reserves what it boosted: another player's Poke Balls bounce off
   it and their attacks do it no harm, and they are told "That Pikachu is reserved for someone else.".
-- **Command.** `/cobblemon:cobbled_counter <get|get_species|get_form|add|reduce|set> <player> <counter type> <count|streak>
-  [species] [form] [score]`, as the mod's `/cobbled_counter`. Anyone may get a score; operators may change one.
-- **Settings.** `/scriptevent cobblemon:counter_config` sets Counter's `ignoreFormFor`, `noBroadcastFor` (lists as JSON),
+- **Command.** `/cobbled_counter:cobbled_counter <get|get_species|get_form|add|reduce|set> <player> <counter type>
+  <count|streak> [species] [form] [score]` (`/cobblemon:cobbled_counter` in Cobblemon EX), as the mod's
+  `/cobbled_counter`. Anyone may get a score; operators may change one. A species and form named are looked up in
+  Cobblemon, and the answer comes back as a chat message.
+- **Settings.** `/scriptevent cobbled_counter:counter_config` (`cobblemon:counter_config` in Cobblemon EX) sets Counter's `ignoreFormFor`, `noBroadcastFor` (lists as JSON),
   `minimumStreakForBroadcast` and `broadcastLocation` (`CHAT` or `ACTION_BAR`). `/scriptevent cobblemon:unchained_config`
   sets `boostActivatedHabitatSpawns` and each booster, whole as JSON or one field at a time
   (`shinySpawnBooster.thresholds {"50":1}`); a booster whose config is not valid is skipped and its reasons are logged.
 - **Not ported, or not the same.** A natural wild spawn boosts the nearest player within 128 blocks (Java knows which
   player's spawner made it). Raid foes are not counted as KOs. The Counter's lore stands in for its tooltip. A hatch
-  is counted even when the hatched Pokemon cannot be added. The mod's overrides for Unown's "!" and "?" name forms
+  is counted even when the hatched Pokemon cannot be added, and only in Cobblemon EX, whose Cobbreeding has eggs. The mod's overrides for Unown's "!" and "?" name forms
   Cobblemon calls Exclamation and Question, so, as in Java, they do not match. The matcher's labels are only
   legendary, mythical and ultra beast.
 
-`node tools/battle_test/run.mjs unchained` checks the records, streaks, overrides and scores, the chat line, the
-Counter's lines and commands, every booster kind with its points, rolls and messages, the matcher, the reservations,
-the object settings, the hooks and the pack.
+`node tools/battle_test/run.mjs counter` checks the records, streaks, overrides and scores, the chat line, the Counter's
+lines and commands, the store, the form names and events Cobblemon sends, recording in place in EX, and the add-on's
+packs. `node tools/battle_test/run.mjs unchained --ex` checks every booster kind with its points, rolls and messages,
+the matcher, the reservations, the object settings, the hooks and the pack.
 
 ## Research Tasks
 Tasks for every species, as Pokemon Legends: Arceus has them, from a port of
@@ -1357,7 +1368,7 @@ python tools/check_block_permutations.py            # the total and the heaviest
 - https://modrinth.com/mod/cobblemon-unchained
     - Cobblemon Unchained by timinc (Timothy Metcalfe), MIT: the hidden ability, perfect IV and shiny boosters, ported in `scripts/unchained.js` from the source in the git-ignored `java_unchained/` (github.com/timinc-cobble/cobblemon-unchained). Its MIT licence, with a notice, ships as the behavior pack's `UNCHAINED_LICENSE.txt`.
 - https://modrinth.com/mod/cobblemon-counter
-    - Cobblemon Counter by timinc (Timothy Metcalfe), MIT: the records and streaks, the form overrides, the commands and the Counter with its texture, ported in `scripts/counter.js` from the source in the git-ignored `java_counter/` (github.com/timinc-cobble/cobblemon-counter). Its MIT licence, with a notice, ships as the behavior pack's `COUNTER_LICENSE.txt`.
+    - Cobblemon Counter by timinc (Timothy Metcalfe), MIT: the records and streaks, the form overrides, the commands and the Counter with its texture, ported in its own packs (`development_*_packs/cobbled_counter`, `scripts/counter.js` and `scripts/store.js`) from the source in the git-ignored `java_counter/` (github.com/timinc-cobble/cobblemon-counter). Its MIT licence, with a notice, ships as `COUNTER_LICENSE.txt` in its behavior pack.
     - Tim Core by timinc, MIT: the Pokemon matcher, the reservations and the bucket names Unchained and Spawn Notification use, in its own packs (`development_*_packs/tim_core`), from the git-ignored `java_timcore/` (github.com/timinc-cobble/cobblemon-tim-core). Its MIT licence ships as `TIM_CORE_LICENSE.txt` in its behavior pack.
 - https://modrinth.com/mod/zoP5qy7S
     - Cobblemon Research Tasks 2.0 by JorgaoMC, MIT on its Modrinth page: the task set, the rewards and milestones, the Research Book and its checkmark and gift icons, the task editor and the command, ported in `scripts/research_tasks.js` from the jar in the git-ignored `java_researchtasks/`. The jar's own fabric.mod.json says MPL-2.0; the notice, which carries the MIT text and says so, ships as the behavior pack's `RESEARCH_TASKS_LICENSE.txt`.

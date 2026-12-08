@@ -1,0 +1,62 @@
+{
+    "format_version": 2,
+    "header": {
+        "name": "Cobblemon Counter",
+        "description": "Cobblemon Counter Behavior Pack 2.0.0",
+        "uuid": "e3302b1f-e65b-46cc-b368-44b791b9dff6",
+        "version": [
+            2,
+            0,
+            0
+        ],
+        "min_engine_version": [
+            1,
+            21,
+            90
+        ]
+    },
+    "modules": [
+        {
+            "description": "Cobblemon Counter",
+            "type": "data",
+            "uuid": "828cad83-f7e9-4e87-bfd0-38432012f3a1",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "description": "Cobblemon Counter",
+            "type": "script",
+            "language": "javascript",
+            "uuid": "70bc2111-80af-4057-ad9f-17dc031892f9",
+            "entry": "scripts/main.js",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        }
+    ],
+    "dependencies": [
+        {
+            "uuid": "89091904-f3dd-452a-a86d-c8187b2799ee",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "module_name": "@minecraft/server",
+            "version": "2.6.0"
+        }
+    ],
+    "metadata": {
+        "authors": [
+            "Kirbycope"
+        ],
+        "license": "MIT"
+    }
+}

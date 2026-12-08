@@ -22,8 +22,8 @@
 // The settings are the mod's config files, a world property of the changes: "/scriptevent cobblemon:unchained_config"
 // lists them, "shinySpawnBooster.thresholds {\"50\":1}" sets one field of a booster, "reset" puts them back.
 import { makeSettings } from "./settings.js";
-import { COUNTER_TYPES, SCORE_TYPES } from "./counter.js";
-import { UNCHAINED_TEXT } from "./counter_data.js";
+import { COUNTER_TYPES, SCORE_TYPES } from "./addons/cobbled_counter/counter.js";   // the Counter add-on's, which Cobblemon EX carries
+import { UNCHAINED_TEXT } from "./unchained_data.js";
 
 export const SHINY_RATE = 8192;                      // Cobblemon.config.shinyRate
 export const RESERVED_FOR = "cobblemon:reserved_for"; // a record's reservation (a Pokemon in the world is tagged instead)

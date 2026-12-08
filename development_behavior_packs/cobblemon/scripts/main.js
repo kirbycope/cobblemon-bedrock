@@ -74,6 +74,8 @@ import { DEFENDERS, PREDATORS } from "./defenders.js";
 
 
 
+
+
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -5439,6 +5441,12 @@ function recordTurnFaced(battle) {
 function facedBy(battle, foe) { return [...(realBattle(battle).facedBy?.get(memberKey(foe?.entity)) ?? [])]; }
 function recordBattleFaint(battle, foe, loser, winners) {
     battleRules.recordFaint(realBattle(battle), foe, loser, winners ?? battle, facedBy(battle, foe));
+    const wild = !battle.trainer && !battle.gym && !!foe?.entity && prop(foe.entity, OWNER) === undefined;
+    if (foe?.entity && apiWants("pokemon.fainted")) {
+        const side = loser === "foe" || prop(foe.entity, OWNER) !== battle.player?.id ? "foe" : "ally";
+        apiEmit("pokemon.fainted", { battle: realBattle(battle).apiId ?? null, species: foe.entity.typeId, ...apiLook(foe.entity.typeId, variantOf(foe.entity)),
+            side, wild, entity: foe.entity.id, by: facedBy(battle, foe), players: [battle.player?.id].filter(Boolean) });
+    }
 
 
 
@@ -7553,13 +7561,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 
 
 
-
-
-
-
-
-
-
     } else if (event.id === "cobblemon:biome") {
         // testing: "/execute as <player> run scriptevent cobblemon:biome" logs the biome the wallpaper unlocks read there
         let id = "?";
@@ -8130,6 +8131,7 @@ function useMachine(block, player) {
 
 
 
+                apiEmit("pokemon.spawned", { entity: pokemon.id, species: pokemon.typeId, ...apiLook(pokemon.typeId, variantOf(pokemon)), cause: "fossil", player: player.id, bucket: null, spawn: null });
 
 
                 // callbacks/fossil_revived/apply_marks: its potential marks are the rare, uncommon and personality marks and
@@ -10524,6 +10526,7 @@ function snackTick(block) {
 
 
 
+            apiEmit("pokemon.spawned", { entity: pokemon.id, species: pokemon.typeId, ...apiLook(pokemon.typeId, variantOf(pokemon)), cause: "snack", player: snacker?.id ?? null, bucket: plan.spawn.bucket ?? null, spawn: plan.spawn.id ?? null });
             markEntryDrops(pokemon, plan.spawn);
 
 
@@ -11219,6 +11222,7 @@ function reel(cast) {
 
 
 
+                apiEmit("pokemon.spawned", { entity: pokemon.id, species: pokemon.typeId, ...apiLook(pokemon.typeId, variantOf(pokemon)), cause: "fished", player: player.id, bucket: spawn.bucket ?? null, spawn: spawn.id ?? null });
 
 
 
@@ -15223,22 +15227,6 @@ function registerCommands(registry) {
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     // PokemonEditCommand (pokemoneditother is in rules.js)
     add(["pokemonedit", "pokeedit"], "Changes a party Pokemon's properties: level=, shiny, gender=, nature=, ability=, form=, nickname=", [{ type: P.Integer, name: "slot" }, { type: P.String, name: "properties" }], words(COMMAND_PROPS), (origin, slot, ...w) => {
         const player = commandPlayer(origin), m = player && memberAt(player, slot);
@@ -15645,7 +15633,7 @@ world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
             // the spawn it came by, its bucket and id, as Cobblemon's spawner names the ones it draws
             const drawn = naturalSpawnOf(entity);
             if (drawn) setProp(entity, NATURAL_SPAWN, drawn.id);
-            apiEmit("pokemon.spawned", { entity: entity.id, species: entity.typeId, cause: "natural", player: null, bucket: drawn?.bucket ?? null, spawn: drawn?.id ?? null });
+            apiEmit("pokemon.spawned", { entity: entity.id, species: entity.typeId, ...apiLook(entity.typeId, variantOf(entity)), cause: "natural", player: null, bucket: drawn?.bucket ?? null, spawn: drawn?.id ?? null });
 
 
 
@@ -16369,9 +16357,9 @@ function caught(ball, pos, player, pokemon, ballId, gone) {
 
 
 
-            const species = pokemon.typeId;
+            const species = pokemon.typeId, look = apiLook(species, variantOf(pokemon));
             const kept = keepCaught(player, pokemon, ballId, battle?.foe);   // first, so the battle's end does not heal it as a wild one
-            apiEmit("pokemon.captured", { player: player.id, pid: kept?.slot?.pid ?? null, box: kept?.box ?? null, species, ball: ballId, battle: battle ? realBattle(battle).apiId ?? null : null });
+            apiEmit("pokemon.captured", { player: player.id, pid: kept?.slot?.pid ?? null, box: kept?.box ?? null, species, ...look, ball: ballId, battle: battle ? realBattle(battle).apiId ?? null : null });
             if (battle) battle.captured = true;   // a win for CobbleDollars (payCobbleDollars)
 
 
@@ -17964,7 +17952,6 @@ system.runInterval(tickStorageNpc, 20);
 
 
 
-
 // the item behaviours module's hold on this file's helpers (item_behaviours.js: regional foods, Aprijuice party select)
 registerItemBehaviours({ consumeHand, giveOrDrop, prop, setProp, statusOf, STATUS, OWNER, FAINTED, nicknameOf, partyOf, partyMember, stackSlot, useAprijuiceOn, RIDES,
     inBattle: (playerId) => battles.has(playerId) });
@@ -17976,6 +17963,9 @@ function apiItemLore(typeId) {
     for (const [, rule] of apiRule("rule.item_lore")) { const lines = rule.items?.[typeId]; if (Array.isArray(lines)) return lines.map(String); }
     return undefined;
 }
+// a Pokemon's look as the add-ons' events give it: its form's aspect (a look of VARIANT_LOOKS, alolan) and its form's
+// name (FormData.name, Normal for the species itself)
+function apiLook(typeId, variant) { return { form: VARIANT_LOOKS[typeId]?.[variant]?.[0] ?? null, formName: formInfo(typeId, variant)?.formName ?? "Normal" }; }
 function apiSpecies({ species, form }) {
     const name = String(species ?? "");
     const typeId = POKEMON[name] ? name : speciesNamed(name.replace(/^cobblemon:/, ""));
@@ -18035,7 +18025,7 @@ function apiPokemon({ entity, owner, pid }) {
 function apiPokemonState(e) {
     let moves = [];
     try { moves = JSON.parse(prop(e, MOVESET) ?? "[]"); } catch (err) { }
-    return { species: e.typeId, form: VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null, level: prop(e, LEVEL) ?? POKEMON[e.typeId].level, experience: prop(e, EXP) ?? 0,
+    return { species: e.typeId, ...apiLook(e.typeId, variantOf(e)), level: prop(e, LEVEL) ?? POKEMON[e.typeId].level, experience: prop(e, EXP) ?? 0,
         ivs: ivsOf(e), evs: evsOf(e), nature: effectiveNature(e), ability: prop(e, "cobblemon:ability") ?? null, gender: genderOf(e), shiny: isShiny(e),
         heldItem: heldItem(e), moves, benchedMoves: benchedOf(e), friendship: friendshipOf(e), nickname: nicknameOf(e) || null,
         originalTrainer: prop(e, OT) ?? null, owner: prop(e, OWNER) ?? null, pid: prop(e, PID) ?? null, marks: marksOf(e), status: statusOf(e) ?? null,
@@ -18060,123 +18050,6 @@ startApiHost({ version: CORE_VERSION, ops: {
     "type.chart": () => ({ types: Object.keys(TYPES), chart: Object.fromEntries(Object.keys(TYPES).map((at) => [at, Object.fromEntries(Object.keys(TYPES).map((dt) => [dt, effectiveness(at, [dt])]))])) }),
     "party.get": ({ player }) => partyOf(String(player)).map((s) => ({ pid: s.pid, species: s.rec?.t ?? null, level: s.rec?.lv ?? null, fainted: !!s.rec?.f, entity: s.out ?? null })),
 } });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 

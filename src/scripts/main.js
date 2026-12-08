@@ -63,7 +63,9 @@ import * as playerXp from "./player_xp.js";   // #part playerxp
 import * as sizeVar from "./size_variations.js";   // #part cobblemonsizevariation
 import * as catchRate from "./catch_rate_display.js";   // #part catchrate_display
 import * as alphaProject from "./alpha_project.js";   // #part cobblemonalphas
-import * as counter from "./counter.js";   // #part cobbled_counter
+// Counter's own modules, which Cobblemon EX carries in its add-ons' folder: EX records in place   // #part cobbled_counter
+import * as counter from "./addons/cobbled_counter/counter.js";   // #part cobbled_counter
+import * as ctrStore from "./addons/cobbled_counter/store.js";   // #part cobbled_counter
 import * as unchained from "./unchained.js";   // #part unchained
 import * as research from "./research_tasks.js";   // #part cobblemonresearchtasks
 import * as pokenav from "./pokenav.js";   // #part cobblenav
@@ -5439,9 +5441,15 @@ function recordTurnFaced(battle) {
 function facedBy(battle, foe) { return [...(realBattle(battle).facedBy?.get(memberKey(foe?.entity)) ?? [])]; }
 function recordBattleFaint(battle, foe, loser, winners) {
     battleRules.recordFaint(realBattle(battle), foe, loser, winners ?? battle, facedBy(battle, foe));
+    const wild = !battle.trainer && !battle.gym && !!foe?.entity && prop(foe.entity, OWNER) === undefined;
+    if (foe?.entity && apiWants("pokemon.fainted")) {
+        const side = loser === "foe" || prop(foe.entity, OWNER) !== battle.player?.id ? "foe" : "ally";
+        apiEmit("pokemon.fainted", { battle: realBattle(battle).apiId ?? null, species: foe.entity.typeId, ...apiLook(foe.entity.typeId, variantOf(foe.entity)),
+            side, wild, entity: foe.entity.id, by: facedBy(battle, foe), players: [battle.player?.id].filter(Boolean) });
+    }
     // #part cobbled_counter
     // Counter's BattleFaintedHandler: a wild Pokemon knocked out in a player's battle against the wild
-    if (loser === "foe" && !battle.trainer && !battle.gym && foe?.entity && prop(foe.entity, OWNER) === undefined) ctrRecord(battle.player, foe.entity.typeId, variantOf(foe.entity), "ko");
+    if (loser === "foe" && wild) ctrRecord(battle.player, foe.entity.typeId, variantOf(foe.entity), "ko");
     // #end
     // #part cobblemonresearchtasks
     // Research Tasks' BATTLE_FAINTED: for the species of the player's Pokemon that dealt the knock-out
@@ -7419,13 +7427,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         try { source?.sendMessage?.(said); } catch (e) { }
         console.warn(`[cobblemon] ${said}`);
     // #end
-    // #part cobbled_counter
-    } else if (event.id === "cobblemon:counter_config") {
-        // Counter's settings: "/scriptevent cobblemon:counter_config [setting [value] | reset [setting]]"
-        const said = counter.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (e) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
     // #part unchained
     } else if (event.id === "cobblemon:unchained_config") {
         // Unchained's settings, the same way, and a booster's field as "shinySpawnBooster.thresholds {\"50\":1}"
@@ -8130,6 +8131,7 @@ function useMachine(block, player) {
                 // FOSSIL_REVIVED: Counter's FossilRevivedHandler, then Unchained's resurrection boosters
                 ctrRecord(player, pokemon.typeId, variantOf(pokemon), "resurrection");
                 // #end
+                apiEmit("pokemon.spawned", { entity: pokemon.id, species: pokemon.typeId, ...apiLook(pokemon.typeId, variantOf(pokemon)), cause: "fossil", player: player.id, bucket: null, spawn: null });
                 unchainedBoost(player, entityView(pokemon), "resurrection");   // #part unchained
                 snSpawnedBy(pokemon, "resurrected", player);   // Spawn Notification's ResurrectTrigger   // #part spawn_notification
                 // callbacks/fossil_revived/apply_marks: its potential marks are the rare, uncommon and personality marks and
@@ -10524,6 +10526,7 @@ function snackTick(block) {
             unchainedBoost(snacker, entityView(pokemon), "snack");
             // #end
             ctrRecord(snacker, pokemon.typeId, variantOf(pokemon), "snack");   // then Counter's SnackedHandler once it has   // #part cobbled_counter
+            apiEmit("pokemon.spawned", { entity: pokemon.id, species: pokemon.typeId, ...apiLook(pokemon.typeId, variantOf(pokemon)), cause: "snack", player: snacker?.id ?? null, bucket: plan.spawn.bucket ?? null, spawn: plan.spawn.id ?? null });
             markEntryDrops(pokemon, plan.spawn);
             pokenav.markSpawn(pokemon, plan.spawn, snacker);   // PokeNav's catalogue: the snack's cause   // #part cobblenav
             snSpawnedBy(pokemon, "snacked", snacker, plan.spawn.bucket);   // Spawn Notification's SNACKED   // #part spawn_notification
@@ -11219,6 +11222,7 @@ function reel(cast) {
                 unchainedBoost(player, entityView(pokemon), "fish");
                 // #end
                 ctrRecord(player, pokemon.typeId, variantOf(pokemon), "fish");   // then Counter's FishedUpHandler once it has   // #part cobbled_counter
+                apiEmit("pokemon.spawned", { entity: pokemon.id, species: pokemon.typeId, ...apiLook(pokemon.typeId, variantOf(pokemon)), cause: "fished", player: player.id, bucket: spawn.bucket ?? null, spawn: spawn.id ?? null });
                 // #part cobblemonresearchtasks
                 // Research Tasks' BOBBER_SPAWN_POKEMON_POST, with the rod's bait (none is cobblemon:empty_bait)
                 rtEvent(player, (d) => research.onFish(d, pokemon.typeId, cast.bait?.id ?? "cobblemon:empty_bait"));
@@ -15118,22 +15122,6 @@ function registerCommands(registry) {
         return ok();
     });
     // #end
-    // #part cobbled_counter
-    // Counter's /cobbled_counter (GetScoreCommand and the rest): anyone may read a score, an operator change one
-    registry.registerEnum("cobblemon:counteraction", counter.ACTIONS);
-    registry.registerEnum("cobblemon:countertype", counter.COUNTER_TYPES);
-    registry.registerEnum("cobblemon:scoretype", counter.SCORE_TYPES);
-    add("cobbled_counter", "Counter: a player's capture, KO, resurrection, fishing, hatching or snacking count or streak",
-        [{ type: P.Enum, name: "cobblemon:counteraction" }, { type: P.PlayerSelector, name: "player" }, { type: P.Enum, name: "cobblemon:countertype" }, { type: P.Enum, name: "cobblemon:scoretype" }],
-        [{ type: P.String, name: "species" }, { type: P.String, name: "form" }, { type: P.Integer, name: "score" }],
-        (origin, action, players, type, scoreType, species, form, score) => {
-            const src = commandPlayer(origin);
-            if (counter.OPERATOR_ACTIONS.includes(action) && src && src.playerPermissionLevel < 2) return bad("You do not have permission to change a score");
-            const player = players?.[0];
-            if (!player) return bad("No player was found");
-            return ctrCommand(player, { action, type, scoreType, species, form, score });
-        }, CommandPermissionLevel.Any);
-    // #end
     // #part cobblemonresearchtasks
     // Research Tasks' /cobblemonresearchtasks (ResearchTasksCommand, permission level 2): <player> reset tasks|rewards,
     // <player> complete all|<species>
@@ -15645,7 +15633,7 @@ world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
             // the spawn it came by, its bucket and id, as Cobblemon's spawner names the ones it draws
             const drawn = naturalSpawnOf(entity);
             if (drawn) setProp(entity, NATURAL_SPAWN, drawn.id);
-            apiEmit("pokemon.spawned", { entity: entity.id, species: entity.typeId, cause: "natural", player: null, bucket: drawn?.bucket ?? null, spawn: drawn?.id ?? null });
+            apiEmit("pokemon.spawned", { entity: entity.id, species: entity.typeId, ...apiLook(entity.typeId, variantOf(entity)), cause: "natural", player: null, bucket: drawn?.bucket ?? null, spawn: drawn?.id ?? null });
             // #part cobblecuisine
             // CobbleCuisine: a spawn about a player with an active meal is kept at its share of the meal's leaning, or not at all
             const eater = cc.nearestPlayer(entity.dimension, entity.location);
@@ -16369,9 +16357,9 @@ function caught(ball, pos, player, pokemon, ballId, gone) {
             // Spawn Notification's CaptureTrigger, at the player, and its leaving is not told again
             snNotify(pokemon, "captured", player, player.location); setProp(pokemon, sn.DESPAWN_BROADCASTED, true);
             // #end
-            const species = pokemon.typeId;
+            const species = pokemon.typeId, look = apiLook(species, variantOf(pokemon));
             const kept = keepCaught(player, pokemon, ballId, battle?.foe);   // first, so the battle's end does not heal it as a wild one
-            apiEmit("pokemon.captured", { player: player.id, pid: kept?.slot?.pid ?? null, box: kept?.box ?? null, species, ball: ballId, battle: battle ? realBattle(battle).apiId ?? null : null });
+            apiEmit("pokemon.captured", { player: player.id, pid: kept?.slot?.pid ?? null, box: kept?.box ?? null, species, ...look, ball: ballId, battle: battle ? realBattle(battle).apiId ?? null : null });
             if (battle) battle.captured = true;   // a win for CobbleDollars (payCobbleDollars)
             payCaptureXp(player, pokemon, battle, paying);   // #part capture_xp
             playerXp.handleXP(player, level);   // PlayerXP's POKEMON_CAPTURED   // #part playerxp
@@ -17913,7 +17901,6 @@ startSafePastures();   // SafePastures: a pastured Pokemon takes no damage (safe
 playerXp.startPlayerXp();   // PlayerXP: the player earns experience from battles and catches (player_xp.js)   // #part playerxp
 system.run(() => { try { sizeVar.loadSettings(); } catch (err) { } });   // Size Variations' saved settings   // #part cobblemonsizevariation
 system.run(() => { try { alphaProject.loadSettings(); } catch (err) { } });   // Alpha Project's saved settings   // #part cobblemonalphas
-system.run(() => { try { counter.loadSettings(); } catch (err) { } });   // Counter's saved settings   // #part cobbled_counter
 system.run(() => { try { unchained.loadSettings(); } catch (err) { } });   // Unchained's saved settings   // #part unchained
 system.run(() => { try { catchRate.loadSettings(); } catch (err) { } });   // Catch Rate Display's saved settings   // #part catchrate_display
 // #part cobblemonraiddens
@@ -17976,6 +17963,9 @@ function apiItemLore(typeId) {
     for (const [, rule] of apiRule("rule.item_lore")) { const lines = rule.items?.[typeId]; if (Array.isArray(lines)) return lines.map(String); }
     return undefined;
 }
+// a Pokemon's look as the add-ons' events give it: its form's aspect (a look of VARIANT_LOOKS, alolan) and its form's
+// name (FormData.name, Normal for the species itself)
+function apiLook(typeId, variant) { return { form: VARIANT_LOOKS[typeId]?.[variant]?.[0] ?? null, formName: formInfo(typeId, variant)?.formName ?? "Normal" }; }
 function apiSpecies({ species, form }) {
     const name = String(species ?? "");
     const typeId = POKEMON[name] ? name : speciesNamed(name.replace(/^cobblemon:/, ""));
@@ -18035,7 +18025,7 @@ function apiPokemon({ entity, owner, pid }) {
 function apiPokemonState(e) {
     let moves = [];
     try { moves = JSON.parse(prop(e, MOVESET) ?? "[]"); } catch (err) { }
-    return { species: e.typeId, form: VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null, level: prop(e, LEVEL) ?? POKEMON[e.typeId].level, experience: prop(e, EXP) ?? 0,
+    return { species: e.typeId, ...apiLook(e.typeId, variantOf(e)), level: prop(e, LEVEL) ?? POKEMON[e.typeId].level, experience: prop(e, EXP) ?? 0,
         ivs: ivsOf(e), evs: evsOf(e), nature: effectiveNature(e), ability: prop(e, "cobblemon:ability") ?? null, gender: genderOf(e), shiny: isShiny(e),
         heldItem: heldItem(e), moves, benchedMoves: benchedOf(e), friendship: friendshipOf(e), nickname: nicknameOf(e) || null,
         originalTrainer: prop(e, OT) ?? null, owner: prop(e, OWNER) ?? null, pid: prop(e, PID) ?? null, marks: marksOf(e), status: statusOf(e) ?? null,
@@ -18176,130 +18166,13 @@ function apSpawnerTick(block) {
 // #end
 
 // #part cobbled_counter
-// Counter (counter.js) and Unchained (unchained.js). A player's records live in their own dynamic property, in pieces as a
-// PC box does (Bedrock's 32767 byte limit), cached while they are online
-const ctrCache = new Map();   // player id -> their records
-const ctrKey = (i) => (i ? `${counter.DATA}_${i}` : counter.DATA);
-function ctrDist2(a, b) { return (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2; }
-function ctrData(player) {
-    let data = ctrCache.get(player.id);
-    if (data) return data;
-    let text = "";
-    try {
-        text = player.getDynamicProperty(ctrKey(0)) ?? "";
-        for (let i = 1; ; i++) { const more = player.getDynamicProperty(ctrKey(i)); if (typeof more !== "string") break; text += more; }
-    } catch (e) { }
-    try { data = counter.normalize(JSON.parse(text || "{}")); } catch (e) { data = counter.emptyData(); }
-    ctrCache.set(player.id, data);
-    return data;
-}
-function ctrSave(player) {
-    const pieces = textPieces(JSON.stringify(ctrData(player)));
-    pieces.forEach((piece, i) => player.setDynamicProperty(ctrKey(i), piece));
-    for (let i = pieces.length; player.getDynamicProperty(ctrKey(i)) !== undefined; i++) player.setDynamicProperty(ctrKey(i), undefined);
-}
-world.afterEvents.playerLeave.subscribe(({ playerId }) => ctrCache.delete(playerId));
-// a species' name from Counter's identifier (cobblemon.species.<path>.name)
-let ctrSpecies;
-function ctrNameOf(species) {
-    ctrSpecies ??= new Map(Object.keys(POKEMON).map((t) => [counter.speciesOf(t), t]));
-    return POKEMON[ctrSpecies.get(species)]?.name ?? species;
-}
-// told in chat, or over the hotbar (broadcastLocation)
-function ctrTell(player, line) {
-    if (!line) return;
-    try { if (counter.SETTINGS.broadcastLocation === "ACTION_BAR") player.onScreenDisplay.setActionBar(line); else player.sendMessage(line); } catch (e) { }
-}
-// ServerPlayer.record: one more of this species and form for the player, saved, told and shown on their Counters
+// Counter's records are the Counter add-on's (scripts/addons/cobbled_counter/store.js), which in its own pack takes them
+// from pokemon.captured, pokemon.fainted and pokemon.spawned. In Cobblemon EX it is told in place, at the moment each of
+// Java's events comes, so Unchained's boosters read a record made just before them as they do in Java
 function ctrRecord(player, typeId, variant, type) {
-    if (!player?.isValid || !POKEMON[typeId]) return;
-    try {
-        const r = counter.record(ctrData(player), type, counter.speciesOf(typeId), counter.formOf(typeId, variant));
-        ctrSave(player);
-        ctrTell(player, counter.broadcastLine(type, ctrNameOf(r.species), r.form, r.count, r.streak));
-        ctrLore(player);
-    } catch (e) { console.warn(`[cobblemon] Counter: ${e}`); }
+    if (!POKEMON[typeId]) return;
+    ctrStore.record(player, typeId, formInfo(typeId, variant)?.formName ?? "Normal", type, POKEMON[typeId].name);
 }
-// /cobbled_counter for one player: the species by name or identifier, the form by name (any case); a changed count is
-// told to them as a record is, a changed streak is not (CounterManager.setCountScore and setStreakScore's patches)
-function ctrCommand(player, args) {
-    let species = null, form = null;
-    if (args.species) {
-        const typeId = speciesNamed(args.species);
-        if (!typeId) return bad(`Unknown species ${args.species}`);
-        species = counter.speciesOf(typeId);
-        if (args.form) {
-            const forms = ["Normal", ...new Set(Object.values(COUNTER_FORMS_OF(typeId)))];
-            form = forms.find((f) => f.toLowerCase() === String(args.form).toLowerCase());
-            if (!form) return bad(`Unknown form ${args.form} for ${POKEMON[typeId].name}`);
-        }
-    }
-    const data = ctrData(player);
-    const r = counter.runCommand(data, { ...args, player: player.name, species, form }, ctrNameOf);
-    if (r.error) return bad(r.error);
-    if (r.changed) system.run(() => {
-        try {
-            ctrSave(player);
-            if (args.scoreType === "count") ctrTell(player, counter.broadcastLine(args.type, ctrNameOf(species), form, counter.countScore(data, args.type, species, form), null));
-            ctrLore(player);
-        } catch (e) { }
-    });
-    return ok(r.text);
-}
-function COUNTER_FORMS_OF(typeId) {
-    const out = {}, n = (VARIANT_LOOKS[typeId] ?? [0]).length;
-    for (let v = 0; v < n; v++) out[v] = counter.formOf(typeId, v);
-    return out;
-}
-// the Counter's tooltip as its lore: on every Counter the player carries, after a record, and on the one in hand once a
-// second (a new one, or one switched between modes)
-function ctrMode(player) { try { const m = JSON.parse(player.getDynamicProperty(counter.MODE) ?? "null"); return m?.species ? m : null; } catch (e) { return null; } }
-function ctrLines(player) { return counter.tooltipLines(ctrData(player), ctrMode(player), ctrNameOf); }
-function ctrSetLore(item, lines) {
-    try { item.setLore(lines); } catch (e) { try { item.setLore(lines.slice(0, 20).map((l) => l.slice(0, 50))); } catch (err) { } }
-}
-function ctrLore(player) {
-    let inv;
-    try { inv = player.getComponent(EntityComponentTypes.Inventory)?.container; } catch (e) { return; }
-    if (!inv) return;
-    const lines = ctrLines(player);
-    for (let i = 0; i < inv.size; i++) {
-        const item = inv.getItem(i);
-        if (item?.typeId !== counter.ITEM) continue;
-        ctrSetLore(item, lines); inv.setItem(i, item);
-    }
-}
-system.runInterval(() => {
-    for (const player of world.getPlayers()) {
-        try {
-            const inv = player.getComponent(EntityComponentTypes.Inventory)?.container, item = inv?.getItem(player.selectedSlotIndex);
-            if (item?.typeId !== counter.ITEM) continue;
-            const lines = ctrLines(player);
-            if (JSON.stringify(item.getLore()) === JSON.stringify(lines)) continue;
-            ctrSetLore(item, lines); inv.setItem(player.selectedSlotIndex, item);
-        } catch (e) { }
-    }
-}, 20);
-// CounterItem: used on a Pokemon it shows that species and form's counts (Count Mode); used in the air, the streaks
-world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
-    const { player, target, itemStack } = event;
-    if (itemStack?.typeId !== counter.ITEM || !POKEMON[target?.typeId]) return;
-    event.cancel = true;
-    const mode = ctrModeFor(target);
-    system.run(() => { try { player.setDynamicProperty(counter.MODE, JSON.stringify(mode)); ctrLore(player); } catch (e) { } });
-});
-// A usable item's right press reaches the scripts as a use, on a Pokemon or not, so the use looks where the player
-// does: a Pokemon within reach is the Count Mode's, and anything else switches back to Streak Mode
-const CTR_REACH = 6;
-function ctrModeFor(target) { return { species: counter.speciesOf(target.typeId), form: counter.formOf(target.typeId, variantOf(target)) }; }
-world.afterEvents.itemUse.subscribe(({ source: player, itemStack }) => {
-    if (itemStack?.typeId !== counter.ITEM || !player?.isValid) return;
-    let target;
-    try { target = player.getEntitiesFromViewDirection({ maxDistance: CTR_REACH }).map((hit) => hit.entity).find((e) => e?.isValid && POKEMON[e.typeId]); } catch (e) { }
-    const mode = target ? JSON.stringify(ctrModeFor(target)) : undefined;
-    if (player.getDynamicProperty(counter.MODE) === mode) return;
-    player.setDynamicProperty(counter.MODE, mode); ctrLore(player);
-});
 // #end
 
 // #part unchained
@@ -18310,7 +18183,7 @@ function unchainedBoost(player, view, context) {
     if (!player?.isValid || !view || !POKEMON[view.typeId]) return;
     for (const name of unchained.boostersFor(context)) {
         try {
-            const data = ctrData(player), variant = view.variant(), species = counter.speciesOf(view.typeId), form = counter.formOf(view.typeId, variant);
+            const data = ctrStore.data(player), variant = view.variant(), species = counter.speciesOf(view.typeId), form = formInfo(view.typeId, variant)?.formName ?? "Normal";
             const pokemon = {
                 species, form, speciesName: POKEMON[view.typeId].name, info: formInfo(view.typeId, variant), ability: view.ability(), ivs: view.ivs(), shiny: view.shiny(),
                 matches: (m) => unchained.matcherMatches(m, view.matchView()), setAbility: view.setAbility, setIvs: view.setIvs, makeShiny: view.makeShiny,
@@ -18318,7 +18191,7 @@ function unchainedBoost(player, view, context) {
             const r = unchained.runBooster(name, pokemon, (ct, st) => counter.score(data, ct, st, species, form));
             for (const line of r.log) console.warn(`[cobblemon] Unchained: ${line}`);
             if (!r.applied) continue;
-            if (r.breaks.length) { for (const t of r.breaks) counter.breakStreak(data, t); ctrSave(player); ctrLore(player); }
+            if (r.breaks.length) { for (const t of r.breaks) counter.breakStreak(data, t); ctrStore.save(player); ctrStore.lore(player); }
             if (r.reserve) view.reserve(player.id);
             if (r.notify) player.sendMessage(r.notify);
         } catch (e) { console.warn(`[cobblemon] Unchained ${name}: ${e}`); }

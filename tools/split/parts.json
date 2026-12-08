@@ -41,7 +41,12 @@
       "order": 3, "name": "Counter", "author": "timinc (Timothy Metcalfe)", "license": "MIT",
       "source": "https://modrinth.com/mod/cobblemon-counter",
       "requires": [], "suggests": [],
-      "modules": ["counter.js", "counter_data.js"], "tests": [], "namespaces": [], "java": ["java_counter"], "data": []
+      "modules": [],
+      "tests": ["counter.mjs"],
+      "namespaces": ["cobbled_counter"], "java": ["java_counter"], "data": [],
+      "extracted": true, "pack_name": "Cobblemon Counter",
+      "uuids": { "behavior_header": "e3302b1f-e65b-46cc-b368-44b791b9dff6", "behavior_data": "828cad83-f7e9-4e87-bfd0-38432012f3a1", "behavior_script": "70bc2111-80af-4057-ad9f-17dc031892f9",
+                 "resource_header": "89091904-f3dd-452a-a86d-c8187b2799ee", "resource_module": "aa547892-84d5-4650-890a-365af34770ba" }
     },
     "cobblemonpokemonbadges": {
       "order": 4, "name": "Cobblemon Pokemon Badges", "author": "Jamesssssssssssssss (designs by SireSolo)", "license": "All Rights Reserved (ported with credit)",
@@ -94,7 +99,7 @@
       "order": 11, "name": "Unchained", "author": "timinc (Timothy Metcalfe)", "license": "MIT",
       "source": "https://modrinth.com/mod/cobblemon-unchained",
       "requires": ["tim_core", "cobbled_counter"], "suggests": [],
-      "modules": ["unchained.js"], "tests": ["unchained.mjs"], "namespaces": [], "java": ["java_unchained"], "data": []
+      "modules": ["unchained.js", "unchained_data.js"], "tests": ["unchained.mjs"], "namespaces": [], "java": ["java_unchained"], "data": []
     },
     "rct_badges": {
       "order": 12, "name": "RCT Badges", "author": "hd42", "license": "LGPL-3.0-or-later",

@@ -9,18 +9,19 @@
 //   counter type in ignoreFormFor counts every form as one ("untracked").
 // - Each record is told in chat (broadcastLocation CHAT, or ACTION_BAR) as "Knocked out a Pikachu (Count 12/Streak 5)",
 //   but for the counter types in noBroadcastFor and while the streak is under minimumStreakForBroadcast.
-// - What is recorded (main.js): a wild Pokemon fainting in a player's battle (BattleFaintedHandler, a wild one in a
-//   player-versus-wild battle), a capture, a revived fossil handed over, a Pokemon fished up, one drawn by a Poke Snack,
-//   and an egg hatching.
+// - What is recorded (store.js, told by main.js or by Cobblemon EX in place): a wild Pokemon fainting in a player's
+//   battle (BattleFaintedHandler, a wild one in a player-versus-wild battle), a capture, a revived fossil handed over, a
+//   Pokemon fished up, one drawn by a Poke Snack, and an egg hatching (in Cobblemon EX, whose Cobbreeding has eggs).
 // - The Counter (CounterItem, crafted from a stone button, four stone and a redstone) shows its owner's streaks in its
 //   lore, as the item's tooltip does in Java; used on a Pokemon it shows that species and form's counts instead (Count
 //   Mode), and used in the air it goes back to the streaks (Streak Mode).
-// - /cobblemon:cobbled_counter get, get_species, get_form (anyone), add, reduce, set (operators), as the mod's
-//   /cobbled_counter commands: a player's score, of a counter type and a score type, overall, for a species or a form.
-// The settings are the mod's config, a world property of the changes: "/scriptevent cobblemon:counter_config" lists
-// them, "<setting> <value>" sets one (a list as JSON), "reset" puts them back.
+// - /cobbled_counter:cobbled_counter get, get_species, get_form (anyone), add, reduce, set (operators), as the mod's
+//   /cobbled_counter commands: a player's score, of a counter type and a score type, overall, for a species or a form
+//   (/cobblemon:cobbled_counter in Cobblemon EX, whose commands share the core's namespace).
+// The settings are the mod's config, a world property of the changes: "/scriptevent cobbled_counter:counter_config"
+// (cobblemon:counter_config in Cobblemon EX) lists them, "<setting> <value>" sets one (a list as JSON), "reset" puts them back.
 import { makeSettings } from "./settings.js";
-import { COUNTER_FORMS, COUNTER_OVERRIDES, COUNTER_TEXT } from "./counter_data.js";
+import { COUNTER_OVERRIDES, COUNTER_TEXT } from "./counter_data.js";
 
 const config = makeSettings("Counter", "cobblemon:counter_config", {
     ignoreFormFor: [],
@@ -42,8 +43,6 @@ export const TEXT = COUNTER_TEXT;
 
 // a species' identifier as Counter keeps it: the path of Cobblemon's (cobblemon:p0025_pikachu is pikachu)
 export function speciesOf(typeId) { return String(typeId ?? "").replace(/^[^:]*:/, "").replace(/^p\d+_/, ""); }
-// the form's name (FormData.name) of a look: "Normal" for the species itself
-export function formOf(typeId, variant) { return COUNTER_FORMS[typeId]?.[variant] ?? "Normal"; }
 // SpeciesFormOverride.Manager.findMatch
 export function overrideFor(species, form) {
     return COUNTER_OVERRIDES.find((o) => o.targetSpecies === species && o.targetForms.includes(form)) ?? null;
