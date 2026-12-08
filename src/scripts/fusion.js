@@ -17,6 +17,7 @@
 // Terastal entering battle (Tera Shift), shrugs off the first hit at full HP (Tera Shell) and turns Stellar when it
 // Terastallizes, clearing the weather and terrain (Teraform Zero). Liko's Pendant, carried for an hour, gives a Terapagos.
 import { system } from "@minecraft/server";
+import { embody } from "./gimmicks.js";
 import { FUSION_ITEMS, FUSION_EFFECTS, ULTRA, FUSION_TEXT, HELD_FORMS, PENDANT } from "./fusion_data.js";
 
 let D;
@@ -236,9 +237,6 @@ export const heldFixed = (f) => !!heldFormOf(f?.held, f?.entity);
 // (f.form is a battle form only; the mask's own look is the Pokemon's variant, read when no battle form is on)
 const lookIn = (f) => f.form ?? (f.entity ? formOf(f.entity) : null) ?? "";
 export const maskBoost = (f) => heldFixed(f) && lookIn(f).includes(HELD_FORMS[f.held].apply);
-// Ivy Cudgel's onPrepareHit: the type of the mask Ogerpon wears, or its own (Grass) with none
-const CUDGEL = { "wellspring-mask": "water", "hearthflame-mask": "fire", "cornerstone-mask": "rock" };
-export const ivyCudgelType = (f) => (f?.entity?.typeId === OGERPON && CUDGEL[lookIn(f).match(/[a-z]+-mask/)?.[0]]) || null;
 // a Tera Type nothing changes (fixTera, the masks' callbacks, TeraShard's refusal): Ogerpon's its mask's, Terapagos's Stellar
 export function fixedTera(e) {
     if (e?.typeId === TERAPAGOS) return "stellar";
@@ -250,7 +248,6 @@ export function fixedTera(e) {
 export const teraLookless = (e) => e?.typeId === TERAPAGOS;
 
 // --- in battle ----------------------------------------------------------------------------------------------------------
-const EMBODY = { embodyaspectteal: "spe", embodyaspecthearthflame: "atk", embodyaspectwellspring: "spd", embodyaspectcornerstone: "def" };
 // battle_form ogerpon_embody and terapagos_stellar: the form, its ability, and Mega Showdown's effect for it
 function battleForm(battle, f, form, effect) {
     if (!D.changeForm(battle, f, form, null)) return false;
@@ -272,33 +269,14 @@ export function teraForm(battle, f) {
         if (f.ability === "teraformzero") D.teraformZero(battle, f);
     }
 }
-// Embody Aspect's onStart: Terastallized Ogerpon raises its stat, entering or Terastallizing
-export function embody(battle, f) {
-    const stat = EMBODY[f?.ability];
-    if (stat && f.tera && f.entity?.typeId === OGERPON) D.boost(battle, f, { [stat]: 1 }, f);
-}
 // Tera Shift (onSwitchIn): Terapagos turns Terastal entering battle, with Mega Showdown's terapagos_effect
 export function teraShift(battle, f) {
     if (f?.ability !== "terashift" || f.entity?.typeId !== TERAPAGOS || f.transformed || f.form === "terastal-form") return false;
     D.say(battle, `§7${FUSION_TEXT.ability_generic.replace("%1$s", f.info.name).replace("%2$s", "Tera Shift")}`);
     return battleForm(battle, f, "terastal-form", "terapagos_effect");
 }
-// Tera Shell (onEffectiveness): at full HP, a damaging move that can hit it is not very effective, once worked out for the
-// whole move (Mold Breaker passes through it, the ability being breakable)
-export function teraShell(battle, d, move, ability, eff) {
-    if (ability !== "terashell" || d?.form !== "terastal-form" || eff === 0 || move.category === "Status" || move.id === "struggle" || d.hp < d.stats.hp) return eff;
-    d.gleam = `§7${FUSION_TEXT.terashell.replace("%1$s", d.info.name)}`;   // said after the move's own line (shellGleam)
-    return 0.5;
-}
-// Tera Shell's -activate line, which Showdown sends after the move's: said once the move's first line is out
-export function shellGleam(battle, d) { if (d?.gleam) { D.say(battle, d.gleam); d.gleam = null; } }
-// Tera Starstorm (onModifyType, onModifyMove): Stellar-type from Terapagos-Stellar, Physical when Terastallized with the
-// higher Attack, and striking every foe beside it
-export function starstorm(a, move) {
-    if (move?.id !== "terastarstorm" || a?.form !== "stellar-form") return null;
-    const st = (k) => a.stats[k] * D.stage(a.stages[k] ?? 0);
-    return { type: "stellar", category: a.tera && st("atk") > st("spa") ? "Physical" : move.category, target: "allAdjacentFoes" };
-}
+// Ivy Cudgel, Tera Starstorm, Embody Aspect and Tera Shell: the core's (gimmicks.js)
+export { ivyCudgelType, starstorm, embody, teraShell, shellGleam } from "./gimmicks.js";
 
 // --- Liko's Pendant (LikosPendant.inventoryTick) -----------------------------------------------------------------------
 // each second a pendant in a player's inventory counts down (its time left as its lore); at nought it is used up and a

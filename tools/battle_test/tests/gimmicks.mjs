@@ -52,3 +52,27 @@ const G = await mod("gimmicks.js");
     zs.left = 3;
     check("the PP a Z-Move spends is the base move's", base.left === 3);
 }
+
+// abilities and moves that read these states. Ogerpon and Terapagos come with an add-on (Mega Showdown in EX), so a
+// stand-in fighter takes the species id
+const as = (typeId, f) => { Object.defineProperty(f.entity, "typeId", { value: typeId, configurable: true }); return f; };
+{
+    const ogerpon = () => as("cobblemon:p1017_ogerpon", mon("Snorlax", { level: 50 }));
+    const oger = ogerpon();
+    oger.form = "wellspring-mask";
+    check("Ivy Cudgel takes the type of the mask Ogerpon wears, none without one", G.ivyCudgelType(oger) === "water" && G.ivyCudgelType(ogerpon()) === null && G.ivyCudgelType({ ...mon("Pikachu"), form: "wellspring-mask" }) === null);
+    const b = battle(oger, mon("Snorlax", { level: 50 }));
+    oger.ability = "embodyaspectwellspring";
+    G.embody(b, oger);
+    check("Embody Aspect does nothing before Terastallizing", (oger.stages.spd ?? 0) === 0);
+    G.applyTera(oger, "water"); G.embody(b, oger);
+    check("and raises its stat once Terastallized", oger.stages.spd === 1, JSON.stringify(oger.stages));
+    const tera = as("cobblemon:p1024_terapagos", mon("Snorlax", { level: 50 }));
+    tera.form = "stellar-form";
+    check("Tera Starstorm from Terapagos-Stellar is Stellar and hits every foe", G.starstorm(tera, move("terastarstorm"))?.type === "stellar"
+        && G.starstorm(tera, move("terastarstorm")).target === "allAdjacentFoes" && G.starstorm(mon("Pikachu"), move("terastarstorm")) === null);
+    tera.form = "terastal-form";
+    check("Tera Shell at full HP: not very effective, its line said after the move's", G.teraShell(b, tera, move("closecombat"), "terashell", 2) === 0.5 && /shell gleam/.test(tera.gleam ?? ""));
+    tera.hp -= 1;
+    check("below full HP no more", G.teraShell(b, tera, move("closecombat"), "terashell", 2) === 2);
+}

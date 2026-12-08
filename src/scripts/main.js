@@ -24,7 +24,7 @@ import { parsePastureKey } from "./storage_npc.js";   // #part pastureloot
 import { initPastureLoot, tickPastureLoot, rollPastureLootNear } from "./pasture_loot.js";   // #part pastureloot
 // Tera, Dynamax and Z-Moves in battle, keyed by a fighter's state, which Mega Showdown sets (gimmicks.js)
 import { initGimmicks, keepTera, typeLocked, stabOf, teraPower, teraBlast, teraEffectiveness, endDynamax, clearDynamaxLook, maxMoveFor, maxMoveEffect,
-    dynamaxEndOfTurn, zStatusEffect, zHealOnEntry, zMoveEffect } from "./gimmicks.js";
+    dynamaxEndOfTurn, zStatusEffect, zHealOnEntry, zMoveEffect, ivyCudgelType, starstorm, embody, teraShell, shellGleam } from "./gimmicks.js";
 // #part mega_showdown
 import { initMega, canMega, megaEvolve, restoreMega } from "./mega.js";
 import { initZMoves, canZMove, zMoveFor, zPower, isZCrystal, hasZRing } from "./zmoves.js";
@@ -452,7 +452,6 @@ const TERRAIN_ABILITIES = { electricsurge: "electric", hadronengine: "electric",
 const TERRAIN_SEEDS = { electric: { def: 1 }, grassy: { def: 1 }, misty: { spd: 1 }, psychic: { spd: 1 } };
 const TERRAIN_PULSE = { electric: "electric", grassy: "grass", misty: "fairy", psychic: "psychic" };
 function terrainOf(battle) { return realBattle(battle)?.terrain?.kind ?? null; }
-// #part mega_showdown
 // Teraform Zero (onAfterTerastallization): Terapagos-Stellar ends the weather and the terrain, as clearWeather and
 // clearTerrain do (fusion.js calls it)
 function teraformZero(battle, f) {
@@ -463,7 +462,6 @@ function teraformZero(battle, f) {
     if (t) { say(battle, `§a${TERRAIN_TEXT[t][1]}`); realBattle(battle).terrain = null; for (const x of [battle.ally, battle.foe]) if (x) mimicry(battle, x); }
     battleForms(battle);
 }
-// #end
 function onGround(battle, f) { return !!(battle && realBattle(battle).gravity > 0) || !!f.ingrain || (!(f.magnetRise > 0) && !(f.telekinesis > 0) && !f.info.types.includes("flying") && f.ability !== "levitate" && held(f) !== "air_balloon" && !f.hiding); }
 function setTerrain(battle, kind, setter) {
     if (terrainOf(battle) === kind) return false;
@@ -1676,10 +1674,9 @@ function abilityMove(attacker, move) {
     else if (ab === "liquidvoice" && move.flags?.includes("sound")) type = "water";
     const noContact = ab === "longreach" && move.contact;
     if (move.id === "aurawheel" && attacker.form === "hangry-mode") type = "dark";
-    // Ivy Cudgel takes the type of the mask Ogerpon wears (its form's), Tera Starstorm Terapagos-Stellar's (fusion.js)
-    if (move.id === "ivycudgel") type = fusion.ivyCudgelType(attacker);   // #part mega_showdown
-    let star = null;
-    star = fusion.starstorm(attacker, move);   // #part mega_showdown
+    // Ivy Cudgel takes the type of the mask Ogerpon wears (its form's), Tera Starstorm Terapagos-Stellar's (gimmicks.js)
+    if (move.id === "ivycudgel") type = ivyCudgelType(attacker);
+    const star = starstorm(attacker, move);
     if (star) type = star.type;
     if (!type && !noContact) return move;
     return new Proxy(move, {
@@ -2126,8 +2123,8 @@ function runMove(battle, attacker, defender, move, called = false) {
         if (move.id === "flyingpress") eff *= effectiveness("flying", types);
         if (eff === 0 && (atkAb === "scrappy" || atkAb === "mindseye") && (move.type === "normal" || move.type === "fighting")) eff = effectiveness(move.type, types.filter((t) => t !== "ghost"));
         eff = teraEffectiveness(move, defender, eff);   // Stellar Tera Blast at a Terastallized Pokemon
-        defender.gleam = null;   // #part mega_showdown
-        eff = fusion.teraShell(battle, defender, move, defAb, eff);   // Terapagos's Tera Shell at full HP (fusion.js)   // #part mega_showdown
+        defender.gleam = null;
+        eff = teraShell(battle, defender, move, defAb, eff);   // Terapagos's Tera Shell at full HP (gimmicks.js)
         const stab = stabFor(attacker, move.type, true);   // once a move, a Stellar type's boost spent by it (tera.js)
         if (eff === 0) { say(battle, `§e${name} used ${move.name}!§r §7It doesn't affect ${defender.info.name}...`); crash(battle, attacker, move); return; }
         if (defAb === "wonderguard" && eff <= 1) { say(battle, `§e${name} used ${move.name}!§r §7${defender.info.name}'s Wonder Guard protects it!`); return; }
@@ -2266,7 +2263,7 @@ function runMove(battle, attacker, defender, move, called = false) {
             dmg = Math.max(1, dmg);
             if ((defAb === "disguise" && !defender.busted && !defender.transformed) || (defAb === "iceface" && physical && defender.form !== "noice_face" && !defender.transformed)) {
                 say(battle, h === 0 ? `§e${name} used ${move.name}!§r §7${defAb === "disguise" ? "Its disguise served it as a decoy!" : `${defender.info.name}'s Ice Face took the hit!`}` : "§7The hit was blocked!");
-                fusion.shellGleam(battle, defender);   // #part mega_showdown
+                shellGleam(battle, defender);
                 if (defAb === "disguise") { defender.busted = true; hurt(battle, defender, defender.stats.hp / 8, `${defender.info.name}'s disguise was busted!`); }
                 else changeForm(battle, defender, "noice_face");
                 landed++;
@@ -2276,7 +2273,7 @@ function runMove(battle, attacker, defender, move, called = false) {
                 const took = Math.min(dmg, defender.sub);
                 defender.sub -= took; shielded = true;
                 say(battle, h === 0 ? `§e${name} used ${move.name}!§r §7The substitute took damage for ${defender.info.name}!` : `§7Hit ${h + 1}! The substitute took damage!`);
-                fusion.shellGleam(battle, defender);   // #part mega_showdown
+                shellGleam(battle, defender);
                 if (defender.sub <= 0) { defender.sub = 0; say(battle, `§7${defender.info.name}'s substitute faded!`); }
                 landed++;
                 if (defender.sub <= 0) break;
@@ -2301,7 +2298,7 @@ function runMove(battle, attacker, defender, move, called = false) {
             }
             if (h === 0) { if (eff > 1) note += " It's super effective!"; else if (eff < 1) note += " It's not very effective..."; }
             say(battle, h === 0 ? `§e${name} used ${move.name}!§r ${dmg} damage.${note}` : `§7Hit ${h + 1}! ${dmg} damage.${note}`);
-            fusion.shellGleam(battle, defender);   // #part mega_showdown
+            shellGleam(battle, defender);
             syncHealth(defender);
             total += dealt; landed++;
         }
@@ -2855,7 +2852,7 @@ function burmyCloaks(battle) {
 // what an ability does as its holder comes in (Showdown's onStart and onSwitchIn)
 function entryAbility(battle, f, other) {
     if (fusion.teraShift(battle, f)) return;   // Terapagos turns Terastal before anything (onSwitchInPriority 2, fusion.js)   // #part mega_showdown
-    fusion.embody(battle, f);   // and a Terastallized Ogerpon's Embody Aspect raises its stat   // #part mega_showdown
+    embody(battle, f);   // and a Terastallized Ogerpon's Embody Aspect raises its stat
     const name = f.info.name, says = (t) => say(battle, `§7${t}`);
     if (f.ability === "trace" && other.ability && !NO_TRACE.has(other.ability)) {
         f.baseAbility ??= "trace"; f.ability = other.ability;
@@ -17751,7 +17748,7 @@ raid.start();
 cl.start();
 // #end
 initGimmicks({ MOVES, stage, syncHealth, changeForm, say, opponentsOf, livingIn, setWeather, setTerrain, boost, sideOf, inflict, confuse, held, attract, setProp,
-    itemName, HAZARDS, realBattle, trap, hurt, terrainOf,
+    itemName, HAZARDS, realBattle, trap, hurt, terrainOf, lookFormOf: (e) => VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null,
     clearTerrain: (battle) => { say(battle, `§7${TERRAIN_TEXT[terrainOf(battle)][1]}`); realBattle(battle).terrain = null; } });
 // #part mega_showdown
 initDynamax({ say, itemName, changeForm, realBattle, POKEMON, MOVES, syncHealth, prop, setProp, dmaxLevelOf, DMAX_LEVEL, GMAX_FACTOR, MAX_DYNAMAX_LEVEL, boost, inflict, confuse, attract, setWeather, setTerrain,

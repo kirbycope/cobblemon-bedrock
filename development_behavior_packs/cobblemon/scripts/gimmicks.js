@@ -281,3 +281,33 @@ export function zMoveEffect(battle, a, d, move) {
     if (move.id === "genesissupernova" && a.hp > 0) D.setTerrain(battle, "psychic", a);
     if (move.id === "splinteredstormshards" && D.terrainOf(battle)) D.clearTerrain(battle);
 }
+
+// --- abilities and moves that read these states (Showdown's own, keyed by ability, form and Tera Type) ------------------
+const OGERPON = "cobblemon:p1017_ogerpon";
+// the form a fighter shows: its battle form, else its look's (the variant's form name)
+const formIn = (f) => f?.form ?? (f?.entity ? D.lookFormOf(f.entity) : null) ?? "";
+// Ivy Cudgel's onPrepareHit: the type of the mask Ogerpon wears, or its own (Grass) with none
+const CUDGEL = { "wellspring-mask": "water", "hearthflame-mask": "fire", "cornerstone-mask": "rock" };
+export const ivyCudgelType = (f) => (f?.entity?.typeId === OGERPON && CUDGEL[formIn(f).match(/[a-z]+-mask/)?.[0]]) || null;
+// Tera Starstorm (onModifyType, onModifyMove): Stellar-type from Terapagos-Stellar, Physical when Terastallized with the
+// higher Attack, and striking every foe beside it
+export function starstorm(a, move) {
+    if (move?.id !== "terastarstorm" || a?.form !== "stellar-form") return null;
+    const st = (k) => a.stats[k] * D.stage(a.stages[k] ?? 0);
+    return { type: "stellar", category: a.tera && st("atk") > st("spa") ? "Physical" : move.category, target: "allAdjacentFoes" };
+}
+// Embody Aspect's onStart: Terastallized Ogerpon raises its stat, entering or Terastallizing
+const EMBODY = { embodyaspectteal: "spe", embodyaspecthearthflame: "atk", embodyaspectwellspring: "spd", embodyaspectcornerstone: "def" };
+export function embody(battle, f) {
+    const stat = EMBODY[f?.ability];
+    if (stat && f.tera && f.entity?.typeId === OGERPON) D.boost(battle, f, { [stat]: 1 }, f);
+}
+// Tera Shell (onEffectiveness): at full HP in its Terastal form, a damaging move that can hit it is not very effective,
+// once worked out for the whole move (Mold Breaker passes through it, the ability being breakable)
+export function teraShell(battle, d, move, ability, eff) {
+    if (ability !== "terashell" || d?.form !== "terastal-form" || eff === 0 || move.category === "Status" || move.id === "struggle" || d.hp < d.stats.hp) return eff;
+    d.gleam = `§7${d.info.name} made its shell gleam! It's distorting type matchups!`;   // said after the move's own line (shellGleam)
+    return 0.5;
+}
+// Tera Shell's -activate line, which Showdown sends after the move's: said once the move's first line is out
+export function shellGleam(battle, d) { if (d?.gleam) { D.say(battle, d.gleam); d.gleam = null; } }
