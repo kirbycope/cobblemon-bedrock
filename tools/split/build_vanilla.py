@@ -1,10 +1,18 @@
 """Builds Cobblemon itself ("vanilla") out of the single pack the repository holds, without the add-ons.
 
     python tools/split/build_vanilla.py scripts [--out build/vanilla]
+    python tools/split/build_vanilla.py packs --from <worktree> [--out build/vanilla]
 
 scripts: the behavior pack's scripts without the add-ons' modules (parts.json), and with the code the add-ons have in
 Cobblemon's own scripts stripped (the "// #part" markers, tools/split/parts.py). Fails when a script left imports a
 module that is not there.
+
+packs: both packs, from a worktree where port.py has generated Cobblemon alone (PORT_PARTS=vanilla) under
+tools/split/trace_port.py --out trace_vanilla, after a full traced run whose static.json (the pack files no step of the
+port writes) is in trace_full/. A file goes in when the Cobblemon run wrote it or no step writes it, so what the single
+pack's run left behind and Cobblemon's does not make stays out; the add-ons' own static files (Trainer Battle's item
+art, the spawn eggs of species Cobblemon lacks) stay out too. The scripts are the ones "scripts" builds, with the
+modules the run generated. The manifests get Cobblemon's own UUIDs and version (parts.json's "vanilla").
 """
 import argparse
 import os
@@ -67,12 +75,89 @@ def build_scripts(out):
     return not problems
 
 
+PACKS = {"behavior": "development_behavior_packs/cobblemon", "resource": "development_resource_packs/cobblemon"}
+ADDON_STATIC = re.compile(r"^development_resource_packs/cobblemon/textures/items/trainerbattle/")
+SPAWN_EGG = re.compile(r"^development_resource_packs/cobblemon/textures/items/(\d{4}_[a-z0-9_]+)_spawn_egg\.png$")
+
+
+def write_manifest(path, kind, vanilla):
+    import json
+    with open(path, encoding="utf-8") as file:
+        manifest = json.load(file)
+    ids, version = vanilla["uuids"], vanilla["version"]
+    header = manifest["header"]
+    header["name"] = "Cobblemon"
+    header["description"] = f"Cobblemon for Bedrock {'.'.join(map(str, version))}"
+    header["version"] = version
+    header["uuid"] = ids[f"{kind}_header"]
+    for module in manifest.get("modules", []):
+        module["version"] = version
+        module["uuid"] = ids["behavior_script"] if module.get("type") == "script" else ids["behavior_data"] if kind == "behavior" else ids["resource_module"]
+    for dependency in manifest.get("dependencies", []):
+        if "uuid" in dependency:   # the other pack of the pair
+            dependency["uuid"] = ids["resource_header" if kind == "behavior" else "behavior_header"]
+            dependency["version"] = version
+    with open(path, "w", encoding="utf-8", newline="\n") as file:
+        file.write(json.dumps(manifest, indent=4) + "\n")
+
+
+def build_packs(source, out):
+    import json
+    trace_files = os.path.join(source, "trace_vanilla", "files.json")
+    static_path = os.path.join(source, "trace_full", "static.json")
+    with open(trace_files, encoding="utf-8") as file:
+        written = set(json.load(file))
+    with open(static_path, encoding="utf-8") as file:
+        static = set(json.load(file))
+    if not build_scripts(out):
+        return False
+    scripts_rel = f"{PACKS['behavior']}/scripts/"
+    copied, skipped = 0, 0
+    for kind, rel in PACKS.items():
+        target = os.path.join(out, rel)
+        for name in os.listdir(target) if os.path.isdir(target) else []:
+            if name != "scripts":
+                path = os.path.join(target, name)
+                shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
+        for folder, _, files in os.walk(os.path.join(source, rel)):
+            for name in files:
+                full = os.path.join(folder, name)
+                relative = os.path.relpath(full, source).replace(os.sep, "/")
+                if relative.startswith(scripts_rel):
+                    # a module Cobblemon's run generated replaces the single pack's copy "scripts" took; the hand-written
+                    # ones are the stripped scripts already there
+                    if relative in written and name not in addon_modules():
+                        shutil.copyfile(full, os.path.join(out, relative))
+                    continue
+                if relative not in written and (relative not in static or ADDON_STATIC.match(relative)):
+                    skipped += 1
+                    continue
+                egg = SPAWN_EGG.match(relative)
+                if egg and not os.path.exists(os.path.join(source, PACKS["behavior"], "entities", f"{egg.group(1)}.behavior.json")):
+                    skipped += 1
+                    continue
+                os.makedirs(os.path.dirname(os.path.join(out, relative)), exist_ok=True)
+                shutil.copyfile(full, os.path.join(out, relative))
+                copied += 1
+    vanilla = parts.load()["vanilla"]
+    for kind, rel in PACKS.items():
+        write_manifest(os.path.join(out, rel, "manifest.json"), kind, vanilla)
+    print(f"Vanilla packs: {copied} files copied to {os.path.relpath(out, ROOT)}, {skipped} left out (the single pack's, or an add-on's).")
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", choices=["scripts"])
+    parser.add_argument("what", choices=["scripts", "packs"])
     parser.add_argument("--out", default=os.path.join(ROOT, "build", "vanilla"))
+    parser.add_argument("--from", dest="source", help="packs: the worktree Cobblemon was generated in")
     args = parser.parse_args()
-    ok = build_scripts(os.path.abspath(args.out))
+    if args.what == "packs":
+        if not args.source:
+            parser.error("packs needs --from <worktree>")
+        ok = build_packs(os.path.abspath(args.source), os.path.abspath(args.out))
+    else:
+        ok = build_scripts(os.path.abspath(args.out))
     return 0 if ok else 1
 
 

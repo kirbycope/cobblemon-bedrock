@@ -109,6 +109,7 @@ import { installWorld, adjustSendOut, sendOutRaft, babyScale, airAbove } from ".
 installWorld({ prop: (e, k) => prop(e, k), setProp: (e, k, v) => setProp(e, k, v), isAlpha: (e) => isAlpha(e), battling: (e) => battling(e),
                natureOf: (e) => natureOf(e), ivsOf: (e) => ivsOf(e), variantOf: (e) => variantOf(e) });
 import { registerItemBehaviours, handBack, regionalFoodInteract } from "./item_behaviours.js";
+import { startApiHost, apiEmit, apiWants, apiRule, apiError } from "./api_host.js";
 import { partySelect } from "./item_behaviours.js";   // #part cobblecuisine
 import { initBlockLogic, machineSignals, fossilBroken, recallPartyToHealer, healerParticles, REVIVED_LEVEL } from "./block_logic.js";
 import { ruleOn, registerRuleCommands, registerExtraCommands, battleGuard, watchNaturalSpawns, healPcBoxes, PROP_KEYS, PROP_FLAGS, parseExtraProp, parseExtraFlag, extraRecord, extraEntity, pcMatches, canLearn, tmStacks, dexCommand, fillPokecenterChest } from "./rules.js";
@@ -161,9 +162,10 @@ function stabFor(a, type, count = false) {
     stab = stabOf(a, type, count);   // #part mega_showdown
     return stab;
 }
-// the lore lines an add-on gives its own items, after Cobblemon's own (TOOLTIPS, the TMs')
+// the lore lines an add-on gives its own items, after Cobblemon's own (TOOLTIPS, the TMs'): what an add-on registered
+// through the cobblemon-api (rule.item_lore), then the ports still in this pack
 function addonLore(typeId) {
-    let lore;
+    let lore = apiItemLore(typeId);
     lore ??= simpletms.loreOf(typeId);   // #part simpletms
     lore ??= tmcraft.loreOf(typeId);   // #part tmcraft
     lore ??= trainerbattle.loreOf(typeId);   // #part cobblemontrainerbattle
@@ -2665,6 +2667,7 @@ ${e?.stack ?? ""}`); endBattle(battle); }
 function endBattle(battle, text) {
     if (battle.side === 1) battle = battle.mirror;   // a battle between players, ended from the second player's side
     raid.raidBattleEnded(battle);   // a raider out of the battle loses a life (raid_dens.js)   // #part cobblemonraiddens
+    if (apiWants("battle.ended")) apiEmit("battle.ended", apiBattleResult(battle));   // before the experience, which empties the list of foes knocked out
     payCobbleDollars(battle);   // before the experience, which empties the list of foes knocked out   // #part cobbledollars
     payPlayerXp(battle);   // the same   // #part playerxp
     pokerusAfterBattle(battle);   // Pokerus: the infection, its spread and the day's tick after a wild battle won or lost (pokerus.js)   // #part pokerus
@@ -4596,8 +4599,9 @@ function startBattle(player, foeEntity, trainer) {
     const chosen = selectedMember(player), lead = chosen && !prop(chosen, FAINTED) ? chosen : party[0];
     const foe = fighter(foeEntity);
     if (!foe) return;
-    const battle = { player, foe, trainer, turn: 0, spot: { x: foeEntity.location.x - 2, y: foeEntity.location.y, z: foeEntity.location.z } };
+    const battle = { player, foe, trainer, turn: 0, spot: { x: foeEntity.location.x - 2, y: foeEntity.location.y, z: foeEntity.location.z }, apiId: `${player.id}@${system.currentTick}` };
     battles.set(player.id, battle); resetBattleCrits(player);
+    apiEmit("battle.started", { battle: battle.apiId, kind: trainer ? "npc" : "wild", players: [player.id], foe: foeEntity.id });
     raid.raidBattleStarted(battle);   // a raid boss's HP is the raid's shared pool   // #part cobblemonraiddens
     battleMusic(player, trainer ? "pvn" : "pvw");
     freeze(foeEntity, true);
@@ -16243,6 +16247,7 @@ world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
             const cx = Math.floor(entity.location.x / 16) * 16, cz = Math.floor(entity.location.z / 16) * 16;
             const near = entity.dimension.getEntities({ families: ["pokemon"], location: { x: cx - 16, y: -64, z: cz - 16 }, volume: { x: 48, y: 384, z: 48 } });
             if (near.filter((e) => e.id !== entity.id).length >= POKEMON_PER_AREA) { entity.remove(); return; }
+            apiEmit("pokemon.spawned", { entity: entity.id, species: entity.typeId, cause: "natural", player: null, bucket: null });
             // #part cobblecuisine
             // CobbleCuisine: a spawn about a player with an active meal is kept at its share of the meal's leaning, or not at all
             const eater = cc.nearestPlayer(entity.dimension, entity.location);
@@ -16940,7 +16945,9 @@ function caught(ball, pos, player, pokemon, ballId, gone) {
             // Spawn Notification's CaptureTrigger, at the player, and its leaving is not told again
             snNotify(pokemon, "captured", player, player.location); setProp(pokemon, sn.DESPAWN_BROADCASTED, true);
             // #end
-            keepCaught(player, pokemon, ballId, battle?.foe);   // first, so the battle's end does not heal it as a wild one
+            const species = pokemon.typeId;
+            const kept = keepCaught(player, pokemon, ballId, battle?.foe);   // first, so the battle's end does not heal it as a wild one
+            apiEmit("pokemon.captured", { player: player.id, pid: kept?.slot?.pid ?? null, box: kept?.box ?? null, species, ball: ballId, battle: battle ? realBattle(battle).apiId ?? null : null });
             if (battle) battle.captured = true;   // a win for CobbleDollars (payCobbleDollars)
             payCaptureXp(player, pokemon, battle, paying);   // #part capture_xp
             playerXp.handleXP(player, level);   // PlayerXP's POKEMON_CAPTURED   // #part playerxp
@@ -17082,6 +17089,7 @@ function keepCaught(player, pokemon, ballId, f) {
     if (!placed) { setSize(pokemon, 1, 0); player.sendMessage("§cYour party and PC are full."); return; }   // it stays out, theirs
     if (placed.box !== undefined) player.sendMessage(`§a${POKEMON[pokemon.typeId]?.name} was sent to Box ${placed.box + 1}.`);
     removeEntityQuietly(pokemon);
+    return placed;
 }
 
 function healFully(entity) {
@@ -18535,6 +18543,59 @@ initZMoves({ say, MOVES, syncHealth, sideOf, boost, setTerrain, terrainOf,
 // the item behaviours module's hold on this file's helpers (item_behaviours.js: regional foods, Aprijuice party select)
 registerItemBehaviours({ consumeHand, giveOrDrop, prop, setProp, statusOf, STATUS, OWNER, FAINTED, nicknameOf, partyOf, partyMember, stackSlot, useAprijuiceOn, RIDES,
     inBattle: (playerId) => battles.has(playerId) });
+
+// The cobblemon-api (scripts/api_host.js, api/REFERENCE.md): what Cobblemon answers its add-ons. A Pokemon is named by
+// its entity's id, or by its owner's id and its pid while it is in a party slot or the PC
+const CORE_VERSION = "2.0.0";
+function apiItemLore(typeId) {
+    for (const [, rule] of apiRule("rule.item_lore")) { const lines = rule.items?.[typeId]; if (Array.isArray(lines)) return lines.map(String); }
+    return undefined;
+}
+function apiSpecies({ species, form }) {
+    const name = String(species ?? "");
+    const typeId = POKEMON[name] ? name : speciesNamed(name.replace(/^cobblemon:/, ""));
+    if (!typeId || !POKEMON[typeId]) throw apiError("not_found", `no species ${name}`);
+    const looks = VARIANT_LOOKS[typeId] ?? [], variant = form ? Math.max(0, looks.findIndex(([f]) => f === form)) : 0, info = formInfo(typeId, variant);
+    return { species: typeId, name: info.name, form: looks[variant]?.[0] ?? null, forms: [...new Set(looks.map(([f]) => f).filter(Boolean))], types: info.types,
+        baseStats: info.stats, abilities: info.abilities ?? [info.ability], hidden: info.hidden ?? [], catchRate: info.catchRate, experienceGroup: info.expGroup,
+        baseExperience: info.baseExp, evYield: info.evYield ?? {}, maleRatio: info.maleRatio, height: info.height, weight: info.weight,
+        legendary: !!info.legendary, mythical: !!info.mythical, ultraBeast: !!info.ultraBeast };
+}
+// the entity or ball stand-in for a Pokemon the arguments name, and its owner's player when they are online
+function apiPokemon({ entity, owner, pid }) {
+    if (entity !== undefined) {
+        const e = world.getEntity(String(entity));
+        if (!e?.isValid || !POKEMON[e.typeId]) throw apiError("not_found", `no Pokemon with the id ${entity}`);
+        return e;
+    }
+    const slot = owner !== undefined && partyOf(String(owner)).find((s) => s.pid === pid);
+    if (!slot) throw apiError("not_found", `no Pokemon ${pid} in ${owner}'s party`);
+    const player = world.getPlayers().find((p) => p.id === String(owner));
+    return memberEntity(slot) ?? (player ? ballProxy(player, slot) : null) ?? (() => { throw apiError("not_found", `${owner} is not online`); })();
+}
+function apiPokemonState(e) {
+    let moves = [];
+    try { moves = JSON.parse(prop(e, MOVESET) ?? "[]"); } catch (err) { }
+    return { species: e.typeId, form: VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null, level: prop(e, LEVEL) ?? POKEMON[e.typeId].level, experience: prop(e, EXP) ?? 0,
+        ivs: ivsOf(e), evs: evsOf(e), nature: effectiveNature(e), ability: prop(e, "cobblemon:ability") ?? null, gender: genderOf(e), shiny: isShiny(e),
+        heldItem: heldItem(e), moves, benchedMoves: benchedOf(e), friendship: friendshipOf(e), nickname: nicknameOf(e) || null,
+        originalTrainer: prop(e, OT) ?? null, owner: prop(e, OWNER) ?? null, pid: prop(e, PID) ?? null, marks: marksOf(e), status: statusOf(e) ?? null,
+        fainted: !!prop(e, FAINTED), entity: e.isProxy ? null : e.id };
+}
+// a battle's outcome for battle.ended, read before the experience is paid (which empties the foes knocked out)
+function apiBattleResult(battle) {
+    const real = realBattle(battle), wiped = [...(real.wipedSides ?? [])], pvp = !!real.pvp;
+    const players = [real.player?.id, pvp ? real.opponent?.id : null].filter(Boolean);
+    const winners = wiped.includes("foe") || (real.captured && !pvp) ? [real.player?.id] : pvp && wiped.length && !wiped.includes("foe") ? [real.opponent?.id] : [];
+    return { battle: real.apiId ?? null, kind: pvp ? "pvp" : real.trainer || real.gym ? "npc" : "wild", players, winners: winners.filter(Boolean),
+        defeated: (real.pendingExp ?? []).filter((p) => p.loser === "foe").map((p) => p.foe?.level ?? 0), captured: !!real.captured, wiped };
+}
+startApiHost({ version: CORE_VERSION, ops: {
+    "item.name": ({ item }) => itemName(String(item)),
+    "species.get": apiSpecies,
+    "pokemon.get": (args) => apiPokemonState(apiPokemon(args)),
+    "party.get": ({ player }) => partyOf(String(player)).map((s) => ({ pid: s.pid, species: s.rec?.t ?? null, level: s.rec?.lv ?? null, fainted: !!s.rec?.f, entity: s.out ?? null })),
+} });
 
 // #part cobblemonalphas
 // Alpha Project (alpha_project.js): its alphas, their herds, the timed spawner and the Alpha Spawner block

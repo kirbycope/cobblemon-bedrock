@@ -1,0 +1,18 @@
+{
+    "format_version": 2,
+    "header": {
+        "name": "Hello Cobblemon",
+        "description": "The cobblemon-api's example add-on",
+        "uuid": "3f1b9265-2ea8-4cc1-974e-03fb6abfddee",
+        "version": [1, 0, 0],
+        "min_engine_version": [1, 21, 0]
+    },
+    "metadata": { "authors": ["Kirbycope"], "license": "MIT" },
+    "modules": [
+        { "type": "data", "uuid": "0b203027-e74f-4aea-8190-e3e879c65341", "version": [1, 0, 0] },
+        { "type": "script", "language": "javascript", "uuid": "c76f88c3-a909-49e0-aed7-a26c805c2631", "entry": "scripts/main.js", "version": [1, 0, 0] }
+    ],
+    "dependencies": [
+        { "module_name": "@minecraft/server", "version": "2.6.0" }
+    ]
+}

@@ -80,6 +80,22 @@ ASSET_ROOTS = {"cobblemon": cobblemon, "cobblefurnies": cobblefurnies}
 SPARSE_PATHS = ["common/src/main"]
 
 
+# the parts this run generates besides Cobblemon itself (tools/split/parts.json): every one unless PORT_PARTS names
+# some, as a comma list, or is "vanilla" for none. Cobblemon on its own is PORT_PARTS=vanilla
+def _wanted_parts():
+    value = os.environ.get("PORT_PARTS", "all").strip()
+    if value in ("", "all"): return None
+    return set() if value == "vanilla" else {p.strip() for p in value.split(",") if p.strip()}
+
+
+PARTS = _wanted_parts()
+
+
+def part_on(*parts):
+    """True when any of the parts named is generated in this run."""
+    return PARTS is None or any(p in PARTS for p in parts)
+
+
 _server_checked = False
 
 
@@ -248,6 +264,7 @@ def legendary_spawn_pools():
     Cobblemon, so its fields are put back into this one's names: "context" is spawnablePositionType, and a Pokemon is
     named without its cobblemon: namespace, as Cobblemon's own pools name them."""
     pools = {}
+    if not part_on("legendary_encounters"): return pools
     for path in sorted(glob.glob(f"{LEGENDARY_POOLS}/*.json")):
         with open(path, encoding="utf-8") as file: pool = json.load(file)
         if not pool.get("enabled", True): continue
@@ -16844,18 +16861,19 @@ def create_recipes():
     made, skipped = 0, 0
     missing = collections.Counter()
     msd_recipes = f"{msdResources}/data/mega_showdown/recipe"
-    sources = [(p, "cobblemon") for p in sorted(glob.glob(f"{cobblemonData}/recipe/*.json"))] +         [(p, "mega_showdown") for p in [f"{msd_recipes}/keystone.json"] + sorted(glob.glob(f"{msd_recipes}/mega_stones/*.json")) + sorted(glob.glob(f"{msd_recipes}/mega_accessories/*.json"))
-                                                  + [f"{msd_recipes}/{n}.json" for n in DYNAMAX_RECIPES]
-                                                  # the Z-Moves phase's: the crystals (from Blank Z, a type's gem round it; a signature one from a
-                                                  # type's crystal), the Z-Rings and the Pedestal
-                                                  + sorted(glob.glob(f"{msd_recipes}/z_crystals/*.json")) + sorted(glob.glob(f"{msd_recipes}/z_crystals/unique/*.json"))
-                                                  + sorted(glob.glob(f"{msd_recipes}/z_rings/*.json")) + [f"{msd_recipes}/blocks/pedestal.json"]
-                                                  # the Terastallization phase's: the Tera Orb, the Omni Ring, the pouches and the shards cut from gems
-                                                  + [f"{msd_recipes}/tera_orb.json", f"{msd_recipes}/omni_ring.json"] + sorted(glob.glob(f"{msd_recipes}/tera_pouches/*.json"))
-                                                  + sorted(glob.glob(f"{msd_recipes}/stonecutter/*_tera_shard.json"))
-                                                  + sorted(glob.glob(f"{msd_recipes}/fusions/*.json"))
-                                                  # the Ogerpon and Terapagos phase's: Liko's Pendant, from the Dormant Crystal
-                                                  + [f"{msd_recipes}/likos_pendant.json"]]
+    msd_sources = ([f"{msd_recipes}/keystone.json"] + sorted(glob.glob(f"{msd_recipes}/mega_stones/*.json")) + sorted(glob.glob(f"{msd_recipes}/mega_accessories/*.json"))
+                   + [f"{msd_recipes}/{n}.json" for n in DYNAMAX_RECIPES]
+                   # the Z-Moves phase's: the crystals (from Blank Z, a type's gem round it; a signature one from a
+                   # type's crystal), the Z-Rings and the Pedestal
+                   + sorted(glob.glob(f"{msd_recipes}/z_crystals/*.json")) + sorted(glob.glob(f"{msd_recipes}/z_crystals/unique/*.json"))
+                   + sorted(glob.glob(f"{msd_recipes}/z_rings/*.json")) + [f"{msd_recipes}/blocks/pedestal.json"]
+                   # the Terastallization phase's: the Tera Orb, the Omni Ring, the pouches and the shards cut from gems
+                   + [f"{msd_recipes}/tera_orb.json", f"{msd_recipes}/omni_ring.json"] + sorted(glob.glob(f"{msd_recipes}/tera_pouches/*.json"))
+                   + sorted(glob.glob(f"{msd_recipes}/stonecutter/*_tera_shard.json"))
+                   + sorted(glob.glob(f"{msd_recipes}/fusions/*.json"))
+                   # the Ogerpon and Terapagos phase's: Liko's Pendant, from the Dormant Crystal
+                   + [f"{msd_recipes}/likos_pendant.json"]) if part_on("mega_showdown") else []
+    sources = [(p, "cobblemon") for p in sorted(glob.glob(f"{cobblemonData}/recipe/*.json"))] + [(p, "mega_showdown") for p in msd_sources]
     for path, namespace in sources:
         name = os.path.basename(path)[:-len(".json")]
         if namespace != "cobblemon": name = f"mega_showdown_{name}"
@@ -17134,7 +17152,7 @@ def create_wearables():
         if display is None: display = {}
         if not model or not model.get("elements") or not refs: continue
         entries.append((f"cobblemon:{name}", name, model, display, f"{cobblemon}/textures/{refs[0].split(':', 1)[1]}.png", 1.0))
-    entries += missingmons_wearables()
+    entries += missingmons_wearables() if part_on("missingmons") else []
     for ident, name, model, display, texture, held_k in entries:
         if not os.path.exists(texture): continue
         image = Image.open(texture)
@@ -23866,11 +23884,13 @@ def main():
         copy_animations()
         copy_models()
         copy_textures()
-        get_mega_showdown()
-        copy_mega_showdown()   # after Cobblemon's own files, which it never overwrites
-    get_missingmons()
-    if not fix_only:
-        copy_missingmons()   # after Cobblemon's and Mega Showdown's, whose files of the same name it replaces
+        if part_on("mega_showdown"):
+            get_mega_showdown()
+            copy_mega_showdown()   # after Cobblemon's own files, which it never overwrites
+    if part_on("missingmons"):
+        get_missingmons()
+        if not fix_only:
+            copy_missingmons()   # after Cobblemon's and Mega Showdown's, whose files of the same name it replaces
     load_cobblemon_data()
     fix_animations()
     fix_models()
@@ -23898,11 +23918,12 @@ def main():
     create_berry_groves()
     create_fishing()
     create_pokedex()
-    create_mega_items()   # before the general items, whose held list takes the Mega Stones
-    create_dynamax_items()   # after create_sounds, whose definitions it adds to
-    create_zmove_items()   # the same
-    create_tera_items()   # the same
-    create_fusion_items()   # the same
+    if part_on("mega_showdown"):
+        create_mega_items()   # before the general items, whose held list takes the Mega Stones
+        create_dynamax_items()   # after create_sounds, whose definitions it adds to
+        create_zmove_items()   # the same
+        create_tera_items()   # the same
+        create_fusion_items()   # the same
     general_items = create_general_items()
     create_aprijuice_qualities()
     create_revival_herb()   # after the items, whose Revival Herb it makes plantable
@@ -23915,7 +23936,8 @@ def main():
     create_habitat_pools()
     create_berry_care()
     write_item_names(general_items)
-    create_furniture()   # before create_model_blocks, which writes the terrain textures
+    if part_on("cobblefurnies"):
+        create_furniture()   # before create_model_blocks, which writes the terrain textures
     create_lectern()   # the same
     create_model_blocks()
     create_leaf_decay()   # after every block is written, the saccharine leaves among the model blocks
@@ -23931,11 +23953,13 @@ def main():
     separate_model_layers()   # after the bone renames, on the files as written
     hide_scaled_out_parts()
     add_owned_protection()
-    add_fof_health()
+    if part_on("fightorflight"):
+        add_fof_health()
     add_pasture_conflict()
     add_wild_behaviours()
     add_world_rules()   # after the groups, on the files as written
-    add_safe_pastures()   # after add_owned_protection and add_world_rules, which put triggers first too, so its trigger comes first
+    if part_on("safepastures"):
+        add_safe_pastures()   # after add_owned_protection and add_world_rules, which put triggers first too, so its trigger comes first
     create_world_rules()
     create_campfire_blocks()
     add_decor_components()   # after every block they touch, the campfire pots the last
@@ -23957,47 +23981,77 @@ def main():
     add_bait_offhand()   # after every item is written
     add_party_select_use()   # after every item is written, and items.js
     refresh_block_loot()   # after every item is written
-    create_pedestal()   # before create_recipes, which checks its recipe's result is a block the pack has
+    if part_on("mega_showdown"):
+        create_pedestal()   # before create_recipes, which checks its recipe's result is a block the pack has
     create_recipes()
-    create_furniture_behaviours()   # after the furniture blocks and the recipes folder
+    if part_on("cobblefurnies"):
+        create_furniture_behaviours()   # after the furniture blocks and the recipes folder
     add_chest_loot_states()   # after the blocks, before the structures that set the states
-    create_mega_blocks()   # before the structures, whose pieces place them
-    create_dynamax_blocks()   # the same, before create_structures writes the terrain textures
+    if part_on("mega_showdown"):
+        create_mega_blocks()   # before the structures, whose pieces place them
+        create_dynamax_blocks()   # the same, before create_structures writes the terrain textures
     create_structures()
-    create_mega_structures()
-    create_wishing_weald()   # after create_structures numbers the chests' loot tables
-    create_z_sites()   # after create_pedestal, whose block the observatory places, and create_structures, which fills the converter's block list
-    create_dynamax_clouds()
-    create_tera_visuals()
+    if part_on("mega_showdown"):
+        create_mega_structures()
+        create_wishing_weald()   # after create_structures numbers the chests' loot tables
+        create_z_sites()   # after create_pedestal, whose block the observatory places, and create_structures, which fills the converter's block list
+        create_dynamax_clouds()
+        create_tera_visuals()
     create_pokecenters()   # after the blocks it places and the entity folders
     create_villager_gathering()
     create_loot_injections()
     create_trade_injections()
-    create_gyms()   # after the furniture and the structures' folders
-    create_cobbledollars()   # after every item is written, and the entity folders
-    create_pasture_loot_license()
-    create_fight_or_flight()
-    create_raid_dens()
-    create_capture_xp()
-    create_safe_pastures_license()
-    create_player_xp_license()
-    create_size_variations()   # after every item is written, and the sounds
-    create_catch_rate_display_license()
-    create_pokerus_license()
-    create_cobbreeding()   # after every item is written, before add_focus_frames frames its buttons
-    create_alpha_project()   # after the blocks and the wild behaviours, before create_block_sounds pairs its block
-    create_unchained()
-    create_research_tasks()   # after every item and block is written, whose ids its rewards are checked against
-    create_pokenav()   # after the loot and trade injections, whose fishing treasure and Wandering Trader it adds to
-    create_simpletms()   # after the loot injections and the structures' chests, whose tables it adds to
-    create_tmcraft()   # after create_tms and create_simpletms, whose items its recipes turn into, and the villager's gathering
-    create_cobblecuisine()   # after the loot injections and create_simpletms, whose village chests it adds to
-    create_cobbleloots()   # after create_display_case, whose item entity it scales, and every item its tables name
-    create_spawn_notification()
-    create_myths_and_legends()   # after the loot injections and every other chest table it adds to
-    create_missingmons()   # after the general items, whose texture list it adds to
-    create_trainerbattle()   # after every item is written, whose ids its teams and recipes are checked against
-    create_repel()   # after every item is written, which its recipes tag
+    if part_on("rctmod", "radical_gyms"):
+        create_gyms()   # after the furniture and the structures' folders
+    # the add-ons, each after what it adds to
+    if part_on("cobbledollars"):
+        create_cobbledollars()   # after every item is written, and the entity folders
+    if part_on("pastureloot"):
+        create_pasture_loot_license()
+    if part_on("fightorflight"):
+        create_fight_or_flight()
+    if part_on("cobblemonraiddens"):
+        create_raid_dens()
+    if part_on("capture_xp"):
+        create_capture_xp()
+    if part_on("safepastures"):
+        create_safe_pastures_license()
+    if part_on("playerxp"):
+        create_player_xp_license()
+    if part_on("cobblemonsizevariation"):
+        create_size_variations()   # after every item is written, and the sounds
+    if part_on("catchrate_display"):
+        create_catch_rate_display_license()
+    if part_on("pokerus"):
+        create_pokerus_license()
+    if part_on("cobbreeding"):
+        create_cobbreeding()   # after every item is written, before add_focus_frames frames its buttons
+    if part_on("cobblemonalphas"):
+        create_alpha_project()   # after the blocks and the wild behaviours, before create_block_sounds pairs its block
+    if part_on("cobbled_counter", "unchained"):
+        create_unchained()   # Counter's item and data, and Unchained's
+    if part_on("cobblemonresearchtasks"):
+        create_research_tasks()   # after every item and block is written, whose ids its rewards are checked against
+    if part_on("cobblenav"):
+        create_pokenav()   # after the loot and trade injections, whose fishing treasure and Wandering Trader it adds to
+    if part_on("simpletms"):
+        create_simpletms()   # after the loot injections and the structures' chests, whose tables it adds to
+    if part_on("tmcraft"):
+        create_tmcraft()   # after create_tms and create_simpletms, whose items its recipes turn into, and the villager's gathering
+    if part_on("cobblecuisine"):
+        create_cobblecuisine()   # after the loot injections and create_simpletms, whose village chests it adds to
+    if part_on("cobbleloots"):
+        create_cobbleloots()   # after create_display_case, whose item entity it scales, and every item its tables name
+    if part_on("spawn_notification"):
+        create_spawn_notification()
+    if part_on("mythsandlegends"):
+        create_myths_and_legends()   # after the loot injections and every other chest table it adds to
+    if part_on("missingmons"):
+        create_missingmons()   # after the general items, whose texture list it adds to
+    if part_on("cobblemontrainerbattle"):
+        create_trainerbattle()   # after every item is written, whose ids its teams and recipes are checked against
+    if part_on("cobblemonrepel"):
+        create_repel()   # after every item is written, which its recipes tag
     create_battle_data()
     create_block_sounds()   # after the blocks and sounds, whose ids it pairs
     create_move_fx()   # after the client entities and particles, whose clips and ids it keeps

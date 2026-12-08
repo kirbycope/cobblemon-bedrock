@@ -63,10 +63,11 @@ def main():
     port = importlib.util.module_from_spec(spec)
     sys.modules["port"] = port
     spec.loader.exec_module(port)
-    # the functions main() calls, in order: every call in its body, those inside "if not fix_only:" too
+    # the functions main() calls, in order: every call in its body, those inside "if not fix_only:" too; part_on is the
+    # gate round a part's steps, not a step
     steps = []
     for node in ast.walk(ast.parse(inspect.getsource(port.main))):
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id not in steps \
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id not in steps and node.func.id != "part_on" \
                 and inspect.isfunction(getattr(port, node.func.id, None)):
             steps.append(node.func.id)
     if os.path.isdir(OUT): shutil.rmtree(OUT)
