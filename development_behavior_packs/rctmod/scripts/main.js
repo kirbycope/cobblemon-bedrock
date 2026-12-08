@@ -8,10 +8,13 @@
 // - party.get gives the players' levels, type.chart the type chart the AI weighs moves by, species.get the names the
 //   card shows;
 // - the cobblemon_api.level_cap score is the cap Cobblemon holds experience at.
+// Radical Gyms, another add-on, asks this one for its gym trainers (trainer.spawn) and tells it where they stand
+// (trainer.sites), for the Trainer Card to point at; the card asks it to look about a player (gym.scan) when it has none.
 import { system, world } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
 import { setChart } from "./rct_ai.js";
-import { initRct, choose, next, rctSyncCap } from "./rct.js";
+import { initRct, choose, next, rctSyncCap, setTrainerSites } from "./rct.js";
+import { spawnTrainer, trainerOf, TRAINER } from "./rct_world.js";
 
 export const api = createAddon({ id: "rctmod", name: "Radical Cobblemon Trainers", version: "2.0.0" });
 
@@ -22,3 +25,27 @@ api.onReady(async () => {
     for (const player of world.getPlayers()) rctSyncCap(player);
 });
 system.run(() => initRct(api));
+
+// trainer.spawn: { dimension, location, trainer (an RCT id), replace (blocks: the same trainer within it makes way first,
+// as a rematch calls a gym's trainer back fresh) } -> { entity }
+api.answer("trainer.spawn", ({ dimension, location, trainer, replace }) => {
+    const dim = world.getDimension(String(dimension));
+    if (replace > 0) for (const old of dim.getEntities({ type: TRAINER, location, maxDistance: Number(replace) })) if (trainerOf(old) === trainer) old.remove();
+    const npc = spawnTrainer(dim, location, String(trainer));
+    if (!npc) throw Object.assign(new Error(`no trainer ${trainer}`), { code: "not_found" });
+    return { entity: npc.id };
+});
+// trainer.sites: { sites: { trainer id: [[dimension, x, y, z], ...] } }, where trainers stand that are not out yet (the
+// gyms'), replacing what was told before; the card points at the nearest one of a trainer up next
+let sites = {};
+const scanned = new Map();   // player id -> tick of the last gym.scan asked for them
+api.answer("trainer.sites", ({ sites: told }) => { sites = told && typeof told === "object" ? told : {}; return null; });
+setTrainerSites((player, next) => {
+    const out = [];
+    for (const [tid, list] of Object.entries(sites)) if (next.has(tid)) for (const [dim, x, , z] of list ?? []) out.push({ dim, x: x + 0.5, z: z + 0.5 });
+    return out;
+}, (player) => {
+    if (system.currentTick - (scanned.get(player.id) ?? -Infinity) < 100) return;
+    scanned.set(player.id, system.currentTick);
+    api.request("gym.scan", { player: player.id }, "radical_gyms").catch(() => { });
+});

@@ -57,6 +57,7 @@ about it; `entity` in `pokemon.get`'s answer is then none. A hatched Pokemon's i
 | `catch.chance` | `player`, `entity`, `ball` | `percent`, `guaranteed`, the ball's multiplier | Catch Rate Display |
 | `battle.start` | `player`, and `foe` (a wild Pokemon's entity) or `team` and `trainer` (see [Battles](#battles)) | `battle`, once it has begun | RCT, Trainer Battle, Raid Dens |
 | `type.chart` | | `types`, and `chart`: attacking type to defending type to its multiplier | RCT, Trainer Battle |
+| `display_case.set` | `dimension`, `location` (a block), `item` (an item id, or none to empty it) | `loaded` (false when the block's chunk is not loaded, so the add-on tries again later), `set` (false when the block is no Display Case) | Radical Gyms |
 
 ## Rules
 
@@ -114,6 +115,9 @@ An add-on's requests to another add-on go to it by its id (`api.request(op, args
 | `tim_core` | `reserve` | `entity`, `player` (an id, or none to free it) | | Unchained |
 | `tim_core` | `bucket` | `entity` | `bucket`: the one it spawned from, or null | Spawn Notification |
 | `cobbledollars` | `earn` | `player`, `amount` (whole CobbleDollars) | `balance`: the player's new balance, as a string | Raid Dens |
+| `rctmod` | `trainer.spawn` | `dimension`, `location`, `trainer` (an RCT trainer id), `replace` (blocks: the same trainer within it is removed first) | `entity` | Radical Gyms |
+| `rctmod` | `trainer.sites` | `sites`: trainer id to a list of `[dimension, x, y, z]` where that trainer stands before it is called out, replacing what was told before | | Radical Gyms |
+| `radical_gyms` | `gym.scan` | `player` | (searches the blocks around the player for gyms, and tells RCT any it finds with `trainer.sites`) | RCT |
 
 ## Battles
 
@@ -236,4 +240,6 @@ Spawn Notification, the seventh, tells of a wild Pokemon from its own spawn and 
 and `species.get` of the core, and Tim Core's `match` (every matcher its situations name, in one request) and `bucket`.
 CobbleDollars, the eighth, pays from `battle.ended` (with `capturedLevel`), registers `rule.shop` for the Poke Mart clerk
 and answers `shop.open` (the core routes the clerk's clicks to it), and answers `earn` for the others.
+Radical Gyms, the ninth, fills its buildings' cases with the core's `display_case.set`, calls RCT's trainers out with
+`trainer.spawn`, tells RCT where they stand with `trainer.sites` for the Trainer Card, and answers RCT's `gym.scan`.
 The rest of this reference is built as the add-ons that need it move onto the API, in the order of the split plan.

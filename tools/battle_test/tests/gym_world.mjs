@@ -1,14 +1,27 @@
-// Cobblemon EX's Radical Gyms: its 14 gym and League trainers are Radical Cobblemon Trainers ones, and a gym building's
-// display cases follow the building however it was turned (scripts/gym_world.js and gyms.js, with the rctmod add-on's
-// trainer table)
-import { mod, addonMod, check } from "../harness.mjs";
+// Radical Gyms, an add-on in its own packs (development_*_packs/radical_gyms): its 14 gym and League trainers are
+// Radical Cobblemon Trainers ones, a gym building's display cases follow the building however it was turned
+// (scripts/gym_world.js and gyms.js), the cases are filled through Cobblemon's display_case.set and the gym sites told
+// to RCT as trainer.sites, and the packs port.py writes
+import { check, mod, addonMod } from "../harness.mjs";
+import { world } from "@minecraft/server";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 
-const G = await mod("gym_world.js");
-const { GYM_CASES, GYM_TRAINER_IDS, GYM_LEAGUE } = await mod("gyms.js");
-const { RCT_TRAINERS } = await addonMod("rctmod", "rct_trainers.js");
+const EX = !!process.env.COBBLEMON_EX;   // run.mjs --ex: the scripts are build/ex's, the gyms' under scripts/addons
+const own = (name) => (EX ? mod(`addons/radical_gyms/${name}`) : addonMod("radical_gyms", name));
+const G = await own("gym_world.js");
+const { GYM_CASES, GYM_TRAINER_IDS, GYM_TRAINER_NAMES, GYM_LEAGUE, GYM_GEMS } = await own("gyms.js");
+const { RCT_TRAINERS } = await (EX ? mod("addons/rctmod/rct_trainers.js") : addonMod("rctmod", "rct_trainers.js"));
+const core = globalThis[Symbol.for("cobblemon-api")];   // the core's host, as main.js started it
+const root = new URL("../../../", import.meta.url);
+const read = (path) => readFileSync(new URL(path, root), "utf-8");
+const json = (path) => JSON.parse(read(path));
+const has = (path) => existsSync(new URL(path, root));
 
 check("the 14 gym trainers are RCT trainers with teams", GYM_TRAINER_IDS.length === 14 && GYM_TRAINER_IDS.every((id) => RCT_TRAINERS[id]?.team.length > 0));
 check("Lorelei is the gym trainer who fights a Double Battle", GYM_TRAINER_IDS.filter((id) => RCT_TRAINERS[id]?.doubles).length === 1 && RCT_TRAINERS.elite_four_lorelei_004e?.doubles === true);
+check("each gym trainer has the name the rematch button says", GYM_TRAINER_NAMES.length === 14 && GYM_TRAINER_IDS.every((id, i) => GYM_TRAINER_NAMES[i] === RCT_TRAINERS[id]?.name),
+    JSON.stringify(GYM_TRAINER_NAMES));
+check("and the rematch gems are named by marker index", Object.keys(GYM_GEMS).length > 0 && Object.keys(GYM_GEMS).every((k) => GYM_TRAINER_IDS[k]), JSON.stringify(GYM_GEMS));
 {
     // the gyms' display cases: the template's door-to-spot line turned onto the world's
     const n = GYM_TRAINER_IDS.indexOf("leader_brock_019e"), g = GYM_CASES[String(n)];
@@ -25,4 +38,73 @@ check("Lorelei is the gym trainer who fights a Double Battle", GYM_TRAINER_IDS.f
     check("the League keeps its seven cases of medicine and its CobbleDollars shop of 20 offers", GYM_LEAGUE.cases.length === 7 && GYM_LEAGUE.shop.length === 3
         && GYM_LEAGUE.shop[0].name === "Poké Balls" && offers.length === 20 && offers.every((o) => o.item.startsWith("cobblemon:") && Number(o.price) >= 1)
         && offers.some((o) => o.item === "cobblemon:max_elixir" && o.price === "3000"), JSON.stringify(GYM_LEAGUE.shop).slice(0, 200));
+}
+
+// the add-on asks Cobblemon to fill a case (display_case.set) and tells RCT its sites (trainer.sites)
+{
+    const asked = [];
+    let loaded = true;
+    G.setAsk(async (op, args, to) => { asked.push({ op, args, to }); return op === "display_case.set" ? { loaded, set: loaded } : null; });
+    const dim = { id: "minecraft:overworld" };
+    const cases = [[{ x: 1, y: 2, z: 3 }, "cobblemon:metal_coat"], [{ x: 4, y: 5, z: 6 }, "cobblemon:full_heal"]];
+    loaded = false;
+    const first = await G.fillCases(dim, "test:a", cases);
+    check("a case whose chunk is not loaded leaves the building to try again", first === false && asked.length === 2
+        && asked[0].op === "display_case.set" && asked[0].to === undefined && asked[0].args.item === "cobblemon:metal_coat" && asked[0].args.dimension === "minecraft:overworld");
+    loaded = true; asked.length = 0;
+    const second = await G.fillCases(dim, "test:a", cases);
+    check("loaded, every case is asked for and the building is done", second === true && asked.length === 2 && asked[1].args.location.x === 4);
+    asked.length = 0;
+    check("a building done is not filled again", (await G.fillCases(dim, "test:a", cases)) === true && asked.length === 0);
+    world.setDynamicProperty(G.GYM_SITES, JSON.stringify({ leader_brock_019e: [["minecraft:overworld", 10, 64, 20]] }));
+    const dimension = world.getDimension;
+    world.getDimension = () => ({ getBlock: () => undefined });   // the gym's chunk not loaded: its site is kept
+    try { G.tellSites(); } finally { world.getDimension = dimension; }
+    const told = asked.find((a) => a.op === "trainer.sites");
+    check("the gym sites go to RCT as trainer.sites", told?.to === "rctmod" && told.args.sites.leader_brock_019e?.[0]?.[1] === 10, JSON.stringify(told));
+    asked.length = 0;
+    world.getDimension = () => ({ getBlock: () => ({ typeId: "minecraft:air" }) });   // loaded, and the marker gone
+    try { G.tellSites(); } finally { world.getDimension = dimension; }
+    check("a site whose marker is gone is forgotten", asked[0]?.args.sites.leader_brock_019e?.length === 0 && JSON.parse(world.getDynamicProperty(G.GYM_SITES)).leader_brock_019e.length === 0);
+    world.setDynamicProperty(G.GYM_SITES, undefined);
+    world.setDynamicProperty("cobblemon:gym_cases_done", undefined);
+}
+
+// Cobblemon's display_case.set: a case not loaded says so, a block that is no case is left alone
+if (core) {
+    const dimension = world.getDimension;
+    try {
+        let block;
+        world.getDimension = () => ({ getBlock: () => block });
+        block = undefined;
+        const away = await core.request("radical_gyms", "display_case.set", { dimension: "minecraft:overworld", location: { x: 0, y: 0, z: 0 }, item: "cobblemon:metal_coat" });
+        block = { typeId: "minecraft:stone" };
+        const stone = await core.request("radical_gyms", "display_case.set", { dimension: "minecraft:overworld", location: { x: 0, y: 0, z: 0 }, item: "cobblemon:metal_coat" });
+        check("Cobblemon's display_case.set answers loaded false away from the player, and leaves a block that is no case", away.loaded === false && stone.loaded === true && stone.set === false,
+            JSON.stringify([away, stone]));
+    } finally { world.getDimension = dimension; }
+}
+
+// the packs: Vanilla's carry none of the gyms, the add-on's carry them all (Cobblemon EX's, composed, carry them too)
+{
+    const bp = EX ? "build/ex/development_behavior_packs/cobblemon/" : "development_behavior_packs/radical_gyms/";
+    const features = existsSync(new URL(`${bp}features`, root)) ? readdirSync(new URL(`${bp}features`, root)).filter((f) => f.startsWith("rgs_")) : [];
+    const structures = existsSync(new URL(`${bp}structures/cobblemon`, root)) ? readdirSync(new URL(`${bp}structures/cobblemon`, root)).filter((f) => f.startsWith("rgs_")) : [];
+    check("the gyms' blocks, features, rules and structures are in the add-on's pack", has(`${bp}blocks/gym_marker.json`) && has(`${bp}blocks/league_anchor.json`)
+        && features.length === 9 && structures.length === 13 && has(`${bp}feature_rules/rgs_pewter_gym_rule.json`), `${features.length} features, ${structures.length} structures`);
+    // a step run alone once wrote every CobbleFurnies block as air (the furniture table is filled by create_cobblefurnies),
+    // and a door plate standing on furniture flooring fell with it
+    const pewter = readFileSync(new URL(`${bp}structures/cobblemon/rgs_pewter_gym.mcstructure`, root)).toString("latin1");
+    check("the buildings carry CobbleFurnies' blocks", pewter.includes("cobblefurnies:vanilla_mosaic") && pewter.includes("minecraft:bamboo_pressure_plate"));
+    check("the marker keeps its block id and the components its script registers", json(`${bp}blocks/gym_marker.json`)["minecraft:block"].components["cobblemon:gym_site"] !== undefined
+        && json(`${bp}blocks/league_anchor.json`)["minecraft:block"].components["cobblemon:league_anchor"] !== undefined);
+    if (!EX) {
+        const manifest = json("development_behavior_packs/radical_gyms/manifest.json");
+        const ids = json("tools/split/parts.json").parts.radical_gyms.uuids;
+        check("the add-on's manifests carry its own uuids and run scripts/main.js", manifest.header.uuid === ids.behavior_header
+            && manifest.modules.some((m) => m.type === "script" && m.entry === "scripts/main.js") && json("development_resource_packs/radical_gyms/manifest.json").header.uuid === ids.resource_header);
+        check("Cobblemon's own pack has no gyms left", !has("development_behavior_packs/cobblemon/blocks/gym_marker.json") && !has("development_behavior_packs/cobblemon/scripts/gyms.js")
+            && !has("development_behavior_packs/cobblemon/features/rgs_pewter_gym.json") && !read("development_behavior_packs/cobblemon/scripts/main.js").includes("gymMarker"));
+        check("the licence goes with the add-on", has("development_behavior_packs/radical_gyms/RADICAL_GYMS_LICENSE.txt"));
+    }
 }

@@ -32,14 +32,11 @@ import { initTera, canTera, terastallize, restoreTera, keepTera, typeLocked, cle
 import { initDynamax, canDynamax, dynamax, endDynamax, clearDynamaxLook, maxMoveFor, maxMoveEffect, dynamaxEndOfTurn, useDynamaxItem, DYNAMAX_ITEMS,
     canGigantamax, GMAX_FACTOR, DMAX_LEVEL } from "./dynamax.js";
 // #end
-// #part radical_gyms
-// the RCT add-on's own modules, which Cobblemon EX carries in scripts/addons/rctmod: the gyms' trainers are RCT's
-import { RCT_TRAINER_IDS, RCT_TRAINERS } from "./addons/rctmod/rct_trainers.js";
-import { trainerOf as gymTrainerOf, spawnTrainer as rctSpawnTrainer } from "./addons/rctmod/rct_world.js";
-import { rctDefeats, onWon, setTrainerSites } from "./addons/rctmod/rct.js";
-import { noteGym, noteLeague } from "./gym_world.js";
+// #part rct_badges
+// RCT's defeats and wins, and the gyms' badges, which Cobblemon EX carries in scripts/addons: a Kanto leader's badge on the first win
+import { rctDefeats, onWon } from "./addons/rctmod/rct.js";
+import { GYM_BADGES } from "./addons/radical_gyms/gyms.js";
 // #end
-import { GYM_ROLES, GYM_TRAINER_IDS, GYM_GEMS, GYM_BADGES, GYM_LEAGUE } from "./gyms.js";   // #part radical_gyms
 // CobbleDollars' money, which Cobblemon EX carries in scripts/addons/cobbledollars: Raid Dens pays its rewards into it
 import * as cobbleDollars from "./addons/cobbledollars/cobbledollars.js";   // #part cobbledollars
 import { MARKS } from "./marks.js";
@@ -5993,49 +5990,6 @@ function gymEnded(battle) {
     if (g.tb) { try { trainerbattle.battleEnded(battle); } catch (e) { console.warn(`[cobblemon] Trainer Battle: ${e}`); } }   // trainerbattle.js   // #part cobblemontrainerbattle
 }
 
-// #part radical_gyms
-// The Kanto League is wider than a Bedrock structure can be, so worldgen places only a seed of it (port.py's
-// create_gyms): a gym-sized corner of its bottom layers with anchor blocks in them. The first random tick of an anchor
-// places every tile of the League over the seed. A structure placed into chunks that are not ticking is silently left
-// out, so a ticking area holds the League's chunks while the tiles go in; each tile is checked by a block of its own,
-// the first tile (which covers the anchors, putting their own blocks back) last, and a later tick retries what failed.
-const leagueBuilding = new Set();   // "x y z" of each League being placed
-function completeLeague(block) {
-    const a = GYM_LEAGUE?.anchors[block.permutation.getState("cobblemon:anchor")];
-    if (!a) return;
-    const o = { x: block.x - a[0], y: block.y - a[1], z: block.z - a[2] }, dim = block.dimension, key = `${o.x} ${o.y} ${o.z}`;
-    if (leagueBuilding.has(key)) return;
-    leagueBuilding.add(key);
-    const [sx, sy, sz] = GYM_LEAGUE.size, area = `cbl_${o.x}_${o.z}`.replace(/-/g, "m");
-    try { dim.runCommand(`tickingarea add ${o.x} ${o.y} ${o.z} ${o.x + sx - 1} ${o.y + sy - 1} ${o.z + sz - 1} ${area}`); } catch (e) { }
-    system.runTimeout(() => {
-        try {
-            for (const [id, dx, dz, px, py, pz, probe] of GYM_LEAGUE.tiles) {
-                const at = dim.getBlock({ x: o.x + px, y: o.y + py, z: o.z + pz });
-                if (at?.typeId === probe) continue;   // placed already
-                world.structureManager.place(id, dim, { x: o.x + dx, y: o.y, z: o.z + dz }, { includeEntities: false });
-                if (dim.getBlock({ x: o.x + px, y: o.y + py, z: o.z + pz })?.typeId !== probe) throw new Error(`${id} did not land`);
-            }
-            // the League's Shopkeeper, a CobbleDollars merchant in RGS's structure: the Poke Mart clerk, held in place as in the hub
-            for (const [x, y, z, name] of GYM_LEAGUE.npcs ?? []) {
-                const at = { x: o.x + x + 0.5, y: o.y + y, z: o.z + z + 0.5 };
-                if (dim.getEntities({ type: "cobblemon:poke_mart_clerk", location: at, maxDistance: 2 }).length) continue;
-                const clerk = dim.spawnEntity("cobblemon:poke_mart_clerk", at);
-                clerk.nameTag = name || "Shopkeeper"; clerk.addTag("poke_mart_clerk");
-                // the Shopkeeper's own stock, Radical Gyms' CobbleDollars offers, which CobbleDollars reads
-                // for a clerk marked as the League's
-                try { clerk.setDynamicProperty("cobblemon:shop", "league"); } catch (e) { }
-                clerk.addTag("cobblemon:league_shop");   // the same, for CobbleDollars in a pack of its own
-                clerk.addEffect("slowness", 20000000, { amplifier: 255, showParticles: false });
-            }
-            // the League's display cases filled with Radical Gyms' medicine, and its box kept mob-free (gym_world.js)
-            noteLeague(dim, o, setCaseItem);
-        } catch (e) { console.warn(`league at ${key}: ${e}`); }
-        try { dim.runCommand(`tickingarea remove ${area}`); } catch (e) { }
-        leagueBuilding.delete(key);
-    }, 60);
-}
-// #end
 
 // in a village (StructureRequirement's #minecraft:village): within VILLAGE_RADIUS of one the script has found, or of a
 // bell in the Overworld
@@ -6055,119 +6009,6 @@ world.afterEvents.entityDie.subscribe(({ deadEntity }) => {
     for (const b of [...battles.values()]) if (b.gym?.npc?.id === id) endBattle(b, "§7The trainer is gone. The battle is over.");
 });
 
-// #part radical_gyms
-// the markers' jobs (port.py's GYM_ROLES), when the plate or button above one is used
-function gymMarker(block) {
-    if (block?.typeId !== "cobblemon:gym_marker") return undefined;
-    const p = block.permutation;
-    return { block, role: p.getState("cobblemon:role"), trainer: p.getState("cobblemon:trainer"), rise: p.getState("cobblemon:rise") };
-}
-function findMarker(dimension, at, role, trainer, reach, height) {
-    for (let r = 0; r <= reach; r++) {
-        for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
-            if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
-            for (let dy = -height; dy <= height; dy++) {
-                let m;
-                try { m = gymMarker(dimension.getBlock({ x: at.x + dx, y: at.y + dy, z: at.z + dz })); } catch (e) { }
-                if (m && m.role === role && m.trainer === trainer) return m;
-            }
-        }
-    }
-    return undefined;
-}
-// where each gym trainer stands, remembered (cobblemon:gym_sites) from a random tick of its spot marker while the building
-// is loaded, since a trainer only comes out once a player steps on the doorway plate: the Trainer Card (the RCT
-// add-on's rct.js) points at the nearest remembered gym of a trainer up next when no trainer is out
-const GYM_SITES = "cobblemon:gym_sites", SITES_PER_TRAINER = 16;
-function gymSites() { try { return JSON.parse(world.getDynamicProperty(GYM_SITES) ?? "{}"); } catch (e) { return {}; } }
-function noteGymSite(trainer, dimension, at) {
-    const id = GYM_TRAINER_IDS[trainer];
-    if (!id) return;
-    // the building's display cases filled and its box kept mob-free (rct_world.js), once its door plate is found too
-    try { noteGym(trainer, dimension, at, () => findMarker(dimension, at, "entrance", trainer, 30, 3)?.block.location, setCaseItem); } catch (e) { console.warn(`[cobblemon] gym cases: ${e}`); }
-    const sites = gymSites(), here = [dimension.id, Math.floor(at.x), Math.floor(at.y), Math.floor(at.z)];
-    const old = sites[id] ?? [];
-    if (old[0]?.join() === here.join()) return;
-    // one entry per building: a site within 64 blocks of this one is the same gym
-    sites[id] = [here, ...old.filter((s) => s[0] !== here[0] || Math.hypot(s[1] - here[1], s[3] - here[3]) > 64)].slice(0, SITES_PER_TRAINER);
-    try { world.setDynamicProperty(GYM_SITES, JSON.stringify(sites)); } catch (e) { console.warn(`[cobblemon] gym sites: ${e}`); }
-}
-// a gym's spot marker is remembered on its random tick, which can take minutes: the FTUE stood two minutes at Pewter's
-// door with the card saying no gym was found. While a card held in a series has nothing to point at, the blocks around
-// the player are searched for spot markers instead, every five seconds, 32 blocks out and 12 up and down
-const gymScanAt = new Map();   // player id -> tick of their last search
-function scanForGyms(player) {
-    if (system.currentTick - (gymScanAt.get(player.id) ?? -Infinity) < 100) return;
-    gymScanAt.set(player.id, system.currentTick);
-    const dim = player.dimension, x = Math.floor(player.location.x), y = Math.floor(player.location.y), z = Math.floor(player.location.z);
-    try {
-        const found = dim.getBlocks(new BlockVolume({ x: x - 32, y: y - 12, z: z - 32 }, { x: x + 32, y: y + 12, z: z + 32 }), { includeTypes: ["cobblemon:gym_marker"] }, true);
-        for (const at of found.getBlockLocationIterator()) {
-            const m = gymMarker(dim.getBlock(at));
-            if (m?.role === "spot") noteGymSite(m.trainer, dim, at);
-        }
-    } catch (e) { }
-}
-setTrainerSites((player, next) => {
-    const sites = gymSites(), out = [];
-    let gone = false;
-    for (const [tid, list] of Object.entries(sites)) {
-        if (!next.has(tid)) continue;
-        for (const [dim, x, y, z] of list) {
-            // a remembered gym whose chunk is loaded and holds no marker any more is forgotten
-            let here;
-            try { here = world.getDimension(dim).getBlock({ x, y, z }); } catch (e) { }
-            if (here && here.typeId !== "cobblemon:gym_marker") { sites[tid] = sites[tid].filter((s) => s[1] !== x || s[3] !== z); gone = true; continue; }
-            out.push({ dim, x: x + 0.5, z: z + 0.5 });
-        }
-    }
-    if (gone) try { world.setDynamicProperty(GYM_SITES, JSON.stringify(sites)); } catch (e) { }
-    return out;
-}, scanForGyms);
-function summonGymTrainer(marker) {
-    const id = GYM_TRAINER_IDS[marker.trainer], { dimension, location } = marker.block;
-    if (!id) return;
-    // the one already there makes way, as a rematch calls the trainer back: a fresh trainer with no record against anyone
-    for (const old of dimension.getEntities({ type: "cobblemon:rct_trainer", location, maxDistance: 48 })) if (gymTrainerOf(old) === id) old.remove();
-    noteGymSite(marker.trainer, dimension, location);
-    rctSpawnTrainer(dimension, { x: location.x + 0.5, y: location.y + marker.rise, z: location.z + 0.5 }, id);
-}
-world.afterEvents.pressurePlatePush.subscribe(({ block, source }) => {
-    const player = source?.typeId === "minecraft:player" ? source : undefined;
-    for (const dy of [2, 3]) {
-        let m;
-        try { m = gymMarker(block.dimension.getBlock({ x: block.x, y: block.y - dy, z: block.z })); } catch (e) { }
-        if (!m) continue;
-        if (m.role === "lift" && player) {
-            const { x, y, z } = m.block.location;
-            system.run(() => player.teleport({ x: x + 0.5, y: y + m.rise, z: z + 0.5 }));
-        } else if (m.role === "entrance") {
-            const spot = findMarker(block.dimension, m.block.location, "spot", m.trainer, 30, 3);
-            system.run(() => { try { block.setType("minecraft:air"); } catch (e) { } if (spot) summonGymTrainer(spot); });
-        }
-        return;
-    }
-});
-world.afterEvents.buttonPush.subscribe(({ block, source }) => {
-    if (source?.typeId !== "minecraft:player") return;
-    let m;
-    for (const dy of [2, 3]) for (let dx = -1; dx <= 1 && !m; dx++) for (let dz = -1; dz <= 1 && !m; dz++) {
-        try { const here = gymMarker(block.dimension.getBlock({ x: block.x + dx, y: block.y - dy, z: block.z + dz })); if (here?.role === "rematch") m = here; } catch (e) { }
-    }
-    if (!m) return;
-    const id = RCT_TRAINER_IDS[m.trainer], gem = GYM_GEMS[m.trainer];
-    if (!id || !gem) return;
-    const inv = source.getComponent(EntityComponentTypes.Inventory)?.container;
-    let slot = -1;
-    for (let i = 0; i < (inv?.size ?? 0); i++) if (inv.getItem(i)?.typeId === gem) { slot = i; break; }
-    const gemName = gem.slice("cobblemon:".length).split("_").map(cap).join(" ");
-    if (slot < 0) { source.sendMessage(`§7You need a ${gemName} to call ${RCT_TRAINERS[id].name} back.`); return; }
-    const item = inv.getItem(slot);
-    if (item.amount > 1) { item.amount--; inv.setItem(slot, item); } else inv.setItem(slot);
-    const spot = findMarker(block.dimension, m.block.location, "rematch_spot", m.trainer, 2, 1);
-    if (spot) system.run(() => summonGymTrainer(spot));
-});
-// #end
 // #part rct_badges
 // a Kanto leader's badge on the first win, as RCT's badge datapack gives it (defeat_count == 1), into the inventory
 onWon((player, id) => giveGymReward(player, id));
@@ -7299,12 +7140,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         const [name, active] = event.message.trim().split(/\s+/), id = name.includes(":") ? name : `cobblemon:${name}`;
         if (MARKS[id] && !marksOf(source).includes(id)) setProp(source, MARK_LIST, JSON.stringify([...marksOf(source), id]));
         if (MARKS[id] && active === "active") setProp(source, ACTIVE_MARK, id);
-    // #part radical_gyms
-    } else if (event.id === "cobblemon:gym_sites") {
-        // testing: "/scriptevent cobblemon:gym_sites [clear]" logs the gym trainers' remembered places, or forgets them
-        if (event.message.trim() === "clear") world.setDynamicProperty(GYM_SITES, undefined);
-        console.warn(`[cobblemon] gym sites: ${JSON.stringify(gymSites())}`);
-    // #end
     } else if (event.id === "cobblemon:held") {
         // testing: "/execute as <player> run scriptevent cobblemon:held" logs what is in their hand and its hotbar slot
         let held;
@@ -15445,15 +15280,6 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRe
             if (age < 8 && Math.random() < cropGrowthChance(block)) block.setPermutation(block.permutation.withState("cobblemon:age", age + 1));
         }
     });
-    blockComponentRegistry.registerCustomComponent("cobblemon:league_anchor", { onRandomTick({ block }) { completeLeague(block); } });   // #part radical_gyms
-    // #part radical_gyms
-    blockComponentRegistry.registerCustomComponent("cobblemon:gym_site", {
-        onRandomTick({ block }) {
-            const m = gymMarker(block);
-            if (m?.role === "spot") noteGymSite(m.trainer, block.dimension, block.location);
-        }
-    });
-    // #end
     blockComponentRegistry.registerCustomComponent("cobblemon:structure_site", {
         onRandomTick({ block }) { noteStructureSite(block); }
     });
@@ -18044,6 +17870,16 @@ function apiBattleResult(battle) {
 }
 startApiHost({ version: CORE_VERSION, ops: {
     "item.name": ({ item }) => itemName(String(item)),
+    // a Display Case's item, as a player puts one in: { dimension, location, item (an id, or none to empty it) } ->
+    // { loaded, set }: loaded false when its chunk is not, set false when the block there is no Display Case
+    "display_case.set": ({ dimension, location, item }) => {
+        let block;
+        try { block = world.getDimension(String(dimension)).getBlock(location); } catch (e) { }
+        if (!block) return { loaded: false, set: false };
+        if (block.typeId !== "cobblemon:display_case") return { loaded: true, set: false };
+        setCaseItem(block, item ? new ItemStack(String(item), 1) : undefined);
+        return { loaded: true, set: true };
+    },
     "species.get": apiSpecies,
     "pokemon.get": (args) => apiPokemonState(apiPokemon(args)),
     "pokemon.matches": ({ properties, ...ref }) => recordMatches(entityRecord(apiPokemon(ref)), properties ?? ""),

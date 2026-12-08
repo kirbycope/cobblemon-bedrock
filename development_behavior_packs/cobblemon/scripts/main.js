@@ -37,9 +37,6 @@ import { initStorageNpc, tickStorageNpc, sceneNext, sceneAction, tellStarterSkip
 
 
 
-
-
-
 // CobbleDollars' money, which Cobblemon EX carries in scripts/addons/cobbledollars: Raid Dens pays its rewards into it
 
 import { MARKS } from "./marks.js";
@@ -5994,49 +5991,6 @@ function gymEnded(battle) {
 }
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // in a village (StructureRequirement's #minecraft:village): within VILLAGE_RADIUS of one the script has found, or of a
 // bell in the Overworld
 function villageAt(dim, at) {
@@ -6054,119 +6008,6 @@ world.afterEvents.entityDie.subscribe(({ deadEntity }) => {
     let id; try { id = deadEntity.id; } catch (e) { return; }
     for (const b of [...battles.values()]) if (b.gym?.npc?.id === id) endBattle(b, "§7The trainer is gone. The battle is over.");
 });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -7299,12 +7140,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         const [name, active] = event.message.trim().split(/\s+/), id = name.includes(":") ? name : `cobblemon:${name}`;
         if (MARKS[id] && !marksOf(source).includes(id)) setProp(source, MARK_LIST, JSON.stringify([...marksOf(source), id]));
         if (MARKS[id] && active === "active") setProp(source, ACTIVE_MARK, id);
-
-
-
-
-
-
     } else if (event.id === "cobblemon:held") {
         // testing: "/execute as <player> run scriptevent cobblemon:held" logs what is in their hand and its hotbar slot
         let held;
@@ -15445,15 +15280,6 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRe
             if (age < 8 && Math.random() < cropGrowthChance(block)) block.setPermutation(block.permutation.withState("cobblemon:age", age + 1));
         }
     });
-
-
-
-
-
-
-
-
-
     blockComponentRegistry.registerCustomComponent("cobblemon:structure_site", {
         onRandomTick({ block }) { noteStructureSite(block); }
     });
@@ -18044,6 +17870,16 @@ function apiBattleResult(battle) {
 }
 startApiHost({ version: CORE_VERSION, ops: {
     "item.name": ({ item }) => itemName(String(item)),
+    // a Display Case's item, as a player puts one in: { dimension, location, item (an id, or none to empty it) } ->
+    // { loaded, set }: loaded false when its chunk is not, set false when the block there is no Display Case
+    "display_case.set": ({ dimension, location, item }) => {
+        let block;
+        try { block = world.getDimension(String(dimension)).getBlock(location); } catch (e) { }
+        if (!block) return { loaded: false, set: false };
+        if (block.typeId !== "cobblemon:display_case") return { loaded: true, set: false };
+        setCaseItem(block, item ? new ItemStack(String(item), 1) : undefined);
+        return { loaded: true, set: true };
+    },
     "species.get": apiSpecies,
     "pokemon.get": (args) => apiPokemonState(apiPokemon(args)),
     "pokemon.matches": ({ properties, ...ref }) => recordMatches(entityRecord(apiPokemon(ref)), properties ?? ""),

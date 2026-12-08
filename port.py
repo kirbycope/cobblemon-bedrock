@@ -13878,103 +13878,117 @@ def create_rct_blocks():
 
 
 def create_gyms():
-    """Radical Gyms' buildings and worldgen, the marker block, the trainer entity and the trainers' data."""
+    """Radical Gyms & Structures, in its own packs (development_*_packs/radical_gyms; tools/split/parts.json marks it
+    extracted): the buildings and their worldgen, the marker and League anchor blocks, scripts/gyms.js (the markers'
+    trainers, rematch gems, badges, display cases and the League's tiles) and the licence. Its other scripts
+    (scripts/main.js, gym_world.js and the cobblemon-api library) are written by hand and kept."""
     print("Creating gyms...")
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools"))
     import nbt_to_mcstructure
     from nbt_to_mcstructure import convert, load_invalid, read_nbt, Tag, INT
     nbt_to_mcstructure.FURNITURE.update(FURNITURE_STATES)
     league = None
+    # Cobblemon's own blocks (the display cases), read before the paths point at the add-on's packs
     nbt_to_mcstructure.PACK_BLOCKS.update(os.path.basename(f)[:-len(".json")] for f in glob.glob(f"{blocksBedrock}/*.json"))
     trainers = rct_trainer_ids()   # the 14 the buildings summon, the markers' index
+    names = [rct_json(f"{rctTrainers}/{t}.json").get("name") or t for t in trainers]   # for the rematch button's message
     every = rct_all_ids()          # all of RCT's, the entity's skin index
     invalid, unmapped, gems, placed, cases = load_invalid(), {}, {}, [], {}
-    # the marker: a plain block under the floor, where the command block was
-    # a random tick of a spot marker records where its trainer stands, for the Trainer Card's arrow (scripts/main.js)
-    full_block("cobblemon:gym_marker", {"*": "minecraft:block/stone"}, states={
-        "cobblemon:role": GYM_ROLES, "cobblemon:trainer": list(range(len(trainers))), "cobblemon:rise": GYM_RISES},
-        extra={"cobblemon:gym_site": {}})
-    full_block("cobblemon:league_anchor", {"*": "minecraft:block/stone"}, states={"cobblemon:anchor": list(range(LEAGUE_ANCHORS))},
-               extra={"cobblemon:league_anchor": {}})
-    for path in sorted(glob.glob(f"{gymsData}/rgs/worldgen/structure/*.json")):
-        name = os.path.basename(path)[:-len(".json")]
-        with open(path, encoding="utf-8") as file: data = json.load(file)
-        with open(f"{gymsData}/rgs/worldgen/template_pool/{data['start_pool'].split(':')[-1]}.json", encoding="utf-8") as file: pool = json.load(file)
-        with open(f"{gymsData}/rgs/worldgen/structure_set/{name}.json", encoding="utf-8") as file: placement = json.load(file)["placement"]
-        with open(f"{gymsData}/rgs/tags/worldgen/biome/{data['biomes'].split(':')[-1]}.json", encoding="utf-8") as file: biome_ids = json.load(file)["values"]
-        source = f"{gymsData}/rgs/structure/{pool['elements'][0]['element']['location'].split(':')[-1]}.nbt"
-        with open(source, "rb") as file: template = read_nbt(gzip.decompress(file.read()))
-        overrides, its_gems, its_sites = gym_commands(template, trainers)
-        gems.update(its_gems)
-        # a gym's display cases, found by its door plate and trainer spot (the building faces any way); the League's
-        # lie at fixed offsets from its origin, which the script knows
-        for trainer, site in its_sites.items():
-            if len(template["size"]) == 3 and max(template["size"]) <= 64: cases[str(trainer)] = {**site, "size": list(template["size"]), "cases": gym_cases(template)}
-        # a building wider than 64 blocks (the League, 73 by 78) is cut into tiles that fit. Worldgen places only a seed,
-        # the bottom LEAGUE_SEED layers of a gym-sized corner, facing one way, with LEAGUE_ANCHORS of its bottom blocks
-        # swapped for cobblemon:league_anchor; the first random tick of an anchor has scripts/main.js place every tile
-        # over it and put the anchors' blocks back. Worldgen stalled chunk generation placing the tiles themselves,
-        # together or the first alone (37 by 170 by 39), on BDS 1.26.52.
-        sx, _, sz = template["size"]
-        cuts_x, cuts_z = [0] + ([sx // 2] if sx > 64 else []) + [sx], [0] + ([sz // 2] if sz > 64 else []) + [sz]
-        tiles = [(cuts_x[i], cuts_z[j], cuts_x[i + 1], cuts_z[j + 1]) for i in range(len(cuts_x) - 1) for j in range(len(cuts_z) - 1)]
-        nether, end = data["step"] == "underground_decoration", "end_" in biome_ids[0]
-        plinth = GYM_FOUNDATION if len(tiles) == 1 and not nether else 0   # the League is placed by script, Cinnabar in the Nether's caves
-        for n, tile in enumerate(tiles):
-            convert(source, f"{structuresBedrock}/{f'rgs_{name}' if len(tiles) == 1 else f'rgs_{name}_{n}'}.mcstructure", invalid, unmapped, overrides=overrides, region=tile,
-                    foundation=plinth)
-        if len(tiles) > 1:
-            seed = (0, 0, min(LEAGUE_SEED_SIDE[0], sx), min(LEAGUE_SEED_SIDE[1], sz), LEAGUE_SEED)
-            anchors = league_anchors(template, seed[:4], overrides)
-            # each tile with a block of its own to check it landed by (a structure placed into chunks that are not
-            # ticking is silently left out), the first tile last, since it covers the anchors
-            league = {"tiles": [[f"cobblemon:rgs_{name}_{n}", tx, tz, *tile_probe(template, tile, overrides)] for n, (tx, tz, *_), tile in
-                                sorted(((n, t, t) for n, t in enumerate(tiles)), key=lambda e: e[0] == 0)],
-                      "size": [sx, template["size"][1], sz], "anchors": [[x, y, z, block] for x, y, z, block in anchors],
-                      # the League's villagers (its CobbleDollars "Shopkeeper"), which the script stands the Poke Mart clerk in for
-                      "npcs": [[*e["blockPos"], json.loads(str(e["nbt"].get("CustomName", '""')))] for e in template.get("entities", [])
-                               if str(e.get("nbt", {}).get("id", "")) == "minecraft:villager"],
-                      # the Shopkeeper's CobbleDollars stock, and the League's display cases with their items
-                      "shop": rct_shop(template.get("entities", [])), "cases": gym_cases(template)}
-            here = {**overrides, **{(x, y, z): ("cobblemon:league_anchor", {"cobblemon:anchor": Tag(INT, i)}) for i, (x, y, z, _) in enumerate(anchors)}}
-            convert(source, f"{structuresBedrock}/rgs_{name}_seed.mcstructure", invalid, unmapped, overrides=here, region=seed)
-        filters = [GYM_BIOMES.get(b) or biome_filter_for([b]) for b in biome_ids]
-        filters = [f for f in filters if f]
-        if nether: constraints = {"block_intersection": {"block_allowlist": NETHER_BLOCKS}}
-        elif plinth: constraints = {"block_intersection": {"block_allowlist": GYM_REPLACEABLE}}   # the plinth stands in for "grounded"
-        else: constraints = {"block_intersection": {"block_allowlist": STRUCTURE_REPLACEABLE}, "grounded": {}, "unburied": {}}
-        first = f"rgs_{name}" if len(tiles) == 1 else f"rgs_{name}_seed"
-        with open(f"{featuresBedrock}/rgs_{name}.json", "w") as file:
-            file.write(json.dumps({"format_version": "1.13.0", "minecraft:structure_template_feature": {
-                "description": {"identifier": f"cobblemon:rgs_{name}"}, "structure_name": f"cobblemon:{first}",
-                "adjustment_radius": 4 if len(tiles) == 1 else 0, "facing_direction": "random" if len(tiles) == 1 else "north",
-                "constraints": constraints}}, indent=4))
-        # a structure set's spacing gives one per spacing-by-spacing chunk square; Cinnabar's starts 32 to 70 high
-        # a plinth goes in below the ground, so the floor lies where the ground was
-        y = {"distribution": "uniform", "extent": [32, 70]} if nether else f"query.heightmap(variable.worldx, variable.worldz) - {1 + plinth}"
-        with open(f"{featureRulesBedrock}/rgs_{name}_rule.json", "w") as file:
-            file.write(json.dumps({"format_version": "1.13.0", "minecraft:feature_rules": {
-                "description": {"identifier": f"cobblemon:rgs_{name}_rule", "places_feature": f"cobblemon:rgs_{name}"},
-                "conditions": {"placement_pass": "surface_pass", "minecraft:biome_filter": filters[0] if len(filters) == 1 else _any(*filters)},
-                "distribution": {"iterations": 1, "scatter_chance": {"numerator": 1, "denominator": placement["spacing"] ** 2},
-                                 "x": {"distribution": "uniform", "extent": [0, 15]}, "y": y,
-                                 "z": {"distribution": "uniform", "extent": [0, 15]}}}}, indent=4))
-        placed.append(name)
-    if unmapped: print("  Gym blocks with no Bedrock equivalent, placed as air:", ", ".join(f"{k} ({v})" for k, v in sorted(unmapped.items())))
-    write_terrain_textures()   # the marker's texture, after create_model_blocks wrote the rest
-    with open(f"{scriptsBedrock}/gyms.js", "w", encoding="utf-8", newline="\n") as file:
-        file.write("// generated by port.py: the Radical Gyms markers' states and the gem each building's rematch button takes\n")
-        file.write("export const GYM_ROLES = " + json.dumps(GYM_ROLES) + ";\n")
-        file.write("export const GYM_TRAINER_IDS = " + json.dumps(trainers) + ";\n")
-        file.write("export const GYM_GEMS = " + json.dumps({str(k): v for k, v in sorted(gems.items())}) + ";\n")
-        file.write("export const GYM_BADGES = " + json.dumps({k: f"cobblemonpokemonbadges:{v}" for k, v in GYM_BADGES.items()}) + ";\n")
-        file.write("// each gym's door plate, trainer spot and size in its template, and its display cases' items, by its trainer's marker index\n")
-        file.write("export const GYM_CASES = " + json.dumps(cases) + ";\n")
-        file.write("// the League's other tiles by their offset from the first, and the first tile's anchors with the block each stands for\n")
-        file.write("export const GYM_LEAGUE = " + json.dumps(league) + ";\n")
-    with open(f"{textsBedrock}/en_US.lang", "a", encoding="utf-8") as file:
-        file.write("tile.cobblemon:gym_marker.name=Gym Marker\ntile.cobblemon:league_anchor.name=League Anchor\n")
-    shutil.copyfile(f"{pwd}/radical_gyms/LICENSE", f"{behaviorPack}/RADICAL_GYMS_LICENSE.txt")
+    bp, rp = addon_packs("radical_gyms")
+    for generated in (f"{bp}/structures", f"{bp}/features", f"{bp}/feature_rules", f"{bp}/blocks", f"{rp}/textures", f"{rp}/texts"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    with into_addon("radical_gyms"):
+        for folder in (structuresBedrock, featuresBedrock, featureRulesBedrock, blocksBedrock, scriptsBedrock, textsBedrock):
+            os.makedirs(folder, exist_ok=True)
+        with open(f"{textsBedrock}/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(["en_US"]) + "\n")
+        # the marker: a plain block under the floor, where the command block was
+        # a random tick of a spot marker records where its trainer stands, for the Trainer Card's arrow (scripts/main.js)
+        full_block("cobblemon:gym_marker", {"*": "minecraft:block/stone"}, states={
+            "cobblemon:role": GYM_ROLES, "cobblemon:trainer": list(range(len(trainers))), "cobblemon:rise": GYM_RISES},
+            extra={"cobblemon:gym_site": {}})
+        full_block("cobblemon:league_anchor", {"*": "minecraft:block/stone"}, states={"cobblemon:anchor": list(range(LEAGUE_ANCHORS))},
+                   extra={"cobblemon:league_anchor": {}})
+        for path in sorted(glob.glob(f"{gymsData}/rgs/worldgen/structure/*.json")):
+            name = os.path.basename(path)[:-len(".json")]
+            with open(path, encoding="utf-8") as file: data = json.load(file)
+            with open(f"{gymsData}/rgs/worldgen/template_pool/{data['start_pool'].split(':')[-1]}.json", encoding="utf-8") as file: pool = json.load(file)
+            with open(f"{gymsData}/rgs/worldgen/structure_set/{name}.json", encoding="utf-8") as file: placement = json.load(file)["placement"]
+            with open(f"{gymsData}/rgs/tags/worldgen/biome/{data['biomes'].split(':')[-1]}.json", encoding="utf-8") as file: biome_ids = json.load(file)["values"]
+            source = f"{gymsData}/rgs/structure/{pool['elements'][0]['element']['location'].split(':')[-1]}.nbt"
+            with open(source, "rb") as file: template = read_nbt(gzip.decompress(file.read()))
+            overrides, its_gems, its_sites = gym_commands(template, trainers)
+            gems.update(its_gems)
+            # a gym's display cases, found by its door plate and trainer spot (the building faces any way); the League's
+            # lie at fixed offsets from its origin, which the script knows
+            for trainer, site in its_sites.items():
+                if len(template["size"]) == 3 and max(template["size"]) <= 64: cases[str(trainer)] = {**site, "size": list(template["size"]), "cases": gym_cases(template)}
+            # a building wider than 64 blocks (the League, 73 by 78) is cut into tiles that fit. Worldgen places only a seed,
+            # the bottom LEAGUE_SEED layers of a gym-sized corner, facing one way, with LEAGUE_ANCHORS of its bottom blocks
+            # swapped for cobblemon:league_anchor; the first random tick of an anchor has scripts/main.js place every tile
+            # over it and put the anchors' blocks back. Worldgen stalled chunk generation placing the tiles themselves,
+            # together or the first alone (37 by 170 by 39), on BDS 1.26.52.
+            sx, _, sz = template["size"]
+            cuts_x, cuts_z = [0] + ([sx // 2] if sx > 64 else []) + [sx], [0] + ([sz // 2] if sz > 64 else []) + [sz]
+            tiles = [(cuts_x[i], cuts_z[j], cuts_x[i + 1], cuts_z[j + 1]) for i in range(len(cuts_x) - 1) for j in range(len(cuts_z) - 1)]
+            nether, end = data["step"] == "underground_decoration", "end_" in biome_ids[0]
+            plinth = GYM_FOUNDATION if len(tiles) == 1 and not nether else 0   # the League is placed by script, Cinnabar in the Nether's caves
+            for n, tile in enumerate(tiles):
+                convert(source, f"{structuresBedrock}/{f'rgs_{name}' if len(tiles) == 1 else f'rgs_{name}_{n}'}.mcstructure", invalid, unmapped, overrides=overrides, region=tile,
+                        foundation=plinth)
+            if len(tiles) > 1:
+                seed = (0, 0, min(LEAGUE_SEED_SIDE[0], sx), min(LEAGUE_SEED_SIDE[1], sz), LEAGUE_SEED)
+                anchors = league_anchors(template, seed[:4], overrides)
+                # each tile with a block of its own to check it landed by (a structure placed into chunks that are not
+                # ticking is silently left out), the first tile last, since it covers the anchors
+                league = {"tiles": [[f"cobblemon:rgs_{name}_{n}", tx, tz, *tile_probe(template, tile, overrides)] for n, (tx, tz, *_), tile in
+                                    sorted(((n, t, t) for n, t in enumerate(tiles)), key=lambda e: e[0] == 0)],
+                          "size": [sx, template["size"][1], sz], "anchors": [[x, y, z, block] for x, y, z, block in anchors],
+                          # the League's villagers (its CobbleDollars "Shopkeeper"), which the script stands the Poke Mart clerk in for
+                          "npcs": [[*e["blockPos"], json.loads(str(e["nbt"].get("CustomName", '""')))] for e in template.get("entities", [])
+                                   if str(e.get("nbt", {}).get("id", "")) == "minecraft:villager"],
+                          # the Shopkeeper's CobbleDollars stock, and the League's display cases with their items
+                          "shop": rct_shop(template.get("entities", [])), "cases": gym_cases(template)}
+                here = {**overrides, **{(x, y, z): ("cobblemon:league_anchor", {"cobblemon:anchor": Tag(INT, i)}) for i, (x, y, z, _) in enumerate(anchors)}}
+                convert(source, f"{structuresBedrock}/rgs_{name}_seed.mcstructure", invalid, unmapped, overrides=here, region=seed)
+            filters = [GYM_BIOMES.get(b) or biome_filter_for([b]) for b in biome_ids]
+            filters = [f for f in filters if f]
+            if nether: constraints = {"block_intersection": {"block_allowlist": NETHER_BLOCKS}}
+            elif plinth: constraints = {"block_intersection": {"block_allowlist": GYM_REPLACEABLE}}   # the plinth stands in for "grounded"
+            else: constraints = {"block_intersection": {"block_allowlist": STRUCTURE_REPLACEABLE}, "grounded": {}, "unburied": {}}
+            first = f"rgs_{name}" if len(tiles) == 1 else f"rgs_{name}_seed"
+            with open(f"{featuresBedrock}/rgs_{name}.json", "w") as file:
+                file.write(json.dumps({"format_version": "1.13.0", "minecraft:structure_template_feature": {
+                    "description": {"identifier": f"cobblemon:rgs_{name}"}, "structure_name": f"cobblemon:{first}",
+                    "adjustment_radius": 4 if len(tiles) == 1 else 0, "facing_direction": "random" if len(tiles) == 1 else "north",
+                    "constraints": constraints}}, indent=4))
+            # a structure set's spacing gives one per spacing-by-spacing chunk square; Cinnabar's starts 32 to 70 high
+            # a plinth goes in below the ground, so the floor lies where the ground was
+            y = {"distribution": "uniform", "extent": [32, 70]} if nether else f"query.heightmap(variable.worldx, variable.worldz) - {1 + plinth}"
+            with open(f"{featureRulesBedrock}/rgs_{name}_rule.json", "w") as file:
+                file.write(json.dumps({"format_version": "1.13.0", "minecraft:feature_rules": {
+                    "description": {"identifier": f"cobblemon:rgs_{name}_rule", "places_feature": f"cobblemon:rgs_{name}"},
+                    "conditions": {"placement_pass": "surface_pass", "minecraft:biome_filter": filters[0] if len(filters) == 1 else _any(*filters)},
+                    "distribution": {"iterations": 1, "scatter_chance": {"numerator": 1, "denominator": placement["spacing"] ** 2},
+                                     "x": {"distribution": "uniform", "extent": [0, 15]}, "y": y,
+                                     "z": {"distribution": "uniform", "extent": [0, 15]}}}}, indent=4))
+            placed.append(name)
+        if unmapped: print("  Gym blocks with no Bedrock equivalent, placed as air:", ", ".join(f"{k} ({v})" for k, v in sorted(unmapped.items())))
+        with open(f"{scriptsBedrock}/gyms.js", "w", encoding="utf-8", newline="\n") as file:
+            file.write("// generated by port.py: the Radical Gyms markers' states and the gem each building's rematch button takes\n")
+            file.write("export const GYM_ROLES = " + json.dumps(GYM_ROLES) + ";\n")
+            file.write("export const GYM_TRAINER_IDS = " + json.dumps(trainers) + ";\n")
+            file.write("export const GYM_TRAINER_NAMES = " + json.dumps(names) + ";\n")
+            file.write("export const GYM_GEMS = " + json.dumps({str(k): v for k, v in sorted(gems.items())}) + ";\n")
+            file.write("export const GYM_BADGES = " + json.dumps({k: f"cobblemonpokemonbadges:{v}" for k, v in GYM_BADGES.items()}) + ";\n")
+            file.write("// each gym's door plate, trainer spot and size in its template, and its display cases' items, by its trainer's marker index\n")
+            file.write("export const GYM_CASES = " + json.dumps(cases) + ";\n")
+            file.write("// the League's other tiles by their offset from the first, and the first tile's anchors with the block each stands for\n")
+            file.write("export const GYM_LEAGUE = " + json.dumps(league) + ";\n")
+        with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file:
+            file.write("tile.cobblemon:gym_marker.name=Gym Marker\ntile.cobblemon:league_anchor.name=League Anchor\n")
+        shutil.copyfile(f"{pwd}/radical_gyms/LICENSE", f"{behaviorPack}/RADICAL_GYMS_LICENSE.txt")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("radical_gyms", version)
     print(f"Create gyms complete: {len(placed)} buildings ({', '.join(placed)}), {len(trainers)} gym trainers of RCT's {len(every)}, rematch gems {len(gems)}.")
 
 
@@ -24265,9 +24279,9 @@ def main():
     create_villager_gathering()
     create_loot_injections()
     create_trade_injections()
-    if part_on("radical_gyms"):
-        create_gyms()   # after the furniture and the structures' folders
     # the add-ons, each after what it adds to
+    if "radical_gyms" in EXTRACTED:
+        create_gyms()   # after the furniture and the structures' folders, and Cobblemon's blocks
     if "cobbledollars" in EXTRACTED:
         create_cobbledollars()   # after every item is written, whose icons its shops show
     if part_on("pastureloot"):

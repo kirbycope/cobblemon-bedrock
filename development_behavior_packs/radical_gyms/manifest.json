@@ -1,0 +1,62 @@
+{
+    "format_version": 2,
+    "header": {
+        "name": "Radical Gyms & Structures",
+        "description": "Radical Gyms & Structures Behavior Pack 2.0.0",
+        "uuid": "a61c1a9e-7772-48a7-863a-f2659fac861d",
+        "version": [
+            2,
+            0,
+            0
+        ],
+        "min_engine_version": [
+            1,
+            21,
+            90
+        ]
+    },
+    "modules": [
+        {
+            "description": "Radical Gyms & Structures",
+            "type": "data",
+            "uuid": "af0282d5-6af0-4f60-80fd-b1387e708cee",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "description": "Radical Gyms & Structures",
+            "type": "script",
+            "language": "javascript",
+            "uuid": "63eda20c-b9c9-464c-b599-ce04c4ecf992",
+            "entry": "scripts/main.js",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        }
+    ],
+    "dependencies": [
+        {
+            "uuid": "1f0594f4-dd66-4db7-8ed9-de28a3848ad1",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "module_name": "@minecraft/server",
+            "version": "2.6.0"
+        }
+    ],
+    "metadata": {
+        "authors": [
+            "Kirbycope"
+        ],
+        "license": "MIT"
+    }
+}
