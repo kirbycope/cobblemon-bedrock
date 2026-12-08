@@ -91,6 +91,46 @@ def _wanted_parts():
 PARTS = _wanted_parts()
 
 
+def _extracted_parts():
+    """The add-ons parts.json marks "extracted": each is generated into its own packs (development_*_packs/<id>) in every
+    run, Cobblemon's alone included, since nothing of it is in Cobblemon's packs any more."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "split", "parts.json"), encoding="utf-8") as file:
+        parts = json.load(file)["parts"]
+    return {pid: part for pid, part in parts.items() if part.get("extracted")}
+
+
+EXTRACTED = _extracted_parts()
+
+
+def addon_packs(pid):
+    """An extracted add-on's behavior and resource pack folders."""
+    return f"{pwd}/development_behavior_packs/{pid}", f"{pwd}/development_resource_packs/{pid}"
+
+
+def write_addon_manifests(pid, version):
+    """An extracted add-on's two manifests, from parts.json: its own UUIDs, its name, Cobblemon's version (they ship
+    together), the script module the behavior pack's scripts/main.js starts, and the API it speaks."""
+    part, (bp, rp) = EXTRACTED[pid], addon_packs(pid)
+    ids, v, text, name = part["uuids"], list(version), ".".join(map(str, version)), part.get("pack_name", part["name"])
+    rp_manifest = {"format_version": 2,
+                   "header": {"name": name, "description": f"{name} Resource Pack {text}", "uuid": ids["resource_header"],
+                              "version": v, "min_engine_version": [1, 21, 90]},
+                   "modules": [{"description": name, "type": "resources", "uuid": ids["resource_module"], "version": v}],
+                   "metadata": {"authors": ["Kirbycope"], "license": part["license"]}}
+    bp_manifest = {"format_version": 2,
+                   "header": {"name": name, "description": f"{name} Behavior Pack {text}", "uuid": ids["behavior_header"],
+                              "version": v, "min_engine_version": [1, 21, 90]},
+                   "modules": [{"description": name, "type": "data", "uuid": ids["behavior_data"], "version": v},
+                               {"description": name, "type": "script", "language": "javascript", "uuid": ids["behavior_script"],
+                                "entry": "scripts/main.js", "version": v}],
+                   "dependencies": [{"uuid": ids["resource_header"], "version": v},
+                                    {"module_name": "@minecraft/server", "version": "2.6.0"}],
+                   "metadata": {"authors": ["Kirbycope"], "license": part["license"]}}
+    for folder, manifest in ((bp, bp_manifest), (rp, rp_manifest)):
+        os.makedirs(folder, exist_ok=True)
+        with open(f"{folder}/manifest.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(manifest, indent=4) + "\n")
+
+
 def part_on(*parts):
     """True when any of the parts named is generated in this run."""
     return PARTS is None or any(p in PARTS for p in parts)
@@ -8424,6 +8464,7 @@ def bump_pack_versions():
     bp["header"]["description"] = f"Cobblemon Behavior Pack {'.'.join(map(str, version))}"
     with open(f"{resourcePack}/manifest.json", "w", encoding="utf-8") as file: file.write(json.dumps(rp, indent="\t"))
     with open(f"{behaviorPack}/manifest.json", "w", encoding="utf-8") as file: file.write(json.dumps(bp, indent="\t"))
+    for pid in EXTRACTED: write_addon_manifests(pid, version)   # the add-ons out of Cobblemon's packs ship with it
     print(f"Pack version {'.'.join(map(str, version))}; run tools/deploy.py to point the server world at it.")
 
 
@@ -13168,25 +13209,31 @@ def rp_head_geometry(identifier, wall, turn):
 
 
 def create_repel():
-    """Cobblemon Repel: the Repel, Super Repel and Max Repel, Polymer player heads in the mod (a RepelBlock drawn as a
-    player head in the block's skin, on the floor at one of 16 turns or on a wall facing out), here blocks with a head's
-    geometry in those skins; their names, the mod's three recipes (any Apricorn, Berry, Experience Candy or evolution item,
-    by Cobblemon's item tags, which the items get), and the Apache-2.0 licence."""
+    """Cobblemon Repel, in its own packs (development_*_packs/cobblemonrepel; tools/split/parts.json marks it extracted):
+    the Repel, Super Repel and Max Repel, Polymer player heads in the mod (a RepelBlock drawn as a player head in the
+    block's skin, on the floor at one of 16 turns or on a wall facing out), here blocks with a head's geometry in those
+    skins; their names, the mod's three recipes (any Apricorn, Berry, Experience Candy or evolution item, by Cobblemon's
+    item tags, which create_item_tags puts on Cobblemon's items), and the Apache-2.0 licence. Its scripts
+    (scripts/main.js, repel.js and the cobblemon-api library) are written by hand and kept."""
     res = rp_source()
     assets = f"{res}/assets/{RP_NS}"
+    bp, rp = addon_packs(RP_NS)
+    for generated in (f"{bp}/blocks", f"{bp}/recipes", f"{rp}/textures", f"{rp}/models", f"{rp}/texts"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
     with open(f"{res}/data/{RP_NS}/lang/en_us.json", encoding="utf-8") as file: names = json.load(file)
     # the textures: each block's skin, a 64 by 64 player skin of which the head and hat are used
-    keys = []
-    os.makedirs(f"{resourcePack}/textures/blocks/{RP_NS}", exist_ok=True)
+    os.makedirs(f"{rp}/textures/blocks/{RP_NS}", exist_ok=True)
+    terrain = {}
     for block, skin in RP_BLOCKS.items():
-        shutil.copyfile(f"{assets}/{skin}.png", f"{resourcePack}/textures/blocks/{RP_NS}/{block}.png")
-        terrain_textures[f"{RP_NS}_{block}"] = {"textures": f"textures/blocks/{RP_NS}/{block}"}
-        keys.append(f"{RP_NS}_{block}")
-    rd_terrain(keys)
+        shutil.copyfile(f"{assets}/{skin}.png", f"{rp}/textures/blocks/{RP_NS}/{block}.png")
+        terrain[f"{RP_NS}_{block}"] = {"textures": f"textures/blocks/{RP_NS}/{block}"}
+    with open(f"{rp}/textures/terrain_texture.json", "w", encoding="utf-8", newline="\n") as file:
+        file.write(json.dumps({"resource_pack_name": RP_NS, "texture_name": "atlas.terrain", "padding": 8, "num_mip_levels": 4,
+                               "texture_data": terrain}, indent=2) + "\n")
     # the geometry: four floor heads a sixteenth of a turn apart, which the block turns by quarters, and the wall head
-    os.makedirs(blockModelsBedrock, exist_ok=True)
+    os.makedirs(f"{rp}/models/blocks", exist_ok=True)
     geos = [rp_head_geometry(f"geometry.{RP_NS}.head_{k}", False, 22.5 * k) for k in range(4)] + [rp_head_geometry(f"geometry.{RP_NS}.wall_head", True, 0)]
-    with open(f"{blockModelsBedrock}/{RP_NS}_heads.geo.json", "w", encoding="utf-8", newline="\n") as file:
+    with open(f"{rp}/models/blocks/{RP_NS}_heads.geo.json", "w", encoding="utf-8", newline="\n") as file:
         file.write(json.dumps({"format_version": "1.21.0", "minecraft:geometry": geos}, indent=2) + "\n")
     # the blocks (RepelBlock: strength 2.5 and 3.5, not opaque, dropping itself; the shape the client sees is the head's:
     # SkullBlock's 4 to 12 across and 0 to 8 up, WallSkullBlock's 4 to 12 across, 4 to 12 up and 8 to 16 deep)
@@ -13206,7 +13253,8 @@ def create_repel():
             permutations.append({"condition": f"q.block_state('minecraft:block_face') == '{face}'", "components": {
                 "minecraft:geometry": f"geometry.{RP_NS}.wall_head", "minecraft:transformation": {"rotation": [0, turn, 0]},
                 "minecraft:collision_box": wall_box, "minecraft:selection_box": wall_box}})
-        with open(f"{blocksBedrock}/{RP_NS}_{block}.json", "w", encoding="utf-8", newline="\n") as file:
+        os.makedirs(f"{bp}/blocks", exist_ok=True)
+        with open(f"{bp}/blocks/{RP_NS}_{block}.json", "w", encoding="utf-8", newline="\n") as file:
             file.write(json.dumps({"format_version": "1.26.40", "minecraft:block": {
                 "description": {"identifier": ident, "menu_category": {"category": "items"},
                                 "states": {f"{RP_NS}:rotation": list(range(16))},
@@ -13218,8 +13266,38 @@ def create_repel():
                                "minecraft:destructible_by_explosion": {"explosion_resistance": 3.5},
                                f"{RP_NS}:repel": {}},
                 "permutations": permutations}}, indent=2) + "\n")
-    lang_add({f"tile.{RP_NS}:{block}.name": names[f"block.{RP_NS}.{block}"] for block in RP_BLOCKS})
-    # Cobblemon's item tags the recipes take (any Apricorn, Berry, Experience Candy, evolution item), onto the items
+    os.makedirs(f"{rp}/texts", exist_ok=True)
+    with open(f"{rp}/texts/en_US.lang", "w", encoding="utf-8", newline="\n") as file:
+        file.write("".join(f"tile.{RP_NS}:{block}.name={names[f'block.{RP_NS}.{block}']}\n" for block in RP_BLOCKS))
+    # the recipes
+    os.makedirs(f"{bp}/recipes", exist_ok=True)
+    for path in sorted(glob.glob(f"{res}/data/{RP_NS}/recipe/*.json")):
+        name = os.path.basename(path)[:-len(".json")]
+        with open(path, encoding="utf-8") as file: recipe = json.load(file)
+        key = {k: {"tag": v["tag"]} if "tag" in v else {"item": v["item"]} for k, v in recipe["key"].items()}
+        unlock = [{"item": v["item"]} for v in recipe["key"].values() if "item" in v and not v["item"].startswith("minecraft:")] or [{"item": "minecraft:rotten_flesh"}]
+        with open(f"{bp}/recipes/{RP_NS}_{name}.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.20.10", "minecraft:recipe_shaped": {
+                "description": {"identifier": f"{RP_NS}:{name}"}, "tags": ["crafting_table"], "pattern": recipe["pattern"],
+                "key": key, "result": {"item": recipe["result"]["id"]}, "unlock": unlock}}, indent=2) + "\n")
+    with open(f"{RP_FOLDER}/LICENSE", encoding="utf-8") as file: apache = file.read()
+    with open(f"{bp}/REPEL_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+        file.write("scripts/main.js and scripts/repel.js in this behavior pack, the Repel, Super Repel and Max Repel blocks, their\n"
+                   "recipes and names, and their head textures are a modified version of Cobblemon Repel 1.8-1.4 by deuli, ported\n"
+                   f"from Java to Bedrock's scripting API. Source: {RP_REPO}. It is not the official mod. Changed: the Polymer\n"
+                   "player heads are blocks with a head's geometry, the game rules are world settings set by commands, the\n"
+                   "point-of-interest storage is a list of the placed Repels kept in the world, and Cobblemon is told where Repels\n"
+                   "stand through the cobblemon-api (rule.spawn_exclusion) instead of hooking its spawn event.\n\n"
+                   "Cobblemon Repel is licensed under the Apache License, version 2.0, below.\n\n" + apache)
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests(RP_NS, version)
+    print(f"Repel: {len(RP_BLOCKS)} blocks in {os.path.relpath(bp, pwd)} and {os.path.relpath(rp, pwd)}.")
+
+
+def create_item_tags():
+    """Cobblemon's item tags (data/cobblemon/tags/item) on its items, for the recipes that take any of a kind: any
+    Apricorn, Berry, Experience Candy or evolution item (Cobblemon Repel's recipes take these four). Run after every item
+    is written."""
     tag_dir = f"{cobblemonData}/tags/item"
     def tag_members(tag, seen=()):
         path = f"{tag_dir}/{tag.split(':', 1)[1]}.json"
@@ -13249,26 +13327,7 @@ def create_repel():
                 with open(files[item], "w", encoding="utf-8", newline="\n") as file:
                     file.write(json.dumps(body, indent=len(indent.group(1)) if indent else 2) + ("\n" if text.endswith("\n") else ""))
             tagged[tag] = tagged.get(tag, 0) + 1
-    # the recipes
-    for stale in glob.glob(f"{behaviorPack}/recipes/{RP_NS}_*.json"): os.remove(stale)
-    for path in sorted(glob.glob(f"{res}/data/{RP_NS}/recipe/*.json")):
-        name = os.path.basename(path)[:-len(".json")]
-        with open(path, encoding="utf-8") as file: recipe = json.load(file)
-        key = {k: {"tag": v["tag"]} if "tag" in v else {"item": v["item"]} for k, v in recipe["key"].items()}
-        unlock = [{"item": v["item"]} for v in recipe["key"].values() if "item" in v and not v["item"].startswith("minecraft:")] or [{"item": "minecraft:rotten_flesh"}]
-        with open(f"{behaviorPack}/recipes/{RP_NS}_{name}.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"format_version": "1.20.10", "minecraft:recipe_shaped": {
-                "description": {"identifier": f"{RP_NS}:{name}"}, "tags": ["crafting_table"], "pattern": recipe["pattern"],
-                "key": key, "result": {"item": recipe["result"]["id"]}, "unlock": unlock}}, indent=2) + "\n")
-    with open(f"{RP_FOLDER}/LICENSE", encoding="utf-8") as file: apache = file.read()
-    with open(f"{behaviorPack}/REPEL_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
-        file.write("scripts/repel.js in this behavior pack, the Repel, Super Repel and Max Repel blocks, their recipes and names,\n"
-                   "and their head textures are a modified version of Cobblemon Repel 1.8-1.4 by deuli, ported from Java to\n"
-                   f"Bedrock's scripting API. Source: {RP_REPO}. It is not the official mod. Changed: the Polymer player heads are\n"
-                   "blocks with a head's geometry, the game rules are world settings set by commands, and the point-of-interest\n"
-                   "storage is a list of the placed Repels kept in the world.\n\n"
-                   "Cobblemon Repel is licensed under the Apache License, version 2.0, below.\n\n" + apache)
-    print(f"Repel: {len(RP_BLOCKS)} blocks, " + ", ".join(f"{n} {t.split(':')[1]}" for t, n in tagged.items()) + " tagged.")
+    print("Item tags: " + ", ".join(f"{n} {t.split(':')[1]}" for t, n in tagged.items()) + ".")
 
 
 def create_raid_dens_items():
@@ -24068,8 +24127,9 @@ def main():
         create_missingmons()   # after the general items, whose texture list it adds to
     if part_on("cobblemontrainerbattle"):
         create_trainerbattle()   # after every item is written, whose ids its teams and recipes are checked against
-    if part_on("cobblemonrepel"):
-        create_repel()   # after every item is written, which its recipes tag
+    create_item_tags()   # after every item is written; Cobblemon's own data, which Repel's recipes take
+    if part_on("cobblemonrepel") or "cobblemonrepel" in EXTRACTED:
+        create_repel()
     create_battle_data()
     create_block_sounds()   # after the blocks and sounds, whose ids it pairs
     create_move_fx()   # after the client entities and particles, whose clips and ids it keeps

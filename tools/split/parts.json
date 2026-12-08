@@ -1,5 +1,5 @@
 {
-  "_comment": "The parts cobblemon-bedrock is split into: Cobblemon itself (vanilla) and one add-on per Java mod or datapack ported. 'order' is the order the add-ons are extracted in, most depended on first. 'modules' are the scripts of the current single pack that belong to the add-on, 'tests' its files in tools/battle_test/tests, 'namespaces' its content identifiers' namespaces, 'java' its git-ignored source clones and 'data' the source folders committed in this repository. Code of an add-on that still lives in a Cobblemon script is marked there with '// #part <id>' (see tools/split/parts.py).",
+  "_comment": "The parts cobblemon-bedrock is split into: Cobblemon itself (vanilla) and one add-on per Java mod or datapack ported. 'order' is the order the add-ons are extracted in, most depended on first. 'modules' are the scripts of the current single pack that belong to the add-on, 'tests' its files in tools/battle_test/tests, 'namespaces' its content identifiers' namespaces, 'java' its git-ignored source clones and 'data' the source folders committed in this repository. An add-on marked 'extracted' is out of Cobblemon's packs: port.py writes it into development_*_packs/<id> with its own 'uuids' and 'pack_name', and its scripts there are its own. Code of an add-on that still lives in a Cobblemon script is marked there with '// #part <id>' (see tools/split/parts.py).",
   "vanilla": {
     "name": "Cobblemon",
     "source": "https://gitlab.com/cable-mc/cobblemon",
@@ -227,7 +227,10 @@
       "order": 33, "name": "Repel", "author": "Cobblemon Repel's authors", "license": "Apache-2.0",
       "source": "https://modrinth.com/mod/cobblemon-repel",
       "requires": [], "suggests": [],
-      "modules": ["repel.js"], "tests": ["repel.mjs"], "namespaces": ["cobblemonrepel"], "java": ["java_repel"], "data": []
+      "modules": [], "tests": ["repel.mjs"], "namespaces": ["cobblemonrepel"], "java": ["java_repel"], "data": [],
+      "extracted": true, "pack_name": "Cobblemon Repel",
+      "uuids": { "behavior_header": "3faa5c82-fa4e-4629-9f21-b195ee03b25b", "behavior_data": "818a7639-b469-4588-839b-cd1e6237508b", "behavior_script": "8d3202bb-3d22-4007-86e5-cec2f1a9526c",
+                 "resource_header": "11d99146-c64e-4ea2-ba0c-87ebe78146a1", "resource_module": "96bdf9bc-0479-4586-93c8-76c39687e52f" }
     }
   }
 }

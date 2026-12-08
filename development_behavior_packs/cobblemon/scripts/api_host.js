@@ -62,6 +62,7 @@ async function answer(op, args, from) {
     if (op.startsWith("rule.")) {
         const byAddon = rules.get(op) ?? rules.set(op, new Map()).get(op);
         if (args?.clear) byAddon.delete(from); else byAddon.set(from, args ?? {});
+        if (op === "rule.spawn_exclusion") zones = null;
         return true;
     }
     const fn = operations[op];
@@ -136,6 +137,31 @@ export function apiRequest(id, op, args = {}) {
         pending.set(rid, { resolve, reject, timer });
         send(`${id}:request`, { v: V, from: CORE, id: rid, op, args });
     });
+}
+// rule.spawn_exclusion: whether a spawn at this place is inside a zone an add-on registered. The place tested is the
+// block the Pokemon stands on (its location floored, one block down); a zone covers less than radius from its centre
+// across and along, and less than height up and down, or any height when it gives none (api/REFERENCE.md)
+let zones = null;   // dimension id -> [{ x, y, z, radius, height }], every add-on's, rebuilt when one changes
+const dimensionId = (d) => { const id = String(typeof d === "string" ? d : d?.id ?? ""); return id.includes(":") ? id : `minecraft:${id}`; };
+export function spawnExcluded(dimension, location) {
+    const byAddon = rules.get("rule.spawn_exclusion");
+    if (!byAddon?.size || !location) return false;
+    if (!zones) {
+        zones = new Map();
+        for (const [, data] of byAddon) {
+            for (const z of Array.isArray(data?.zones) ? data.zones : []) {
+                const zone = { x: Number(z?.x), y: Number(z?.y), z: Number(z?.z), radius: Number(z?.radius), height: z?.height == null ? null : Number(z.height) };
+                if (![zone.x, zone.y, zone.z, zone.radius].every(Number.isFinite) || (zone.height !== null && !Number.isFinite(zone.height))) continue;
+                const key = dimensionId(z.dimension);
+                (zones.get(key) ?? zones.set(key, []).get(key)).push(zone);
+            }
+        }
+    }
+    const list = zones.get(dimensionId(dimension));
+    if (!list) return false;
+    const x = Math.floor(location.x), y = Math.floor(location.y) - 1, z = Math.floor(location.z);
+    return list.some((zone) => Math.abs(x - zone.x) < zone.radius && Math.abs(z - zone.z) < zone.radius
+        && (zone.height === null || Math.abs(y - zone.y) < zone.height));
 }
 // what the add-ons registered for a rule, one entry an add-on: [[id, data], ...]
 export function apiRule(rule) { return [...(rules.get(rule) ?? [])]; }

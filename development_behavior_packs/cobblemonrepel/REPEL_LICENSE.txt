@@ -1,8 +1,9 @@
-scripts/repel.js in this behavior pack, the Repel, Super Repel and Max Repel blocks, their recipes and names,
-and their head textures are a modified version of Cobblemon Repel 1.8-1.4 by deuli, ported from Java to
-Bedrock's scripting API. Source: https://github.com/deuli/CobblemonRepel. It is not the official mod. Changed: the Polymer player heads are
-blocks with a head's geometry, the game rules are world settings set by commands, and the point-of-interest
-storage is a list of the placed Repels kept in the world.
+scripts/main.js and scripts/repel.js in this behavior pack, the Repel, Super Repel and Max Repel blocks, their
+recipes and names, and their head textures are a modified version of Cobblemon Repel 1.8-1.4 by deuli, ported
+from Java to Bedrock's scripting API. Source: https://github.com/deuli/CobblemonRepel. It is not the official mod. Changed: the Polymer
+player heads are blocks with a head's geometry, the game rules are world settings set by commands, the
+point-of-interest storage is a list of the placed Repels kept in the world, and Cobblemon is told where Repels
+stand through the cobblemon-api (rule.spawn_exclusion) instead of hooking its spawn event.
 
 Cobblemon Repel is licensed under the Apache License, version 2.0, below.
 

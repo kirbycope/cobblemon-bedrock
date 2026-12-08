@@ -1189,9 +1189,12 @@ the rental and flat battles' swapped party, the status on a hit, and the entitie
 
 ## Repel
 Blocks that keep wild Pokemon away, from a port of [Cobblemon Repel](https://modrinth.com/mod/cobblemon-repel) 1.8-1.4 by
-deuli (`scripts/repel.js` and its hooks in `scripts/main.js`; a modified version of that mod, under the Apache License 2.0,
-whose text ships as `REPEL_LICENSE.txt` in the behavior pack, and `scripts/repel.js` is under the same licence). Its blocks
-keep the mod's own `cobblemonrepel:` namespace.
+deuli: a modified version of that mod, under the Apache License 2.0, whose text ships as `REPEL_LICENSE.txt` in its
+behavior pack. It is the first add-on out of Cobblemon's packs (the 2.0 split): its own behavior and resource pack,
+`development_behavior_packs/cobblemonrepel` and `development_resource_packs/cobblemonrepel`, whose scripts
+(`scripts/main.js` and `scripts/repel.js`) tell Cobblemon where the Repels stand through the cobblemon-api
+(`rule.spawn_exclusion`, see `api/REFERENCE.md`), and Cobblemon cancels the spawns. Its blocks keep the mod's own
+`cobblemonrepel:` namespace.
 
 - **The Repels.** `cobblemonrepel:repel`, `super_repel` and `max_repel`, spray cans drawn as player heads in the mod's
   skins: on a floor turned to face you (16 ways, like a mob head), on a wall facing out. While one is placed, Pokemon do
@@ -1204,15 +1207,17 @@ keep the mod's own `cobblemonrepel:` namespace.
   a Repel in gold ingots and any two Experience Candies (a Rare Candy counts). A Max Repel is a Super Repel in diamonds and
   any two evolution items. Cobblemon's item tags (`cobblemon:apricorns`, `berries`, `experience_candies`,
   `evolution_items`) are on those items for this.
-- **Settings.** The mod's game rules, as commands for operators that show the rule or set it: `/cobblemon:repelrange
-  [0-512]` (32; 0 turns the Repels off), `/cobblemon:superrepelrangemultiplier [1-10]` (2) and
-  `/cobblemon:maxrepelrangemultiplier [1-10]` (3). The Max Repel's reach is the range times the larger multiplier.
+- **Settings.** The mod's game rules, as commands for operators that show the rule or set it: `/cobblemonrepel:repelrange
+  [0-512]` (32; 0 turns the Repels off), `/cobblemonrepel:superrepelrangemultiplier [1-10]` (2) and
+  `/cobblemonrepel:maxrepelrangemultiplier [1-10]` (3). The Max Repel's reach is the range times the larger multiplier.
 - **Not the same.** Bedrock has no points of interest, so each Repel is noted in the world when it is placed (by a
   player or a command) and forgotten when it is broken; a Repel the world gained some other way counts once it is placed
-  again. The tooltip is set when the item reaches the inventory, so it shows the range as it was then.
+  again. A Repel taken away without being broken (a `setblock` or `fill`) is forgotten within five seconds, when the
+  pack next looks. The tooltip is set when the item reaches the inventory, so it shows the range as it was then.
 
 `node tools/battle_test/run.mjs repel` checks the reach of each Repel, the rules and their commands, the placed Repels kept
-by region, the spawn veto and where main.js asks for it, the tooltip, the check in the air, and the blocks, geometry,
+by region, the zones Cobblemon is told and that its check vetoes the same spawns as the mod's (12,000 random spawns
+under four settings), where Cobblemon's main.js checks, the add-on's own main.js, the tooltip, the check in the air, and the blocks, geometry,
 recipes and item tags port.py writes.
 
 ## Building the add-on

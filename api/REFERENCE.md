@@ -52,7 +52,7 @@ until the add-on changes it or the world closes; an add-on registers its rules a
 
 | Request | Arguments | What the core does | Needed by |
 | --- | --- | --- | --- |
-| `rule.spawn_exclusion` | `zones`: dimension, centre, radius | no Pokemon spawns inside a zone, from any spawner of the core's | Repel |
+| `rule.spawn_exclusion` | `zones`: each `dimension` (`minecraft:overworld`), `x`, `y`, `z` (a block), `radius`, and `height` or none | a spawn from the core's natural spawner, a herd, a habitat or the script spawner is cancelled when the block the Pokemon would stand on (its place floored, one block down) is less than `radius` from a zone's block across and along, and less than `height` up and down (any height when a zone gives none); fished Pokemon and a Poke Snack's are not | Repel |
 | `rule.item_lore` | `items`: item id to lines | shows the lines as the item's tooltip | SimpleTMs, TMCraft, Trainer Battle, Repel, Cobbleloots |
 | `rule.item_use` | `items`, `party` (the party screen offers them too) | a use of one on a Pokemon goes to the add-on as `item.use` | CobbleCuisine, Mega Showdown |
 | `rule.shop` | `entities` | a click on one goes to the add-on as `shop.open` instead of opening the Poke Mart | CobbleDollars |
@@ -103,7 +103,7 @@ are empty until Mega Showdown's resource pack fills them.
 
 ## Built so far
 
-The core answers `core.info`, `item.name`, `species.get`, `pokemon.get`, `party.get` and every `rule.` request, applies
-`rule.item_lore`, and sends `pokemon.captured`, `pokemon.spawned` (natural spawns), `battle.started` (single battles)
-and `battle.ended`. The rest of this reference is built as the add-ons that need it move onto the API, in the order
-of the split plan.
+The core answers `core.info`, `item.name`, `species.get`, `pokemon.get`, `party.get` and every `rule.` request,
+applies `rule.item_lore` and `rule.spawn_exclusion` (Repel, the first add-on out of the core's packs, uses both), and
+sends `pokemon.captured`, `pokemon.spawned` (natural spawns), `battle.started` (single battles) and `battle.ended`.
+The rest of this reference is built as the add-ons that need it move onto the API, in the order of the split plan.

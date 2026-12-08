@@ -72,7 +72,6 @@ import * as cl from "./cobbleloots.js";   // #part cobbleloots
 import * as sn from "./spawn_notification.js";   // #part spawn_notification
 import * as mal from "./myths_and_legends.js";   // #part mythsandlegends
 import * as trainerbattle from "./trainerbattle.js";   // #part cobblemontrainerbattle
-import * as repel from "./repel.js";   // #part cobblemonrepel
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -109,7 +108,7 @@ import { installWorld, adjustSendOut, sendOutRaft, babyScale, airAbove } from ".
 installWorld({ prop: (e, k) => prop(e, k), setProp: (e, k, v) => setProp(e, k, v), isAlpha: (e) => isAlpha(e), battling: (e) => battling(e),
                natureOf: (e) => natureOf(e), ivsOf: (e) => ivsOf(e), variantOf: (e) => variantOf(e) });
 import { registerItemBehaviours, handBack, regionalFoodInteract } from "./item_behaviours.js";
-import { startApiHost, apiEmit, apiWants, apiRule, apiError } from "./api_host.js";
+import { startApiHost, apiEmit, apiWants, apiRule, apiError, spawnExcluded } from "./api_host.js";
 import { partySelect } from "./item_behaviours.js";   // #part cobblecuisine
 import { initBlockLogic, machineSignals, fossilBroken, recallPartyToHealer, healerParticles, REVIVED_LEVEL } from "./block_logic.js";
 import { ruleOn, registerRuleCommands, registerExtraCommands, battleGuard, watchNaturalSpawns, healPcBoxes, PROP_KEYS, PROP_FLAGS, parseExtraProp, parseExtraFlag, extraRecord, extraEntity, pcMatches, canLearn, tmStacks, dexCommand, fillPokecenterChest } from "./rules.js";
@@ -169,7 +168,6 @@ function addonLore(typeId) {
     lore ??= simpletms.loreOf(typeId);   // #part simpletms
     lore ??= tmcraft.loreOf(typeId);   // #part tmcraft
     lore ??= trainerbattle.loreOf(typeId);   // #part cobblemontrainerbattle
-    lore ??= repel.loreOf(typeId);   // #part cobblemonrepel
     lore ??= cl.loreOf(typeId);   // #part cobbleloots
     return lore;
 }
@@ -9953,7 +9951,7 @@ function activateHabitat(key, h, block) {
         if (!sp) return;
         const typeId = speciesNamed(sp[0]), spot = spawnSpot(block.dimension, block.location, h.range, sp[7] === "grounded" ? "grounded" : "water");
         if (!typeId || !spot) continue;
-        if (repel.cancelsSpawn(block.dimension, spot)) continue;   // the habitat's spawner, which a Repel stops too   // #part cobblemonrepel
+        if (spawnExcluded(block.dimension, spot)) continue;   // the habitat's spawner, which an add-on's exclusion zone stops too
         let pokemon;
         try { pokemon = block.dimension.spawnEntity(typeId, spot); } catch (e) { continue; }
         alive.push(pokemon.id);
@@ -11185,10 +11183,9 @@ const herdFirsts = (h) => h.members.filter((m) => (h.members.some((x) => x.leade
 function fillHerd(seed, eventId) {
     if (!seed?.isValid) return;
     const dim = seed.dimension, at = seed.location;
-    // #part cobblemonrepel
-    // Cobblemon Repel: a herd that would start near a Repel does not, its first member taken back (repel.js)
-    try { if (repel.cancelsSpawn(dim, at)) { seed.remove(); return; } } catch (e) { return; }
-    // #end
+    // a herd that would start in an add-on's exclusion zone (rule.spawn_exclusion: a Repel's) does not, its first
+    // member taken back
+    try { if (spawnExcluded(dim, at)) { seed.remove(); return; } } catch (e) { return; }
     // the spawner's cap, checked before the pass as Cobblemon's is: over it, the first member goes too (entitySpawn)
     try {
         const cx = Math.floor(at.x / 16) * 16, cz = Math.floor(at.z / 16) * 16;
@@ -11246,7 +11243,7 @@ function fillHerd(seed, eventId) {
         const m = pick(role.map((x) => [x, x.w]))[0];
         const spot = spawnSpot(dim, centre, HERD_RADIUS, herd.pos, fitsHerd);
         if (!spot) continue;
-        if (repel.cancelsSpawn(dim, spot)) continue;   // a member's spawn near a Repel is cancelled   // #part cobblemonrepel
+        if (spawnExcluded(dim, spot)) continue;   // a member's spawn in an exclusion zone is cancelled
         let e;
         try { e = dim.spawnEntity(m.entity, spot); } catch (err) { continue; }
         // counted once it spawns, as getHerdMemberCounts counts the PokemonSpawnActions (an EmptySpawnAction is not one)
@@ -11554,7 +11551,7 @@ function specialSpawn(player) {
     const { fits, pool, base } = here;
     const { bucket, drawn } = drawSpawn(pool, here) ?? {};
     if (!fits.includes(drawn)) return;
-    if (repel.cancelsSpawn(dim, spot)) return;   // #part cobblemonrepel
+    if (spawnExcluded(dim, spot)) return;   // in an add-on's exclusion zone (rule.spawn_exclusion)
     if (mal.refuses(player, drawn)) return;   // #part mythsandlegends
     try {
         const cx = Math.floor(spot.x / 16) * 16, cz = Math.floor(spot.z / 16) * 16;
@@ -11578,7 +11575,7 @@ function spawnFromPool(player) {
         const here = where && spawnsAt(dim, where, true);
         const draw = here && drawSpawn(here.pool, here);
         if (!draw?.drawn?.entity || !POKEMON[draw.drawn.entity]) continue;
-        if (repel.cancelsSpawn(dim, where.spot)) continue;   // #part cobblemonrepel
+        if (spawnExcluded(dim, where.spot)) continue;   // in an add-on's exclusion zone (rule.spawn_exclusion)
         try {
             const e = spawnDrawn(dim, draw.drawn, where.spot);
             pokenav.markSpawn(e, draw.drawn, player);   // #part cobblenav
@@ -15934,7 +15931,6 @@ ${cobbreeding.TEXT.decrypted(player.name)}`);
     }, CommandPermissionLevel.Any);
     // the other six CobblemonGameRules as world settings, and the commands this file lacked (rules.js)
     registerRuleCommands(add, ok, later);
-    repel.registerRepelCommands(add, ok, bad, later, P);   // Cobblemon Repel's game rules   // #part cobblemonrepel
     registerExtraCommands(add, { ...propApi(), ok, bad, later, words, COMMAND_PROPS, commandPlayer, memberAt, parseProps, applyProps, saveParty, partyOf, removeMember,
         pcBoxes, saveBox, box, STARTER_CHOSEN, openStarter, describe });
     // OpenStarterScreenCommand
@@ -15949,7 +15945,6 @@ ${cobbreeding.TEXT.decrypted(player.name)}`);
 // the battleInvulnerability and doPokemonSpawning game rules (rules.js)
 battleGuard(() => battles);
 watchNaturalSpawns({ POKEMON, prop, OWNER, LEVEL, PID, cause: EntityInitializationCause.Spawned });
-repel.initRepel();   // Cobblemon Repel's check in the air   // #part cobblemonrepel
 system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRegistry }) => {
     try { registerCommands(customCommandRegistry); } catch (e) { console.warn(`[cobblemon] commands: ${e}`); }
     try { cobbleDollars.registerCommands(customCommandRegistry); } catch (e) { console.warn(`[cobbledollars] commands: ${e}`); }   // #part cobbledollars
@@ -15958,7 +15953,6 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRe
     try { cl.registerCommands(customCommandRegistry, CustomCommandParamType, CommandPermissionLevel.GameDirectors, ok, bad); } catch (e) { console.warn(`[cobbleloots] commands: ${e}`); }   // #part cobbleloots
     try { mal.registerCommands(customCommandRegistry, CustomCommandParamType, ok, bad); } catch (e) { console.warn(`[myths and legends] commands: ${e}`); }   // #part mythsandlegends
     try { cl.registerComponents(blockComponentRegistry); } catch (e) { console.warn(`[cobbleloots] spot: ${e}`); }   // #part cobbleloots
-    try { repel.registerRepelComponent(blockComponentRegistry); } catch (e) { console.warn(`[repel] block: ${e}`); }   // #part cobblemonrepel
     registerApricornComponents(blockComponentRegistry);
     registerWoodComponents(blockComponentRegistry);
     registerModelBlockComponents(blockComponentRegistry);
@@ -16237,10 +16231,8 @@ world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
     system.runTimeout(() => {
         try {
             if (!entity.isValid || prop(entity, LEVEL) !== undefined || prop(entity, OWNER) !== undefined || entity.getTags().length) return;
-            // #part cobblemonrepel
-            // Cobblemon Repel: a natural spawn near a Repel is cancelled (repel.js)
-            if (repel.cancelsSpawn(entity.dimension, entity.location)) { entity.remove(); return; }
-            // #end
+            // a natural spawn in an add-on's exclusion zone (rule.spawn_exclusion: a Repel's) is cancelled
+            if (spawnExcluded(entity.dimension, entity.location)) { entity.remove(); return; }
             // #part mythsandlegends
             // Myths and Legends: a legendary or mythical spawn about a player who has turned them off
             if (mal.refusesWild(entity)) { entity.remove(); return; }

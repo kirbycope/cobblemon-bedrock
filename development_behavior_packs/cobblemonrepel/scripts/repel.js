@@ -1,7 +1,8 @@
 // Cobblemon Repel (deuli/CobblemonRepel 1.8-1.4, Apache-2.0, see REPEL_LICENSE.txt): the Repel, Super Repel and Max
 // Repel, blocks that stop Pokemon spawning about them. A spawn Cobblemon's spawner makes (a natural one, a herd's, the
 // habitat block's) is cancelled when a Repel is near the position it spawns on; a fished one and a Poke Snack's are
-// not (CobblemonRepel's POKEMON_ENTITY_SPAWN handler). How near: inside a cube of repelRange (32) each way for a Repel,
+// not (CobblemonRepel's POKEMON_ENTITY_SPAWN handler). Cobblemon runs in another pack, so it is told where the Repels
+// stand as exclusion zones (zonesOf, the cobblemon-api's rule.spawn_exclusion) and cancels the spawns itself. How near: inside a cube of repelRange (32) each way for a Repel,
 // of repelRange times superRepelRangeMultiplier (2) for a Super Repel, and for a Max Repel anywhere in the square of
 // repelRange times the larger multiplier (3) about the spawn, at any height (isRepelNearby takes every Repel in that
 // square from the point-of-interest storage and lets a Max Repel through without a further test). A repelRange of 0
@@ -108,11 +109,43 @@ export function isRepelNearby(dimension, pos) {
     const found = repelsInSquare(dimension.id, p, range * Math.max(superMultiplier, maxMultiplier)).map((r) => stillThere(dimension, r)).filter(Boolean);
     return repelCovers(found, p, range, superMultiplier);
 }
-// the POKEMON_ENTITY_SPAWN handler: a spawn is cancelled when Repels are on and one is near the spawnable position, the
-// block the Pokemon stands on (SingleEntitySpawnAction puts it a block above that position)
-export function cancelsSpawn(dimension, location) {
-    if (rule("repelRange") === 0) return false;
-    return isRepelNearby(dimension, { x: location.x, y: location.y - 1, z: location.z });
+// every Repel noted, in every dimension: [dimension id, [x, y, z, level]]
+const REGION_KEY = /^cobblemonrepel:at_(.+)_(-?\d+)_(-?\d+)$/;   // regionKey's, NS being cobblemonrepel
+export function allRepels() {
+    const out = [];
+    let keys = [];
+    try { keys = world.getDynamicPropertyIds(); } catch (e) { }
+    for (const key of keys) {
+        const m = key.match(REGION_KEY);
+        if (m) for (const r of region(key)) out.push([`minecraft:${m[1]}`, r]);
+    }
+    return out;
+}
+// the POKEMON_ENTITY_SPAWN handler as zones Cobblemon checks (rule.spawn_exclusion): a spawn is cancelled when Repels
+// are on and one is near the spawnable position, the block the Pokemon stands on, which is where Cobblemon tests a zone.
+// Each Repel's zone is what isRepelNearby lets it cover: a cube less than repelRange each way, a Super Repel's less than
+// repelRange times its multiplier, and a Max Repel the square isRepelNearby searches (repelRange times the larger
+// multiplier, its edge included) at any height. A range of 0 turns them off: no zones.
+export function zonesOf(repels, range, superMultiplier, maxMultiplier) {
+    if (range <= 0) return [];
+    const square = range * Math.max(superMultiplier, maxMultiplier), superRange = range * superMultiplier;
+    return repels.map(([dimension, [x, y, z, level]]) => level >= 3 ? { dimension, x, y, z, radius: square + 1 }
+        : level === 2 ? { dimension, x, y, z, radius: superRange, height: superRange } : { dimension, x, y, z, radius: range, height: range });
+}
+export const zones = () => zonesOf(allRepels(), rule("repelRange"), rule("superRepelRangeMultiplier"), rule("maxRepelRangeMultiplier"));
+// stillThere for every noted Repel, which a check did in the mod and Cobblemon's check here cannot: one whose block is
+// loaded and no longer a Repel (a command or an explosion took it) is forgotten, one now another Repel takes its level;
+// whether anything changed
+export function sweep(getDimension = (id) => world.getDimension(id)) {
+    let changed = false;
+    for (const [id, r] of allRepels()) {
+        let dimension;
+        try { dimension = getDimension(id); } catch (e) { continue; }
+        const now = stillThere(dimension, r);
+        if (!now) changed = true;
+        else if (now[3] !== r[3]) { noteRepel(id, { x: r[0], y: r[1], z: r[2] }, now[3]); changed = true; }
+    }
+    return changed;
 }
 
 // --- the items -----------------------------------------------------------------------------------------------------------
@@ -133,7 +166,7 @@ export function checkNearby(player) {
 // --- the blocks ----------------------------------------------------------------------------------------------------------
 // RotationPropertyHelper.fromYaw: the sixteenth of a turn the placer faces
 export function rotationFromYaw(yaw) { return Math.floor(((180 + yaw) * 16) / 360 + 0.5) & 15; }
-export function registerRepelComponent(registry) {
+export function registerRepelComponent(registry, changed = () => { }) {
     registry.registerCustomComponent(`${NS}:repel`, {
         // RepelBlock.getPlacementState: on a floor (or under a ceiling) turned to the placer, on a wall facing out (the
         // block_face trait gives the wall)
@@ -143,8 +176,8 @@ export function registerRepelComponent(registry) {
             try { yaw = event.player?.getRotation().y ?? 0; } catch (e) { }
             try { event.permutationToPlace = event.permutationToPlace.withState(`${NS}:rotation`, rotationFromYaw(yaw)); } catch (e) { }
         },
-        onPlace({ block }) { const level = LEVELS[block.typeId]; if (level) noteRepel(block.dimension.id, block.location, level); },
-        onBreak({ block }) { forgetRepel(block.dimension.id, block.location); },
+        onPlace({ block }) { const level = LEVELS[block.typeId]; if (level) { noteRepel(block.dimension.id, block.location, level); changed(); } },
+        onBreak({ block }) { forgetRepel(block.dimension.id, block.location); changed(); },
     });
 }
 // the game rules' commands: shows the rule, or sets it within its bounds (an IntRule refuses a value outside them)

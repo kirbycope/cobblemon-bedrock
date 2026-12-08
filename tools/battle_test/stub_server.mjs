@@ -37,6 +37,7 @@ export const clock = { ticks: 0 };   // world.getAbsoluteTime, which a test move
 export const world = new Proxy({
     getAbsoluteTime() { return clock.ticks; },
     getDynamicProperty(k) { return worldProps.get(k); },
+    getDynamicPropertyIds() { return [...worldProps.keys()]; },
     setDynamicProperty(k, v) { checkProperty(k, v); if (v === undefined) worldProps.delete(k); else worldProps.set(k, v); },
     getPlayers() { return []; },
     getAllPlayers() { return []; },
