@@ -39,6 +39,8 @@ import { initStorageNpc, tickStorageNpc, sceneNext, sceneAction, tellStarterSkip
 
 
 
+
+
 import { MARKS } from "./marks.js";
 import { HABITAT_POOLS } from "./habitats.js";
 import { BERRY_CARE } from "./berry_care.js";
@@ -5574,136 +5576,6 @@ const gymSwitchTo = (to) => ({ name: "(switch)", priority: 7, gymSwitch: true, t
 const gymRest = new Map();   // trainer entity id -> { until: the tick it battles again, extra: TrainerMob.extraCooldown then }
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // a trainer's Pokemon keeps one identity across its switches (PokemonBattle's BattlePokemon, which facedOpponents holds):
 // each spawn of the same party member carries the same key, which memberKey reads, so who faced it before a recall
 // still counts after it comes back
@@ -5729,16 +5601,6 @@ function spawnGymPokemon(npc, spec, player) {
     setProp(e, "cobblemon:gender", (info.maleRatio ?? 0.5) < 0 ? "genderless" : spec.female ? "female" : "male");
     return e;
 }
-
-
-
-
-
-
-
-
-
-
 // a trainer's team battle: its first Pokemon comes out, and the rest follow as each faints (gymNextPokemon)
 function startTeamBattle(player, npc, team, trainer) {
     if (!team.length || battles.has(player.id) || !npc.isValid) return;
@@ -5914,217 +5776,11 @@ function gymDamage(battle, a, d, move) {
     const stab = stabFor(a, move.type), eff = effectiveness(move.type, d.info.types);
     return base * stab * eff * 0.925 * (physical && a.status === "brn" ? 0.5 : 1);
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // the trainer's move or item for the turn: Cobblemon's StrongBattleAI at the trainer's skill, or the AI of the add-on
 // whose trainer it is
 function gymFoeAction(battle) {
     const g = battle.gym;
     if (g.actor) return actorAction(battle, battle.foe);   // the add-on a battle.start named its actor (battle.choose)
-
 
     return strongFoeMove(battle, g.skill);
 }
@@ -6207,7 +5863,7 @@ function actorAction(battle, f) {
             const p = g.party[a.switch];
             if (p && !p.down && !p.out && a.switch !== g.at && !trappedIn(battle, f)) return gymSwitchTo(a.switch);
         }
-        if (a.item && actorItem(battle, f, String(a.item))) return GYM_ITEM;
+        if (a.item && actorItem(battle, f, String(a.item), a.heal)) return GYM_ITEM;
         if (a.move) {
             const usable = f.moves.filter((m) => canPick(f, m));
             const m = usable.find((x) => x.id === a.move);
@@ -6217,12 +5873,13 @@ function actorAction(battle, f) {
     }
     return strongFoeMove(battle, g.skill ?? 5);
 }
-// a trainer's medicine (MEDICINE's heal and cure, as on the player's side): false when it would do nothing; the actor
-// keeps count of its own bag
-function actorItem(battle, f, id) {
+// a trainer's medicine (MEDICINE's heal and cure, as on the player's side, or the HP the actor's heal names, as RCT's
+// potions heal their own amounts): false when it would do nothing; the actor keeps count of its own bag
+function actorItem(battle, f, id, heal) {
     const effect = MEDICINE[id];
     if (!effect || effect.revive || f.hp <= 0) return false;
-    const amount = effect.heal === "max" ? f.stats.hp : effect.heal === "third" ? Math.floor(f.stats.hp * 0.33) : Number(effect.heal) || 0;
+    const own = Number.isFinite(heal) && heal > 0 && effect.heal ? Math.floor(heal) : 0;
+    const amount = own || (effect.heal === "max" ? f.stats.hp : effect.heal === "third" ? Math.floor(f.stats.hp * 0.33) : Number(effect.heal) || 0);
     const cures = !!(effect.cure && f.status && (effect.cure === true || effect.cure.includes(f.status)));
     if (!cures && !(amount && f.hp < f.stats.hp)) return false;
     if (amount) f.hp = Math.min(f.stats.hp, f.hp + amount);
@@ -6281,44 +5938,6 @@ function apiStartBattle({ player, foe, team, trainer }) {
         if (b?.gym?.npc === npc) resolve({ battle: realBattle(b).apiId ?? null }); else reject(apiError("refused", "the battle did not start"));
     }, 6));
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 function gymNextPokemon(battle, swap) {
     const g = battle.gym, ally = battle.ally, leaving = battle.foe;
     if (swap) g.party[g.at].kept = { hp: leaving.hp, status: leaving.status, sleep: leaving.sleep, toxic: leaving.toxic, moves: leaving.moves };
@@ -6343,7 +5962,6 @@ function gymNextPokemon(battle, swap) {
         }).catch((e) => battleFailed(battle, e));
         return true;
     }
-
 
     return bring(pick ?? best());
     function bring([next, index]) {
@@ -6374,74 +5992,8 @@ function gymNextPokemon(battle, swap) {
 // RCT does (rctWon)
 function gymWon(battle) {
     const g = battle.gym, player = battle.player;
-
     g.won = true; say(battle, `§6You defeated ${g.name}!`); try { player.playSound("random.levelup"); } catch (e) { }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // the battle is over, won or lost: the trainer's Pokemon still out goes, and the trainer rests
 function gymEnded(battle) {
     const g = battle.gym;
@@ -6451,163 +6003,12 @@ function gymEnded(battle) {
         const rest = gymRest.get(g.npc.id) ?? { until: 0, extra: 0 }, now = system.currentTick;
         const extra = Math.max(0, rest.extra - Math.max(0, now - rest.until)), cooldown = (g.cooldown ?? GYM_COOLDOWN) + extra;
         gymRest.set(g.npc.id, { until: now + cooldown, extra: extra + cooldown });
-
-
-
-
     }
     for (const foe of battle.doubles ? battle.slots.b.filter(Boolean).map((f) => f.entity) : [battle.foe?.entity]) {
         if (foe?.isValid) system.runTimeout(() => { try { if (foe.isValid) foe.triggerEvent("cobblemon:vanish"); } catch (e) { } }, g.won ? 30 : 0);
     }
 
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -6662,235 +6063,6 @@ function villageAt(dim, at) {
         return dim.getBlocks(volume, { includeTypes: ["minecraft:bell"] }, true).getCapacity() > 0;
     } catch (e) { return false; }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // a trainer's death ends its battle at once (RCT's TrainerMob.cancelBattle, #113), the player's Pokemon kept as they
 // are: any trainer entity, RCT's or one an add-on's battle.start named
 world.afterEvents.entityDie.subscribe(({ deadEntity }) => {
@@ -6898,6 +6070,56 @@ world.afterEvents.entityDie.subscribe(({ deadEntity }) => {
     let id; try { id = deadEntity.id; } catch (e) { return; }
     for (const b of [...battles.values()]) if (b.gym?.npc?.id === id) endBattle(b, "§7The trainer is gone. The battle is over.");
 });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -8052,23 +7274,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
     if (event.id === "cobblemon:battle") {
         const player = nearestPlayer(source);
         if (player) startBattle(player, source, false);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     } else if (event.id === "cobblemon:speed_probe") {
         // testing: "/execute as <entity> run scriptevent cobblemon:speed_probe [value]" logs its mean and top speed in blocks a tick
         // over ten seconds, and what it moved in (water or not)

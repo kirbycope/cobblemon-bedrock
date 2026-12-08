@@ -1246,6 +1246,29 @@ will require once they are out too. Until then they live in Cobblemon EX, beside
 `node tools/battle_test/run.mjs tim_core` checks the matcher, the view it builds from Cobblemon's answers, the `match`
 request, the reservation tag and Cobblemon's enforcement of it, the refusal message, and the packs port.py writes.
 
+## Radical Cobblemon Trainers
+HDainester's [Radical Cobblemon Trainers](https://gitlab.com/srcmc/rct/mod) 0.19.2-beta, the third add-on out of Cobblemon's
+packs: `development_behavior_packs/rctmod` and `development_resource_packs/rctmod`, under the mod's Mod Community License
+(MCOML), whose text ships as `RCT_LICENSE.txt` in its behavior pack. It needs Cobblemon and nothing else. What it does
+in the world (the series, the level cap, the trainers' spawning, their blocks, the Trainer Card and the Trainer
+Association) is described under Gyms and the Elite Four; this is how it sits on Cobblemon.
+
+- **The battle.** Talking to a trainer opens Cobblemon's dialogue screen with the trainer's face. Battle starts Cobblemon's
+  battle against the trainer's team through the cobblemon-api (`battle.start`), with this add-on as the trainer's actor:
+  Cobblemon asks it for each choice (`battle.choose`, `battle.next`) and it answers with RCT's own battle AI
+  (`scripts/rct_ai.js`, RCTBattleAI rated over the views Cobblemon sends), a move, a switch or a potion. When it ends
+  (`battle.ended`) the add-on counts the defeat, drops the loot and rests the trainer.
+- **The level cap.** The add-on keeps each player's cap as the `cobblemon_api.level_cap` score, and Cobblemon stops
+  experience there; with the add-on gone, the score is never set and there is no cap.
+- **Old worlds.** The ids and keys are the ones Cobblemon EX used when RCT was part of it (`cobblemon:rct_trainer`,
+  `rctmod:trainer_card`, the `cobblemon:rct_*` progress), so a world from before keeps its trainers and its progress.
+- **Cobblemon EX.** Radical Gyms, in EX, places the 14 gym and League trainers through it and gives a leader's badge on the
+  first win.
+
+`node tools/battle_test/run.mjs rct_` checks the series, the cap and its score, the trainers' records and rests, the
+spawner, the loot and the battle AI's choices on Cobblemon's views; `trainer_` checks the loot tables and the teams'
+moves.
+
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
 (it is over GitHub's 100 MB limit for a file in the repository, so it is git-ignored). Pushing a
@@ -1305,7 +1328,7 @@ python tools/check_block_permutations.py            # the total and the heaviest
 - https://modrinth.com/datapack/radical-gyms-cobblemon
     - Radical Gyms & Structures by JayOnline, MIT: the nine gym and League buildings and where they generate, in `radical_gyms/`. Its MIT notice ships in the add-on as the behavior pack's `RADICAL_GYMS_LICENSE.txt`.
 - https://gitlab.com/srcmc/rct/mod
-    - Radical Cobblemon Trainers by HDainester, Mod Community License (MCOML): the 14 gym and League trainers' teams, bags, order and skins, the Trainer Card's icon, and the Trainer Association's texture, series and text, in `rct_trainers/`, and the battle AI, level cap, progression rules and Trainer Association the script re-implements. That data stays under the MCOML in the add-on (`scripts/rct_trainers.js`, with the licence as `RCT_LICENSE.txt`); the changes are listed in `rct_trainers/README.md`.
+    - Radical Cobblemon Trainers by HDainester, Mod Community License (MCOML): every trainer's team, bag, order and skin, the Trainer Card's icon, and the Trainer Association's texture, series and text, in `rct_trainers/`, and the battle AI, level cap, progression rules and Trainer Association the script re-implements. That data and the scripts stay under the MCOML in the add-on's own packs (`development_*_packs/rctmod`, `scripts/rct_trainers.js` among them, with the licence as `RCT_LICENSE.txt`); the changes are listed in `rct_trainers/README.md`.
 - https://modrinth.com/mod/cobblefurnies
     - CobbleFurnies by LunazStudios, MIT: the furniture in the gyms, converted from its models and textures (All Rights Reserved), which `port.py` reads from a git-ignored clone at `java_cobblefurnies/`. It is credited, as its README asks, in the behavior pack's `COBBLEFURNIES_CREDITS.txt`.
 - https://modrinth.com/mod/cobblemon-pokemon-badges

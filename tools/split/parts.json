@@ -30,9 +30,12 @@
       "order": 2, "name": "Radical Cobblemon Trainers", "author": "HDainester", "license": "MCOML",
       "source": "https://gitlab.com/srcmc/rct/mod",
       "requires": [], "suggests": [],
-      "modules": ["rct_trainers.js", "rct_world.js"],
-      "tests": ["rct_world.mjs", "trainer_ai.mjs", "trainer_switch.mjs", "trainer_moves.mjs", "trainer_loot.mjs"],
-      "namespaces": ["rctmod"], "java": ["java_rct"], "data": ["rct_trainers"]
+      "modules": [],
+      "tests": ["rct_world.mjs", "rct_ai.mjs", "trainer_moves.mjs", "trainer_loot.mjs"],
+      "namespaces": ["rctmod"], "java": ["java_rct"], "data": ["rct_trainers"],
+      "extracted": true, "pack_name": "Radical Cobblemon Trainers",
+      "uuids": { "behavior_header": "36a0c46b-9444-4436-b139-8e275f76b535", "behavior_data": "66a877ab-7a41-42cd-8f10-51890d7fe80d", "behavior_script": "db3c0aef-8196-4422-abf3-ec6517286cc7",
+                 "resource_header": "e409a8f1-9f98-4449-a7e9-781964384625", "resource_module": "695c894d-ba6e-41c5-ae90-53318741c7ff" }
     },
     "cobbled_counter": {
       "order": 3, "name": "Counter", "author": "timinc (Timothy Metcalfe)", "license": "MIT",
@@ -79,7 +82,7 @@
       "order": 9, "name": "Radical Gyms and Structures", "author": "JayOnline", "license": "MIT",
       "source": "https://modrinth.com/datapack/radical-gyms-cobblemon",
       "requires": ["rctmod", "cobblefurnies"], "suggests": [],
-      "modules": ["gyms.js"], "tests": [], "namespaces": [], "java": [], "data": ["radical_gyms"]
+      "modules": ["gyms.js", "gym_world.js"], "tests": ["gym_world.mjs"], "namespaces": [], "java": [], "data": ["radical_gyms"]
     },
     "simpletms": {
       "order": 10, "name": "SimpleTMs", "author": "Dragomordor", "license": "MPL-2.0",

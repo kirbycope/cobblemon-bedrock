@@ -159,7 +159,8 @@ An action is one of:
   triple battle (any it can reach when none is given);
 - `{ switch: 2 }`: the party member at that index comes in, before any move;
 - `{ item: "cobblemon:hyper_potion" }`: a medicine on the Pokemon choosing, as `MEDICINE` heals and cures, said in the
-  battle as the trainer's; the actor keeps count of its own bag.
+  battle as the trainer's; the actor keeps count of its own bag. `heal` (HP) replaces a healing item's own amount (RCT's
+  Hyper Potion heals 200).
 
 `battle.next` answers `{ switch: index }`, one of its `choices`. The actor hears the battle's end as `battle.ended`, whose
 `trainer` names it and whose `winners` say who won.
@@ -213,5 +214,7 @@ bucket yet), `pokemon.reservation_refused`, `battle.started` and `battle.ended`.
 `match`, `reserve` and `bucket`. The battle extension's actors are built: `battle.start` (a trainer's team, or a wild
 Pokemon), `type.chart`, and the core's `battle.choose` and `battle.next` to an actor, with StrongBattleAI in its place
 when it gives no usable answer; the turn hooks are not built yet. The core caps experience at the
-`cobblemon_api.level_cap` score and ends a trainer battle when its trainer entity dies.
+`cobblemon_api.level_cap` score and ends a trainer battle when its trainer entity dies. Radical Cobblemon Trainers, the
+third add-on out, is the first actor: it starts its trainers' battles with `battle.start`, chooses their side with
+RCT's own battle AI over the views, keeps the level cap score, and speaks on the `cbm:dialogue` screen.
 The rest of this reference is built as the add-ons that need it move onto the API, in the order of the split plan.

@@ -32,10 +32,12 @@ import { initTera, canTera, terastallize, restoreTera, keepTera, typeLocked, cle
 import { initDynamax, canDynamax, dynamax, endDynamax, clearDynamaxLook, maxMoveFor, maxMoveEffect, dynamaxEndOfTurn, useDynamaxItem, DYNAMAX_ITEMS,
     canGigantamax, GMAX_FACTOR, DMAX_LEVEL } from "./dynamax.js";
 // #end
-// #part rctmod
-import { RCT_TRAINER_IDS, RCT_TRAINERS, RCT_INITIAL_CAP, RCT_SERIES_DATA, RCT_TEXT, RCT_LOOT, RCT_DIALOG, RCT_TYPES } from "./rct_trainers.js";
-import { initRctWorld, trainerOf as rctTrainerOf, typeOf as rctTypeOf, rctName, rctLine, speak as rctSpeak, record as rctRecord, addRecord as rctAddRecord,
-    spawnTrainer as rctSpawnTrainer, noteGym as rctNoteGym, noteLeague as rctNoteLeague } from "./rct_world.js";
+// #part radical_gyms
+// the RCT add-on's own modules, which Cobblemon EX carries in scripts/addons/rctmod: the gyms' trainers are RCT's
+import { RCT_TRAINER_IDS, RCT_TRAINERS } from "./addons/rctmod/rct_trainers.js";
+import { trainerOf as gymTrainerOf, spawnTrainer as rctSpawnTrainer } from "./addons/rctmod/rct_world.js";
+import { rctDefeats, onWon, setTrainerSites } from "./addons/rctmod/rct.js";
+import { noteGym, noteLeague } from "./gym_world.js";
 // #end
 import { GYM_ROLES, GYM_TRAINER_IDS, GYM_GEMS, GYM_BADGES, GYM_LEAGUE } from "./gyms.js";   // #part radical_gyms
 import * as cobbleDollars from "./cobbledollars.js";   // #part cobbledollars
@@ -5573,136 +5575,6 @@ const GYM_ITEM = { name: "(item)", priority: 6 };   // the trainer used an item 
 const gymSwitchTo = (to) => ({ name: "(switch)", priority: 7, gymSwitch: true, to });
 const gymRest = new Map();   // trainer entity id -> { until: the tick it battles again, extra: TrainerMob.extraCooldown then }
 
-// #part rctmod
-// Gyms: Radical Gyms & Structures by JayOnline (MIT) and its key trainers from Radical Cobblemon Trainers by
-// HDainester (rct_trainers.js, MCOML). The buildings' command blocks are gym markers (port.py's create_gyms): stepping
-// on the doorway plate calls the building's trainer to its spot and the plate goes, as `setblock ~ ~3 ~ air` and the
-// summon did; the button by the sign takes one of the named type gems from the player's inventory (`clear @p`) and calls
-// the trainer back; the League's plates lift the player to the next floor. A trainer stands where it was called (the
-// buildings give it Slowness 100). Talking to one offers a battle unless (TrainerMob.canBattleAgainst) the player has
-// beaten it already (maxTrainerDefeats 1), has not beaten the trainers it requires (requiredDefeats, one of each
-// group), it is still resting from the last battle (battleCooldownTicks 240), or the player's strongest Pokemon is over
-// their level cap. The cap (LevelUtils.getLevelCap) is the lowest level among the trainers next in line, never under 15,
-// and 100 once none are left; a Pokemon gains no experience past it (allowOverLeveling false). A player is on that path
-// once they have chosen the Radical Red series at a Trainer Association (below); a trainer turns away a player in no
-// series, or another one, as RCT's do (TrainerMob.canBattleAgainst, "wrong_series").
-// The trainer's side fights RCT's way (RCTBattleAI): each turn its moves and potions are scored and one of the best,
-// within a random margin, is picked; after a faint it sends out the Pokemon with the best matchup.
-const RCT_DEFEATS = "cobblemon:rct_defeats", RCT_SERIES = "cobblemon:rct_series";
-const RCT_HEALS = { "cobblemon:potion": 20, "cobblemon:super_potion": 50, "cobblemon:hyper_potion": 200, "cobblemon:max_potion": Infinity, "cobblemon:full_restore": Infinity };
-const RCT_STATUS_BIAS = 0.85, RCT_ITEM_BIAS = 0.85;
-// trainers in the same group of a requirement stand in for each other (SeriesManager's siblings): the two Agathas
-const RCT_SIBLINGS = new Map();
-for (const t of Object.values(RCT_TRAINERS)) for (const group of t.requires) if (group.length > 1) for (const id of group) RCT_SIBLINGS.set(id, group);
-// the trainers somebody requires: one nobody requires that requires nobody is alone (TrainerNode.isAlone) and sets no cap
-const RCT_REQUIRED = new Set();
-for (const t of Object.values(RCT_TRAINERS)) for (const group of t.requires) for (const id of group) RCT_REQUIRED.add(id);
-function rctDefeats(player) { return jsonProp(player, RCT_DEFEATS, {}); }
-const rctDoneIn = (d, id) => (RCT_SIBLINGS.get(id) ?? [id]).some((s) => (d[s] ?? 0) > 0);
-function rctDone(player, id) { return rctDoneIn(rctDefeats(player), id); }
-// TrainerMobData.isOfSeries: a trainer with no series belongs to every one, the empty series and Freeroam among them
-function rctInSeries(id, sid) { const t = RCT_TRAINERS[id]; return !!t && (!t.series.length || (!!sid && t.series.includes(sid))); }
-// a group of required trainers is met by one of them beaten, or one not of the player's series (getMissingRequirements
-// counts only the series' trainers, so a requirement from another series never bars the way)
-const rctUnlockedIn = (d, sid, id) => RCT_TRAINERS[id].requires.every((group) => group.some((r) => !RCT_TRAINERS[r] || !rctInSeries(r, sid) || rctDoneIn(d, r)));
-function rctUnlocked(player, id) { return rctUnlockedIn(rctDefeats(player), rctSeries(player), id); }
-// the player's series (TrainerPlayerData.getCurrentSeries): "radicalred", "bdsp", "unbound", "freeroam", or undefined
-// for none; a world from before the Trainer Association kept true for "started", which is Radical Red
-function rctSeries(player) {
-    const s = player?.getDynamicProperty?.(RCT_SERIES);
-    return s === true ? "radicalred" : s || undefined;
-}
-// the series' graph (SeriesManager): its key trainers are those not optional and not alone; getNext is those not beaten
-// whose every requirement is met, the trainers the Trainer Card marks and the level cap follows
-function rctGraph(sid) { return RCT_TRAINER_IDS.filter((id) => !RCT_TRAINERS[id].optional && rctInSeries(id, sid) && (RCT_TRAINERS[id].requires.length > 0 || RCT_REQUIRED.has(id))); }
-function rctNext(player) {
-    const sid = rctSeries(player);
-    if (!sid || sid === "freeroam") return [];
-    const d = rctDefeats(player);
-    return rctGraph(sid).filter((id) => !rctDoneIn(d, id) && rctUnlockedIn(d, sid, id));
-}
-function rctIsKey(player, id) { return rctNext(player).includes(id); }   // PlayerState.isKeyTrainer
-// isSeriesCompleted: every key trainer of the series beaten (getRemaining empty); Freeroam counts as completed
-function rctSeriesDone(player) {
-    const sid = rctSeries(player);
-    if (!sid) return false;
-    if (sid === "freeroam") return true;
-    const d = rctDefeats(player), graph = rctGraph(sid);
-    return graph.length > 0 && graph.every((id) => rctDoneIn(d, id));
-}
-// LevelUtils.levelCap: the lowest level among the trainers next in line, never under the initial cap (15), 100 once none
-// are left; no cap outside a series (RCT caps its empty series at 15, which the port leaves off: README)
-function rctLevelCap(player) {
-    const sid = rctSeries(player);
-    if (!sid || sid === "freeroam") return 100;
-    const next = rctNext(player);
-    return next.length ? Math.max(RCT_INITIAL_CAP, Math.min(...next.map((id) => RCT_TRAINERS[id].level))) : 100;
-}
-// RCT's side of the level cap: the score the core reads, set whenever the series or its defeats change (and on joining)
-function rctSyncCap(player) {
-    try {
-        const board = world.scoreboard;
-        const objective = board.getObjective(LEVEL_CAP_OBJECTIVE) ?? board.addObjective(LEVEL_CAP_OBJECTIVE, "Level cap");
-        objective.setScore(player, rctLevelCap(player));
-    } catch (e) { }
-}
-const gymTrainerOf = rctTrainerOf;
-
-// the trainer's dialogue, on Cobblemon's DialogueScreen with the face from its skin
-function gymSay(player, npc, text, options = []) {
-    const n = RCT_TRAINER_IDS.indexOf(gymTrainerOf(npc));
-    const layout = !options.length ? "n" : options.length <= 2 ? "h" : "v";
-    const form = new ActionFormData().title("cbm:dialogue" + (RCT_TRAINERS[gymTrainerOf(npc)]?.name ?? "Trainer")).body(padBytes(`rct_${n}`, 16) + layout + text.replace(/%/g, "%%"));
-    if (layout === "n") form.button("", HIT);
-    for (const [label] of options) form.button(label, `textures/ui/cobblemon/dialogue/${layout === "h" ? "button" : "button_full"}`);
-    form.show(player).then((r) => { if (!r.canceled && layout !== "n") options[r.selection]?.[1]?.(); }).catch(() => { });
-}
-// the group of required trainers the player still lacks for this one, if any
-function gymMissing(player, data) {
-    const d = rctDefeats(player), sid = rctSeries(player);
-    return data.requires.find((group) => !group.some((r) => !RCT_TRAINERS[r] || !rctInSeries(r, sid) || rctDoneIn(d, r)));
-}
-// TrainerMob.canBattleAgainst and replyTo: why this trainer will not battle the player, as the context of the line it
-// speaks (data/rctmod/dialogs/trainers/default.json), or null when it will. The record is the entity's own
-// (winsAndDefeats): a leader called back by the gym's button is a fresh trainer and battles again
-function gymCanBattle(player, npc) {
-    const id = gymTrainerOf(npc), data = RCT_TRAINERS[id];
-    if (!data?.team.length) return "unknown_reason";
-    if ([...battles.values()].some((b) => b.gym?.npc?.id === npc.id)) return "trainer_busy";
-    const [wins, defeats] = rctRecord(npc, player);
-    if (data.maxDefeats >= 0 && defeats >= data.maxDefeats) return "trainer_lost";
-    if (data.maxWins >= 0 && wins >= data.maxWins) return "trainer_won";
-    if ((gymRest.get(npc.id)?.until ?? 0) > system.currentTick) return "on_cooldown";
-    if (battles.has(player.id)) return "player_busy";
-    if (!rctInSeries(id, rctSeries(player)) && !(rctDefeats(player)[id] > 0)) return "wrong_series";
-    const missing = gymMissing(player, data);
-    if (missing) { const type = `missing_required_trainer_${RCT_TRAINERS[missing[0]]?.type ?? "normal"}`; return RCT_DIALOG[type] ? type : "missing_required_trainer"; }
-    const top = Math.max(0, ...summaryParty(player).map((e) => prop(e, LEVEL) ?? POKEMON[e.typeId]?.level ?? 1));
-    if (top > rctLevelCap(player)) return "over_level_cap";
-    if (!findParty(player).length) return "missing_pokemon";
-    return null;
-}
-function gymTalk(player, npc) {
-    const id = gymTrainerOf(npc), data = RCT_TRAINERS[id];
-    if (!data) return;
-    const why = gymCanBattle(player, npc);
-    if (why) {
-        // RCT's own line for the reason (ChatUtils.reply), with the names or the cap the lines leave unsaid
-        let line = rctLine(why, "I can't battle you right now.");
-        if (why.startsWith("missing_required_trainer")) { const g = gymMissing(player, data); if (g) line += ` §7(${g.map((r) => RCT_TRAINERS[r]?.name ?? r).join(" or ")})`; }
-        else if (why === "over_level_cap") line += ` §7(Lv. ${rctLevelCap(player)})`;
-        gymSay(player, npc, line);
-        return;
-    }
-    gymSay(player, npc, `I'm ${data.name}. Will you take on my challenge?`, [["Battle", () => { if (gymCanBattle(player, npc) === null) startGymBattle(player, npc, id); }], ["Not now", null]]);
-}
-world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
-    if (event.target?.typeId !== "cobblemon:rct_trainer") return;
-    event.cancel = true;
-    const { player, target } = event;
-    system.run(() => { if (target.isValid) gymTalk(player, target); });
-});
-// #end
 
 // a trainer's Pokemon keeps one identity across its switches (PokemonBattle's BattlePokemon, which facedOpponents holds):
 // each spawn of the same party member carries the same key, which memberKey reads, so who faced it before a recall
@@ -5729,16 +5601,6 @@ function spawnGymPokemon(npc, spec, player) {
     setProp(e, "cobblemon:gender", (info.maleRatio ?? 0.5) < 0 ? "genderless" : spec.female ? "female" : "male");
     return e;
 }
-// #part rctmod
-function startGymBattle(player, npc, id) {
-    const data = RCT_TRAINERS[id];
-    if (!data?.team.length) return;
-    rctSpeak(npc, rctLine("on_battle_start", "Let the battle begin!"));   // TrainerMob.startBattleWith's line, as a speech bubble
-    (data.doubles ? startDoubleBattle : startTeamBattle)(player, npc, data.team, { id, name: data.name, itemsLeft: data.maxItemUses < 0 ? Infinity : data.maxItemUses,
-                                             bag: data.bag.map(([item, n]) => [item, n]), margin: data.margin, switchBias: data.switchBias, itemBias: data.itemBias,
-                                             moveBias: data.moveBias, statusMoveBias: data.statusMoveBias, cooldown: data.cooldown });
-}
-// #end
 // a trainer's team battle: its first Pokemon comes out, and the rest follow as each faints (gymNextPokemon)
 function startTeamBattle(player, npc, team, trainer) {
     if (!team.length || battles.has(player.id) || !npc.isValid) return;
@@ -5914,218 +5776,12 @@ function gymDamage(battle, a, d, move) {
     const stab = stabFor(a, move.type), eff = effectiveness(move.type, d.info.types);
     return base * stab * eff * 0.925 * (physical && a.status === "brn" ? 0.5 : 1);
 }
-// #part rctmod
-// ResponseBuilder.response: each option weighs 1 - its evaluation, lightest first (ties in the order offered: moves,
-// items, switches); those within the turn's margin of the lightest are kept (takeWithMargin), and the k-th of them
-// (k from 2) takes the pick with a chance of 1 in k + floor(16 w), w its distance behind the first over the margin, or
-// 1 when the margin is 0 (getRandom, MAX_CHOICE_RNG)
-function rctPick(options, maxMargin) {
-    const margin = Math.random() * maxMargin;
-    const sorted = options.map((o) => ({ ...o, w: 1 - o.e })).sort((x, y) => x.w - y.w);
-    const start = sorted[0].w;
-    let pick = sorted[0];
-    sorted.filter((o) => o.w - start <= margin).forEach((o, i) => {
-        const w = margin > 0 ? (o.w - start) / margin : 1;
-        if (i > 0 && Math.floor(Math.random() * (i + 1 + Math.floor(w * 16))) === 0) pick = o;
-    });
-    return pick;
-}
-// MoveType.MOVE_TYPES, where it differs from what MoveType.of falls back on (a Status move STATUS, any other DAMAGE)
-const RCT_MOVE_KINDS = Object.fromEntries(Object.entries({
-    BUFF: "acidarmor acupressure agility amnesia aromaticmist auroraveil autotomize barrier bellydrum bulkup calmmind charge clangoroussoul coaching coil cosmicpower cottonguard decorate defendorder defensecurl dragoncheer dragondance flowershield focusenergy gearup geomancy growth harden helpinghand honeclaws howl irondefense laserfocus lightscreen magneticflux meditate nastyplot quiverdance reflect rockpolish sharpen shellsmash shiftgear spicyextract stockpile swordsdance tailglow tailwind workup",
-    HEAL: "aquaring floralhealing healingwish healorder healpulse ingrain junglehealing lifedew milkdrink moonlight morningsun recover refresh rest revivalblessing roost shoreup slackoff softboiled strengthsap synthesis wish",
-    CURE: "aromatherapy healbell psychoshift purify",
-    MALUS: "babydolleyes captivate charm corrosivegas cottonspore eerieimpulse faketears featherdance flatter gastroacid growl leer metalsound nobleroar partingshot playnice sandattack scaryface screech smokescreen swagger tailwhip tarshot tearfullook tickle topsyturvy venomdrench",
-}).flatMap(([kind, ids]) => ids.split(" ").map((id) => [id, kind])));
-function rctMoveKind(move) { return RCT_MOVE_KINDS[move.id] ?? (move.category === "Status" ? "STATUS" : "DAMAGE"); }
-// BattleEffects.Pokemon: Boost.avg (atk, def, spa, spd twice and evasion, each stage over 6, averaged over 6) and
-// Volatile.any (any volatile condition on it)
-const boostAverage = (f) => ["atk", "def", "spa", "spd", "spd", "evasion"].reduce((t, k) => t + (f.stages[k] ?? 0) / 6, 0) / 6;
-const RCT_VOLATILES = ["confused", "attracted", "seeded", "taunt", "yawn", "cursed", "ingrain", "aquaring", "encore", "disabled", "torment", "nightmare", "trappedBy", "bound", "magnetRise", "telekinesis", "sub", "focusEnergy"];
-const rctVolatile = (f) => RCT_VOLATILES.some((k) => f[k]);
-// TypeChart.getEffectiveness: one attacking type against one defending type, an absorbing ability counting nothing and
-// a Ground move nothing into a raised Pokemon (neutral into a grounded Flying one); a move's type against a Pokemon is
-// the product over its types (nothing under 2 into Wonder Guard), a Pokemon against a Pokemon over both types
-function rctTypeEff(battle, at, dt, d) {
-    if ((ABSORBS[at] ?? []).includes(d.ability)) return 0;
-    if (at === "ground") { if (!onGround(battle, d)) return 0; if (dt === "flying") return 1; }
-    return effectiveness(at, [dt]);
-}
-function rctMoveEff(battle, type, d) {
-    const e = d.info.types.reduce((p, dt) => p * rctTypeEff(battle, type, dt, d), 1);
-    return e < 2 && d.ability === "wonderguard" ? 0 : e;
-}
-const rctPairEff = (battle, a, d) => a.info.types.reduce((p, at) => p * d.info.types.reduce((q, dt) => q * rctTypeEff(battle, at, dt, d), 1), 1);
-// PokeMath.damage: the Gen V formula on the Pokemon's stats without their stages, each factor truncated (a burn halving
-// a physical move unless Guts, Guts' 1.5, rain and sun, STAB or Adaptability's 2, the type), then the 0.85 to 1 roll
-// (at least 1) and RCT's own accuracy factor, acc + random * (1 - acc), with Cobblemon's -1 for a move that cannot
-// miss (Moves), rounded up
-function rctDamage(battle, a, d, move) {
-    if (move.category === "Status") return 0;
-    const physical = move.category === "Physical", weather = weatherOf(battle), type = move.type;
-    let base = Math.trunc((((2 * a.level) / 5 + 2) * (move.power ?? 0) * (physical ? a.stats.atk : a.stats.spa) / Math.max(1, physical ? d.stats.def : d.stats.spd)) / 50) + 2;
-    if (physical && a.status === "brn" && a.ability !== "guts") base = Math.trunc(base * 0.5);
-    if (a.status && a.ability === "guts") base = Math.trunc(base * 1.5);
-    if ((weather === "sun" && type === "fire") || (weather === "rain" && type === "water")) base = Math.trunc(base * 1.5);
-    if ((weather === "sun" && type === "water") || (weather === "rain" && type === "fire")) base = Math.trunc(base * 0.5);
-    if (stabOf(a, type) !== 1) base = Math.trunc(base * stabOf(a, type));
-    base = Math.trunc(base * rctMoveEff(battle, type, d));
-    const rolled = base > 0 ? Math.max(1, base * (Math.random() * 0.15 + 0.85)) : base;
-    const acc = (move.accuracy === true ? -1 : move.accuracy ?? 100) / 100;
-    return Math.ceil((acc + Math.random() * (1 - acc)) * rolled);
-}
-// MoveType.MOVE_EVALUATORS: a move that would do nothing now is worth nothing (or little), one that suits the moment more
-const rctAsleep = (f) => f.status === "slp" || f.ability === "comatose";
-const rctNoItem = (f) => !held(f);
-const rctAlive = (battle) => 1 + benchOf(battle, "foe").length;
-const rctSacrifice = (battle, from) => (rctAlive(battle) < 2 ? 0 : 1 - 0.5 * (Math.max(0, from.hp) / from.stats.hp));
-const rctConfuses = (battle, from, to) => (to.confused || (onGround(battle, to) && terrainOf(battle) === "misty") ? 0 : 1);
-const rctProtects = (battle, from) => (from.protectChain > 0 ? 0.15 : 1);
-const rctParalyses = (types) => (battle, from, to) => (to.status || types.some((t) => to.info.types.includes(t)) || ["limber", "comatose", "purifyingsalt"].includes(to.ability) ? 0 : 1);
-const rctPoisons = (types, no = 0) => (battle, from, to) => (to.status || (types.some((t) => to.info.types.includes(t)) && from.ability !== "corrosion") || ["immunity", "comatose", "purifyingsalt", "pastelveil"].includes(to.ability) ? no : 1);
-const rctSleeps = (abilities = [], grass = false) => (battle, from, to) => (to.status || (grass && to.info.types.includes("grass")) || ["insomnia", "vitalspirit", "purifyingsalt", "comatose", ...abilities].includes(to.ability) ? 0 : 1);
-const rctWeather = (kinds) => (battle) => (kinds.includes(weatherOf(battle)) ? 0 : 1);
-const rctTerrain = (kind) => (battle) => (terrainOf(battle) === kind ? 0 : 1);
-const rctTrapped = (battle, from, to) => (trappedIn(battle, to) ? 0 : 1);
-const rctFirstTurn = (battle) => (battle.gym.turns > 1 ? 0 : 1.75);
-const rctDoubles = () => 0.1;   // one Pokemon a side
-const RCT_MOVE_EVALUATORS = {
-    attract: (battle, from, to) => (to.attracted ? 0 : 1),
-    confuseray: rctConfuses, flatter: rctConfuses, supersonic: rctConfuses, swagger: rctConfuses, sweetkiss: rctConfuses, teeterdance: rctConfuses,
-    curse: (battle, from, to) => (from.info.types.includes("ghost") && to.cursed ? 0 : 1),
-    leechseed: (battle, from, to) => (to.seeded ? 0 : 1),
-    ingrain: (battle, from) => (from.ingrain ? 0 : 1), aquaring: (battle, from) => (from.aquaring ? 0 : 1),
-    telekinesis: (battle, from, to) => (onGround(battle, to) ? 1 : 0), magnetrise: (battle, from) => (onGround(battle, from) ? 1 : 0),
-    flowershield: (battle, from) => (from.info.types.includes("grass") ? 1 : 0),
-    auroraveil: (battle, from) => (!sideOf(battle, from).auroraveil && weatherOf(battle) === "snow" ? 1 : 0),
-    reflect: (battle, from) => (sideOf(battle, from).reflect || sideOf(battle, from).auroraveil ? 0 : 1),
-    lightscreen: (battle, from) => (sideOf(battle, from).lightscreen || sideOf(battle, from).auroraveil ? 0 : 1),
-    sunnyday: rctWeather(["sun"]), raindance: rctWeather(["rain"]), sandstorm: rctWeather(["sand"]), hail: rctWeather(["snow"]),
-    electricterrain: rctTerrain("electric"), grassyterrain: rctTerrain("grassy"), mistyterrain: rctTerrain("misty"), psychicterrain: rctTerrain("psychic"),
-    wish: (battle, from) => (sideOf(battle, from).wish ? 0 : 1),
-    meanlook: rctTrapped, spiderweb: rctTrapped, block: rctTrapped,
-    fakeout: rctFirstTurn, firstimpression: rctFirstTurn,
-    tailwind: (battle, from) => (sideOf(battle, from).tailwind ? 0 : 1),
-    gravity: (battle) => (realBattle(battle).gravity > 0 ? 0 : 1),
-    trickroom: (battle) => (realBattle(battle).trickRoom > 0 ? 0 : 1),
-    spikes: (battle, from, to) => (3 - (sideOf(battle, to).spikes ?? 0)) / 3,
-    stealthrock: (battle, from, to) => (sideOf(battle, to).stealthrock ? 0 : 1),
-    toxicspikes: (battle, from, to) => (2 - (sideOf(battle, to).toxicspikes ?? 0)) / 2,
-    stickyweb: (battle, from, to) => (sideOf(battle, to).stickyweb ? 0 : 1),
-    protect: rctProtects, detect: rctProtects, endure: rctProtects, wideguard: rctProtects, quickguard: rctProtects, spikyshield: rctProtects, kingsshield: rctProtects, banefulbunker: rctProtects,
-    taunt: (battle, from, to) => (to.taunt ? 0 : 1),
-    glare: rctParalyses(["electric"]), stunspore: rctParalyses(["electric", "grass"]), thunderwave: rctParalyses(["electric", "ground"]),
-    poisongas: rctPoisons(["poison", "steel"]), poisonpowder: rctPoisons(["poison", "steel", "grass"]), toxicthread: rctPoisons(["poison", "steel"], 0.25), toxic: rctPoisons(["poison", "steel"]),
-    willowisp: (battle, from, to) => (to.status || to.info.types.includes("fire") || ["waterveil", "waterbubble", "comatose", "thermalexchange", "purifyingsalt"].includes(to.ability) ? 0 : 1),
-    grasswhistle: rctSleeps(["soundproof"]), hypnosis: rctSleeps(), lovelykiss: rctSleeps(), sing: rctSleeps(["soundproof"]), sleeppowder: rctSleeps(["overcoat"], true), spore: rctSleeps(["overcoat"], true),
-    yawn: (battle, from, to) => (to.yawn || to.status || ["insomnia", "vitalspirit", "purifyingsalt", "comatose"].includes(to.ability) ? 0 : 1),
-    sleeptalk: (battle, from) => (rctAsleep(from) ? 1 : 0), snore: (battle, from) => (rctAsleep(from) ? 1 : 0),
-    explosion: (battle, from, to) => (to.ability === "damp" ? 0 : rctSacrifice(battle, from)), mistyexplosion: (battle, from, to) => (to.ability === "damp" ? 0 : rctSacrifice(battle, from)),
-    selfdestruct: (battle, from, to) => (to.ability === "damp" ? 0 : rctSacrifice(battle, from)),
-    finalgambit: rctSacrifice, memento: rctSacrifice, healingwish: rctSacrifice,
-    allyswitch: rctDoubles, followme: rctDoubles, ragepowder: rctDoubles, helpinghand: rctDoubles, afteryou: rctDoubles, instruct: rctDoubles, coaching: rctDoubles,
-    dreameater: (battle, from, to) => (rctAsleep(to) ? 1 : 0), nightmare: (battle, from, to) => (rctAsleep(to) ? 1 : 0), wakeupslap: (battle, from, to) => (rctAsleep(to) ? 1.75 : 1),
-    acrobatics: (battle, from) => (rctNoItem(from) || held(from) === "flying_gem" ? 1.75 : 1),
-    bestow: (battle, from) => (rctNoItem(from) ? 0 : 1), fling: (battle, from) => (rctNoItem(from) ? 0 : 1),
-    switcheroo: (battle, from, to) => (rctNoItem(from) && rctNoItem(to) ? 0 : 1), trick: (battle, from, to) => (rctNoItem(from) && rctNoItem(to) ? 0 : 1),
-    recycle: (battle, from) => (!from.held && from.lastItem ? 1 : 0),
-    teatime: (battle, from, to) => ([from, to].some((f) => f.hp > 0 && held(f)?.endsWith("_berry")) ? 1 : 0),
-    batonpass: (battle, from) => (benchOf(battle, "foe").length && boostAverage(from) > 0 ? 1 : 0),
-};
-// MoveType.MOVE_TYPE_EVALUATORS: a malus is worth nothing into Clear Body, and a malus or status move is divided by the
-// worst type matchup the user has faced (the product over both types, at least 1)
-function rctKindValue(battle, from, to, kind) {
-    if (kind === "MALUS" && to.ability === "clearbody") return 0;
-    if (kind !== "MALUS" && kind !== "STATUS") return 1;
-    return 1 / Math.max(1, ...[...(from.rctFaced?.values() ?? [])].map((o) => rctPairEff(battle, o, from)));
-}
-// RCTBattleAI.evalMove: a move's worth by its kind (MoveType.of), each draw of rngSin a fresh one. Damage is the share of
-// the target's health it takes plus a random floor up to the trainer's maxSelectMargin, times its moveBias; the rest
-// carry its statusMoveBias: a heal the user's missing health (a random floor at least), a cure more for a status on
-// it, a buff or a malus less for the stages already on its target (Boost.avg times 5) and by the health of the one it
-// lands on squared, a status move more for a target with no status or volatile condition, less the longer status
-// moves have run (USED_STATUS's age). A move aimed at the wrong side is -1. Then MoveType's evaluators by move and by
-// kind, and, when the user is slower on its stats (not for a move on its own side or a priority move), rngRange(health,
-// 1, true)
-function gymMoveValue(battle, foe, ally, move, g) {
-    const maxMargin = g.margin ?? 0, smb = g.statusMoveBias ?? RCT_STATUS_BIAS, kind = rctMoveKind(move);
-    const share = (f) => Math.max(0, f.hp) / f.stats.hp;
-    // ResponseBuilder's targets: a move aimed at one Pokemon goes at the player's (Acupressure's at the user), one aimed
-    // at no one in particular is weighed on the user's side for a heal, cure or buff and on the player's otherwise
-    const self = move.target === "adjacentAllyOrSelf" || (!["any", "normal", "adjacentFoe"].includes(move.target) && ["HEAL", "CURE", "BUFF"].includes(kind));
-    const to = self ? foe : ally;
-    let e;
-    if (kind === "HEAL") e = self ? Math.max(rngSin() * maxMargin, 1 - share(to)) * smb : 0;
-    else if (kind === "CURE") e = self ? (to.status ? rngSin() : rngSin() * maxMargin) * smb : 0;
-    else if (kind === "BUFF") e = self ? (1 - rngSin()) * Math.min(1, Math.max(0, rngSin() - boostAverage(to) * 5)) * smb * share(foe) ** 2 : 0;
-    else if (kind === "MALUS") e = !self ? (1 - rngSin()) * Math.min(1, Math.max(0, rngSin() + boostAverage(to) * 5)) * smb * share(to) ** 2 : 0;
-    else if (kind === "STATUS") {
-        e = !self ? (!to.status && !rctVolatile(to) ? 1 - rngSin() : rngSin() * maxMargin) * smb : 0;
-        const used = foe.rctUsed?.kind === "STATUS" ? g.turns - foe.rctUsed.since : 0;
-        e *= 1 - Math.min(1, used) * rngSin();
-    } else e = !self ? Math.min(1, Math.min(to.hp, rctDamage(battle, foe, to, move)) / Math.max(1, to.hp) + (1 - rngSin()) * maxMargin) * (g.moveBias ?? 1) : 0;
-    if (e === 0) return -1;
-    const faster = self || foe.stats.spe >= to.stats.spe || (move.priority ?? 0) > 0;
-    const speed = faster ? 1 : rngRange(share(foe), 1, true);
-    return (RCT_MOVE_EVALUATORS[move.id]?.(battle, foe, to) ?? 1) * rctKindValue(battle, foe, to, kind) * speed * e;
-}
-// RCTBattleAI.evalSwitch: how much better off the trainer is with a bench Pokemon in, from the leaving one's stat stages
-// and status, the two's type matchups against the player's Pokemon (the heaviest), their health, and the bench one's
-// stats against the player's; each term blurred by a normal spread, the sum pushed up by the trainer's switch bias, a
-// Pokemon in its first turn kept in more often, and the rating bent down by a random power
-const RCT_SWITCH_WEIGHTS = { boosts: 6, status: 8, typing: 48, health: 6 };
-function gaussian(mean, sd) { return mean + sd * Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random()); }
-function gaussClamp(mean, sig3, min, max) { return Math.min(max, Math.max(min, gaussian(mean, sig3 / 3))); }
-const gaussNorm = (mean = 0.5, sig3 = 1) => gaussClamp(mean, sig3, 0, 1);
-const rngSin = () => Math.sin(Math.random() * Math.PI / 2 * Math.PI / 2);
-const rngRange = (min, max, optimistic = false) => min + (optimistic ? rngSin() : 1 - rngSin()) * (max - min);
-// TypeChart.getAverageEffectiveness: every attacking type against every defending type, averaged, an absorbing ability
-// counting nothing
-const ABSORBS = { water: ["stormdrain", "waterabsorb", "dryskin"], electric: ["voltabsorb", "lightningrod", "motordrive"], ground: ["eartheater", "levitate"], fire: ["flashfire", "wellbakedbody"], grass: ["sapsipper"] };
-function averageEffectiveness(attackTypes, defendTypes, ability) {
-    let sum = 0;
-    for (const at of attackTypes) for (const dt of defendTypes) sum += (ABSORBS[at] ?? []).includes(ability) ? 0 : effectiveness(at, [dt]);
-    return attackTypes.length && defendTypes.length ? sum / (attackTypes.length * defendTypes.length) : 0;
-}
-function gymSwitchRating(battle, member) {
-    const g = battle.gym, from = battle.foe, opp = battle.ally, info = POKEMON[member.spec.t];
-    const looks = VARIANT_LOOKS[member.spec.t], v = looks?.findIndex((l) => l[0] === member.spec.form);
-    const types = (v > 0 && info.variants?.[v]?.types) || info.types;
-    const parts = [];
-    const boosts = ["atk", "def", "spa", "spd", "spd", "evasion"].reduce((t, k) => t + (from.stages[k] ?? 0) / 6, 0) / 6;
-    parts.push([gaussNorm(Math.max(0, Math.min(1, 0.5 - boosts)), 0.125), RCT_SWITCH_WEIGHTS.boosts]);
-    parts.push([gaussNorm(from.status || from.confused ? 0.5 : 0, 0.125), RCT_SWITCH_WEIGHTS.status]);
-    const eff = (a, d, ab) => Math.min(1, averageEffectiveness(a, d, ab) / 2);
-    const effFrom = (eff(from.info.types, opp.info.types, opp.ability) + 1 - eff(opp.info.types, from.info.types, from.ability)) / 2;
-    const effTo = (eff(types, opp.info.types, opp.ability) + 1 - eff(opp.info.types, types, member.spec.ability)) / 2;
-    parts.push([gaussClamp(Math.sin((effTo - effFrom) * Math.PI / 2), 0.125, -1, 1), RCT_SWITCH_WEIGHTS.typing]);
-    const lv = member.spec.lv, statsOfSpec = ["atk", "def", "spa", "spd", "spe"].map((k) => statAt(info.stats[k], lv, member.spec.ivs?.[k] ?? 0, member.spec.evs?.[k] ?? 0));
-    const oppAvg = ["atk", "def", "spa", "spd", "spe"].reduce((t, k) => t + opp.stats[k], 0) / 5;
-    const statsFactor = oppAvg > 0 ? statsOfSpec.reduce((a, b) => a + b, 0) / 5 / oppAvg : 1;
-    const toHp = member.kept ? member.kept.hp / hpAt(info.stats.hp, lv, member.spec.ivs?.hp ?? 0, member.spec.evs?.hp ?? 0) : 1;
-    parts.push([gaussClamp(toHp - Math.max(0, from.hp) / from.stats.hp, 0.125, -1, 1), RCT_SWITCH_WEIGHTS.health]);
-    const total = parts.reduce((t, [, w]) => t + w, 0), delta = Math.max(0, parts.reduce((t, [x, w]) => t + x * w, 0)) / total;
-    const biased = gaussClamp(delta, (g.switchBias ?? 0.5) / 2, delta, 1);
-    const age = g.turns > 1 || battle.turn <= 1 ? 1 : gaussNorm();
-    const rating = Math.min(1, biased * age * statsFactor);
-    return rngRange(Math.pow(rating, 1.25), rating);
-}
-// RCTBattleAI.evalItem: the share of its health the potion is, times the share missing, times how much of the potion
-// would heal (a Full Restore on a statused one counting 1.25), times the item bias; on the field, a normal draw about
-// its turns out over 3
-function gymItemValue(g, foe, item) {
-    const share = Math.max(0, foe.hp) / foe.stats.hp, amount = Math.min(RCT_HEALS[item], foe.stats.hp);
-    const heals = (Math.min(foe.stats.hp, foe.hp + amount) - foe.hp) / amount, cures = item === "cobblemon:full_restore" && foe.status ? 1.25 : 1;
-    return gaussNorm(Math.min(1, g.turns / 3)) * Math.min(1, (amount / foe.stats.hp) * (1 - share) * Math.min(1, heals * cures) * (g.itemBias ?? RCT_ITEM_BIAS));
-}
-// #end
 // the trainer's move or item for the turn: Cobblemon's StrongBattleAI at the trainer's skill, or the AI of the add-on
 // whose trainer it is
 function gymFoeAction(battle) {
     const g = battle.gym;
     if (g.actor) return actorAction(battle, battle.foe);   // the add-on a battle.start named its actor (battle.choose)
     if (g.tb) return trainerbattle.foeAction(battle);   // Trainer Battle's Generation 5 or random AI (trainerbattle.js)   // #part cobblemontrainerbattle
-    if (g.skill === undefined) return rctFoeAction(battle);   // RCTBattleAI, for RCT's trainers   // #part rctmod
     return strongFoeMove(battle, g.skill);
 }
 // The battle extension's actors (api/REFERENCE.md, "Battles"): a trainer battle started by battle.start names the add-on
@@ -6207,7 +5863,7 @@ function actorAction(battle, f) {
             const p = g.party[a.switch];
             if (p && !p.down && !p.out && a.switch !== g.at && !trappedIn(battle, f)) return gymSwitchTo(a.switch);
         }
-        if (a.item && actorItem(battle, f, String(a.item))) return GYM_ITEM;
+        if (a.item && actorItem(battle, f, String(a.item), a.heal)) return GYM_ITEM;
         if (a.move) {
             const usable = f.moves.filter((m) => canPick(f, m));
             const m = usable.find((x) => x.id === a.move);
@@ -6217,12 +5873,13 @@ function actorAction(battle, f) {
     }
     return strongFoeMove(battle, g.skill ?? 5);
 }
-// a trainer's medicine (MEDICINE's heal and cure, as on the player's side): false when it would do nothing; the actor
-// keeps count of its own bag
-function actorItem(battle, f, id) {
+// a trainer's medicine (MEDICINE's heal and cure, as on the player's side, or the HP the actor's heal names, as RCT's
+// potions heal their own amounts): false when it would do nothing; the actor keeps count of its own bag
+function actorItem(battle, f, id, heal) {
     const effect = MEDICINE[id];
     if (!effect || effect.revive || f.hp <= 0) return false;
-    const amount = effect.heal === "max" ? f.stats.hp : effect.heal === "third" ? Math.floor(f.stats.hp * 0.33) : Number(effect.heal) || 0;
+    const own = Number.isFinite(heal) && heal > 0 && effect.heal ? Math.floor(heal) : 0;
+    const amount = own || (effect.heal === "max" ? f.stats.hp : effect.heal === "third" ? Math.floor(f.stats.hp * 0.33) : Number(effect.heal) || 0);
     const cures = !!(effect.cure && f.status && (effect.cure === true || effect.cure.includes(f.status)));
     if (!cures && !(amount && f.hp < f.stats.hp)) return false;
     if (amount) f.hp = Math.min(f.stats.hp, f.hp + amount);
@@ -6281,44 +5938,6 @@ function apiStartBattle({ player, foe, team, trainer }) {
         if (b?.gym?.npc === npc) resolve({ battle: realBattle(b).apiId ?? null }); else reject(apiError("refused", "the battle did not start"));
     }, 6));
 }
-// #part rctmod
-// RCTBattleAI's move, item or switch for the turn; an item is used here, before anyone moves, as items go first
-function rctFoeAction(battle) {
-    const g = battle.gym, foe = battle.foe, ally = battle.ally;
-    g.turns++;
-    // BattlePokemon.facedOpponents: the player's Pokemon this one has stood against (MoveType's type divisor)
-    (foe.rctFaced ??= new Map()).set(memberKey(ally.entity) ?? ally, ally);
-    const usable = foe.moves.filter((m) => canPick(foe, m));
-    const options = (usable.length ? usable : [STRUGGLE]).map((move) => ({ move, e: gymMoveValue(battle, foe, ally, move, g) }));
-    if (g.itemsLeft > 0 && foe.hp < foe.stats.hp) {
-        for (const slot of g.bag) {
-            if (!RCT_HEALS[slot[0]] || slot[1] <= 0) continue;
-            options.push({ item: slot, e: gymItemValue(g, foe, slot[0]) });
-        }
-    }
-    // a switch is weighed with the moves and items (ResponseBuilder.suggestSwitches), unless it is trapped
-    if (!trappedIn(battle, foe)) g.party.forEach((p, i) => { if (!p.down && !p.out && i !== g.at) options.push({ swap: i, e: gymSwitchRating(battle, p) }); });
-    const pick = rctPick(options, g.margin);
-    if (pick.swap !== undefined) return gymSwitchTo(pick.swap);
-    // MoveType.registerUsedMoveType: the kind of move it last used, and since which turn it has kept to that kind
-    if (pick.move) { const kind = rctMoveKind(pick.move); if (foe.rctUsed?.kind !== kind) foe.rctUsed = { kind, since: g.turns }; }
-    if (!pick.item) return pick.move;
-    const [item] = pick.item, data = { name: g.name };
-    pick.item[1]--; g.itemsLeft--;
-    foe.hp = Math.min(foe.stats.hp, foe.hp + Math.min(RCT_HEALS[item], foe.stats.hp));
-    if (item === "cobblemon:full_restore") foe.status = null;
-    syncHealth(foe);
-    say(battle, `§e${data.name} used a ${item.slice("cobblemon:".length).split("_").map(cap).join(" ")} on ${foe.info.name}!`);
-    return GYM_ITEM;
-}
-// after a faint or a selfSwitch move, the Pokemon to send in: an RCT trainer's forced switch (RCTBattleAI.choose with
-// forceSwitch) offers only switches, each rated by evalSwitch against the one leaving and picked by ResponseBuilder's
-// margin; a trainer on Cobblemon's StrongBattleAI takes the one whose types and moves stand up best to the player's
-function gymForcedSwitch(battle, left) {
-    const pick = rctPick(left.map(([p, i]) => ({ swap: i, e: gymSwitchRating(battle, p) })), battle.gym.margin ?? 0);
-    return left.find(([, i]) => i === pick.swap);
-}
-// #end
 function gymNextPokemon(battle, swap) {
     const g = battle.gym, ally = battle.ally, leaving = battle.foe;
     if (swap) g.party[g.at].kept = { hp: leaving.hp, status: leaving.status, sleep: leaving.sleep, toxic: leaving.toxic, moves: leaving.moves };
@@ -6344,7 +5963,6 @@ function gymNextPokemon(battle, swap) {
         return true;
     }
     if (!pick && g.tb) pick = trainerbattle.forcedSwitch(battle, left);   // #part cobblemontrainerbattle
-    if (!pick && g.skill === undefined) pick = gymForcedSwitch(battle, left);   // RCTBattleAI's evalSwitch   // #part rctmod
     return bring(pick ?? best());
     function bring([next, index]) {
         const entity = spawnGymPokemon(g.npc.isValid ? g.npc : battle.foe.entity, next.spec, battle.player);
@@ -6374,74 +5992,8 @@ function gymNextPokemon(battle, swap) {
 // RCT does (rctWon)
 function gymWon(battle) {
     const g = battle.gym, player = battle.player;
-    if (!g.preset && !g.actor) { rctWon(battle); return; }   // #part rctmod
     g.won = true; say(battle, `§6You defeated ${g.name}!`); try { player.playSound("random.levelup"); } catch (e) { }
 }
-// #part rctmod
-function rctWon(battle) {
-    const g = battle.gym, player = battle.player, data = RCT_TRAINERS[g.id];
-    const before = rctLevelCap(player), defeats = rctDefeats(player), sid = rctSeries(player), wasDone = rctSeriesDone(player);
-    defeats[g.id] = (defeats[g.id] ?? 0) + 1;
-    player.setDynamicProperty(RCT_DEFEATS, JSON.stringify(defeats));
-    rctSyncCap(player);
-    // TrainerBattle.distributeRewards: the entity's own defeat (its record), and the trainer's line on losing
-    if (g.npc?.isValid) { rctAddRecord(g.npc, player, 0, 1); rctSpeak(g.npc, rctLine("on_battle_lost", "Oh no...")); }
-    g.won = true;
-    say(battle, `§6You defeated ${data.name}!`);
-    if (sid && sid !== "freeroam" && !wasDone && rctSeriesDone(player)) {
-        // the series completed (TrainerPlayerData's completed series): counted, Freeroam offered from now on
-        const completed = jsonProp(player, RCT_COMPLETED, {});
-        completed[sid] = (completed[sid] ?? 0) + 1;
-        player.setDynamicProperty(RCT_COMPLETED, JSON.stringify(completed));
-        try { player.onScreenDisplay.setTitle(RCT_TEXT["gui.rctmod.title.series_completed"] ?? "Completed", { subtitle: RCT_SERIES_DATA[sid]?.title ?? sid, fadeInDuration: 10, stayDuration: 60, fadeOutDuration: 20 }); } catch (e) { }
-    }
-    const after = rctLevelCap(player);
-    if (after > before) say(battle, `§bYour level cap rose to Lv. ${after}.`);
-    try { player.playSound("random.levelup"); } catch (e) { }
-    giveGymReward(player, g.id);
-    dropRctLoot(g.npc, player, g.id);
-}
-// RCT's battle loot (TrainerMob.dropBattleLoot), dropped at the trainer on every win: its loot table rolled with the
-// player's bonus luck (TrainerPlayerData.getBonusLuck: each completed series' difficulty counted, r += (1 - r) / (8i)),
-// an entry's weight raised by its quality times the luck (LootPoolSingletonContainer), and rctmod:level_range tested
-// against the team's highest level
-function rctLuck(player) {
-    const completed = jsonProp(player, RCT_COMPLETED, {});
-    const n = Object.entries(completed).reduce((sum, [id, count]) => sum + (RCT_SERIES_DATA[id]?.difficulty ?? 0) * count, 0);
-    let r = 0;
-    for (let i = 1; i <= n; i++) r += (1 - r) / (i * 8);
-    return r;
-}
-// rctmod:defeat_count (DefeatCountCondition): the player's defeats of the trainer, this one counted, against the entry's
-// count by its comparator (an Ancient Origin Ball on the first defeat only, #343)
-const DEFEAT_CMP = { "==": (a, b) => a === b, "<": (a, b) => a < b, "<=": (a, b) => a <= b, ">": (a, b) => a > b, ">=": (a, b) => a >= b, "%": (a, b) => b > 0 && a % b === 0 };
-function rollRctLoot(table, level, luck, out = [], defeats = 1) {
-    for (const pool of RCT_LOOT.tables[table] ?? []) {
-        const r = pool.rolls;
-        let rolls = r.c ?? (r.u ? ri(r.u[0], r.u[1]) : [...Array(r.b[0])].filter(() => Math.random() < r.b[1]).length);
-        rolls += Math.floor((pool.bonus ?? 0) * luck);
-        for (let k = 0; k < rolls; k++) {
-            const live = pool.entries.filter((e) => (!e.l || (level >= e.l[0] && level <= e.l[1])) && (!e.d || (DEFEAT_CMP[e.d[0]] ?? DEFEAT_CMP["=="])(defeats, e.d[1])))
-                .map((e) => [e, Math.max(Math.floor(e.w + e.q * luck), 0)]).filter(([, w]) => w > 0);
-            const total = live.reduce((sum, [, w]) => sum + w, 0);
-            if (!total) continue;
-            let roll = Math.floor(Math.random() * total);
-            const [entry] = live.find(([, w]) => (roll -= w) < 0);
-            if (entry.t) rollRctLoot(entry.t, level, luck, out, defeats);
-            else out.push([entry.i, entry.n ? ri(entry.n[0], entry.n[1]) : 1]);
-        }
-    }
-    return out;
-}
-function dropRctLoot(npc, player, id) {
-    const table = RCT_LOOT.trainers[id];
-    if (!table || !npc?.isValid) return;
-    const level = Math.max(...(RCT_TRAINERS[id]?.team ?? []).map((m) => m.lv), 0);
-    for (const [item, count] of rollRctLoot(table, level, rctLuck(player), [], rctDefeats(player)[id] ?? 1)) {
-        try { npc.dimension.spawnItem(new ItemStack(item, count), npc.location); } catch (e) { }
-    }
-}
-// #end
 // the battle is over, won or lost: the trainer's Pokemon still out goes, and the trainer rests
 function gymEnded(battle) {
     const g = battle.gym;
@@ -6451,10 +6003,6 @@ function gymEnded(battle) {
         const rest = gymRest.get(g.npc.id) ?? { until: 0, extra: 0 }, now = system.currentTick;
         const extra = Math.max(0, rest.extra - Math.max(0, now - rest.until)), cooldown = (g.cooldown ?? GYM_COOLDOWN) + extra;
         gymRest.set(g.npc.id, { until: now + cooldown, extra: extra + cooldown });
-        // #part rctmod
-        // the trainer's win (a forfeit is one too): its record against the player, and its line
-        if (!g.won && !g.preset && !g.actor) { rctAddRecord(g.npc, battle.player, 1, 0); rctSpeak(g.npc, rctLine("on_battle_won", "That was easy.")); }
-        // #end
     }
     for (const foe of battle.doubles ? battle.slots.b.filter(Boolean).map((f) => f.entity) : [battle.foe?.entity]) {
         if (foe?.isValid) system.runTimeout(() => { try { if (foe.isValid) foe.triggerEvent("cobblemon:vanish"); } catch (e) { } }, g.won ? 30 : 0);
@@ -6496,8 +6044,8 @@ function completeLeague(block) {
                 try { clerk.setDynamicProperty("cobblemon:shop", "league"); } catch (e) { }
                 clerk.addEffect("slowness", 20000000, { amplifier: 255, showParticles: false });
             }
-            // the League's display cases filled with Radical Gyms' medicine, and its box kept mob-free (rct_world.js)
-            rctNoteLeague(dim, o, setCaseItem);
+            // the League's display cases filled with Radical Gyms' medicine, and its box kept mob-free (gym_world.js)
+            noteLeague(dim, o, setCaseItem);
         } catch (e) { console.warn(`league at ${key}: ${e}`); }
         try { dim.runCommand(`tickingarea remove ${area}`); } catch (e) { }
         leagueBuilding.delete(key);
@@ -6505,153 +6053,6 @@ function completeLeague(block) {
 }
 // #end
 
-// #part rctmod
-// RCT's Trainer Card (TrainerCard.java, TrainerCardScreen, TargetArrowRenderer). Used, it opens the card: the player's
-// level cap, how many gym trainers they have beaten, and those trainers in order of their teams' level, a beaten one by
-// name, the next one to beat hidden as RCT hides its key trainer, the rest as "???"; picking a beaten or next one shows
-// its type, the level cap it needs and gives, and who must be beaten first. Held, it points at the next trainer the
-// player can battle, if one is loaded (RCT draws a small arrow over the card in the hand; here an arrow over the hotbar),
-// spinning when that trainer is in another dimension. A trainer only stands in its gym once a player steps on the
-// doorway plate, so where each gym trainer stands is remembered (cobblemon:gym_sites) from a random tick of its spot
-// marker while the building is loaded, and the arrow points at the nearest remembered gym when no trainer is out.
-const CARD = "rctmod:trainer_card";
-const GYM_SITES = "cobblemon:gym_sites", SITES_PER_TRAINER = 16;
-function gymSites() { try { return JSON.parse(world.getDynamicProperty(GYM_SITES) ?? "{}"); } catch (e) { return {}; } }
-function noteGymSite(trainer, dimension, at) {
-    const id = GYM_TRAINER_IDS[trainer];
-    if (!id) return;
-    // the building's display cases filled and its box kept mob-free (rct_world.js), once its door plate is found too
-    try { rctNoteGym(trainer, dimension, at, () => findMarker(dimension, at, "entrance", trainer, 30, 3)?.block.location, setCaseItem); } catch (e) { console.warn(`[cobblemon] gym cases: ${e}`); }
-    const sites = gymSites(), here = [dimension.id, Math.floor(at.x), Math.floor(at.y), Math.floor(at.z)];
-    const old = sites[id] ?? [];
-    if (old[0]?.join() === here.join()) return;
-    // one entry per building: a site within 64 blocks of this one is the same gym
-    sites[id] = [here, ...old.filter((s) => s[0] !== here[0] || Math.hypot(s[1] - here[1], s[3] - here[3]) > 64)].slice(0, SITES_PER_TRAINER);
-    try { world.setDynamicProperty(GYM_SITES, JSON.stringify(sites)); } catch (e) { console.warn(`[cobblemon] gym sites: ${e}`); }
-}
-// a gym's spot marker is remembered on its random tick, which can take minutes: the FTUE stood two minutes at Pewter's
-// door with the card saying no gym was found. While a card held in a series has nothing to point at, the blocks around
-// the player are searched for spot markers instead, every five seconds, 32 blocks out and 12 up and down
-const gymScanAt = new Map();   // player id -> tick of their last search
-function scanForGyms(player) {
-    if (system.currentTick - (gymScanAt.get(player.id) ?? -Infinity) < 100) return;
-    gymScanAt.set(player.id, system.currentTick);
-    const dim = player.dimension, x = Math.floor(player.location.x), y = Math.floor(player.location.y), z = Math.floor(player.location.z);
-    try {
-        const found = dim.getBlocks(new BlockVolume({ x: x - 32, y: y - 12, z: z - 32 }, { x: x + 32, y: y + 12, z: z + 32 }), { includeTypes: ["cobblemon:gym_marker"] }, true);
-        for (const at of found.getBlockLocationIterator()) {
-            const m = gymMarker(dim.getBlock(at));
-            if (m?.role === "spot") noteGymSite(m.trainer, dim, at);
-        }
-    } catch (e) { }
-}
-const ARROWS = ["\u2191", "\u2197", "\u2192", "\u2198", "\u2193", "\u2199", "\u2190", "\u2196"];
-// TrainerListWidget: the trainers of the player's series (every trainer with no series among them) by their teams' level
-const rctOrder = (player) => { const sid = rctSeries(player); return RCT_TRAINER_IDS.filter((id) => RCT_TRAINERS[id].team.length && rctInSeries(id, sid)).sort((a, b) => RCT_TRAINERS[a].level - RCT_TRAINERS[b].level || RCT_TRAINERS[a].name.localeCompare(RCT_TRAINERS[b].name)); };
-const REGIONAL = { alolan: "Alolan ", galarian: "Galarian ", hisuian: "Hisuian ", paldean: "Paldean " };   // as the battle names them
-const rctType = (id) => rctTypeOf(id).name;   // TrainerType's name: Leader, E4, Champ, Rival, Team Rocket...
-// RCT's biome tag as the card's Spawning page shows a biome: is_mountain "Mountain", has_structure/end_city "End City"
-const rctBiomeName = (tag) => tag.replace(/^has_structure\//, "").replace(/^is_/, "").split("_").map(cap).join(" ");
-// the next trainer to battle as { dim, x, z }: one standing in a loaded gym, else the nearest remembered gym; in no
-// series, or with the series done, the nearest Trainer Association instead (TrainerCard.inventoryTick's first branch)
-function cardTarget(player) {
-    if (!rctSeries(player) || rctSeriesDone(player)) return nearestAssociation(player);
-    let best, bestD = Infinity;
-    const consider = (dim, x, z) => {
-        const d = dim === player.dimension.id ? Math.hypot(x - player.location.x, z - player.location.z) : Infinity;
-        if (!best || d < bestD) { best = { dim, x, z }; bestD = d; }
-    };
-    // a key trainer about that could battle the player (couldBattleAgainst: its own record not used up, isKeyTrainer)
-    const next = new Set(rctNext(player));
-    for (const id of ["overworld", "nether", "the_end"]) {
-        let list = [];
-        try { list = world.getDimension(id).getEntities({ type: "cobblemon:rct_trainer" }); } catch (e) { continue; }
-        for (const npc of list) {
-            const tid = gymTrainerOf(npc);
-            if (!tid || !next.has(tid)) continue;
-            const [wins, defeats] = rctRecord(npc, player), t = RCT_TRAINERS[tid];
-            if ((t.maxDefeats >= 0 && defeats >= t.maxDefeats) || (t.maxWins >= 0 && wins >= t.maxWins)) continue;
-            consider(npc.dimension.id, npc.location.x, npc.location.z);
-        }
-    }
-    if (best) return best;
-    const sites = gymSites();
-    let gone = false;
-    for (const [tid, list] of Object.entries(sites)) {
-        if (!next.has(tid)) continue;
-        for (const [dim, x, y, z] of list) {
-            // a remembered gym whose chunk is loaded and holds no marker any more is forgotten
-            let here;
-            try { here = world.getDimension(dim).getBlock({ x, y, z }); } catch (e) { }
-            if (here && here.typeId !== "cobblemon:gym_marker") { sites[tid] = sites[tid].filter((s) => s[1] !== x || s[3] !== z); gone = true; continue; }
-            consider(dim, x + 0.5, z + 0.5);
-        }
-    }
-    if (gone) try { world.setDynamicProperty(GYM_SITES, JSON.stringify(sites)); } catch (e) { }
-    return best;
-}
-// RCT's Trainer Association (TrainerAssociation.java): where a player chooses a series. Every 400 ticks a player gets
-// one within 25 to 70 blocks (TrainerSpawner.nextPos) unless one is already within 70: near a village (a bell and three
-// villagers within 48, standing in for RCT's bell and three occupied beds) one that stays about; else, for a player who
-// carries a Trainer Card and is in no series or has finished theirs, one sent to them, which walks to them (here by
-// following them as its owner) and which the card points at. One no player has come within 128 blocks of for 600
-// ticks goes. Used, it shows what it offers: a Trainer Card for emeralds and apricorns (2 to 4 times, restocked after
-// 6000 to 24000 ticks), and each series the player may start, paid with a Trainer Card, which comes back named for the
-// series (SeriesSwitchOffer). Starting a series resets the progress of the one before; Freeroam, once a series is done,
-// pauses it with no level cap, and choosing that series again continues it.
-const TA = "cobblemon:trainer_association", TA_SPAWN_TICKS = 400, TA_MIN = 25, TA_MAX = 70, TA_VERTICAL = 30;
-const TA_DESPAWN_DISTANCE = 128, TA_DESPAWN_TICKS = 600, TA_OFFER = "cobblemon:ta_offer", RCT_COMPLETED = "cobblemon:rct_completed";
-const RCT_PREVIOUS = "cobblemon:rct_previous_series";
-const APRICORNS = ["black", "blue", "green", "pink", "red", "white", "yellow"].map((c) => `cobblemon:${c}_apricorn`);
-const taFor = new Map();       // player id -> the Association sent to them
-const taIdle = new Map();      // Association id -> ticks with no player near
-function nearestAssociation(player) {
-    let best, bestD = Infinity;
-    for (const id of ["overworld", "nether", "the_end"]) {
-        let list = [];
-        try { list = world.getDimension(id).getEntities({ type: TA }); } catch (e) { continue; }
-        for (const ta of list) {
-            const d = ta.dimension.id === player.dimension.id ? Math.hypot(ta.location.x - player.location.x, ta.location.z - player.location.z) : Infinity;
-            if (!best || d < bestD) { best = { dim: ta.dimension.id, x: ta.location.x, z: ta.location.z }; bestD = d; }
-        }
-    }
-    return best;
-}
-const CARD_GLINT = "rctmod:trainer_card_glint", isCard = (id) => id === CARD || id === CARD_GLINT;   // the card and its glinting twin
-const hasCard = (player) => countItem(player, CARD) + countItem(player, CARD_GLINT) > 0;
-function countItem(player, typeId) {
-    const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
-    let n = 0;
-    for (let i = 0; inv && i < inv.size; i++) { const it = inv.getItem(i); if (it?.typeId === typeId) n += it.amount; }
-    return n;
-}
-function takeItem(player, typeId, count) {
-    const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
-    for (let i = 0; inv && i < inv.size && count > 0; i++) {
-        const it = inv.getItem(i);
-        if (it?.typeId !== typeId) continue;
-        const n = Math.min(count, it.amount);
-        count -= n;
-        if (it.amount === n) inv.setItem(i, undefined); else { it.amount -= n; inv.setItem(i, it); }
-    }
-}
-// a spot 25 to 70 blocks off along each axis, either way, on the ground, as nextPos picks it
-function associationSpot(player) {
-    const dim = player.dimension, { x: px, y: py, z: pz } = player.location;
-    for (let tries = 0; tries < 8; tries++) {
-        const off = () => (TA_MIN + Math.floor(Math.random() * (TA_MAX - TA_MIN))) * (Math.random() < 0.5 ? -1 : 1);
-        const x = Math.floor(px) + off(), z = Math.floor(pz) + off();
-        for (let y = Math.floor(py) + TA_VERTICAL; y >= Math.floor(py) - TA_VERTICAL; y--) {
-            let ground, feet, head;
-            try { ground = dim.getBlock({ x, y, z }); feet = ground?.above(); head = feet?.above(); } catch (e) { break; }
-            if (!ground || !feet || !head) continue;
-            if (ground.isAir || ground.isLiquid || !feet.isAir || !head.isAir) continue;
-            return { x: x + 0.5, y: y + 1, z: z + 0.5 };
-        }
-    }
-    return undefined;
-}
-// #end
 // in a village (StructureRequirement's #minecraft:village): within VILLAGE_RADIUS of one the script has found, or of a
 // bell in the Overworld
 function villageAt(dim, at) {
@@ -6662,235 +6063,6 @@ function villageAt(dim, at) {
         return dim.getBlocks(volume, { includeTypes: ["minecraft:bell"] }, true).getCapacity() > 0;
     } catch (e) { return false; }
 }
-// #part rctmod
-function nearVillage(player) {
-    const dim = player.dimension, at = player.location;
-    if (dim.getEntities({ type: "minecraft:villager_v2", location: at, maxDistance: 48 }).length < 3) return false;
-    try {
-        const volume = new BlockVolume({ x: at.x - 48, y: at.y - 16, z: at.z - 48 }, { x: at.x + 48, y: at.y + 16, z: at.z + 48 });
-        return dim.getBlocks(volume, { includeTypes: ["minecraft:bell"] }, true).getCapacity() > 0;
-    } catch (e) { return false; }
-}
-function spawnAssociation(player, sentTo) {
-    const spot = associationSpot(player);
-    if (!spot) return false;
-    let ta;
-    try { ta = player.dimension.spawnEntity(TA, spot); } catch (e) { return false; }
-    ta.nameTag = RCT_TEXT["entity.rctmod.trainer_association"] ?? "Trainer Association";
-    if (sentTo) {
-        try { ta.getComponent(EntityComponentTypes.Tameable)?.tame(player); ta.triggerEvent("cobblemon:follow"); } catch (e) { }
-        taFor.set(player.id, ta.id);
-    }
-    return true;
-}
-system.runInterval(() => {
-    for (const player of world.getPlayers()) {
-        // in any dimension, as RCT's spawns (canSpawnNearby, with no dimension blacklisted)
-        const near = player.dimension.getEntities({ type: TA, location: player.location, maxDistance: TA_MAX });
-        if (near.length) continue;
-        const sent = taFor.get(player.id) && world.getEntity(taFor.get(player.id));
-        if (!sent) taFor.delete(player.id);
-        if (nearVillage(player)) spawnAssociation(player, false);
-        else if (!sent && hasCard(player) && (!rctSeries(player) || rctSeriesDone(player))) spawnAssociation(player, true);
-    }
-}, TA_SPAWN_TICKS);
-system.runInterval(() => {
-    for (const ta of ["overworld", "nether", "the_end"].flatMap((d) => { try { return world.getDimension(d).getEntities({ type: TA }); } catch (e) { return []; } })) {
-        const near = ta.dimension.getPlayers({ location: ta.location, maxDistance: TA_DESPAWN_DISTANCE }).length > 0;
-        const idle = near ? 0 : (taIdle.get(ta.id) ?? 0) + 20;
-        if (idle >= TA_DESPAWN_TICKS) { taIdle.delete(ta.id); try { ta.remove(); } catch (e) { } continue; }
-        taIdle.set(ta.id, idle);
-    }
-}, 20);
-// the Association's item offer, rolled once per Association and kept on it: emeralds and apricorns for a Trainer Card
-function associationOffer(ta) {
-    let offer;
-    try { offer = JSON.parse(ta.getDynamicProperty(TA_OFFER) ?? "null"); } catch (e) { }
-    if (!offer) {
-        const between = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
-        offer = { emeralds: between(1, 8), apricorn: APRICORNS[between(0, APRICORNS.length - 1)], apricorns: between(1, 5), max: between(2, 4), used: 0, restock: 0 };
-    }
-    if (offer.used > 0 && system.currentTick >= offer.restock) { offer.used = 0; offer.restock = 0; }
-    ta.setDynamicProperty(TA_OFFER, JSON.stringify(offer));
-    return offer;
-}
-const stars = (n, m = 10) => "\u2605".repeat(Math.floor(Math.min(n, m) / 2)) + (n % 2 ? "\u2bea" : "") + "\u2606".repeat(Math.floor((m - Math.min(n, m)) / 2));
-// the series a player may start here (TrainerAssociation.updateOffersFor): not the one they are in; Freeroam only once
-// a series is completed (freeroamRequiresCompletedSeries); in Freeroam, only the series they paused
-function associationSeries(player) {
-    const current = rctSeries(player), completed = jsonProp(player, RCT_COMPLETED, {});
-    return Object.keys(RCT_SERIES_DATA).filter((sid) => sid !== current)
-        .filter((sid) => sid !== "freeroam" || Object.values(completed).some((n) => n > 0))
-        .filter((sid) => current !== "freeroam" || !player.getDynamicProperty(RCT_PREVIOUS) || sid === player.getDynamicProperty(RCT_PREVIOUS))
-        .filter((sid) => RCT_SERIES_DATA[sid].requiredSeries.every((group) => group.some((r) => (completed[r] ?? 0) > 0)));
-}
-function showAssociation(player, ta) {
-    const offer = associationOffer(ta), series = associationSeries(player);
-    const t = (k) => RCT_TEXT[k] ?? k;
-    const emeraldLeft = offer.max - offer.used;
-    const apricornName = offer.apricorn.split(":")[1].replace("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
-    const form = new ActionFormData().title(t("entity.rctmod.trainer_association"));
-    const actions = [];
-    form.button(`Trainer Card\n${offer.emeralds} Emerald, ${offer.apricorns} ${apricornName}${emeraldLeft > 0 ? "" : " (sold out)"}`, "textures/items/rct/trainer_card");
-    actions.push(() => {
-        if (emeraldLeft <= 0) { player.sendMessage("§7The Trainer Association has no more cards for now."); return; }
-        if (countItem(player, "minecraft:emerald") < offer.emeralds || countItem(player, offer.apricorn) < offer.apricorns) {
-            player.sendMessage(`§7You need ${offer.emeralds} Emerald and ${offer.apricorns} ${apricornName}.`); return;
-        }
-        takeItem(player, "minecraft:emerald", offer.emeralds); takeItem(player, offer.apricorn, offer.apricorns);
-        player.getComponent(EntityComponentTypes.Inventory)?.container?.addItem(new ItemStack(CARD, 1));
-        offer.used++;
-        if (!offer.restock) offer.restock = system.currentTick + 6000 + Math.floor(Math.random() * 18000);
-        ta.setDynamicProperty(TA_OFFER, JSON.stringify(offer));
-    });
-    for (const sid of series) {
-        const data = RCT_SERIES_DATA[sid];
-        form.button(`${data.title}\n${sid === "freeroam" ? "" : stars(data.difficulty)}`, "textures/items/rct/trainer_card");
-        actions.push(() => showSeriesOffer(player, ta, sid));
-    }
-    if (!series.length) form.body("§7There is no other series for you to start right now.");
-    form.show(player).then((r) => { if (!r.canceled) actions[r.selection]?.(); }).catch(() => { });
-}
-function showSeriesOffer(player, ta, sid) {
-    const data = RCT_SERIES_DATA[sid], t = (k) => RCT_TEXT[k] ?? k;
-    const completed = jsonProp(player, RCT_COMPLETED, {})[sid] ?? 0;
-    const resuming = rctSeries(player) === "freeroam" && player.getDynamicProperty(RCT_PREVIOUS) === sid;
-    const body = [data.description, ""];
-    if (sid !== "freeroam") {
-        body.push(`${t("gui.rctmod.trainer_association.difficulty")}: ${stars(data.difficulty)}`, `${t("gui.rctmod.trainer_association.completed")}: ${completed}`, "");
-        body.push(resuming ? `§6${t("gui.rctmod.trainer_association.series_continue")}` : `§l§6${t("gui.rctmod.trainer_association.important")}§r\n§6${t("gui.rctmod.trainer_association.series_reset")}`);
-    }
-    new MessageFormData().title(data.title).body(body.join("\n") + "\n\n§7Costs one Trainer Card.")
-        .button1("Not now").button2(sid === "freeroam" ? "Take a break" : resuming ? "Continue" : "Start")
-        .show(player).then((r) => {
-            if (r.canceled || r.selection !== 1) return;
-            if (!hasCard(player)) { player.sendMessage("§7You need a Trainer Card to start a series."); return; }
-            // the card is taken and given back named for the series (SeriesSwitchOffer)
-            takeItem(player, countItem(player, CARD) > 0 ? CARD : CARD_GLINT, 1);
-            const card = new ItemStack(CARD, 1);
-            card.nameTag = data.title;
-            try { card.setLore([data.description]); } catch (e) { }
-            player.getComponent(EntityComponentTypes.Inventory)?.container?.addItem(card);
-            const before = rctSeries(player);
-            if (sid === "freeroam") {
-                player.setDynamicProperty(RCT_PREVIOUS, before);
-            } else if (!resuming) {
-                player.setDynamicProperty(RCT_DEFEATS, undefined);   // a new series starts from nothing
-            }
-            player.setDynamicProperty(RCT_SERIES, sid);
-            rctSyncCap(player);
-            const title = sid === "freeroam" ? "gui.rctmod.title.series_paused" : resuming ? "gui.rctmod.title.series_continued" : "gui.rctmod.title.series_started";
-            try { player.onScreenDisplay.setTitle(t(title), { subtitle: RCT_SERIES_DATA[sid === "freeroam" ? before : sid]?.title ?? data.title, fadeInDuration: 10, stayDuration: 60, fadeOutDuration: 20 }); } catch (e) { }
-            // the one sent to this player has done its job: it stops following them
-            if (taFor.get(player.id) === ta.id) { try { ta.triggerEvent("cobblemon:stay"); } catch (e) { } taFor.delete(player.id); }
-        }).catch(() => { });
-}
-world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
-    if (event.target?.typeId !== TA) return;
-    event.cancel = true;
-    const { player, target } = event;
-    system.run(() => { if (target.isValid) showAssociation(player, target); });
-});
-system.runInterval(() => {
-    for (const player of world.getPlayers()) {
-        let held;
-        try { held = player.getComponent(EntityComponentTypes.Equippable)?.getEquipment(EquipmentSlot.Mainhand)?.typeId; } catch (e) { }
-        if (!isCard(held)) continue;
-        const target = cardTarget(player);
-        // TrainerCard.isFoil: the card glints while it has a target. A Bedrock item's glint is fixed, so the held card
-        // is swapped for its glinting twin (rctmod:trainer_card_glint) and back, keeping its name and lore
-        const want = target ? CARD_GLINT : CARD;
-        if (held !== want) {
-            try {
-                const equip = player.getComponent(EntityComponentTypes.Equippable), old = equip?.getEquipment(EquipmentSlot.Mainhand);
-                if (old) { const swap = new ItemStack(want, 1); swap.nameTag = old.nameTag; try { swap.setLore(old.getLore()); } catch (e) { } equip.setEquipment(EquipmentSlot.Mainhand, swap); }
-            } catch (e) { }
-        }
-        if (!target) {
-            // nothing to point at yet: no Association about for a player in no series, or no gym with a trainer to
-            // battle near a player in one, who may be standing at a gym whose spot marker has not had its random tick yet
-            if (rctSeries(player) && !rctSeriesDone(player)) scanForGyms(player);
-            const line = rctSeries(player) && !rctSeriesDone(player) ? "§7No gym found yet. Explore: the card points to the next one you pass near."
-                : "§7A Trainer Association will find you soon: keep the card on you.";
-            try { player.onScreenDisplay.setActionBar(line); } catch (e) { }
-            continue;
-        }
-        let arrow;
-        if (target.dim !== player.dimension.id) arrow = ARROWS[Math.floor(system.currentTick / 5) % 8];
-        else {
-            const yaw = player.getRotation().y, dx = target.x - player.location.x, dz = target.z - player.location.z;
-            const bearing = (Math.atan2(-dx, dz) * 180) / Math.PI;   // Minecraft yaw: 0 is south, 90 west
-            arrow = ARROWS[(Math.round((((bearing - yaw) % 360) + 360) % 360 / 45)) % 8];
-        }
-        try { player.onScreenDisplay.setActionBar(`\u00a7c${arrow}`); } catch (e) { }
-    }
-}, 5);
-// TrainerCardScreen: the trainers of the series, filtered by type with RCT's cycle button (All, then each TrainerType),
-// a page of CARD_PAGE at a time since a series has hundreds; the card remembers the filter and page
-const CARD_FILTERS = ["all", ...Object.keys(RCT_TYPES)], CARD_PAGE = 60;
-const cardView = new Map();   // player id -> { filter, page }
-function showTrainerCard(player) {
-    const view = cardView.get(player.id) ?? { filter: "all", page: 0 }, defeats = rctDefeats(player), next = new Set(rctNext(player)), sid = rctSeries(player);
-    const all = rctOrder(player), ids = all.filter((id) => view.filter === "all" || (RCT_TRAINERS[id].type ?? "normal") === view.filter);
-    const pages = Math.max(1, Math.ceil(ids.length / CARD_PAGE)), page = Math.min(view.page, pages - 1), shown = ids.slice(page * CARD_PAGE, (page + 1) * CARD_PAGE);
-    const total = Object.values(defeats).reduce((n, c) => n + c, 0);
-    // no cap outside a series (rctLevelCap's 100); RCT's initial cap starts with the series
-    const series = RCT_SERIES_DATA[sid];
-    const cap = sid && sid !== "freeroam" ? `${rctLevelCap(player)}` : sid === "freeroam" ? "none (Freeroam)" : "none yet (choose a series at a Trainer Association)";
-    const form = new ActionFormData().title("Trainer Card")
-        .body(`\u00a7f${player.name}\n\u00a77Series: \u00a7f${series?.title ?? "No Series"}\n\u00a77Level Cap: \u00a7f${cap}\n\u00a77Total: \u00a7f${total}\n\u00a77Hold the card to point at your next trainer.`);
-    // the cycle button shows the series' title for All (#313), else the type's name
-    form.button(`\u00a78Type: \u00a7f${view.filter === "all" ? series?.title ?? "All" : RCT_TYPES[view.filter]?.name ?? view.filter}  \u00a77(${ids.length})`);
-    const rows = shown.map((id) => {
-        const n = defeats[id] ?? 0, key = next.has(id), t = RCT_TRAINERS[id];
-        // RCT hides the next one in obfuscated text, which a Bedrock form shows as noise: here "???", marked as next,
-        // the rest "???" with their type's symbol
-        const name = n > 0 ? t.name : key ? `??? (next ${rctType(id)})` : `??? ${RCT_TYPES[t.type]?.symbol ?? ""}`.trimEnd();
-        form.button(`${key ? "\u00a72" : n > 0 ? "\u00a70" : "\u00a78"}${name}  ${n > 0 ? n : ""}`);
-        return id;
-    });
-    const extra = pages > 1 ? [["prev", `\u00a77Page ${page + 1} of ${pages}: previous`], ["next", "\u00a77Next page"]] : [];
-    for (const [, label] of extra) form.button(label);
-    form.show(player).then((r) => {
-        if (r.canceled) return;
-        if (r.selection === 0) { cardView.set(player.id, { filter: CARD_FILTERS[(CARD_FILTERS.indexOf(view.filter) + 1) % CARD_FILTERS.length], page: 0 }); return showTrainerCard(player); }
-        const pick = r.selection - 1;
-        if (pick >= rows.length) {
-            const [what] = extra[pick - rows.length] ?? [];
-            if (what) cardView.set(player.id, { filter: view.filter, page: (page + (what === "next" ? 1 : pages - 1)) % pages });
-            return showTrainerCard(player);
-        }
-        const id = rows[pick];
-        if (!(defeats[id] > 0) && !next.has(id)) {
-            // a locked trainer: say so rather than redraw the card, which looked like the tap did nothing
-            new ActionFormData().title("Trainer Card").body(`§f???\n§7Type: §f${rctType(id)}\n§7Beat the trainers before this one first.`)
-                .button("Back").show(player).then((b) => { if (!b.canceled) showTrainerCard(player); }).catch(() => { });
-            return;
-        }
-        const t = RCT_TRAINERS[id], missing = t.requires.filter((g) => !g.some((x) => !RCT_TRAINERS[x] || !rctInSeries(x, sid) || rctDone(player, x))).map((g) => g.map((x) => RCT_TRAINERS[x]?.name ?? x).join(" or "));
-        const later = all.filter((x) => RCT_TRAINERS[x].requires.some((g) => g.includes(id))).map((x) => RCT_TRAINERS[x].level);
-        // TrainerInfoWidget's pages: Overview (type, the cap it needs and gives, required trainers), Spawning (the biome
-        // tags it spawns in and keeps out of, its signature item for a Trainer Spawner) and Team (once beaten)
-        const spawning = `\n\u00a77Biomes: \u00a7f${t.biomes.length ? t.biomes.map(rctBiomeName).join(", ") : "anywhere"}${t.noBiomes.length ? ` \u00a77(not ${t.noBiomes.map(rctBiomeName).join(", ")})` : ""}`
-            + (t.sig ? `\n\u00a77Signature Item: \u00a7f${itemName(t.sig)}` : "") + (t.swf <= 0 ? "\n\u00a77Found in its gym only" : "");
-        new ActionFormData().title("Trainer Card")
-            .body(`\u00a7f${defeats[id] > 0 ? t.name : "???"}\n\u00a77Type: \u00a7f${rctType(id)}\n\u00a77Level Cap: \u00a7f${Math.max(RCT_INITIAL_CAP, t.level)} -> ${later.length ? Math.max(RCT_INITIAL_CAP, Math.min(...later)) : 100}`
-                + (missing.length ? `\n\u00a77Required Trainers:\n\u00a7f${missing.join("\n")}` : "") + spawning
-                + (defeats[id] > 0 ? `\n\u00a77Team:\n\u00a7f${t.team.map((m) => `${REGIONAL[m.form] ?? ""}${POKEMON[m.t]?.name ?? m.t} Lv. ${m.lv}`).join("\n")}` : ""))
-            .button("Back").show(player).then((b) => { if (!b.canceled) showTrainerCard(player); }).catch(() => { });
-    }).catch(() => { });
-}
-// what rct_world.js needs from here: the party and its levels, the series, the cap, the progression and the battles
-initRctWorld({
-    party: (player) => summaryParty(player), levelOf: (e) => prop(e, LEVEL) ?? POKEMON[e.typeId]?.level ?? 1,
-    series: rctSeries, levelCap: rctLevelCap, unlocked: rctUnlocked, next: rctNext, canBattle: gymCanBattle, startBattle: startGymBattle,
-    inBattle: (npc) => [...battles.values()].some((b) => b.gym?.npc?.id === npc.id)
-});
-world.afterEvents.itemUse.subscribe(({ itemStack, source }) => {
-    if (isCard(itemStack?.typeId) && source?.typeId === "minecraft:player") showTrainerCard(source);
-});
-world.afterEvents.playerSpawn.subscribe(({ player }) => rctSyncCap(player));
-// #end
 // a trainer's death ends its battle at once (RCT's TrainerMob.cancelBattle, #113), the player's Pokemon kept as they
 // are: any trainer entity, RCT's or one an add-on's battle.start named
 world.afterEvents.entityDie.subscribe(({ deadEntity }) => {
@@ -6919,6 +6091,55 @@ function findMarker(dimension, at, role, trainer, reach, height) {
     }
     return undefined;
 }
+// where each gym trainer stands, remembered (cobblemon:gym_sites) from a random tick of its spot marker while the building
+// is loaded, since a trainer only comes out once a player steps on the doorway plate: the Trainer Card (the RCT
+// add-on's rct.js) points at the nearest remembered gym of a trainer up next when no trainer is out
+const GYM_SITES = "cobblemon:gym_sites", SITES_PER_TRAINER = 16;
+function gymSites() { try { return JSON.parse(world.getDynamicProperty(GYM_SITES) ?? "{}"); } catch (e) { return {}; } }
+function noteGymSite(trainer, dimension, at) {
+    const id = GYM_TRAINER_IDS[trainer];
+    if (!id) return;
+    // the building's display cases filled and its box kept mob-free (rct_world.js), once its door plate is found too
+    try { noteGym(trainer, dimension, at, () => findMarker(dimension, at, "entrance", trainer, 30, 3)?.block.location, setCaseItem); } catch (e) { console.warn(`[cobblemon] gym cases: ${e}`); }
+    const sites = gymSites(), here = [dimension.id, Math.floor(at.x), Math.floor(at.y), Math.floor(at.z)];
+    const old = sites[id] ?? [];
+    if (old[0]?.join() === here.join()) return;
+    // one entry per building: a site within 64 blocks of this one is the same gym
+    sites[id] = [here, ...old.filter((s) => s[0] !== here[0] || Math.hypot(s[1] - here[1], s[3] - here[3]) > 64)].slice(0, SITES_PER_TRAINER);
+    try { world.setDynamicProperty(GYM_SITES, JSON.stringify(sites)); } catch (e) { console.warn(`[cobblemon] gym sites: ${e}`); }
+}
+// a gym's spot marker is remembered on its random tick, which can take minutes: the FTUE stood two minutes at Pewter's
+// door with the card saying no gym was found. While a card held in a series has nothing to point at, the blocks around
+// the player are searched for spot markers instead, every five seconds, 32 blocks out and 12 up and down
+const gymScanAt = new Map();   // player id -> tick of their last search
+function scanForGyms(player) {
+    if (system.currentTick - (gymScanAt.get(player.id) ?? -Infinity) < 100) return;
+    gymScanAt.set(player.id, system.currentTick);
+    const dim = player.dimension, x = Math.floor(player.location.x), y = Math.floor(player.location.y), z = Math.floor(player.location.z);
+    try {
+        const found = dim.getBlocks(new BlockVolume({ x: x - 32, y: y - 12, z: z - 32 }, { x: x + 32, y: y + 12, z: z + 32 }), { includeTypes: ["cobblemon:gym_marker"] }, true);
+        for (const at of found.getBlockLocationIterator()) {
+            const m = gymMarker(dim.getBlock(at));
+            if (m?.role === "spot") noteGymSite(m.trainer, dim, at);
+        }
+    } catch (e) { }
+}
+setTrainerSites((player, next) => {
+    const sites = gymSites(), out = [];
+    let gone = false;
+    for (const [tid, list] of Object.entries(sites)) {
+        if (!next.has(tid)) continue;
+        for (const [dim, x, y, z] of list) {
+            // a remembered gym whose chunk is loaded and holds no marker any more is forgotten
+            let here;
+            try { here = world.getDimension(dim).getBlock({ x, y, z }); } catch (e) { }
+            if (here && here.typeId !== "cobblemon:gym_marker") { sites[tid] = sites[tid].filter((s) => s[1] !== x || s[3] !== z); gone = true; continue; }
+            out.push({ dim, x: x + 0.5, z: z + 0.5 });
+        }
+    }
+    if (gone) try { world.setDynamicProperty(GYM_SITES, JSON.stringify(sites)); } catch (e) { }
+    return out;
+}, scanForGyms);
 function summonGymTrainer(marker) {
     const id = GYM_TRAINER_IDS[marker.trainer], { dimension, location } = marker.block;
     if (!id) return;
@@ -6965,6 +6186,7 @@ world.afterEvents.buttonPush.subscribe(({ block, source }) => {
 // #end
 // #part rct_badges
 // a Kanto leader's badge on the first win, as RCT's badge datapack gives it (defeat_count == 1), into the inventory
+onWon((player, id) => giveGymReward(player, id));
 function giveGymReward(player, id) {
     const badge = GYM_BADGES[id];
     if (!badge || rctDefeats(player)[id] !== 1) return;
@@ -8052,23 +7274,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
     if (event.id === "cobblemon:battle") {
         const player = nearestPlayer(source);
         if (player) startBattle(player, source, false);
-    // #part rctmod
-    } else if (event.id === "cobblemon:gym" && source.typeId === "minecraft:player") {
-        // testing: battle a gym trainer (part of its id or name) without the order or the level cap, the nearest one
-        // of them within 16 blocks or one called up beside the player
-        const want = event.message.trim().toLowerCase(), n = RCT_TRAINER_IDS.findIndex((id) => id.includes(want) || RCT_TRAINERS[id].name.toLowerCase().includes(want));
-        if (!want || n < 0) { source.sendMessage(`§7Gym trainers: ${GYM_TRAINER_IDS.join(", ")}; any of RCT's ${RCT_TRAINER_IDS.length} by id`); return; }
-        let npc = source.dimension.getEntities({ type: "cobblemon:rct_trainer", location: source.location, maxDistance: 16 }).find((e) => gymTrainerOf(e) === RCT_TRAINER_IDS[n]);
-        if (!npc) npc = rctSpawnTrainer(source.dimension, { x: source.location.x + 3, y: source.location.y, z: source.location.z }, RCT_TRAINER_IDS[n]);
-        if (!npc) return;
-        system.runTimeout(() => startGymBattle(source, npc, RCT_TRAINER_IDS[n]), 2);
-    // #end
-    // #part rctmod
-    } else if (event.id === "cobblemon:gym_reset" && source.typeId === "minecraft:player") {
-        source.setDynamicProperty(RCT_DEFEATS, undefined); source.setDynamicProperty(RCT_SERIES, undefined); source.setDynamicProperty(RCT_PREVIOUS, undefined);
-        rctSyncCap(source);
-        source.sendMessage("§7Your gym challenge is reset: no trainers beaten, no level cap.");
-    // #end
     } else if (event.id === "cobblemon:speed_probe") {
         // testing: "/execute as <entity> run scriptevent cobblemon:speed_probe [value]" logs its mean and top speed in blocks a tick
         // over ten seconds, and what it moved in (water or not)
@@ -8110,7 +7315,7 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         const [name, active] = event.message.trim().split(/\s+/), id = name.includes(":") ? name : `cobblemon:${name}`;
         if (MARKS[id] && !marksOf(source).includes(id)) setProp(source, MARK_LIST, JSON.stringify([...marksOf(source), id]));
         if (MARKS[id] && active === "active") setProp(source, ACTIVE_MARK, id);
-    // #part rctmod
+    // #part radical_gyms
     } else if (event.id === "cobblemon:gym_sites") {
         // testing: "/scriptevent cobblemon:gym_sites [clear]" logs the gym trainers' remembered places, or forgets them
         if (event.message.trim() === "clear") world.setDynamicProperty(GYM_SITES, undefined);
