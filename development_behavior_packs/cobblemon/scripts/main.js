@@ -13251,7 +13251,8 @@ world.afterEvents.playerPlaceBlock.subscribe(({ block }) => { if (isSapling(bloc
 // that item to hold, handing back what it held. Its panel's Take Item button gives the held item back. In battle,
 // the Bag button uses medicine on the Pokemon fighting, which costs the turn. Medicine amounts are Cobblemon's
 // (mechanics/potions.json and remedies.json).
-const HELD = "cobblemon:held", HELD_SET = new Set([...HELD_ITEMS, "fightorflight:oran_lucky_egg"]);   // Fight or Flight's Oran Lucky Egg too
+const HELD = "cobblemon:held", HELD_SET = new Set(HELD_ITEMS);
+HELD_SET.add("fightorflight:oran_lucky_egg");   // Fight or Flight's Oran Lucky Egg too // #part fightorflight
 const ITEM_HIDDEN = "cobblemon:held_hidden";   // Pokemon.heldItemVisible off: the model shows nothing in place of its held item (showHeld reads it)
 
 function heldItem(entity) { return prop(entity, HELD) ?? null; }

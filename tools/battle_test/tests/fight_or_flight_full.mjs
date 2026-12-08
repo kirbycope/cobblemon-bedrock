@@ -142,4 +142,4 @@ check("every Pokemon is immune to suffocation, wild ones too", open.length === 0
 const main = read("development_behavior_packs/cobblemon/scripts/main.js");
 check("main.js hands the owned tick, the settings event, the yields and the staff's helpers to the module",
     /fof\.ownedTick\(e, hit\?\.id\)/.test(main) && /cobblemon:fof_config/.test(main) && /fofYield/.test(main) && /selectedOut:/.test(main) && /recallEntity:/.test(main)
-    && /countMoveUse:/.test(main) && /"fightorflight:oran_lucky_egg"\]\)/.test(main));
+    && /countMoveUse:/.test(main) && /HELD_SET\.add\("fightorflight:oran_lucky_egg"\)/.test(main));

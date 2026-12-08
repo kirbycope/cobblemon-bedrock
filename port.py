@@ -227,7 +227,8 @@ def load_species_features():
     """Map every aspect a species feature can produce to its feature, and whether a spawn picks it at random. Mega
     Showdown's mega_evolution is one (choices mega, mega_x, mega_y, mega_z, default none: never picked at spawn), and its
     embody-aspect flag, the aspect Ogerpon's Tera looks and forms are keyed by (Cobblemon's own flag is embody_aspect)."""
-    for path in species_feature_files() + [f"{msdData}/species_features/{n}.json" for n in ("mega_evolution", "embody-aspect")]:
+    msd = [f"{msdData}/species_features/{n}.json" for n in ("mega_evolution", "embody-aspect")] if part_on("mega_showdown") else []
+    for path in species_feature_files() + msd:
         with open(path, encoding="utf-8") as file: feature = json.load(file)
         name = os.path.basename(path)[:-len(".json")]
         if feature.get("type") == "flag":
@@ -310,10 +311,10 @@ def load_cobblemon_data():
     spawn_range_by_name.update(natural_range)
     with open(f"{cobblemon}/lang/en_us.json", encoding="utf-8") as file: lang = json.load(file)
     with open(f"{cobblemon}/sounds.json", encoding="utf-8") as file: cobblemon_sounds = json.load(file)
-    merge_msd_species()
-    merge_mm_additions()
+    if part_on("mega_showdown"): merge_msd_species()
+    if part_on("missingmons"): merge_mm_additions()
     print(f"Loaded {len(species_by_number)} species, {len(spawn_level_by_name)} spawn levels.")
-    merge_mega_forms()
+    if part_on("mega_showdown"): merge_mega_forms()
 
 
 def species_for(pokemon):
@@ -1444,9 +1445,10 @@ msdData = f"{msdResources}/data/cobblemon"
 # with Reshiram or Zekrom, the Reins of Unity Calyrex with Glastrier or Spectrier, the N-Solarizer and N-Lunarizer
 # Necrozma with Solgaleo or Lunala). Each comes whole from Mega Showdown, as Cobblemon reads it with Mega Showdown
 # installed: models, animations, textures, resolvers and posers, and its species file or species addition. Ogerpon (its
-# masks and Embody Aspect looks) and Terapagos (Terastal and Stellar) come the same way
+# masks and Embody Aspect looks) and Terapagos (Terastal and Stellar) come the same way. None of them in a run without
+# Mega Showdown, where those two keep Cobblemon's own
 MSD_SPECIES = ("0643_reshiram", "0644_zekrom", "0646_kyurem", "0791_solgaleo", "0792_lunala", "0800_necrozma",
-               "0896_glastrier", "0897_spectrier", "0898_calyrex", "1017_ogerpon", "1024_terapagos")
+               "0896_glastrier", "0897_spectrier", "0898_calyrex", "1017_ogerpon", "1024_terapagos") if part_on("mega_showdown") else ()
 
 
 # MissingMons 3.6.2 by RedRibbon (https://modrinth.com/mod/missingmons-cobblemon), ported with the author's permission;
@@ -1501,7 +1503,12 @@ def get_missingmons():
 def mm_species(kind="resolvers"):
     """The Pokemon folders MissingMons has of a kind (resolvers, posers, models, animations)."""
     folder = f"{mmPokemon}/{kind}"
-    return sorted(next(os.walk(folder))[1]) if os.path.isdir(folder) else []
+    return sorted(next(os.walk(folder))[1]) if part_on("missingmons") and os.path.isdir(folder) else []
+
+
+def mm_has(pokemon, kind="resolvers"):
+    """Whether MissingMons gives this Pokemon files of a kind, in a run that has MissingMons."""
+    return part_on("missingmons") and os.path.isdir(f"{mmPokemon}/{kind}/{pokemon}")
 
 
 def species_folder(kind, pokemon):
@@ -1510,7 +1517,7 @@ def species_folder(kind, pokemon):
     the others sit beside it)."""
     base = f"{msdPokemon if pokemon in MSD_SPECIES else f'{cobblemon}/bedrock/pokemon'}/{kind}/{pokemon}"
     mm = f"{mmPokemon}/{kind}/{pokemon}"
-    if not os.path.isdir(mm): return base
+    if not mm_has(pokemon, kind): return base
     merged = f"{MM_MERGED}/{kind}/{pokemon}"
     if merged not in _mm_merged:
         shutil.rmtree(merged, ignore_errors=True)
@@ -1649,12 +1656,12 @@ def create_missingmons():
 def spawn_pool_files(herds=False):
     """Cobblemon's spawn pool files (its herds/ folder's with herds=True), then MissingMons'."""
     paths = sorted(glob.glob(f"{cobblemonData}/spawn_pool_world/{'herds/' if herds else ''}*.json"))
-    return paths + ([] if herds else sorted(glob.glob(f"{MM_POOLS}/*.json")))
+    return paths + ([] if herds or not part_on("missingmons") else sorted(glob.glob(f"{MM_POOLS}/*.json")))
 
 
 def species_feature_files(kind="species_features"):
     """Cobblemon's species_features (or species_feature_assignments) files, then MissingMons'."""
-    return sorted(glob.glob(f"{cobblemonData}/{kind}/*.json")) + sorted(glob.glob(f"{mmData}/{kind}/*.json"))
+    return sorted(glob.glob(f"{cobblemonData}/{kind}/*.json")) + (sorted(glob.glob(f"{mmData}/{kind}/*.json")) if part_on("missingmons") else [])
 
 
 poses.POSER_FOLDERS.update({p: species_folder("posers", p) for p in MSD_SPECIES})
@@ -1682,6 +1689,15 @@ TERA_TINT = ("v.tera_rgb = q.property('cobblemon:tera') > 0 ? q.property('cobble
              "v.tera_g = v.tera_rgb < 0 ? 1 : math.mod(math.floor(v.tera_rgb / 256), 256) / 255;"
              "v.tera_b = v.tera_rgb < 0 ? 1 : math.mod(v.tera_rgb, 256) / 255;"
              "v.tera_a = v.tera_rgb < 0 ? 0 : 0.45;")
+# the properties every Pokemon carries for them, which only a run with Mega Showdown gives it
+MSD_ENTITY_PROPERTIES = {
+    # Mega Showdown's Dynamax: 1 Dynamaxed, 2 Gigantamaxed (scripts/dynamax.js)
+    "cobblemon:dynamax": {"type": "int", "range": [0, 2], "default": 0, "client_sync": True},
+    # Mega Showdown's Terastallization: the Tera Type, its crystal colour and the transformation (scripts/tera.js)
+    "cobblemon:tera": {"type": "int", "range": [0, 19], "default": 0, "client_sync": True},
+    "cobblemon:tera_rgb": {"type": "int", "range": [0, 16777215], "default": 0, "client_sync": True},
+    "cobblemon:tera_play": {"type": "bool", "default": False, "client_sync": True},
+}
 
 
 def dmax_cloud_height(pokemon, pokemonName):
@@ -1740,7 +1756,7 @@ def msd_mega_resolvers():
     global _msd_resolvers
     if _msd_resolvers is None:
         _msd_resolvers = {}
-        for path in sorted(glob.glob(f"{msdPokemon}/resolvers/*/*.json")):
+        for path in sorted(glob.glob(f"{msdPokemon}/resolvers/*/*.json")) if part_on("mega_showdown") else []:
             with open(path, encoding="utf-8") as file: data = json.load(file)
             if any(set(v.get("aspects", [])) & set(MSD_LOOK_ASPECTS) for v in data.get("variations", [])):
                 _msd_resolvers.setdefault(os.path.basename(os.path.dirname(path)), []).append(data)
@@ -2980,7 +2996,7 @@ def _independent_layers(pokemon, raw):
     [{feature, property, aspects (choice order), frames {aspect: layer}, random, default, bones, rects}]"""
     # only MissingMons' own: Gholdengo's coating and chest, Cobblemon's one such species, keep the looks and the
     # script handling they had (the netherite coating paints nearly every bone)
-    if not os.path.isdir(f"{mmPokemon}/resolvers/{pokemon}"): return []
+    if not mm_has(pokemon): return []
     by_feature = {}
     for aspects, variation in raw:
         own = [a for a in aspects if a in feature_aspects]
@@ -3111,7 +3127,7 @@ def resolver_variations(pokemon):
 def look_combos(pokemon, raw):
     """{form: aspects} for the looks of one of Mega Showdown's own Pokemon keyed by more than one feature aspect, besides
     shininess and gender (resolver_variations)."""
-    if pokemon not in MSD_SPECIES and not os.path.isdir(f"{mmPokemon}/resolvers/{pokemon}"): return {}   # and MissingMons' (Minior's core colours)
+    if pokemon not in MSD_SPECIES and not mm_has(pokemon): return {}   # and MissingMons' (Minior's core colours)
     out = {}
     for aspects, _ in raw:
         own = sorted(aspects - VARIANT_ASPECTS)
@@ -4631,22 +4647,24 @@ def create_client_entities():
                     animations[f"pose_{s['form'].replace('-', '_')}"] = f"controller.animation.{pokemonName}.pose_{s['form'].replace('-', '_')}"
                     pre += s["pre_animation"][1:]   # its v.pose_<form>; v.pose_type is the base plan's, the same Molang
             scripts = {"initialize": plan["initialize"], "pre_animation": pre, "animate": animate}
-        # Mega Showdown's Dynamax (scripts/dynamax.js): cobblemon:dynamax is 1 Dynamaxed, 2 Gigantamaxed. v.dmax_t eases
-        # from 0 to 1 over MaxGimmick's 60 ticks as the Pokemon grows to dynamaxScaleFactor's 4 times, and back as it
-        # ends; a Dynamaxed (not Gigantamaxed) Pokemon wears DynamaxCloudsLayer's red clouds over its head
-        scripts.setdefault("initialize", []).append(f"v.dmax_head = {dmax_cloud_height(pokemon, pokemonName)};")
-        scripts.setdefault("pre_animation", []).append(DYNAMAX_EASE)
-        scripts["animate"] = list(scripts.get("animate", animate)) + [{"dmax_clouds_place": DYNAMAX_CLOUDS_SHOWN}, {"dmax_clouds_idle": DYNAMAX_CLOUDS_SHOWN}]
-        animations.update({"dmax_clouds_place": "animation.cobblemon.dmax_clouds.place", "dmax_clouds_idle": "animation.cobblemon.dmax_clouds.idle"})
-        # and Terastallization (scripts/tera.js): the crystal colour over the whole Pokemon (TERA_TINT, RED_OVERLAY), the
-        # Tera hat on its head (v.tera_hat_*), and for the first three seconds the terastal_transformation crystals
-        hx, hy, hz = tera_hat_place(pokemon, pokemonName)
-        scripts["initialize"].append(f"v.tera_hat_x = {hx}; v.tera_hat_y = {hy}; v.tera_hat_z = {hz};")
-        scripts["pre_animation"].append(TERA_TINT)
-        scripts["animate"] += [{"tera_hat_place": TERA_HAT_SHOWN}, {"tera_hat_idle": TERA_HAT_SHOWN}, "tera_crystal"]
-        animations.update({"tera_hat_place": "animation.cobblemon.tera_hat.place", "tera_hat_idle": "animation.cobblemon.tera_hat.idle",
-                           "tera_crystal": "controller.animation.cobblemon.tera_crystal", "tera_crystal_place": "animation.cobblemon.tera_crystal.place",
-                           "tera_crystal_transform": "animation.cobblemon.terastal_transformation.transform"})
+        msd = part_on("mega_showdown")
+        if msd:
+            # Mega Showdown's Dynamax (scripts/dynamax.js): cobblemon:dynamax is 1 Dynamaxed, 2 Gigantamaxed. v.dmax_t eases
+            # from 0 to 1 over MaxGimmick's 60 ticks as the Pokemon grows to dynamaxScaleFactor's 4 times, and back as it
+            # ends; a Dynamaxed (not Gigantamaxed) Pokemon wears DynamaxCloudsLayer's red clouds over its head
+            scripts.setdefault("initialize", []).append(f"v.dmax_head = {dmax_cloud_height(pokemon, pokemonName)};")
+            scripts.setdefault("pre_animation", []).append(DYNAMAX_EASE)
+            scripts["animate"] = list(scripts.get("animate", animate)) + [{"dmax_clouds_place": DYNAMAX_CLOUDS_SHOWN}, {"dmax_clouds_idle": DYNAMAX_CLOUDS_SHOWN}]
+            animations.update({"dmax_clouds_place": "animation.cobblemon.dmax_clouds.place", "dmax_clouds_idle": "animation.cobblemon.dmax_clouds.idle"})
+            # and Terastallization (scripts/tera.js): the crystal colour over the whole Pokemon (TERA_TINT, RED_OVERLAY), the
+            # Tera hat on its head (v.tera_hat_*), and for the first three seconds the terastal_transformation crystals
+            hx, hy, hz = tera_hat_place(pokemon, pokemonName)
+            scripts["initialize"].append(f"v.tera_hat_x = {hx}; v.tera_hat_y = {hy}; v.tera_hat_z = {hz};")
+            scripts["pre_animation"].append(TERA_TINT)
+            scripts["animate"] += [{"tera_hat_place": TERA_HAT_SHOWN}, {"tera_hat_idle": TERA_HAT_SHOWN}, "tera_crystal"]
+            animations.update({"tera_hat_place": "animation.cobblemon.tera_hat.place", "tera_hat_idle": "animation.cobblemon.tera_hat.idle",
+                               "tera_crystal": "controller.animation.cobblemon.tera_crystal", "tera_crystal_place": "animation.cobblemon.tera_crystal.place",
+                               "tera_crystal_transform": "animation.cobblemon.terastal_transformation.transform"})
         entity = {
             "format_version": "1.10.0",
             "minecraft:client_entity": {
@@ -4657,13 +4675,13 @@ def create_client_entities():
                         "emissive": "entity_emissive_alpha_one_sided",
                         "translucent": "entity_alphablend"
                     },
-                    "textures": {**variant_textures(pokemon), "dmax_clouds": dmax_clouds_texture(pokemon), **TERA_TEXTURES},
-                    "geometry": {**variant_geometries(pokemon), "dmax_clouds": "geometry.cobblemon.dmax_clouds", **TERA_GEOMETRIES},
-                    "scripts": {**scripts, "scale": f"q.property('cobblemon:size') * q.property('cobblemon:intrinsic') * (1 + {DYNAMAX_SCALE - 1} * v.dmax_t)"},
+                    "textures": {**variant_textures(pokemon), **({"dmax_clouds": dmax_clouds_texture(pokemon), **TERA_TEXTURES} if msd else {})},
+                    "geometry": {**variant_geometries(pokemon), **({"dmax_clouds": "geometry.cobblemon.dmax_clouds", **TERA_GEOMETRIES} if msd else {})},
+                    "scripts": {**scripts, "scale": "q.property('cobblemon:size') * q.property('cobblemon:intrinsic')" + (f" * (1 + {DYNAMAX_SCALE - 1} * v.dmax_t)" if msd else "")},
                     "animations": animations,
-                    "render_controllers": render_controller_names(pokemon, pokemonName) + [{"controller.render.cobblemon_dmax_clouds": DYNAMAX_CLOUDS_SHOWN},
-                                                                                            {"controller.render.cobblemon_tera_hat": TERA_HAT_SHOWN},
-                                                                                            {"controller.render.cobblemon_tera_crystal": TERA_CRYSTAL_SHOWN}],
+                    "render_controllers": render_controller_names(pokemon, pokemonName) + ([{"controller.render.cobblemon_dmax_clouds": DYNAMAX_CLOUDS_SHOWN},
+                                                                                             {"controller.render.cobblemon_tera_hat": TERA_HAT_SHOWN},
+                                                                                             {"controller.render.cobblemon_tera_crystal": TERA_CRYSTAL_SHOWN}] if msd else []),
                     "spawn_egg": {"texture": f"{pokemon}_spawn_egg"}
                 }
             }
@@ -4887,12 +4905,7 @@ def create_behavior_entities():
                                    "cobblemon:size": {"type": "float", "range": [0.0, 1.0], "default": 1.0, "client_sync": True},
                                    # Pokemon.scaleModifier, rolled between pokemonIntrinsicSizeMin and Max by the script
                                    "cobblemon:intrinsic": {"type": "float", "range": [0.5, 2.0], "default": 1.0, "client_sync": True},
-                                   # Mega Showdown's Dynamax: 1 Dynamaxed, 2 Gigantamaxed (scripts/dynamax.js)
-                                   "cobblemon:dynamax": {"type": "int", "range": [0, 2], "default": 0, "client_sync": True},
-                                   # Mega Showdown's Terastallization: the Tera Type, its crystal colour and the transformation (scripts/tera.js)
-                                   "cobblemon:tera": {"type": "int", "range": [0, 19], "default": 0, "client_sync": True},
-                                   "cobblemon:tera_rgb": {"type": "int", "range": [0, 16777215], "default": 0, "client_sync": True},
-                                   "cobblemon:tera_play": {"type": "bool", "default": False, "client_sync": True},
+                                   **(MSD_ENTITY_PROPERTIES if part_on("mega_showdown") else {}),
                                    "cobblemon:red": {"type": "float", "range": [0.0, 1.0], "default": 0.0, "client_sync": True},
                                    # Pokemon.isAlpha, for the alpha eyes' glow (create_alpha_eyes)
                                    "cobblemon:alpha": {"type": "bool", "default": False, "client_sync": True},
@@ -5851,7 +5864,7 @@ def create_block_sounds():
     uses = {block: kind for block, kind in uses.items() if block in present}
     # the furniture's blocks are cobblefurnies:<name>
     furniture = {f[:-5] for f in os.listdir(blocksBedrock) if f.endswith(".json") and '"cobblefurnies:' in open(f"{blocksBedrock}/{f}", encoding="utf-8").read()}
-    for block, kind in furniture_block_sounds().items():
+    for block, kind in (furniture_block_sounds() if part_on("cobblefurnies") else {}).items():
         if block in furniture: uses[block] = kind
     # the berries are made in a loop under their berry's name (registerBerries, BERRY_BUSH_SOUNDS); here they are bushes
     for block in present:
@@ -6376,7 +6389,7 @@ def create_spawn_rules():
     # the datapack names its files by species (rayquaza.json), Cobblemon by folder (0384_rayquaza.json)
     folders = {species_key(species_for(p)): p for p in pokemons if species_for(p)}
     # MissingMons names its files by species too (celebi.json), and Java loads them beside Cobblemon's
-    for path in sorted(glob.glob(f"{MM_POOLS}/*.json")):
+    for path in sorted(glob.glob(f"{MM_POOLS}/*.json")) if part_on("missingmons") else []:
         with open(path, encoding="utf-8") as file: pool = json.load(file)
         pokemon = folders.get(os.path.basename(path)[:-len(".json")])
         if pokemon and pool.get("enabled", True):
@@ -8856,7 +8869,9 @@ def create_battle_data():
     print("Creating battle data...")
     os.makedirs(scriptsBedrock, exist_ok=True)
     moves = showdown_moves(); chart = showdown_typechart()
-    used = set(); table = {}; items = pack_item_ids()
+    # every move Cobblemon's Showdown has, not only the ones the species learn: the Max and Z-Moves, the Metronome pool
+    # and the moves only trainers' teams use, so a battle finds any move whatever add-ons the pack was generated with
+    used = set(moves); table = {}; items = pack_item_ids()
     for pokemon in pokemons:
         species = species_for(pokemon)
         if not species: continue
@@ -8866,10 +8881,6 @@ def create_battle_data():
         learnset, egg, learned = data["learnset"], data["egg"], data["moves"]
         # and each form's own (Alolan Ninetales, Indeedee's F), which its variant fights with
         variants = variant_battle_overrides(pokemon, species, moves, level, items)
-        for known in [data] + [v for v in variants.values() if "learnset" in v]:
-            used.update(known["moves"]); used.update(m for _, m in known["learnset"]); used.update(known["egg"])
-        # and the moves it learns by TM or tutor, which a TM taught (scripts/tms.js) must find in the battle data
-        used.update(m.split(":", 1)[1] for m in species.get("moves", []) if m.split(":", 1)[0] in ("tm", "tutor") and m.split(":", 1)[1] in moves)
         abilities = [a for a in species.get("abilities", []) if not a.startswith("h:")]
         stats = species.get("baseStats", {})
         table[entity_id(pokemon)] = {
@@ -8897,17 +8908,7 @@ def create_battle_data():
             # the hitbox height in blocks, where PokemonRenderer draws the label (half a block above it)
             "labelHeight": round(species.get("hitbox", {}).get("height", 1.0) * species.get("baseScale", 1.0), 2)
         }
-    # and the moves RCT's trainers' teams use (every trainer's, from the mod's clone when it is there, else the gym
-    # trainers' copies), which no ported species may learn otherwise
-    for path in glob.glob(f"{rctData}/data/rctmod/trainers/*.json") or glob.glob(f"{rctTrainers}/*.json"):
-        with open(path, encoding="utf-8") as trainer:
-            used.update(m.split(":")[-1] for member in json.load(trainer).get("team", []) for m in member.get("moveset", []) if m.split(":")[-1] in moves)
-    # and every move Metronome can call, which it picks from uniformly (METRONOME_POOL)
-    pool = metronome_pool(); used.update(pool)
-    # and the Max and G-Max Moves a Dynamax Pokemon's moves become (scripts/dynamax.js)
-    used.update(m for m, v in moves.items() if v.get("isMax"))
-    # and the Z-Moves a Pokemon holding a Z-Crystal turns its moves into (scripts/zmoves.js)
-    used.update(m for m, v in moves.items() if v.get("isZ"))
+    pool = metronome_pool()
     with open(f"{scriptsBedrock}/data.js", "w", encoding="utf-8") as file:
         file.write("// generated by port.py from Cobblemon's species files and Showdown's move table and type chart\n")
         file.write("export const POKEMON = " + json.dumps(table, ensure_ascii=False) + ";\n")
@@ -9481,6 +9482,8 @@ def create_structures():
     print(f"  suspicious finds: {sum(1 for site in sites if site.get('t'))} marked pieces roll their own loot tables")
     formations = create_fossil_formations(convert, parse_processors, invalid, unmapped)
     print(f"Fossil formations: {formations}")
+    # the start and marker blocks' stone, which no later step of Cobblemon's own writes out
+    write_terrain_textures()
     if unmapped: print("Blocks with no Bedrock equivalent, placed as air:", ", ".join(f"{k} ({v})" for k, v in sorted(unmapped.items())))
     print(f"Create structures complete: {placed} structures, {len(os.listdir(structuresBedrock))} pieces; skipped {len(skipped)}: {', '.join(skipped)}")
 
@@ -14914,13 +14917,16 @@ def create_blocks():
     # the pasture, the same shape, its lamp lit while it has Pokemon out
     # with Cobbreeding's states (PastureBlockMixin): has_egg draws its egg model on the bottom (pasture_bottom_egg), and
     # breeding_activated is the breeding toggle's; both are kept on the bottom block
-    cobbreeding_source()
-    machine_block("pasture", "Pasture", {"cobblemon:part": ["bottom", "top"], "cobblemon:on": [False, True],
-                                         "cobbreeding:has_egg": [False, True], "cobbreeding:breeding": [False, True]},
-                  [("q.block_state('cobblemon:part') == 'bottom' && !q.block_state('cobbreeding:has_egg')", ["pasture_bottom"]),
-                   ("q.block_state('cobblemon:part') == 'bottom' && q.block_state('cobbreeding:has_egg')", ["cobbreeding:block/pasture_bottom_egg"]),
-                   ("q.block_state('cobblemon:part') == 'top' && !q.block_state('cobblemon:on')", ["pasture_top_off"]),
-                   ("q.block_state('cobblemon:part') == 'top' && q.block_state('cobblemon:on')", ["pasture_top_on"])], component="cobblemon:pasture")
+    pasture_states = {"cobblemon:part": ["bottom", "top"], "cobblemon:on": [False, True]}
+    pasture_looks = [("q.block_state('cobblemon:part') == 'bottom'", ["pasture_bottom"])]
+    if part_on("cobbreeding"):
+        cobbreeding_source()
+        pasture_states.update({"cobbreeding:has_egg": [False, True], "cobbreeding:breeding": [False, True]})
+        pasture_looks = [("q.block_state('cobblemon:part') == 'bottom' && !q.block_state('cobbreeding:has_egg')", ["pasture_bottom"]),
+                         ("q.block_state('cobblemon:part') == 'bottom' && q.block_state('cobbreeding:has_egg')", ["cobbreeding:block/pasture_bottom_egg"])]
+    machine_block("pasture", "Pasture", pasture_states,
+                  pasture_looks + [("q.block_state('cobblemon:part') == 'top' && !q.block_state('cobblemon:on')", ["pasture_top_off"]),
+                                   ("q.block_state('cobblemon:part') == 'top' && q.block_state('cobblemon:on')", ["pasture_top_on"])], component="cobblemon:pasture")
     fossils = create_fossil_display()
     create_machine_recipes()
     with open(f"{resourcePack}/textures/terrain_texture.json", "w") as file:
@@ -17298,7 +17304,9 @@ def create_general_items():
             lines = [line for text in texts for line in textwrap.wrap(text, 46)][:20]
             if lines: tooltips[item] = lines
         # Mega Showdown's ToolTipItem lines, its "tooltip.mega_showdown.<item>.tooltip" key
-        with open(f"{msdItems}/lang/en_us.json", encoding="utf-8") as msd: msd_lang = json.load(msd)
+        msd_lang = {}
+        if part_on("mega_showdown"):
+            with open(f"{msdItems}/lang/en_us.json", encoding="utf-8") as msd: msd_lang = json.load(msd)
         for item in sorted(i for i in defined if i.startswith("mega_showdown:")):
             text = msd_lang.get(f"tooltip.mega_showdown.{re.sub(r'^tera_pouch_.*', 'tera_pouch', item.split(':', 1)[1])}.tooltip")   # one for every pouch
             if text and item not in tooltips: tooltips[item] = textwrap.wrap(re.sub(r"^§7", "", text), 46)[:20]   # the lore is gray already
@@ -17668,9 +17676,14 @@ def held_item_ids(defined):
     hat, and every berry; the summary's Give button takes anything else but containers."""
     return sorted((item_tag("held/is_held_item") | item_tag("held/visibility/face") | item_tag("held/visibility/hat")) & defined
                   | {i for i in defined if i.endswith("_berry")}
-                  | {f"mega_showdown:{s}" for s in mega_stones()} & defined   # Mega Showdown's Mega Stones
-                  | set(msd_item_tag("z_crystal")) & defined   # and its Z-Crystals
-                  | {f"mega_showdown:{m}" for m in HELD_FORM_ITEMS} & defined)   # and Ogerpon's masks, which Cobblemon draws held as any other
+                  | held_msd_items(defined))
+
+
+def held_msd_items(defined):
+    """Mega Showdown's held items among those: its Mega Stones, Z-Crystals and Ogerpon's masks, which Cobblemon draws
+    held as any other."""
+    if not part_on("mega_showdown"): return set()
+    return ({f"mega_showdown:{s}" for s in mega_stones()} | set(msd_item_tag("z_crystal")) | {f"mega_showdown:{m}" for m in HELD_FORM_ITEMS}) & defined
 
 
 def msd_item_tag(name):
@@ -18492,7 +18505,8 @@ def gilded_chest_loot_tables():
                 loot = (rule.get("block_entity_modifier") or {}).get("loot_table")
                 if loot and name.startswith("cobblemon:") and name.endswith(("gilded_chest", "gimmighoul_chest")): tables.add(loot)
     # and Mega Showdown's Wishing Weald's (create_wishing_weald)
-    for path in glob.glob(f"{structuresMain}/**/*.nbt", recursive=True) + [f"{msdResources}/data/mega_showdown/structure/wishing_weald/wishing_weald.nbt"]:
+    weald = [f"{msdResources}/data/mega_showdown/structure/wishing_weald/wishing_weald.nbt"] if part_on("mega_showdown") else []
+    for path in glob.glob(f"{structuresMain}/**/*.nbt", recursive=True) + weald:
         with open(path, "rb") as file: java = read_nbt(gzip.decompress(file.read()))
         palette = java.get("palette", [])
         for block in java.get("blocks", []):
@@ -18720,7 +18734,7 @@ def cobblemon_marks():
                     "desc": lang.get(mark.get("description", ""), ""), "group": mark.get("group"), "chance": mark.get("chance", 0),
                     "texture": mark.get("texture", "")})
     # Pokerus's marks after Cobblemon's, so every code before them stays the same
-    for mark in pokerus_marks():
+    for mark in pokerus_marks() if part_on("pokerus") else []:
         k = len(out)
         out.append({**mark, "code": "k" + digits[k // 36] + digits[k % 36]})
     return out
@@ -21066,7 +21080,7 @@ def cooking_recipes():
         return sorted(set(out))
     # CobbleCuisine, where its source is cloned: its pot recipes (recipe, the cooking_pot types), its seasonings and
     # seasoning filters, and its additions to Cobblemon's and Minecraft's item tags (cc_tag_values)
-    cc = os.path.exists(f"{CC_FOLDER}/src/main/resources/data/cobblecuisine")
+    cc = part_on("cobblecuisine") and os.path.exists(f"{CC_FOLDER}/src/main/resources/data/cobblecuisine")
     ccData = f"{CC_FOLDER}/src/main/resources/data/cobblecuisine"
     # the items that unlock a recipe in the recipe book: its advancement's inventory_changed criteria
     # (advancement/recipes/campfire_pot), a recipe with none being always known
@@ -21092,7 +21106,8 @@ def cooking_recipes():
         mixer.append({"id": "cobblecuisine_" + os.path.basename(path)[:-5], "out": bedrock(result.get("id") or result.get("item", "")), "n": result.get("count", 1),
                       "cat": r.get("category", "misc"), "grp": r.get("group", ""), "tag": r.get("seasoningTag", "cobblemon:empty"),
                       "proc": r.get("seasoningProcessors", []), "ing": [accepts(i) for i in r.get("ingredients", [])]})
-    for path in sorted(glob.glob(f"{cobblemonData}/recipe/campfire_pot/*.json")) + [f"{msdResources}/data/mega_showdown/recipe/cooking_pot/{n}.json" for n in ("max_honey", "max_soup")] + cc_pot:
+    msd_pot = [f"{msdResources}/data/mega_showdown/recipe/cooking_pot/{n}.json" for n in ("max_honey", "max_soup")] if part_on("mega_showdown") else []
+    for path in sorted(glob.glob(f"{cobblemonData}/recipe/campfire_pot/*.json")) + msd_pot + cc_pot:
         with open(path, encoding="utf-8") as file: r = json.load(file)
         result = r.get("result", {})
         prefix = "mega_showdown_" if "mega_showdown" in path else "cobblecuisine_" if path.startswith(CC_FOLDER) else ""
@@ -22024,11 +22039,12 @@ def create_interact_ui():
     move = Image.open(f"{guiMain}/pasture/pasture_slot_icon_move.png").convert("RGBA")
     icons["follow"] = move.crop((0, 0, move.width, move.height // 2))
     # Mega Showdown's Ultra Burst option (CobbleClientEvents: a Necrozma's wheel)
-    icons["ultra"] = Image.open(f"{msdItems}/textures/gui/interact/ultra_burst_wheel.png").convert("RGBA")
+    if part_on("mega_showdown"): icons["ultra"] = Image.open(f"{msdItems}/textures/gui/interact/ultra_burst_wheel.png").convert("RGBA")
     # Myths and Legends' Fuse / Unfuse and Change Form (CobblemonGuiEventHandler)
-    mal_source()
-    icons["mal_fuse"] = Image.open(f"{MAL_ASSETS}/textures/gui/interact/icon_fuse.png").convert("RGBA")
-    icons["mal_form"] = Image.open(f"{MAL_ASSETS}/textures/gui/interact/icon_change_form.png").convert("RGBA")
+    if part_on("mythsandlegends"):
+        mal_source()
+        icons["mal_fuse"] = Image.open(f"{MAL_ASSETS}/textures/gui/interact/icon_fuse.png").convert("RGBA")
+        icons["mal_form"] = Image.open(f"{MAL_ASSETS}/textures/gui/interact/icon_change_form.png").convert("RGBA")
     for name, _, (w, h) in WHEEL:
         frames = Image.open(f"{src}/interact_wheel_button_{name}.png").convert("RGBA")
         normal, hover = (frames.crop((0, top, w, top + h)).resize((w * 2, h * 2), Image.NEAREST) for top in (0, h))
@@ -22544,7 +22560,7 @@ def create_battle_ui():
     ui.update(create_dialogue_ui())
     ui.update(create_tm_ui())
     ui.update(create_pot_ui())
-    ui.update(create_mixer_ui())
+    if part_on("cobblecuisine"): ui.update(create_mixer_ui())
     ui.update(create_trade_ui())
     ui.update(create_challenge_ui())
     add_focus_links(ui)

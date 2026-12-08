@@ -12,7 +12,9 @@ tools/split/trace_port.py --out trace_vanilla, after a full traced run whose sta
 port writes) is in trace_full/. A file goes in when the Cobblemon run wrote it or no step writes it, so what the single
 pack's run left behind and Cobblemon's does not make stays out; the add-ons' own static files (Trainer Battle's item
 art, the spawn eggs of species Cobblemon lacks) stay out too. The scripts are the ones "scripts" builds, with the
-modules the run generated. The manifests get Cobblemon's own UUIDs and version (parts.json's "vanilla").
+modules the run generated. The manifests get Cobblemon's own UUIDs and version (parts.json's "vanilla"). It fails when
+tools/split/audit.py finds an add-on's identifier or file in what it copied, or tools/split/refs.py something it names
+that only the single pack defines.
 """
 import argparse
 import os
@@ -23,7 +25,9 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
+import audit  # noqa: E402
 import parts  # noqa: E402
+import refs  # noqa: E402
 
 SOURCE_SCRIPTS = os.path.join(ROOT, "development_behavior_packs", "cobblemon", "scripts")
 IMPORT = re.compile(r"""^\s*import\s[^;]*?from\s+["'](\./[^"']+)["']""", re.M)
@@ -143,6 +147,17 @@ def build_packs(source, out):
     for kind, rel in PACKS.items():
         write_manifest(os.path.join(out, rel, "manifest.json"), kind, vanilla)
     print(f"Vanilla packs: {copied} files copied to {os.path.relpath(out, ROOT)}, {skipped} left out (the single pack's, or an add-on's).")
+    found = audit.audit(out, os.path.join(source, "trace_full", "side_only.json"))
+    if found:
+        audit.report(found)
+        print(f"Vanilla packs: {len(found)} add-on thing(s) found in them (tools/split/audit.py).")
+        return False
+    missing = refs.dangling(out, ROOT)
+    if missing:
+        for kind, ident in sorted({(k, i) for _, k, i in missing})[:40]:
+            print(f"  {kind} {ident}")
+        print(f"Vanilla packs: {len(missing)} reference(s) to what only the single pack defines (tools/split/refs.py).")
+        return False
     return True
 
 

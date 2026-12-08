@@ -84,19 +84,22 @@ Answered by the add-ons that list them in their hello's `answers`.
 - Battle extensions: hook points in the battle engine (turn start, action choice, before a move, move modifiers, form
   change, end of turn, switch, faint) that an add-on joins when a battle starts, so the core awaits its answers there.
   Mega Showdown, Raid Dens and Fight or Flight run on these.
-- Content registration: species, forms and spawns an add-on adds to the core's tables (MissingMons, Mega Showdown's
-  forms, Myths and Legends, Legendary Encounters).
+- Content registration: what an add-on adds to the core's own tables: species, forms and spawns (MissingMons, Mega
+  Showdown's forms, Myths and Legends, Legendary Encounters), marks (Pokerus), the items a Pokemon may hold (Mega
+  Showdown's Mega Stones, Z-Crystals and Ogerpon's masks), campfire pot recipes (CobbleCuisine, Mega Showdown's Max
+  Honey and Max Soup) and gilded chest loot tables (the Wishing Weald's).
 - Screen slots: buttons an add-on adds to the Summary, the PC, the pasture and the interaction wheel, and the battle
   screen's gimmick buttons.
 - Spawn filters that depend on a player (CobbleCuisine's meals, Myths and Legends' settings).
 
-## Extension points in the core's packs
+## The core's blocks and entities
 
-What an add-on cannot add to another pack's content, the core's packs carry for it.
-
-| What | Where | For |
-| --- | --- | --- |
-| `cobbreeding:has_egg`, `cobbreeding:breeding` | the pasture block's states, with the egg's look | Cobbreeding |
+An add-on cannot add states to a block or properties to an entity another pack defines. Cobblemon's pasture has
+Cobblemon's own states only, and Cobbreeding shows a laid egg as an entity of its own sitting on the pasture, keeping
+each pasture's breeding switch and egg in its own dynamic properties, keyed by the pasture's place. Mega Showdown's
+Dynamax and Terastallization change how every Pokemon is drawn, so for 2.0 the core's Pokemon will carry their four
+properties (`cobblemon:dynamax`, `cobblemon:tera`, `cobblemon:tera_rgb`, `cobblemon:tera_play`) and draw layers that
+are empty until Mega Showdown's resource pack fills them.
 
 ## Built so far
 

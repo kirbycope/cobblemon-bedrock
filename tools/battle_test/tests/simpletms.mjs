@@ -67,7 +67,7 @@ check("an egg move is learnable (eggMovesLearnable)", S.canLearn(v([]), "charge"
     check("with levelMovesLearnable it is", S.canLearn(v([]), "slam", false, { ...S.settings, levelMovesLearnable: true }).ok);
 }
 check("one it knows, in its moveset or benched, is refused", S.canLearn(v(["thunderbolt"]), "thunderbolt", false).message === "Pikachu already knows Thunderbolt");
-check("a move with no battle data is not a valid move", S.canLearn(v([]), "holdhands", false).message === "Not a valid move -- move does not exist!");
+check("a move with no battle data is not a valid move", S.canLearn(v([]), "notarealmove", false).message === "Not a valid move -- move does not exist!");
 check("anyMovesLearnableTRs lets a TR teach anything, a TM still checks", S.canLearn(v([]), "surf", true, { ...S.settings, anyMovesLearnableTRs: true }).ok
     && !S.canLearn(v([]), "flamethrower", false, { ...S.settings, anyMovesLearnableTRs: true }).ok);
 check("the type fallback: primaryTypeMovesLearnable teaches its own type's moves", S.canLearn(v([]), "zapcannon", false, { ...S.settings, primaryTypeMovesLearnable: true }).ok
