@@ -22523,7 +22523,9 @@ def create_battle_ui():
                                                                                        {"pokedex@server_form.cobblemon_pokedex": {}}, {"starter@server_form.cobblemon_starter": {}},
                                                                                        {"interact@server_form.cobblemon_interact": {}},
                                                                                        {"dialogue@server_form.cobblemon_dialogue": {}},
-                                                                                       {"tm@server_form.cobblemon_tm": {}}, {"pot@server_form.cobblemon_pot": {}}, {"mixer@server_form.cobblemon_mixer": {}},
+                                                                                       {"tm@server_form.cobblemon_tm": {}}, {"pot@server_form.cobblemon_pot": {}},
+                                                                                       # CobbleCuisine's Mixers, defined only when it is on
+                                                                                       *([{"mixer@server_form.cobblemon_mixer": {}}] if part_on("cobblecuisine") else []),
                                                                                        {"trade@server_form.cobblemon_trade": {}},
                                                                                        {"challenge@server_form.cobblemon_challenge": {}}]},
         "cobblemon_battle": {"type": "panel", "size": ["100%", "100%"],

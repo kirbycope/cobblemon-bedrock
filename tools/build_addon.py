@@ -20,6 +20,11 @@ where it comes out smaller and decodes to exactly the same pixels. A texture no 
 left out (a layer only ever composited into an icon, say); the UI's and the fonts' are kept whatever, since the
 scripts build UI texture names at run time and the game finds a glyph sheet by its file name. The repository keeps
 its readable files.
+
+    python tools/build_addon.py --from build/vanilla --output build/cobblemon-vanilla.mcaddon
+
+--from packs every file under another root's two pack folders instead of what git tracks here: Cobblemon alone,
+which tools/split/build_vanilla.py assembles into the git-ignored build/vanilla.
 """
 
 import argparse
@@ -42,13 +47,18 @@ PACKS = {   # folder in the archive -> pack in the repository
     "cobblemon_resource_pack": "development_resource_packs/cobblemon",
 }
 OUTPUT = os.path.join(ROOT, "cobblemon-bedrock.mcaddon")
+SOURCE = ROOT   # where the packs are read from: the repository, or --from's root
 STAMP = (2026, 1, 1, 0, 0, 0)   # a fixed timestamp keeps the archive byte-for-byte reproducible, so --check can compare it
 STORED = {".png", ".jpg", ".jpeg", ".ogg", ".fsb"}
 LIMIT = 100 * 1024 * 1024   # GitHub refuses a file over 100 MB
 
 
 def tracked(pack: str) -> list[str]:
-    """The files git tracks under a pack, as paths relative to it, sorted, those deleted from the working tree left out."""
+    """The files git tracks under a pack, as paths relative to it, sorted, those deleted from the working tree left out;
+    with --from, every file under that root's pack."""
+    if SOURCE != ROOT:
+        base = os.path.join(SOURCE, pack)
+        return sorted(os.path.relpath(os.path.join(d, f), base).replace(os.sep, "/") for d, _, fs in os.walk(base) for f in fs)
     out = subprocess.run(["git", "-C", ROOT, "ls-files", "-z", "--", pack], check=True, capture_output=True).stdout.decode("utf-8")
     return sorted(p[len(pack) + 1:] for p in out.split("\0") if p and os.path.isfile(os.path.join(ROOT, p)))
 
@@ -83,7 +93,7 @@ def named_textures(packs: dict[str, list[str]]) -> tuple[set[str], dict[str, lis
     for pack, files in packs.items():
         for relative in files:
             if not relative.endswith((".json", ".js", ".lang", ".material")): continue
-            with open(os.path.join(ROOT, pack, relative), encoding="utf-8", errors="ignore") as handle:
+            with open(os.path.join(SOURCE, pack, relative), encoding="utf-8", errors="ignore") as handle:
                 for found in TEXTURE_NAME.findall(handle.read()):
                     found = found.rstrip("./")
                     names.add(found[:-4] if found.endswith(".png") else found)
@@ -151,7 +161,7 @@ def build() -> bytes:
                 info = zipfile.ZipInfo(path, STAMP)
                 info.external_attr = 0o666 << 16
                 info.compress_type = zipfile.ZIP_STORED if os.path.splitext(relative)[1].lower() in STORED else zipfile.ZIP_DEFLATED
-                with open(os.path.join(ROOT, pack, relative), "rb") as handle: data = handle.read()
+                with open(os.path.join(SOURCE, pack, relative), "rb") as handle: data = handle.read()
                 if relative == "sounds/sound_definitions.json": data = present_sounds(pack, files, data)
                 if relative.endswith(".json"): data = compact_json(data)
                 elif relative.lower().endswith(".png"): data = smaller_png(data)
@@ -163,7 +173,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true", help="report whether the archive is up to date instead of writing it")
     parser.add_argument("--output", default=OUTPUT)
+    parser.add_argument("--from", dest="source", help="pack another root's development_*_packs/cobblemon, every file in them")
     args = parser.parse_args()
+    global SOURCE
+    if args.source: SOURCE = os.path.abspath(args.source)
 
     data = build()
     current = os.path.exists(args.output) and open(args.output, "rb").read() == data

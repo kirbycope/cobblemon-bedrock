@@ -1,6 +1,7 @@
 """Finds what a build of Cobblemon alone names but no longer defines: a render controller, animation, animation
 controller, geometry, texture, particle or sound a client entity, attachable or behavior entity names, an item's icon,
-a block's texture or geometry, an entity's loot table, the language key an item's, block's or entity's name reads. A
+a block's texture or geometry, an entity's loot table, the language key an item's, block's or entity's name reads, a
+JSON UI control another names by "@namespace.control" (a form's screen left in server_form's list, say). A
 Bedrock server never loads the resource pack, so these fail only on a client, once per entity, and this check is how
 they are found before then.
 
@@ -43,7 +44,7 @@ def walk(root, sub, suffix=".json"):
 def definitions(root):
     """{kind: set of ids} a pair of packs defines."""
     d = {k: set() for k in ("render_controller", "animation", "geometry", "texture", "particle", "sound", "item_icon",
-                            "terrain", "loot_table", "bp_animation")}
+                            "terrain", "loot_table", "bp_animation", "ui")}
     rp, bp = os.path.join(root, RP), os.path.join(root, BP)
     for path in walk(rp, "render_controllers"):
         d["render_controller"] |= set((load(path) or {}).get("render_controllers", {}))
@@ -73,6 +74,10 @@ def definitions(root):
     d["terrain"] = set((load(os.path.join(rp, "textures", "terrain_texture.json")) or {}).get("texture_data", {}))
     for path in walk(bp, "loot_tables"):
         d["loot_table"].add(os.path.relpath(path, bp).replace(os.sep, "/"))
+    for path in walk(rp, "ui"):
+        data = load(path) or {}
+        ns = data.get("namespace")
+        d["ui"] |= {f"{ns}.{key.split('@')[0]}" for key in data if key != "namespace"} if ns else set()
     d["lang"] = set()
     lang = os.path.join(rp, "texts", "en_US.lang")
     if os.path.exists(lang):
@@ -127,6 +132,9 @@ def references(root):
         ident = ((data.get("minecraft:block") or {}).get("description") or {}).get("identifier")
         if ident:
             out.append((rel, "lang", f"tile.{ident}.name"))
+    for path in walk(rp, "ui"):
+        rel = os.path.relpath(path, root).replace(os.sep, "/")
+        out += [(rel, "ui", ref) for ref in re.findall(r'@([A-Za-z0-9_]+\.[A-Za-z0-9_]+)', json.dumps(load(path) or {}))]
     return out
 
 
