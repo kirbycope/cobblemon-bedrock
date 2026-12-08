@@ -37,6 +37,8 @@ api.on("pokemon.captured", async (data) => {
 `api.on(event, listener)` hears an event, `api.request(op, args)` asks Cobblemon and returns a promise of the answer,
 `api.answer(op, listener)` answers a request Cobblemon (or another add-on) sends this one, and `api.onReady(listener)`
 runs once Cobblemon has accepted the add-on. A request fails with an `ApiError`, whose `code` says why.
+`api.commandNamespace` is the namespace to register custom commands and enums under: the add-on's id in its own
+pack, and `cobblemon` inside Cobblemon EX, since every command of one pack must share a namespace.
 
 [examples/hello-cobblemon](examples/hello-cobblemon) is a complete add-on that uses each of these.
 

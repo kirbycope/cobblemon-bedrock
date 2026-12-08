@@ -51,6 +51,10 @@ class Addon {
     }
 
     get connected() { return this.status === "connected"; }
+    // the namespace to register custom commands and enums under: a pack's commands must all share one, so inside
+    // Cobblemon EX, where the core registered first, it is the core's, and in the add-on's own pack its id. Known at
+    // startup, since EX starts the core's scripts before any add-on's.
+    get commandNamespace() { return globalThis[HOST]?.namespace ?? this.id; }
 
     // an event from the core; listeners added after the hello send it again, so the core knows
     on(event, listener) {

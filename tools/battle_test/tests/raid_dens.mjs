@@ -139,3 +139,13 @@ const wish = json("development_behavior_packs/cobblemon/recipes/cobblemonraidden
 check("each Wishing Piece recipe makes the piece of its tier range", wish.result.item === "cobblemonraiddens:wishing_piece_5_7");
 check("raidite smelts from its ores", existsSync(new URL("development_behavior_packs/cobblemon/recipes/cobblemonraiddens_raidite_smelting_raidite_ore.json", root)));
 check("the mod's licence ships with the pack", /necro50n3/.test(read("development_behavior_packs/cobblemon/RAID_DENS_LICENSE.txt")));
+// a block name Bedrock does not know is a client content error ("Unknown block during Deferred BlockDescriptor
+// resolution"): Java's rooted_dirt and terracotta are dirt_with_roots and hardened_clay here
+const samples = new URL("java/bedrock-samples/mojang-items.json", root);   // every block's item, by its Bedrock id
+if (existsSync(samples)) {
+    const known = new Set(JSON.parse(readFileSync(samples, "utf-8")).data_items.map((i) => i.name));
+    const named = [...read("development_behavior_packs/cobblemon/features/raid_den.json").matchAll(/"(minecraft:[a-z_]+)"/g)].map((m) => m[1])
+        .filter((n) => !["minecraft:single_block_feature", "minecraft:air"].includes(n));
+    const unknown = named.filter((n) => !known.has(n));
+    check("every block the den's feature names is one Bedrock has", unknown.length === 0, unknown.join(", "));
+}

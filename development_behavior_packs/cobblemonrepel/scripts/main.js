@@ -25,9 +25,10 @@ api.onReady(() => { told = ""; tell(); });
 const ok = (message) => ({ status: CustomCommandStatus.Success, message });
 const bad = (message) => ({ status: CustomCommandStatus.Failure, message });
 system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRegistry }) => {
-    // the game rules' commands, /cobblemonrepel:repelrange and the two multipliers
+    // the game rules' commands, /cobblemonrepel:repelrange and the two multipliers (/cobblemon:repelrange inside
+    // Cobblemon EX, whose commands must all share the core's namespace)
     const later = (fn) => system.run(() => { try { fn(); tell(); } catch (e) { console.warn(`[cobblemonrepel] command: ${e}`); } });
-    const add = (name, description, mandatory, optional, run) => customCommandRegistry.registerCommand({ name: `cobblemonrepel:${name}`,
+    const add = (name, description, mandatory, optional, run) => customCommandRegistry.registerCommand({ name: `${api.commandNamespace}:${name}`,
         description, permissionLevel: CommandPermissionLevel.GameDirectors, mandatoryParameters: mandatory, optionalParameters: optional }, run);
     try { repel.registerRepelCommands(add, ok, bad, later, CustomCommandParamType); } catch (e) { console.warn(`[cobblemonrepel] commands: ${e}`); }
     try { repel.registerRepelComponent(blockComponentRegistry, () => system.run(tell)); } catch (e) { console.warn(`[cobblemonrepel] block: ${e}`); }

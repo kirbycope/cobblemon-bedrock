@@ -93,6 +93,7 @@ function receive(eventId, message) {
 // the host as add-ons in this pack (Cobblemon EX) see it on globalThis
 const port = {
     hello: (body, addon) => hello(body, addon),
+    namespace: "cobblemon",   // the pack's command namespace, which an add-on in it must use (commandNamespace)
     isLocal: (id) => !!addons.get(id)?.local,
     request(from, op, args, to = CORE) {
         if (to === CORE) return answer(op, args, from);

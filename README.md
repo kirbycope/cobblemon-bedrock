@@ -1210,6 +1210,7 @@ behavior pack. It is the first add-on out of Cobblemon's packs (the 2.0 split): 
 - **Settings.** The mod's game rules, as commands for operators that show the rule or set it: `/cobblemonrepel:repelrange
   [0-512]` (32; 0 turns the Repels off), `/cobblemonrepel:superrepelrangemultiplier [1-10]` (2) and
   `/cobblemonrepel:maxrepelrangemultiplier [1-10]` (3). The Max Repel's reach is the range times the larger multiplier.
+  In Cobblemon EX they are `/cobblemon:repelrange` and so on, since every command of one pack shares its namespace.
 - **Not the same.** Bedrock has no points of interest, so each Repel is noted in the world when it is placed (by a
   player or a command) and forgotten when it is broken; a Repel the world gained some other way counts once it is placed
   again. A Repel taken away without being broken (a `setblock` or `fill`) is forgotten within five seconds, when the

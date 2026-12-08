@@ -116,6 +116,7 @@ try {
     alone.request("core.info").catch((e) => { noCore = e; });
     await settle();
     check("then takes the core to be missing", alone.status === "no_core" && noCore?.code === "no_core");
+    check("an add-on in its own pack registers its commands under its id", alone.commandNamespace === alone.id);
     hostOff = false;
 
     // --- one pack (Cobblemon EX) ----------------------------------------------------------------------------------------
@@ -127,6 +128,7 @@ try {
     sent = [];
     local.connect();
     check("in one pack the hello is answered at once, with no script event", local.connected && sent.length === 0);
+    check("and its commands go under the core's namespace, which the pack registered first", local.commandNamespace === "cobblemon");
     let localInfo;
     local.request("core.info").then((v) => { localInfo = v; });
     await settle();

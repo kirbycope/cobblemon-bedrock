@@ -133,6 +133,11 @@ Everything behaves as across packs (requests still return promises, events arriv
 code is the same in both. An add-on whose id the host already has (it is part of EX) and that is installed again as a
 pack of its own switches itself off and says so in chat.
 
+Bedrock refuses a custom command or enum whose namespace differs from the one its pack registered first ("Custom
+Command Enum namespaces must match"), and in EX that is the core's. So an add-on registers its commands under
+`api.commandNamespace`, which is `cobblemon` there and the add-on's id in its own pack: Repel's `/cobblemonrepel:repelrange`
+is `/cobblemon:repelrange` in EX.
+
 ## Versioning
 
 The API is versioned with semver, `1.0.0` for the first release. A new operation, event or field is a minor version;

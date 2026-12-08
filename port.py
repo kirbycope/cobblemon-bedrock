@@ -10788,12 +10788,13 @@ def rd_terrain(keys):
     with open(path, "w") as file: file.write(json.dumps(terrain, indent=2))
 
 
-# blocks with a sturdy top that the overworld's surface is made of, for the den's may_attach_to
-RD_STURDY = ["minecraft:grass_block", "minecraft:dirt", "minecraft:coarse_dirt", "minecraft:podzol", "minecraft:mycelium", "minecraft:rooted_dirt",
+# blocks with a sturdy top that the overworld's surface is made of, for the den's may_attach_to, by their Bedrock names
+# (rooted dirt is dirt_with_roots, plain terracotta hardened_clay: Java's names are unknown blocks to the client)
+RD_STURDY = ["minecraft:grass_block", "minecraft:dirt", "minecraft:coarse_dirt", "minecraft:podzol", "minecraft:mycelium",
              "minecraft:sand", "minecraft:red_sand", "minecraft:gravel", "minecraft:stone", "minecraft:andesite", "minecraft:diorite",
              "minecraft:granite", "minecraft:deepslate", "minecraft:tuff", "minecraft:calcite", "minecraft:snow", "minecraft:packed_ice",
              "minecraft:ice", "minecraft:mud", "minecraft:moss_block", "minecraft:clay", "minecraft:sandstone", "minecraft:red_sandstone",
-             "minecraft:terracotta", "minecraft:white_terracotta", "minecraft:orange_terracotta", "minecraft:yellow_terracotta",
+             "minecraft:hardened_clay", "minecraft:white_terracotta", "minecraft:orange_terracotta", "minecraft:yellow_terracotta",
              "minecraft:brown_terracotta", "minecraft:red_terracotta", "minecraft:light_gray_terracotta", "minecraft:dirt_with_roots",
              "minecraft:blue_ice", "minecraft:dripstone_block", "minecraft:pale_moss_block"]
 
