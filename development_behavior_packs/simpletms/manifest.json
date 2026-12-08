@@ -1,0 +1,66 @@
+{
+    "format_version": 2,
+    "header": {
+        "name": "SimpleTMs",
+        "description": "SimpleTMs Behavior Pack 2.0.0",
+        "uuid": "a9a49b1b-d956-4991-9225-81d524230f76",
+        "version": [
+            2,
+            0,
+            0
+        ],
+        "min_engine_version": [
+            1,
+            21,
+            90
+        ]
+    },
+    "modules": [
+        {
+            "description": "SimpleTMs",
+            "type": "data",
+            "uuid": "18bdf974-aa80-4a7a-b3b7-ebd805844bbc",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "description": "SimpleTMs",
+            "type": "script",
+            "language": "javascript",
+            "uuid": "e2377092-0904-46ca-b17b-5ac281804832",
+            "entry": "scripts/main.js",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        }
+    ],
+    "dependencies": [
+        {
+            "uuid": "1164b44a-1f28-4f6a-8094-44304c0d13e2",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "module_name": "@minecraft/server",
+            "version": "2.6.0"
+        },
+        {
+            "module_name": "@minecraft/server-ui",
+            "version": "2.0.0"
+        }
+    ],
+    "metadata": {
+        "authors": [
+            "Kirbycope"
+        ],
+        "license": "MPL-2.0"
+    }
+}

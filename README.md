@@ -886,10 +886,14 @@ Finder's rating, the PokeFinder's filters, the arrows, the hooks, and the items,
 
 ## SimpleTMs
 TMs and TRs for 630 moves, from a port of [SimpleTMs](https://modrinth.com/mod/simpletms-tms-and-trs-for-cobblemon) 2.3.3 by
-Dragomordor (`scripts/simpletms.js` and its hooks in `scripts/main.js`; a modified version of that mod, under the Mozilla
-Public License 2.0, whose text and notice ship as `SIMPLETMS_LICENSE.txt` in the behavior pack, and `scripts/simpletms.js`
-is under the same licence). Its items keep the mod's own `simpletms:` namespace, beside Cobblemon's own TMs and TM
-Machine, as the two sit side by side in Java.
+Dragomordor, the tenth add-on out of Cobblemon's packs: `development_behavior_packs/simpletms` and
+`development_resource_packs/simpletms`, a modified version of that mod under the Mozilla Public License 2.0, whose text and
+notice ship as `SIMPLETMS_LICENSE.txt` in its behavior pack (`scripts/simpletms.js` is under the same licence). Its items
+keep the mod's own `simpletms:` namespace, beside Cobblemon's own TMs and TM Machine, as the two sit side by side in Java.
+It reaches Cobblemon through the cobblemon-api: the moves from `move.get`, the party and each Pokemon from `party.get`,
+`pokemon.get` and `species.get`, teaching through `pokemon.edit`, its items' lore through `rule.item_lore`, a use on a
+Pokemon through `rule.item_use` and `item.use`, the battle drops from `pokemon.fainted`, and the chests through its loot
+slots.
 
 - **TMs and TRs.** `simpletms:tm_<move>` and `simpletms:tr_<move>`, named "TM: Thunderbolt" and "TR: Thunderbolt" on their
   type's disc. Used on one of your own Pokemon, or in the air to pick one from the party, either teaches its move: not to
@@ -905,7 +909,9 @@ Machine, as the two sit side by side in Java.
   a TR one time in ten and a TM one time in a hundred, of a move from its form's learnset (its level-up moves so far and
   its TM, tutor and egg moves). After a battle the player picks one of four; outside battle the move is drawn.
 - **Chests.** TMs and TRs of the chest's types turn up in 34 loot tables: the vanilla structures' chests (igloo, temples,
-  strongholds, mansions, villages, bastions and the rest) and Cobblemon's ruins, shipwreck coves and Poke Centers.
+  strongholds, mansions, villages, bastions and the rest) and Cobblemon's ruins, shipwreck coves and Poke Centers. Each of
+  those tables in Cobblemon's pack rolls SimpleTMs' slot of it, which Cobblemon's pack holds empty and SimpleTMs' fills
+  (`loot_tables/slots/simpletms/`), so other packs' additions to the same chest stay.
 - **TM and TR Cases.** Crafted from chests, leather, diamonds (iron for the TR Case) and a TM or TR. Each holds one TM of
   every move, its wear kept, or up to 16 TRs of each, for the player who carries it. Used, it lists every move with what
   it holds, with Put in TMs and TRs (everything of its kind in the inventory), a search (words match the name, `#fire`
@@ -914,7 +920,8 @@ Machine, as the two sit side by side in Java.
 - **TM Machine.** Crafted from both cases and a PC. Two blocks tall, it is the same list as a block, TMs and TRs together
   (one TM and 16 TRs of each move), shared by everyone who uses it, with a TMs Only and TRs Only filter. Broken, it drops
   what it holds and itself.
-- **Settings.** The mod's config, `/scriptevent cobblemon:simpletms_config` to list them, `<setting> <value>` to set one,
+- **Settings.** The mod's config, `/scriptevent simpletms:simpletms_config` (`cobblemon:simpletms_config` in Cobblemon
+  EX) to list them, `<setting> <value>` to set one,
   `reset` to put them back: `tmMovesLearnable`, `eggMovesLearnable`, `tutorMovesLearnable`, `levelMovesLearnable`,
   `anyMovesLearnableTMs`, `tmsUsable`, `tmCoolDownTicks`, `dropRateInBattle`, `numberOfMovesToChooseFromInBattle`,
   `dropFromLevelList` and the rest, with the mod's defaults.
@@ -926,7 +933,8 @@ Machine, as the two sit side by side in Java.
   split into three, takes the mod's pools in each.
 
 `node tools/battle_test/run.mjs simpletms` checks who can learn what, teaching and copying, the drops, the cases' and the
-machine's storage and filters, the hooks, and the items, recipes, loot and block port.py writes.
+machine's storage and filters, the core's `move.get`, `pokemon.edit` and `rule.item_use`, the add-on's requests, and the
+items, recipes, loot slots and block port.py writes.
 
 ## TMCraft
 Move items and two villager professions, from a port of [TMCraft](https://github.com/KiwiFlavoredApollo/tm-craft)
@@ -1438,7 +1446,7 @@ python tools/check_block_permutations.py            # the total and the heaviest
 - https://modrinth.com/mod/cobblemon-pokenav
     - Cobblemon PokeNav 2.4.4 by gatekeep06, MPL-2.0: the PokeNav, PokeFinder and FishingNav items with their icons, recipes and names, the spawn catalogue, the Location, Finder and FishingNav screens, the radar and its filters, the tracking and the command, ported in `scripts/pokenav.js` (under the MPL-2.0 itself) from the source in the git-ignored `java_pokenav/` (github.com/gatekeep06/Cobblenav). The MPL's text, with a notice, ships as the behavior pack's `POKENAV_LICENSE.txt`.
 - https://modrinth.com/mod/simpletms-tms-and-trs-for-cobblemon
-    - SimpleTMs 2.3.3 by Dragomordor, MPL-2.0: the TM, TR, Blank TM and TR, TM and TR Case items and the TM Machine with their icons, model, recipes, loot and names, the learning rules, the drops and the storage, ported in `scripts/simpletms.js` (under the MPL-2.0 itself) from the source in the git-ignored `java_simpletms/` (github.com/Dragomordor/SimpleTMs). The MPL's text, with a notice, ships as the behavior pack's `SIMPLETMS_LICENSE.txt`.
+    - SimpleTMs 2.3.3 by Dragomordor, MPL-2.0: the TM, TR, Blank TM and TR, TM and TR Case items and the TM Machine with their icons, model, recipes, loot and names, the learning rules, the drops and the storage, ported in its own packs (`development_*_packs/simpletms`), its `scripts/simpletms.js` under the MPL-2.0 itself, from the source in the git-ignored `java_simpletms/` (github.com/Dragomordor/SimpleTMs). The MPL's text, with a notice, ships as its behavior pack's `SIMPLETMS_LICENSE.txt`.
 - https://github.com/KiwiFlavoredApollo/tm-craft
     - TMCraft 1.4.19+1.8.4 by KiwiFlavoredApollo, code GPL-3.0, assets CC BY-NC-SA 4.0: the move items, blanks, template and recorders with their icons, the Move Tutor and Pokemon Breeder Tables, the two professions' outfits and trades, the recipes and the learning rules, ported in `scripts/tmcraft.js` (under the GPL-3.0 itself) from the jar in the git-ignored `java_tmcraft18/`. Both licences' texts, with a notice, ship as the behavior pack's `TMCRAFT_LICENSE.txt`.
 - https://modrinth.com/mod/cobblecuisine

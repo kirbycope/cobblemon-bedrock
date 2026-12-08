@@ -72,7 +72,6 @@ import { DEFENDERS, PREDATORS } from "./defenders.js";
 
 
 
-
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -165,7 +164,6 @@ function stabFor(a, type, count = false) {
 // through the cobblemon-api (rule.item_lore), then the ports still in this pack
 function addonLore(typeId) {
     let lore = apiItemLore(typeId);
-
 
 
 
@@ -4446,7 +4444,7 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
     const { player, target, itemStack } = event;
     if (!POKEMON[target?.typeId]) return;
     const id = itemStack?.typeId, sneaking = player.isSneaking, mine = prop(target, OWNER) === player.id;
-    if (mine && sneaking && !id?.startsWith("cobblemon:pokedex_") && id !== PARTY_ITEM) {
+    if (mine && sneaking && !id?.startsWith("cobblemon:pokedex_") && id !== PARTY_ITEM && !itemUseAddon(id, true)) {
         event.cancel = true;
         system.run(() => openWheel(player, target));
         return;
@@ -5442,12 +5440,6 @@ function recordBattleFaint(battle, foe, loser, winners) {
         apiEmit("pokemon.fainted", { battle: realBattle(battle).apiId ?? null, species: foe.entity.typeId, ...apiLook(foe.entity.typeId, variantOf(foe.entity)),
             side, wild, entity: foe.entity.id, by: facedBy(battle, foe), players: [battle.player?.id].filter(Boolean) });
     }
-
-
-
-
-
-
 
 
 
@@ -7212,13 +7204,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         try { for (const id of source.getDynamicPropertyIds()) props[id] = source.getDynamicProperty(id); } catch (e) { }
         let shown; try { shown = source.getProperty("cobblemon:intrinsic"); } catch (e) { }
         console.warn(`[cobblemon] ${source.typeId} variant ${variantOf(source)} intrinsic ${shown} ${JSON.stringify(props).slice(0, 600)}`);
-
-
-
-
-
-
-
 
 
 
@@ -12647,6 +12632,7 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
     const { player, target, itemStack } = event, id = itemStack?.typeId;
     if (regionalFoodInteract(event)) return;   // RegionalFoodItem: a regional dish cures an owned Pokemon's status (item_behaviours.js)
     if (!id || !POKEMON[target.typeId] || player.isSneaking) return;   // sneaking opens the wheel instead
+    if (itemUseAddon(id, false)) return;   // an add-on's item (rule.item_use)
 
     if (id === "minecraft:shears" || /_dye$/.test(id) || id === "minecraft:water_bucket") {
         if ((id === "minecraft:shears" && (SHEARABLE.has(target.typeId) || target.typeId === SLOWPOKE)) || COLOURABLE.has(target.typeId)) {
@@ -16680,6 +16666,39 @@ function openMart(player, clerk) {
 }
 // the entities whose shop or trades a click opens
 const MART_ENTITIES = new Set(["cobblemon:poke_mart_clerk", "cobblemon:nurse"]);
+// rule.item_use: the add-on an item used on a Pokemon goes to (the last to register it), when the player sneaks only for
+// the items it named in sneaking; the rest pass to the interaction wheel then
+function itemUseAddon(item, sneaking) {
+    let to;
+    for (const [addon, rule] of apiRule("rule.item_use")) {
+        if (!Array.isArray(rule?.items) || !rule.items.includes(item)) continue;
+        if (sneaking && !(Array.isArray(rule.sneaking) && rule.sneaking.includes(item))) continue;
+        to = addon;
+    }
+    return to;
+}
+world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
+    const { player, target, itemStack } = event, item = itemStack?.typeId;
+    if (!item || !POKEMON[target?.typeId]) return;
+    const sneaking = player.isSneaking, addon = itemUseAddon(item, sneaking);
+    if (!addon) return;
+    event.cancel = true;
+    const args = { player: player.id, entity: target.id, item, sneaking };
+    system.run(() => apiRequest(addon, "item.use", args).then((answer) => {
+        if (!player.isValid) return;
+        if (answer?.message) try { player.onScreenDisplay.setActionBar(String(answer.message)); } catch (e) { }
+        if (answer?.consume) useUpHand(player, item);
+    }).catch((e) => console.warn(`[cobblemon] item.use to ${addon}: ${e?.message ?? e}`)));
+});
+// one of the item in the player's hand used up, unless they are in creative
+function useUpHand(player, item) {
+    try {
+        if (player.getGameMode() === "Creative") return;
+        const inv = player.getComponent(EntityComponentTypes.Inventory)?.container, held = inv?.getItem(player.selectedSlotIndex);
+        if (held?.typeId !== item) return;
+        if (held.amount > 1) { held.amount--; inv.setItem(player.selectedSlotIndex, held); } else inv.setItem(player.selectedSlotIndex, undefined);
+    } catch (e) { }
+}
 // rule.shop: the add-on that took over an entity's shop (CobbleDollars takes the Poke Mart clerk), the last to register it
 function shopAddon(type) {
     let to;
@@ -17884,43 +17903,31 @@ startApiHost({ version: CORE_VERSION, ops: {
     "pokemon.get": (args) => apiPokemonState(apiPokemon(args)),
     "pokemon.matches": ({ properties, ...ref }) => recordMatches(entityRecord(apiPokemon(ref)), properties ?? ""),
     "battle.start": apiStartBattle,
+    // a move's name, type, category, power, accuracy (true: it never misses) and PP: { move } for one, { moves } for a
+    // list, answered { moves: { id: data } } with the ones Cobblemon does not have left out
+    "move.get": ({ move, moves }) => {
+        const one = (id) => { const m = MOVES[String(id)]; return m && { id: String(id), name: m.name, type: m.type, category: m.category, power: m.power ?? 0, accuracy: m.accuracy, pp: m.pp ?? 0, priority: m.priority ?? 0, flags: m.flags ?? [] }; };
+        if (Array.isArray(moves)) return { moves: Object.fromEntries(moves.map((id) => [String(id), one(id)]).filter(([, m]) => m)) };
+        const m = one(move);
+        if (!m) throw apiError("not_found", `no move ${move}`);
+        return m;
+    },
+    // a Pokemon's moveset (up to four) and the moves it can relearn, by move id; the Pokemon after
+    "pokemon.edit": ({ set, ...ref }) => {
+        const e = apiPokemon(ref);
+        if (!e.isValid) throw apiError("denied", "that Pokemon is no longer in the world");
+        const known = (list, most) => Array.isArray(list) && list.length <= most && new Set(list).size === list.length && list.every((id) => MOVES[String(id)]);
+        const edits = set && typeof set === "object" ? set : {};
+        for (const key of Object.keys(edits)) if (key !== "moves" && key !== "benchedMoves") throw apiError("bad_args", `pokemon.edit cannot set ${key} yet`);
+        if ("moves" in edits && !known(edits.moves, 4)) throw apiError("bad_args", "moves: up to four of Cobblemon's move ids, none twice");
+        if ("benchedMoves" in edits && !known(edits.benchedMoves, 1000)) throw apiError("bad_args", "benchedMoves: Cobblemon's move ids, none twice");
+        if ("moves" in edits) setProp(e, MOVESET, JSON.stringify(edits.moves.map(String)));
+        if ("benchedMoves" in edits) setProp(e, BENCHED, JSON.stringify(edits.benchedMoves.map(String)));
+        return apiPokemonState(e);
+    },
     "type.chart": () => ({ types: Object.keys(TYPES), chart: Object.fromEntries(Object.keys(TYPES).map((at) => [at, Object.fromEntries(Object.keys(TYPES).map((dt) => [dt, effectiveness(at, [dt])]))])) }),
     "party.get": ({ player }) => partyOf(String(player)).map((s) => ({ pid: s.pid, species: s.rec?.t ?? null, level: s.rec?.lv ?? null, fainted: !!s.rec?.f, entity: s.out ?? null })),
 } });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 

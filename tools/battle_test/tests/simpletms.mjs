@@ -1,24 +1,29 @@
-// scripts/simpletms.js (SimpleTMs): who can learn a TM or TR, teaching and copying, the drops, the cases' and the
-// machine's storage and filters, main.js's hooks and what port.py writes for it
-import { D, check, mod } from "../harness.mjs";
+// SimpleTMs, an add-on in its own packs (development_*_packs/simpletms): who can learn a TM or TR, teaching and copying,
+// the drops, the cases' and the machine's storage and filters; the core's move.get, pokemon.edit and rule.item_use it
+// stands on; its main.js and what port.py writes for it, the loot as its slots of the chests
+import { D, M, mon, check, mod, addonMod } from "../harness.mjs";
+import { world } from "@minecraft/server";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 
-const S = await mod("simpletms.js");
-const { ST_MOVES, ST_SPECIES } = await mod("simpletms_data.js");
+const EX = !!process.env.COBBLEMON_EX;   // run.mjs --ex: the scripts are build/ex's, SimpleTMs' under scripts/addons
+const own = (name) => (EX ? mod(`addons/simpletms/${name}`) : addonMod("simpletms", name));
+const S = await own("simpletms.js");
+const { ST_MOVES, ST_SPECIES } = await own("simpletms_data.js");
+const core = globalThis[Symbol.for("cobblemon-api")];   // the core's host, as main.js started it
 const root = new URL("../../../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf-8");
 const json = (path) => JSON.parse(read(path));
-const BP = "development_behavior_packs/cobblemon", RP = "development_resource_packs/cobblemon";
+const BP = "development_behavior_packs/simpletms", RP = "development_resource_packs/simpletms", CORE = "development_behavior_packs/cobblemon";
 
-// a Pokemon as main.js hands it over: its moves and benched moves kept on the object
+// a Pokemon as the add-on's main.js records it (pokemon.get and species.get); it is its own ref, so re-reading it gives it back
 function pokemon(typeId, moves, extra = {}) {
-    return { typeId, isValid: true, moves: [...moves], benched: [], variant: 0, level: 50, owner: "p", ...extra };
+    const e = { typeId, name: D.POKEMON[typeId]?.name ?? "Pokemon", types: D.POKEMON[typeId]?.types ?? [], nickname: "", form: "", moves: [...moves], benched: [], level: 50, owner: "p", ...extra };
+    e.ref = e;
+    return e;
 }
 const deps = {
-    MOVES: D.MOVES, party: (player) => player.party ?? [], movesOf: (e) => e.moves, benchedOf: (e) => e.benched,
-    setMoves: (e, ids) => { e.moves = ids; }, setBenched: (e, ids) => { e.benched = ids; },
-    speciesName: (e) => D.POKEMON[e.typeId]?.name ?? "Pokemon", typesOf: (e) => D.POKEMON[e.typeId]?.types ?? [],
-    variantOf: (e) => e.variant, levelOf: (e) => e.level, nicknameOf: () => "", inBattle: (player) => !!player.battling, isMine: (e, player) => e.owner === player.id,
+    MOVES: D.MOVES, party: async (player) => player.party ?? [], pokemon: async (ref) => ref,
+    setMoves: async (e, ids) => { e.moves = ids; }, setBenched: async (e, ids) => { e.benched = ids; }, inBattle: (player) => !!player.battling,
 };
 S.init(deps);
 // a player with an inventory, a held slot, dynamic properties, the action bar and sounds
@@ -85,22 +90,27 @@ check("the case's Pokemon filter lists what it can learn", S.learnableMoves(PIKA
 // --- teaching and copying ----------------------------------------------------------------------------------------------
 {
     const p = player("p", [stack("simpletms:tm_thunderbolt", 1, 0)]), e = pokemon(PIKA, ["thundershock", "growl"]);
-    check("a TM teaches into the moveset with room", S.teach(p, e, "simpletms:tm_thunderbolt") && e.moves.includes("thunderbolt") && p.bar.at(-1) === "Pikachu learned Thunderbolt!");
+    check("a TM teaches into the moveset with room", await S.teach(p, e, "simpletms:tm_thunderbolt") && e.moves.includes("thunderbolt") && p.bar.at(-1) === "Pikachu learned Thunderbolt!");
     check("the TM wears by one use and the level-up sound plays", p.slots[0]?.getComponent("minecraft:durability").damage === 1 && p.sounds.includes("random.levelup"));
     const full = pokemon(PIKA, ["thundershock", "growl", "tailwhip", "quickattack"]);
     p.slots[0] = stack("simpletms:tr_thunderbolt", 3);
-    check("with four moves it goes to the benched moves; a TR is spent", S.teach(p, full, "simpletms:tr_thunderbolt") && full.benched.includes("thunderbolt") && full.moves.length === 4 && p.slots[0].amount === 2);
+    check("with four moves it goes to the benched moves; a TR is spent", await S.teach(p, full, "simpletms:tr_thunderbolt") && full.benched.includes("thunderbolt") && full.moves.length === 4 && p.slots[0].amount === 2);
     p.slots[0] = stack("simpletms:tm_thunderbolt", 1, 31);
-    S.teach(p, pokemon(PIKA, []), "simpletms:tm_thunderbolt");
+    await S.teach(p, pokemon(PIKA, []), "simpletms:tm_thunderbolt");
     check("a TM on its last use breaks", p.slots[0] === undefined && p.sounds.includes("random.break"));
     p.mode = "Creative"; p.slots[0] = stack("simpletms:tr_thunderbolt", 1);
-    S.teach(p, pokemon(PIKA, []), "simpletms:tr_thunderbolt");
+    await S.teach(p, pokemon(PIKA, []), "simpletms:tr_thunderbolt");
     check("nothing is used up in creative", p.slots[0]?.amount === 1);
     p.mode = "Survival"; p.slots[0] = stack("simpletms:tm_flamethrower", 1, 0);
     const before = pokemon(PIKA, []);
-    check("one that cannot learn it is told so and the TM is untouched", !S.teach(p, before, "simpletms:tm_flamethrower") && p.bar.at(-1) === "Pikachu can't learn Flamethrower" && p.slots[0].getComponent("minecraft:durability").damage === 0);
+    check("one that cannot learn it is told so and the TM is untouched", !(await S.teach(p, before, "simpletms:tm_flamethrower")) && p.bar.at(-1) === "Pikachu can't learn Flamethrower" && p.slots[0].getComponent("minecraft:durability").damage === 0);
     p.slots[0] = stack(S.BLANK_TM, 1);
     const e2 = pokemon(PIKA, ["thunderbolt"]);
+    const other = pokemon(PIKA, [], { owner: "q" });
+    p.slots[0] = stack("simpletms:tm_thunderbolt", 1, 0);
+    check("on someone else's Pokemon a TM does nothing, but is still taken as SimpleTMs' click", S.useOnPokemon(p, other, "simpletms:tm_thunderbolt") === true && !other.moves.length);
+    check("an item not SimpleTMs' is left to others", S.useOnPokemon(p, e2, "minecraft:stick") === false);
+    p.slots[0] = stack(S.BLANK_TM, 1);
     check("a Blank TM copies a known move into its TM, with a pling", S.copyMove(p, e2, S.BLANK_TM, "thunderbolt") && p.slots.some((s) => s?.typeId === "simpletms:tm_thunderbolt") && p.sounds.includes("note.pling") && p.slots[0] === undefined);
 }
 
@@ -160,9 +170,16 @@ check("the drop roll: a TM below rate x fraction (1%), a TR below the rate (10%)
             up.ingredients.map((i) => i.item).join() === "cobblemon:upgrade,simpletms:tr_blank,minecraft:echo_shard" && up.result.item === "simpletms:tm_blank");
     }
     check("the machine is made from both cases and a PC", JSON.stringify(json(`${BP}/recipes/simpletms_machine_tm.json`)).includes("cobblemon:pc"));
-    const igloo = json(`${BP}/loot_tables/chests/igloo_chest.json`).pools.filter((p) => p.entries.every((e) => e.name?.startsWith("simpletms:")));
-    check("the igloo's chest gets the mod's two pools once, its tags expanded", igloo.length === 2 && igloo[0].conditions[0].chance === 0.25 && igloo[0].entries.some((e) => e.name === "simpletms:tr_icebeam"));
-    check("the shipwreck cove's big treasure, split in Cobblemon 1.8, gets its pools", ["blastburn", "frenzyplant", "hydrocannon"].every((s) => read(`${BP}/loot_tables/shipwreck_coves/gilded_chests/big_treasure_${s}.json`).includes("simpletms:")));
+    const SLOT = "loot_tables/slots/simpletms/chests/igloo_chest.json";
+    const coreIgloo = json(`${CORE}/loot_tables/chests/igloo_chest.json`).pools;
+    check("Cobblemon's igloo chest names SimpleTMs' slot once and carries none of its items", coreIgloo.filter((p) => p.entries.some((e) => e.type === "loot_table" && e.name === SLOT)).length === 1
+        && !JSON.stringify(coreIgloo).includes("simpletms:"));
+    // in EX the reads of Cobblemon's pack go to build/ex's (run.mjs), where SimpleTMs' filled slot is laid over the empty one
+    check(EX ? "EX: SimpleTMs' filled slot replaces Cobblemon's empty one" : "Cobblemon's pack holds the slot empty", json(`${CORE}/${SLOT}`).pools.length === (EX ? 2 : 0));
+    const igloo = json(`${BP}/${SLOT}`).pools;
+    check("SimpleTMs' pack fills it with the mod's two pools, its tags expanded", igloo.length === 2 && igloo[0].conditions[0].chance === 0.25 && igloo[0].entries.some((e) => e.name === "simpletms:tr_icebeam"));
+    check("the shipwreck cove's big treasure, split in Cobblemon 1.8, gets a slot each", ["blastburn", "frenzyplant", "hydrocannon"].every((s) => read(`${CORE}/loot_tables/shipwreck_coves/gilded_chests/big_treasure_${s}.json`).includes(`slots/simpletms/shipwreck_coves/gilded_chests/big_treasure_${s}.json`)
+        && read(`${BP}/loot_tables/slots/simpletms/shipwreck_coves/gilded_chests/big_treasure_${s}.json`).includes("simpletms:")));
     const block = json(`${BP}/blocks/simpletms_machine_tm.json`)["minecraft:block"];
     check("the TM Machine: two halves, facing, dropping nothing itself", block.description.states["simpletms:half"].length === 2 && block.components["minecraft:loot"] === "loot_tables/empty.json"
         && block.permutations.some((p) => p.components["minecraft:geometry"] === "geometry.simpletms_machine_tm_upper"));
@@ -172,11 +189,40 @@ check("the drop roll: a TM below rate x fraction (1%), a TR below the rate (10%)
     check("the licence notice", existsSync(new URL(`${BP}/SIMPLETMS_LICENSE.txt`, root)) && read(`${BP}/SIMPLETMS_LICENSE.txt`).includes("Mozilla Public License"));
 }
 
-// --- main.js's hooks ---------------------------------------------------------------------------------------------------
+// --- the core's side: move.get, pokemon.edit, rule.item_use ------------------------------------------------------------
+{
+    const tb = await core.request("simpletms", "move.get", { move: "thunderbolt" });
+    check("move.get: a move's name, type, category, power, accuracy and PP", tb.name === "Thunderbolt" && tb.type === "electric" && tb.category === "Special" && tb.power === 90 && tb.pp === 15, JSON.stringify(tb));
+    const many = await core.request("simpletms", "move.get", { moves: ["surf", "notarealmove"] });
+    check("move.get with a list answers the ones it knows", Object.keys(many.moves).join() === "surf");
+    let code;
+    try { await core.request("simpletms", "move.get", { move: "notarealmove" }); } catch (e) { code = e.code; }
+    check("move.get refuses a move it does not know", code === "not_found", code);
+    const pika = mon("Pikachu", { level: 20, moves: ["thundershock", "growl"] }).entity;
+    world.getEntity = (id) => (id === pika.id ? pika : undefined);
+    const edit = (set) => core.request("simpletms", "pokemon.edit", { entity: pika.id, set });
+    const after = await edit({ moves: ["thundershock", "growl", "thunderbolt"], benchedMoves: ["surf"] });
+    check("pokemon.edit sets the moveset and the benched moves and answers the Pokemon after", after.moves.join() === "thundershock,growl,thunderbolt" && after.benchedMoves.join() === "surf"
+        && JSON.parse(pika.getDynamicProperty("cobblemon:moves")).includes("thunderbolt"), JSON.stringify([after.moves, after.benchedMoves]));
+    const refuse = async (set) => { try { await edit(set); } catch (e) { return e.code; } };
+    check("pokemon.edit refuses more than four moves, unknown moves, a move twice and other fields", await refuse({ moves: ["tackle", "growl", "surf", "thunderbolt", "agility"] }) === "bad_args"
+        && await refuse({ moves: ["notarealmove"] }) === "bad_args" && await refuse({ moves: ["surf", "surf"] }) === "bad_args" && await refuse({ level: 100 }) === "bad_args");
+    world.getEntity = () => undefined;
+    const main = read("src/scripts/main.js");
+    check("the core keeps nothing of SimpleTMs but its slots", !/simpletms[.:]/.test(main.replace(/\/\/.*$/gm, "")));
+    await core.request("simpletms", "rule.item_use", { items: ["simpletms:tm_surf", "simpletms:case_tm"], sneaking: ["simpletms:case_tm"] });
+    check("rule.item_use: a listed item used on a Pokemon goes to the add-on; one listed for sneaking only then",
+        M.itemUseAddon("simpletms:tm_surf", false) === "simpletms" && M.itemUseAddon("simpletms:case_tm", true) === "simpletms" && M.itemUseAddon("simpletms:tm_surf", true) === undefined
+        && M.itemUseAddon("minecraft:stick", false) === undefined);
+    check("the click goes over as item.use", main.includes('apiRequest(addon, "item.use"'));
+}
+
+// --- the add-on's main.js ----------------------------------------------------------------------------------------------
 {
     const main = read(`${BP}/scripts/main.js`);
     check("no event before a placement is used (Bedrock has none)", !read(`${BP}/scripts/simpletms.js`).includes("beforeEvents.playerPlaceBlock"));
-    check("main.js hands SimpleTMs what it reads and routes its items", main.includes("simpletms.init(") && main.includes("simpletms.useItem(player, id)") && main.includes("simpletms.useOnPokemon(player, target, id)"));
-    check("knock-outs in a wild battle and outside battle", main.includes("simpletms.onWildKnockedOut(real.player, foe.entity, true)") && main.includes("simpletms.onWildKnockedOut(by, e, false)"));
-    check("its lore and its settings", main.includes("simpletms.loreOf(typeId)") && main.includes("cobblemon:simpletms_config"));
+    check("it asks the core for the moves, the lore of every item and the clicks on Pokemon", main.includes('"move.get"') && main.includes('"rule.item_lore"') && main.includes('"rule.item_use"') && main.includes('api.answer("item.use"'));
+    check("knock-outs in a wild battle (pokemon.fainted) and outside battle", main.includes('api.on("pokemon.fainted"') && main.includes("onWildKnockedOut"));
+    check("teaching goes through pokemon.edit", main.includes('"pokemon.edit"'));
+    check("its settings keep their key, so a world's settings carry over", main.includes("simpletms_config") && read(`${BP}/scripts/simpletms.js`).includes('"cobblemon:simpletms_config"'));
 }

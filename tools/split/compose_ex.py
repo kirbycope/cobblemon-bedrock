@@ -128,6 +128,11 @@ def lay(target, source_file, pack_relative, origin, owners):
         with open(target, "w", encoding="utf-8", newline="\n") as file:
             file.write(merged)
         return
+    if pack_relative.startswith(f"loot_tables/slots/{origin}/"):
+        # an add-on's slot of a Cobblemon loot table (port.py loot_slot): Cobblemon holds it empty, the add-on fills it
+        shutil.copyfile(source_file, target)
+        owners[target] = origin
+        return
     with open(target, "rb") as f1, open(source_file, "rb") as f2:
         if f1.read() != f2.read():
             raise Conflict(f"{pack_relative}: {owners.get(target)} and {origin} both have it, differently")

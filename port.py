@@ -11404,12 +11404,37 @@ def st_split_cubes(cubes, at=16):
     return low, high
 
 
+def loot_slot(pid, table, vanilla=True):
+    """An add-on's slot in one of Cobblemon's loot tables (loot_tables/<table>.json, from vanilla's when Cobblemon has
+    none and vanilla is allowed): a pool naming loot_tables/slots/<pid>/<table>.json, which Cobblemon's pack holds empty
+    and the add-on's pack fills, since Bedrock lets one pack own a loot table and the add-ons' packs stand above
+    Cobblemon's. Earlier pools of the add-on's own items in the table (the port's injections before the slots) go.
+    False when there is no such table."""
+    path, slot = f"{behaviorPack}/loot_tables/{table}.json", f"loot_tables/slots/{pid}/{table}.json"
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as file: chest = json.load(file)
+    elif vanilla:
+        try: chest = newest_vanilla_file(f"loot_tables/{table}.json")
+        except FileNotFoundError: return False
+    else: return False
+    own = lambda p: (any(e.get("type") == "loot_table" and e.get("name") == slot for e in p.get("entries", []))
+                     or (p.get("entries") and all(str(e.get("name", "")).startswith(f"{pid}:") for e in p["entries"])))
+    chest["pools"] = [p for p in chest.get("pools", []) if not own(p)] + [{"rolls": 1, "entries": [{"type": "loot_table", "name": slot}]}]
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as file: file.write(json.dumps(chest, indent=2))
+    os.makedirs(os.path.dirname(f"{behaviorPack}/{slot}"), exist_ok=True)
+    with open(f"{behaviorPack}/{slot}", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps({"pools": []}) + "\n")
+    return True
+
+
 def create_simpletms():
-    """SimpleTMs' items (SimpleTMsItems: tm_<move> and tr_<move> from movelearnitems/default.json, tm_blank, tr_blank,
-    case_tm, case_tr) with their icons by the move's type, names and item tags; the TM Machine block (machine_tm, two
-    blocks tall); the recipes; the loot injections (LootInjector) into the chests the port has; scripts/simpletms_data.js
-    (each move's type and category, and each species' learnset as the mod reads it, by category, per form); the
-    licence notice."""
+    """SimpleTMs, in its own packs (development_*_packs/simpletms; tools/split/parts.json marks it extracted): its items
+    (SimpleTMsItems: tm_<move> and tr_<move> from movelearnitems/default.json, tm_blank, tr_blank, case_tm, case_tr) with
+    their icons by the move's type, names and item tags; the TM Machine block (machine_tm, two blocks tall); the recipes;
+    the loot injections (LootInjector), as SimpleTMs' slots of the chests the port has (loot_slot); scripts/simpletms_data.js
+    (each move's type and category, and each species' learnset as the mod reads it, by category, per form); the licence
+    notice. Its other scripts (scripts/main.js, simpletms.js, settings.js and the cobblemon-api library) are written by
+    hand and kept."""
     print("Creating SimpleTMs...")
     res = st_source()
     assets, data = f"{res}/assets/simpletms", f"{res}/data/simpletms"
@@ -11432,96 +11457,11 @@ def create_simpletms():
         kind[m] = layer.rsplit("/", 1)[1]
         category.setdefault(m, (battle.get(m) or {}).get("category", "Status").lower())
     names = {m: lang.get(f"cobblemon.move.{m}", (battle.get(m) or {}).get("name", m)) for m in moves}
-    # icons
-    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
-    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
-    os.makedirs(f"{texturesItemsBedrock}/simpletms", exist_ok=True)
-    for disc in ("tm", "tr"):
-        for t in ST_TYPES + ["blank"]:
-            shutil.copyfile(f"{assets}/textures/item/{disc}/{t}.png", f"{texturesItemsBedrock}/simpletms/{disc}_{t}.png")
-            itemTextureData["texture_data"][f"simpletms_{disc}_{t}"] = {"textures": [f"textures/items/simpletms/{disc}_{t}"]}
-        shutil.copyfile(f"{assets}/textures/item/case/case_{disc}.png", f"{texturesItemsBedrock}/simpletms/case_{disc}.png")
-        itemTextureData["texture_data"][f"simpletms_case_{disc}"] = {"textures": [f"textures/items/simpletms/case_{disc}"]}
-    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
-    # the items: a TM breaks after tmBaseDurability uses (32) and mends with a Block of Diamond in an anvil (a quarter of
-    # its uses each, Java's material repair) or another of the same TM; a TR stacks to trStackSize (16) and is spent on
-    # use; the Blank TM is a durability item of blankTMBaseDurability 1, so one to a slot
-    folder = f"{itemsBedrock}/simpletms"
-    fresh(folder)
-    use = {"minecraft:use_modifiers": {"use_duration": 0.05, "movement_modifier": 1.0}, "minecraft:use_animation": "none"}
-    def item(ident, icon, stack, extra=None):
-        components = {"minecraft:icon": icon, "minecraft:display_name": {"value": f"item.simpletms:{ident}.name"}, "minecraft:max_stack_size": stack, **use, **(extra or {})}
-        if tags.get(ident): components["minecraft:tags"] = {"tags": tags[ident]}
-        with open(f"{folder}/{ident}.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
-                "description": {"identifier": f"simpletms:{ident}", "menu_category": {"category": "items"}}, "components": components}}, indent=1) + "\n")
-    texts = {}
-    for m in moves:
-        item(f"tm_{m}", f"simpletms_tm_{kind[m]}", 1, {
-            "minecraft:durability": {"max_durability": 32},
-            "minecraft:repairable": {"repair_items": [
-                {"items": ["minecraft:diamond_block"], "repair_amount": "q.max_durability * 0.25"},
-                {"items": [f"simpletms:tm_{m}"], "repair_amount": "context.other->q.remaining_durability + 0.12 * context.other->q.max_durability"}]}})
-        item(f"tr_{m}", f"simpletms_tr_{kind[m]}", 16)
-        texts[f"item.simpletms:tm_{m}.name"] = f"TM: {names[m]}"
-        texts[f"item.simpletms:tr_{m}.name"] = f"TR: {names[m]}"
-    item("tm_blank", "simpletms_tm_blank", 1); item("tr_blank", "simpletms_tr_blank", 16)
-    item("case_tm", "simpletms_case_tm", 1); item("case_tr", "simpletms_case_tr", 1)
-    texts.update({"item.simpletms:tm_blank.name": "Blank TM", "item.simpletms:tr_blank.name": "Blank TR",
-                  "item.simpletms:case_tm.name": "TM Case", "item.simpletms:case_tr.name": "TR Case", "tile.simpletms:machine_tm.name": "TM Machine"})
-    lang_add(texts)
-    # the TM Machine (TMMachineBlock): two blocks tall like a door, facing the player who placed it, its whole model
-    # drawn from the lower half; here cut at the lower block's top, the rest drawn by the upper half. Both halves drop
-    # nothing themselves: the script drops the machine (unless broken in creative) and what it holds, as onRemove does
-    model = java_model("simpletms:block/machine_tm")
-    cubes, instances = java_model_cubes(model)
-    low, high = st_split_cubes(cubes)
-    write_block_geometry("geometry.simpletms_machine_tm_lower", low)
-    write_block_geometry("geometry.simpletms_machine_tm_upper", high)
-    materials = material_instances(instances)
-    turns = {"north": 180, "south": 0, "east": 90, "west": 270}
-    machine = {"format_version": "1.21.90", "minecraft:block": {
-        "description": {"identifier": "simpletms:machine_tm", "menu_category": {"category": "equipment"},
-                        "states": {"simpletms:half": ["lower", "upper"]},
-                        "traits": {"minecraft:placement_direction": {"enabled_states": ["minecraft:cardinal_direction"]}}},
-        "components": {"minecraft:geometry": "geometry.simpletms_machine_tm_lower", "minecraft:material_instances": materials,
-                       "minecraft:collision_box": True, "minecraft:selection_box": True,
-                       "minecraft:destructible_by_mining": {"seconds_to_destroy": 1.5}, "minecraft:destructible_by_explosion": {"explosion_resistance": 6},
-                       "minecraft:light_dampening": 0, "minecraft:loot": "loot_tables/empty.json"},
-        "permutations": [{"condition": "q.block_state('simpletms:half') == 'upper'", "components": {"minecraft:geometry": "geometry.simpletms_machine_tm_upper"}}]
-                        + [{"condition": f"q.block_state('minecraft:cardinal_direction') == '{d}'", "components": {"minecraft:transformation": {"rotation": [0, r, 0]}}} for d, r in turns.items()]}}
-    with open(f"{blocksBedrock}/simpletms_machine_tm.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(machine, indent=2) + "\n")
-    rd_terrain(instances.values())
-    # the recipes
-    for stale in glob.glob(f"{behaviorPack}/recipes/simpletms_*.json"): os.remove(stale)
-    count = 0
-    for path in sorted(glob.glob(f"{data}/recipe/*.json")):
-        name = os.path.basename(path)[:-len(".json")]
-        with open(path, encoding="utf-8") as file: recipe = json.load(file)
-        ingredient = lambda i: {"tag": i["tag"]} if "tag" in i else {"item": i["item"]}
-        result = {"item": recipe["result"]["id"], "count": recipe["result"].get("count", 1)}
-        plain = [i["item"] for i in (list(recipe.get("key", {}).values()) + recipe.get("ingredients", [])) if "item" in i]
-        unlock = [{"item": plain[0]}] if plain else [{"item": "simpletms:tm_blank" if "tm_" in name else "simpletms:tr_blank"}]
-        ident = f"simpletms:{name}"
-        if recipe["type"] == "minecraft:crafting_shaped":
-            body = {"minecraft:recipe_shaped": {"description": {"identifier": ident}, "tags": ["crafting_table"], "pattern": recipe["pattern"],
-                                                "key": {k: ingredient(v) for k, v in recipe["key"].items()}, "result": result, "unlock": unlock}}
-        elif recipe["type"] == "minecraft:crafting_shapeless":
-            body = {"minecraft:recipe_shapeless": {"description": {"identifier": ident}, "tags": ["crafting_table"],
-                                                   "ingredients": [ingredient(i) for i in recipe["ingredients"]], "result": result, "unlock": unlock}}
-        else:
-            # smithing_transform: the Blank TR made a Blank TM with the Upgrade as the template. Bedrock's smithing table
-            # takes only armour and tools as the base and its own trim and netherite materials as the addition, so the
-            # three go in a crafting table instead, each used up as the smithing table uses them
-            body = {"minecraft:recipe_shapeless": {"description": {"identifier": ident}, "tags": ["crafting_table"],
-                    "ingredients": [{"item": recipe[k]["item"]} for k in ("template", "base", "addition")], "result": result, "unlock": [{"item": recipe["base"]["item"]}]}}
-        with open(f"{behaviorPack}/recipes/simpletms_{name}.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"format_version": "1.20.10", **body}, indent=2) + "\n")
-        count += 1
-    # LootInjector: each injection table's pools join the chest's own, a tag entry expanded into its items, each at the
-    # entry's weight (Java's expand); the chests Bedrock has under its own name, and the Cobblemon structure chests the
-    # port writes. The bca and pokeloot ones are for mods that have no Bedrock counterpart
-    injected = 0
+    # LootInjector: each injection table's pools join the chest's, a tag entry expanded into its items, each at the entry's
+    # weight (Java's expand); the chests Bedrock has under its own name, and the Cobblemon structure chests the port
+    # writes. The bca and pokeloot ones are for mods that have no Bedrock counterpart. Cobblemon's table names SimpleTMs'
+    # slot of it (loot_slot), empty in Cobblemon's pack; the add-on's pack fills the slot with the pools
+    slots = {}
     def tag_items(tag): return [f"simpletms:{i}" for i, ts in tags.items() if tag in ts]
     for path in sorted(glob.glob(f"{data}/loot_table/injection/**/*.json", recursive=True)):
         rel = os.path.relpath(path, f"{data}/loot_table/injection").replace(os.sep, "/")[:-len(".json")]
@@ -11530,20 +11470,16 @@ def create_simpletms():
         if source == "minecraft":
             folder_name, base = os.path.split(table)
             table = f"{folder_name}/{ST_CHESTS.get(base, base)}"
-        targets = [f"{behaviorPack}/loot_tables/{table}.json"]
+        tables = [table]
         # Cobblemon 1.8 split the shipwreck cove's big treasure, the table the mod names (from 1.7), into one per
         # starter's tutor move; its pools go into each of them
-        if source == "cobblemon" and not os.path.exists(targets[0]): targets = sorted(glob.glob(f"{behaviorPack}/loot_tables/{table}_*.json")) or targets
+        if source == "cobblemon" and not os.path.exists(f"{behaviorPack}/loot_tables/{table}.json"):
+            tables = sorted(os.path.relpath(t, f"{behaviorPack}/loot_tables").replace(os.sep, "/")[:-len(".json")]
+                            for t in glob.glob(f"{behaviorPack}/loot_tables/{table}_*.json")) or tables
         with open(path, encoding="utf-8") as file: pools = json.load(file)["pools"]
-        for target in targets:
-            if os.path.exists(target):
-                with open(target, encoding="utf-8") as file: chest = json.load(file)
-            elif source == "minecraft":
-                try: chest = newest_vanilla_file(f"loot_tables/{table}.json")
-                except FileNotFoundError: print(f"  SimpleTMs: no Bedrock loot table {table}"); continue
-            else:
-                print(f"  SimpleTMs: no Cobblemon loot table {table}"); continue
-            chest["pools"] = [p for p in chest.get("pools", []) if not p.get("entries") or not all(str(e.get("name", "")).startswith("simpletms:") for e in p["entries"])]
+        for target in tables:
+            if not loot_slot("simpletms", target, vanilla=source == "minecraft"):
+                print(f"  SimpleTMs: no {'Bedrock' if source == 'minecraft' else 'Cobblemon'} loot table {target}"); continue
             for pool in pools:
                 entries = []
                 for e in pool["entries"]:
@@ -11554,57 +11490,154 @@ def create_simpletms():
                 out = {"rolls": rolls, "entries": entries}
                 chance = [c["chance"] for c in pool.get("conditions", []) if c.get("condition") == "minecraft:random_chance"]
                 if chance: out["conditions"] = [{"condition": "random_chance", "chance": chance[0]}]
-                chest["pools"].append(out)
-            os.makedirs(os.path.dirname(target), exist_ok=True)
-            with open(target, "w") as file: file.write(json.dumps(chest, indent=2))
-            injected += 1
-    # scripts/simpletms_data.js: each move as [name, type, category]; each species' moves among them by Learnset
-    # category (t TM, u tutor, e egg, g legacy, s special, l level-up as level and move pairs), one set for the species
-    # and one per form with a learnset of its own, and which form each of the entity's variants is (as
-    # variant_battle_overrides finds it), since the drops read the form's own learnset and the TMs every form's
-    index = {m: n for n, m in enumerate(moves)}
-    def learnset(entry):
-        out = {"t": [], "u": [], "e": [], "g": [], "s": [], "l": []}
-        for line in entry.get("moves", []):
-            head, _, move = line.partition(":")
-            if move not in index: continue
-            n = index[move]
-            if head.isdigit(): out["l"] += [int(head), n]
+                slots.setdefault(target, []).append(out)
+    bp, rp = addon_packs("simpletms")
+    for generated in (f"{bp}/items", f"{bp}/blocks", f"{bp}/recipes", f"{bp}/loot_tables", f"{rp}/textures", f"{rp}/texts", f"{rp}/models"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    with into_addon("simpletms"):
+        for folder in (scriptsBedrock, textsBedrock, blocksBedrock, f"{behaviorPack}/recipes", f"{resourcePack}/textures"):
+            os.makedirs(folder, exist_ok=True)
+        with open(f"{textsBedrock}/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(["en_US"]) + "\n")
+        with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file: file.write("")
+        # icons
+        itemTexturePath = f"{resourcePack}/textures/item_texture.json"
+        itemTextureData = {"resource_pack_name": "simpletms", "texture_name": "atlas.items", "texture_data": {}}
+        os.makedirs(f"{texturesItemsBedrock}/simpletms", exist_ok=True)
+        for disc in ("tm", "tr"):
+            for t in ST_TYPES + ["blank"]:
+                shutil.copyfile(f"{assets}/textures/item/{disc}/{t}.png", f"{texturesItemsBedrock}/simpletms/{disc}_{t}.png")
+                itemTextureData["texture_data"][f"simpletms_{disc}_{t}"] = {"textures": [f"textures/items/simpletms/{disc}_{t}"]}
+            shutil.copyfile(f"{assets}/textures/item/case/case_{disc}.png", f"{texturesItemsBedrock}/simpletms/case_{disc}.png")
+            itemTextureData["texture_data"][f"simpletms_case_{disc}"] = {"textures": [f"textures/items/simpletms/case_{disc}"]}
+        with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
+        # the items: a TM breaks after tmBaseDurability uses (32) and mends with a Block of Diamond in an anvil (a quarter of
+        # its uses each, Java's material repair) or another of the same TM; a TR stacks to trStackSize (16) and is spent on
+        # use; the Blank TM is a durability item of blankTMBaseDurability 1, so one to a slot
+        folder = f"{itemsBedrock}/simpletms"
+        fresh(folder)
+        use = {"minecraft:use_modifiers": {"use_duration": 0.05, "movement_modifier": 1.0}, "minecraft:use_animation": "none"}
+        def item(ident, icon, stack, extra=None):
+            components = {"minecraft:icon": icon, "minecraft:display_name": {"value": f"item.simpletms:{ident}.name"}, "minecraft:max_stack_size": stack, **use, **(extra or {})}
+            if tags.get(ident): components["minecraft:tags"] = {"tags": tags[ident]}
+            with open(f"{folder}/{ident}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                    "description": {"identifier": f"simpletms:{ident}", "menu_category": {"category": "items"}}, "components": components}}, indent=1) + "\n")
+        texts = {}
+        for m in moves:
+            item(f"tm_{m}", f"simpletms_tm_{kind[m]}", 1, {
+                "minecraft:durability": {"max_durability": 32},
+                "minecraft:repairable": {"repair_items": [
+                    {"items": ["minecraft:diamond_block"], "repair_amount": "q.max_durability * 0.25"},
+                    {"items": [f"simpletms:tm_{m}"], "repair_amount": "context.other->q.remaining_durability + 0.12 * context.other->q.max_durability"}]}})
+            item(f"tr_{m}", f"simpletms_tr_{kind[m]}", 16)
+            texts[f"item.simpletms:tm_{m}.name"] = f"TM: {names[m]}"
+            texts[f"item.simpletms:tr_{m}.name"] = f"TR: {names[m]}"
+        item("tm_blank", "simpletms_tm_blank", 1); item("tr_blank", "simpletms_tr_blank", 16)
+        item("case_tm", "simpletms_case_tm", 1); item("case_tr", "simpletms_case_tr", 1)
+        texts.update({"item.simpletms:tm_blank.name": "Blank TM", "item.simpletms:tr_blank.name": "Blank TR",
+                      "item.simpletms:case_tm.name": "TM Case", "item.simpletms:case_tr.name": "TR Case", "tile.simpletms:machine_tm.name": "TM Machine"})
+        lang_add(texts)
+        # the TM Machine (TMMachineBlock): two blocks tall like a door, facing the player who placed it, its whole model
+        # drawn from the lower half; here cut at the lower block's top, the rest drawn by the upper half. Both halves drop
+        # nothing themselves: the script drops the machine (unless broken in creative) and what it holds, as onRemove does
+        model = java_model("simpletms:block/machine_tm")
+        cubes, instances = java_model_cubes(model)
+        low, high = st_split_cubes(cubes)
+        write_block_geometry("geometry.simpletms_machine_tm_lower", low)
+        write_block_geometry("geometry.simpletms_machine_tm_upper", high)
+        materials = material_instances(instances)
+        turns = {"north": 180, "south": 0, "east": 90, "west": 270}
+        machine = {"format_version": "1.21.90", "minecraft:block": {
+            "description": {"identifier": "simpletms:machine_tm", "menu_category": {"category": "equipment"},
+                            "states": {"simpletms:half": ["lower", "upper"]},
+                            "traits": {"minecraft:placement_direction": {"enabled_states": ["minecraft:cardinal_direction"]}}},
+            "components": {"minecraft:geometry": "geometry.simpletms_machine_tm_lower", "minecraft:material_instances": materials,
+                           "minecraft:collision_box": True, "minecraft:selection_box": True,
+                           "minecraft:destructible_by_mining": {"seconds_to_destroy": 1.5}, "minecraft:destructible_by_explosion": {"explosion_resistance": 6},
+                           "minecraft:light_dampening": 0, "minecraft:loot": "loot_tables/empty.json"},
+            "permutations": [{"condition": "q.block_state('simpletms:half') == 'upper'", "components": {"minecraft:geometry": "geometry.simpletms_machine_tm_upper"}}]
+                            + [{"condition": f"q.block_state('minecraft:cardinal_direction') == '{d}'", "components": {"minecraft:transformation": {"rotation": [0, r, 0]}}} for d, r in turns.items()]}}
+        with open(f"{blocksBedrock}/simpletms_machine_tm.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(machine, indent=2) + "\n")
+        # the recipes
+        for stale in glob.glob(f"{behaviorPack}/recipes/simpletms_*.json"): os.remove(stale)
+        count = 0
+        for path in sorted(glob.glob(f"{data}/recipe/*.json")):
+            name = os.path.basename(path)[:-len(".json")]
+            with open(path, encoding="utf-8") as file: recipe = json.load(file)
+            ingredient = lambda i: {"tag": i["tag"]} if "tag" in i else {"item": i["item"]}
+            result = {"item": recipe["result"]["id"], "count": recipe["result"].get("count", 1)}
+            plain = [i["item"] for i in (list(recipe.get("key", {}).values()) + recipe.get("ingredients", [])) if "item" in i]
+            unlock = [{"item": plain[0]}] if plain else [{"item": "simpletms:tm_blank" if "tm_" in name else "simpletms:tr_blank"}]
+            ident = f"simpletms:{name}"
+            if recipe["type"] == "minecraft:crafting_shaped":
+                body = {"minecraft:recipe_shaped": {"description": {"identifier": ident}, "tags": ["crafting_table"], "pattern": recipe["pattern"],
+                                                    "key": {k: ingredient(v) for k, v in recipe["key"].items()}, "result": result, "unlock": unlock}}
+            elif recipe["type"] == "minecraft:crafting_shapeless":
+                body = {"minecraft:recipe_shapeless": {"description": {"identifier": ident}, "tags": ["crafting_table"],
+                                                       "ingredients": [ingredient(i) for i in recipe["ingredients"]], "result": result, "unlock": unlock}}
             else:
-                key = {"tm": "t", "tutor": "u", "egg": "e", "legacy": "g", "special": "s"}.get(head)
-                if key and n not in out[key]: out[key].append(n)
-        return {k: v for k, v in out.items() if v}
-    species_data = {}
-    for pokemon in pokemons:
-        species = species_for(pokemon)
-        if not species: continue
-        forms = [learnset(species)]
-        own = {}
-        for f, form in enumerate(species.get("forms", [])):
-            if form.get("moves") and form["moves"] != species.get("moves"):
-                own[f] = len(forms); forms.append(learnset(form))
-        variants = {}
-        for n, variation in enumerate(resolver_variations(pokemon)):
-            listed = species.get("forms", [])
-            form = next((f for f in reversed(range(len(listed))) if listed[f].get("aspects") and set(listed[f]["aspects"]) <= variation["aspects"]), None)
-            if form is None: form = next((f for f in reversed(range(len(listed))) if variation["form"] and variation["form"] in listed[f].get("aspects", [])), None)
-            if form in own: variants[n] = own[form]
-        entry = {"f": forms}
-        if variants: entry["v"] = variants
-        species_data[entity_id(pokemon)] = entry
-    with open(f"{scriptsBedrock}/simpletms_data.js", "w", encoding="utf-8", newline="\n") as file:
-        file.write("// generated by port.py from SimpleTMs' move list and Cobblemon's species: ST_MOVES [id, type, category];\n"
-                   "// ST_SPECIES[entity] {f: learnsets by form (the species' own first) as move indexes by category, v: variant -> form}\n")
-        file.write("export const ST_MOVES = " + json.dumps([[m, kind[m], category[m]] for m in moves], separators=(",", ":")) + ";\n")
-        file.write("export const ST_SPECIES = " + json.dumps(species_data, separators=(",", ":")) + ";\n")
-    with open(f"{ST_FOLDER}/LICENSE", encoding="utf-8") as file: mpl = file.read()
-    with open(f"{behaviorPack}/SIMPLETMS_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
-        file.write("scripts/simpletms.js in this behavior pack, the TM, TR, Blank TM and TR, TM and TR Case items, the TM Machine, their\n"
-                   "recipes, loot, icons and names, are a modified version of SimpleTMs 2.3.3 by Dragomordor, ported from Java to\n"
-                   f"Bedrock's scripting API. Source: {ST_REPO} (commit {ST_COMMIT}).\n"
-                   "It is not the official mod. scripts/simpletms.js is the Source Code Form of the port and is subject to the terms of\n"
-                   "the Mozilla Public License, v. 2.0, below.\n\n" + mpl)
-    print(f"SimpleTMs: {len(moves)} moves ({2 * len(moves) + 4} items), {count} recipes, {injected} loot tables, {len(species_data)} species.")
+                # smithing_transform: the Blank TR made a Blank TM with the Upgrade as the template. Bedrock's smithing table
+                # takes only armour and tools as the base and its own trim and netherite materials as the addition, so the
+                # three go in a crafting table instead, each used up as the smithing table uses them
+                body = {"minecraft:recipe_shapeless": {"description": {"identifier": ident}, "tags": ["crafting_table"],
+                        "ingredients": [{"item": recipe[k]["item"]} for k in ("template", "base", "addition")], "result": result, "unlock": [{"item": recipe["base"]["item"]}]}}
+            with open(f"{behaviorPack}/recipes/simpletms_{name}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"format_version": "1.20.10", **body}, indent=2) + "\n")
+            count += 1
+        # SimpleTMs' slots of the chests (loot_slot), filled
+        for table, pools in slots.items():
+            os.makedirs(os.path.dirname(f"{behaviorPack}/loot_tables/slots/simpletms/{table}.json"), exist_ok=True)
+            with open(f"{behaviorPack}/loot_tables/slots/simpletms/{table}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"pools": pools}, indent=2) + "\n")
+        # scripts/simpletms_data.js: each move as [name, type, category]; each species' moves among them by Learnset
+        # category (t TM, u tutor, e egg, g legacy, s special, l level-up as level and move pairs), one set for the species
+        # and one per form with a learnset of its own, and which form each of the entity's variants is (as
+        # variant_battle_overrides finds it), since the drops read the form's own learnset and the TMs every form's
+        index = {m: n for n, m in enumerate(moves)}
+        def learnset(entry):
+            out = {"t": [], "u": [], "e": [], "g": [], "s": [], "l": []}
+            for line in entry.get("moves", []):
+                head, _, move = line.partition(":")
+                if move not in index: continue
+                n = index[move]
+                if head.isdigit(): out["l"] += [int(head), n]
+                else:
+                    key = {"tm": "t", "tutor": "u", "egg": "e", "legacy": "g", "special": "s"}.get(head)
+                    if key and n not in out[key]: out[key].append(n)
+            return {k: v for k, v in out.items() if v}
+        species_data = {}
+        for pokemon in pokemons:
+            species = species_for(pokemon)
+            if not species: continue
+            forms = [learnset(species)]
+            own = {}
+            for f, form in enumerate(species.get("forms", [])):
+                if form.get("moves") and form["moves"] != species.get("moves"):
+                    own[f] = len(forms); forms.append(learnset(form))
+            variants = {}
+            for n, variation in enumerate(resolver_variations(pokemon)):
+                listed = species.get("forms", [])
+                form = next((f for f in reversed(range(len(listed))) if listed[f].get("aspects") and set(listed[f]["aspects"]) <= variation["aspects"]), None)
+                if form is None: form = next((f for f in reversed(range(len(listed))) if variation["form"] and variation["form"] in listed[f].get("aspects", [])), None)
+                if form in own and variation["form"]: variants[variation["form"]] = own[form]   # by the look's form aspect, as pokemon.get names it
+            entry = {"f": forms}
+            if variants: entry["v"] = variants
+            species_data[entity_id(pokemon)] = entry
+        with open(f"{scriptsBedrock}/simpletms_data.js", "w", encoding="utf-8", newline="\n") as file:
+            file.write("// generated by port.py from SimpleTMs' move list and Cobblemon's species: ST_MOVES [id, type, category];\n"
+                       "// ST_SPECIES[entity] {f: learnsets by form (the species' own first) as move indexes by category, v: a look's form aspect -> form}\n")
+            file.write("export const ST_MOVES = " + json.dumps([[m, kind[m], category[m]] for m in moves], separators=(",", ":")) + ";\n")
+            file.write("export const ST_SPECIES = " + json.dumps(species_data, separators=(",", ":")) + ";\n")
+        with open(f"{ST_FOLDER}/LICENSE", encoding="utf-8") as file: mpl = file.read()
+        with open(f"{behaviorPack}/SIMPLETMS_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+            file.write("scripts/simpletms.js in this behavior pack, the TM, TR, Blank TM and TR, TM and TR Case items, the TM Machine, their\n"
+                       "recipes, loot, icons and names, are a modified version of SimpleTMs 2.3.3 by Dragomordor, ported from Java to\n"
+                       f"Bedrock's scripting API. Source: {ST_REPO} (commit {ST_COMMIT}).\n"
+                       "It is not the official mod. scripts/simpletms.js is the Source Code Form of the port and is subject to the terms of\n"
+                       "the Mozilla Public License, v. 2.0, below.\n\n" + mpl)
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("simpletms", version)
+    print(f"SimpleTMs: {len(moves)} moves ({2 * len(moves) + 4} items), {count} recipes, {len(slots)} loot slots, {len(species_data)} species.")
 
 
 # TMCraft by KiwiFlavoredApollo (https://github.com/KiwiFlavoredApollo/tm-craft, code GPL-3.0-only, assets CC BY-NC-SA
@@ -24312,7 +24345,7 @@ def main():
         create_research_tasks()   # after every item and block is written, whose ids its rewards are checked against
     if part_on("cobblenav"):
         create_pokenav()   # after the loot and trade injections, whose fishing treasure and Wandering Trader it adds to
-    if part_on("simpletms"):
+    if "simpletms" in EXTRACTED:
         create_simpletms()   # after the loot injections and the structures' chests, whose tables it adds to
     if part_on("tmcraft"):
         create_tmcraft()   # after create_tms and create_simpletms, whose items its recipes turn into, and the villager's gathering

@@ -43,7 +43,7 @@ about it; `entity` in `pokemon.get`'s answer is then none. A hatched Pokemon's i
 | --- | --- | --- | --- |
 | `core.info` | | `api`, `version`, `addons` | every add-on |
 | `species.get` | `species` (`cobblemon:pikachu` or a dex number), `form` (a look's aspect, `alolan`) | name, types, base stats, abilities, hidden ability, `eggGroups`, `labels` (`gen1`, `legendary`, `paradox`...), `formName` (Cobblemon's name for the form, `Alola`; `Normal` for the species itself), catch rate, experience group, forms; a form's own egg groups and labels where it has them | Tim Core, Spawn Notification, Counter, Trainer Battle, SimpleTMs, TMCraft, Size Variations |
-| `move.get` | `move` | name, type, category, power, accuracy, PP, flags | SimpleTMs, TMCraft, Trainer Battle |
+| `move.get` | `move`, or `moves` (a list) | `id`, `name`, `type`, `category` (`Physical`, `Special`, `Status`), `power`, `accuracy` (`true` for one that never misses), `pp`, `priority`, `flags`; for `moves`, `moves`: the ones it knows by id | SimpleTMs, TMCraft, Trainer Battle |
 | `item.name` | `item` | its display name | CobbleDollars, Research Tasks |
 | `pokemon.get` | a Pokemon | species, form, formName, level, experience, IVs, EVs, nature, ability, gender, shiny, held item, moves, benched moves, friendship, nickname, original trainer, marks, status, fainted, its entity if out | Tim Core, Unchained, SimpleTMs, TMCraft, Trainer Battle, Pokerus |
 | `pokemon.matches` | a Pokemon, `properties` (words as `/givepokemon` takes them: `pikachu shiny level=5`) | whether it has them all | Tim Core |
@@ -68,7 +68,7 @@ until the add-on changes it or the world closes; an add-on registers its rules a
 | --- | --- | --- | --- |
 | `rule.spawn_exclusion` | `zones`: each `dimension` (`minecraft:overworld`), `x`, `y`, `z` (a block), `radius`, and `height` or none | a spawn from the core's natural spawner, a herd, a habitat or the script spawner is cancelled when the block the Pokemon would stand on (its place floored, one block down) is less than `radius` from a zone's block across and along, and less than `height` up and down (any height when a zone gives none); fished Pokemon and a Poke Snack's are not | Repel |
 | `rule.item_lore` | `items`: item id to lines | shows the lines as the item's tooltip | SimpleTMs, TMCraft, Trainer Battle, Repel, Cobbleloots |
-| `rule.item_use` | `items`, `party` (the party screen offers them too) | a use of one on a Pokemon goes to the add-on as `item.use` | CobbleCuisine, Mega Showdown |
+| `rule.item_use` | `items`, `sneaking` (those of them that go to the add-on when the player sneaks too, in place of the interaction wheel), `party` (planned: the party screen offers them too) | a use of one on a Pokemon goes to the add-on as `item.use` instead of the core's own use (the last add-on to register an item has it) | SimpleTMs, CobbleCuisine, Mega Showdown |
 | `rule.shop` | `entities` | a click on one goes to the add-on as `shop.open` instead of opening the Poke Mart (the last add-on to register an entity has it) | CobbleDollars |
 
 ## Tags and scores
@@ -100,7 +100,7 @@ Answered by the add-ons that list them in their hello's `answers`.
 
 | Operation | Arguments | Value | Answered by |
 | --- | --- | --- | --- |
-| `item.use` | `player`, a Pokemon, `item` | `consume` (whether the item is spent), `message` | CobbleCuisine, Mega Showdown |
+| `item.use` | `player`, `entity` (the Pokemon's), `item`, `sneaking` | `consume` (whether the core spends one of the held item, never in creative), `message` (for the action bar) | SimpleTMs, CobbleCuisine, Mega Showdown |
 | `shop.open` | `player`, `entity`, `sneaking` | | CobbleDollars |
 | `battle.choose` | the view of a battle the add-on is the actor of (see [Battles](#battles)) | an action: `move` (and `target`), `switch` or `item` | RCT, Trainer Battle |
 | `battle.next` | the same view, `reason` (`faint` or `pivot`), `choices` (the party indexes that may come in) | `switch`: the one to send in | RCT, Trainer Battle |
@@ -211,6 +211,16 @@ Type, its Dynamax), and are designed with Mega Showdown's extraction alongside c
   screen's gimmick buttons.
 - Spawn filters that depend on a player (CobbleCuisine's meals, Myths and Legends' settings).
 
+## Loot slots
+
+Bedrock lets one pack own a loot table, and an add-on's pack stands above Cobblemon's, so an add-on that put its items
+into a chest by shipping the chest's table would drop every other pack's additions to it. Instead Cobblemon's table of
+that chest carries one pool more, `{"rolls": 1, "entries": [{"type": "loot_table", "name":
+"loot_tables/slots/<add-on>/<table>.json"}]}`, and Cobblemon's pack holds that slot empty (`{"pools": []}`); the
+add-on's pack ships the same file with its pools. Without the add-on the slot rolls nothing. The slots are written by
+`port.py`'s `loot_slot`, for the tables of Cobblemon and of vanilla the add-on adds to, and Cobblemon EX lays an
+add-on's filled slot over the empty one. SimpleTMs is the first to use them, in 34 chests.
+
 ## The core's blocks and entities
 
 An add-on cannot add states to a block or properties to an entity another pack defines. Cobblemon's pasture has
@@ -222,8 +232,8 @@ are empty until Mega Showdown's resource pack fills them.
 
 ## Built so far
 
-The core answers `core.info`, `item.name`, `species.get`, `pokemon.get`, `pokemon.matches`, `party.get` and every
-`rule.` request, applies `rule.item_lore` and `rule.spawn_exclusion` (Repel, the first add-on out of the core's packs,
+The core answers `core.info`, `item.name`, `species.get`, `move.get`, `pokemon.get`, `pokemon.matches`, `pokemon.edit`
+(the moves and benched moves so far; any other field is refused as `bad_args`), `party.get` and every `rule.` request, applies `rule.item_lore` and `rule.spawn_exclusion` (Repel, the first add-on out of the core's packs,
 uses both), enforces the reservation tag, and sends `pokemon.captured`, `pokemon.spawned` (natural spawns, with the
 bucket and spawn the core draws for them, fossils revived, Pokemon fished up and drawn by a snack), `pokemon.fainted`, `pokemon.despawned`, `pokemon.hatched` (in Cobblemon EX), `pokemon.reservation_refused`, `battle.started`
 and `battle.ended`, and answers for a Pokemon just gone from the world a while. Tim Core, the second add-on out, answers
@@ -242,4 +252,8 @@ CobbleDollars, the eighth, pays from `battle.ended` (with `capturedLevel`), regi
 and answers `shop.open` (the core routes the clerk's clicks to it), and answers `earn` for the others.
 Radical Gyms, the ninth, fills its buildings' cases with the core's `display_case.set`, calls RCT's trainers out with
 `trainer.spawn`, tells RCT where they stand with `trainer.sites` for the Trainer Card, and answers RCT's `gym.scan`.
+SimpleTMs, the tenth, reads its moves with `move.get`, its Pokemon with `party.get`, `pokemon.get` and `species.get`,
+and teaches with `pokemon.edit`; it registers `rule.item_lore` for its items and `rule.item_use` for those used on a
+Pokemon (the cases while sneaking too), answers `item.use`, drops TMs and TRs from `pokemon.fainted`, and fills its
+slots of the chests (see [Loot slots](#loot-slots)).
 The rest of this reference is built as the add-ons that need it move onto the API, in the order of the split plan.
