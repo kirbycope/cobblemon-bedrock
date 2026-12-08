@@ -24,7 +24,6 @@ import { ActionFormData } from "@minecraft/server-ui";
 import { MAL_KEY_ITEMS, MAL_SPAWNS, MAL_RULES, MAL_TEXT } from "./myths_and_legends_data.js";
 import { HELD_FORMS } from "./fusion_data.js";
 import { makeSettings } from "./settings.js";
-import { labelsOf } from "./spawn_notification.js";
 
 let D;
 export function initMal(deps) { D = deps; }
@@ -104,7 +103,7 @@ function charge(player, entry, forced) {
     for (const item of entry.items ?? []) if (consumes(item, mode, forced)) take(player, item[0], item[1]);
 }
 // the Pokemon's labels say legendary or mythical (SpawnPoolInjectionHelper.isLegendary)
-const labels = (typeId, variant) => { try { return labelsOf(typeId, variant ?? 0); } catch (e) { return []; } };
+const labels = (typeId, variant) => { try { return D.labelsOf(typeId, variant ?? 0); } catch (e) { return []; } };
 export const isLegend = (typeId, variant) => labels(typeId, variant).some((l) => l === "legendary" || l === "mythical");
 // PlayerData.legendarySpawningEnabled, on by default
 export const legendsOn = (player) => player.getDynamicProperty("mythsandlegends:legendary") !== false;

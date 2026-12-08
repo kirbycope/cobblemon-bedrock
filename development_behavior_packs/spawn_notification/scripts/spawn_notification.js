@@ -3,18 +3,19 @@
 // knocked out in battle, slain, despawned, revived or hatched) finds the situations it is part of whose conditions the
 // Pokemon meets (shiny, legendary, an alpha, from the ultra-rare bucket...), and each situation's broadcasts go out: a
 // chat message built from segments (the mod's data, spawn_notification_data.js), or a sound at the Pokemon. main.js
-// calls notify() at each trigger with a context: the Pokemon (a view that can run Tim Core's matcher), where, and who.
+// calls notify() at each trigger with a context: the Pokemon (Tim Core's answers to the matchers it needs), where, and who.
 import { world } from "@minecraft/server";
-import { SN_SITUATIONS, SN_SEGMENTS, SN_ADDITIONS, SN_BROADCASTS, SN_TEXT, SN_LABELS, SN_FORM_LABELS } from "./spawn_notification_data.js";
+import { SN_SITUATIONS, SN_SEGMENTS, SN_ADDITIONS, SN_BROADCASTS, SN_TEXT } from "./spawn_notification_data.js";
 import { makeSettings } from "./settings.js";
-import { bucketKey } from "./addons/tim_core/tim_core.js";
 
 export const TRIGGERS = ["spawned", "fished", "snacked", "captured", "fainted", "died", "despawned", "resurrected", "hatched"];
 // CUSTOM_POKEMON_PROPERTIES: a Pokemon's spawn or its leaving is told once
 export const SPAWN_BROADCASTED = "spawn_notification:spawn_broadcasted";
 export const DESPAWN_BROADCASTED = "spawn_notification:despawn_broadcasted";
-// Tim Core's AttachBucket: the bucket a spawn was drawn from (SPAWNED_IN_BUCKET)
-export const SPAWNED_IN_BUCKET = "tim_core:spawned_in_bucket";
+// TimCoreConfig.bucketKeys: each bucket's name, in Tim Core's text (SN_TEXT carries it)
+const BUCKET_KEYS = { common: "tim_core.buckets.common", uncommon: "tim_core.buckets.uncommon", rare: "tim_core.buckets.rare",
+    "ultra-rare": "tim_core.buckets.ultra_rare", boss: "tim_core.buckets.boss" };
+export const bucketKey = (bucket) => BUCKET_KEYS[bucket] ?? "tim_core.buckets.unknown";
 
 // SpawnNotificationConfig's defaults
 export const DEFAULTS = {
@@ -37,8 +38,24 @@ const config = makeSettings("Spawn Notification", "spawn_notification:config", D
 export const SETTINGS = config.values;
 export const { load: loadSettings, configure } = config;
 
-// a Pokemon's labels: its look's form's own, or its species' (FormData.labels)
-export function labelsOf(typeId, variant) { return SN_FORM_LABELS[typeId]?.[variant ?? 0] ?? SN_LABELS[typeId] ?? []; }
+// every matcher a situation, a segment or the settings' blacklist names: what Tim Core is asked of a Pokemon, in one
+// request, before a trigger is planned (its matches() reads the answers)
+export function matchersNamed(settings = SETTINGS, data = [SN_SITUATIONS, SN_SEGMENTS, SN_ADDITIONS]) {
+    const out = new Set(settings.matcherBlacklist ?? []);
+    const walk = (o) => {
+        if (Array.isArray(o)) { for (const v of o) walk(v); return; }
+        if (!o || typeof o !== "object") return;
+        if (o.type === "spawn_notification:matcher") for (const m of [...(o.matcher ?? []), ...(o.antiMatcher ?? [])]) out.add(String(m));
+        for (const v of Object.values(o)) walk(v);
+    };
+    walk(data);
+    return [...out];
+}
+// the Pokemon of a context, from Tim Core's answers to those matchers
+export function pokemonOf(matchers, answers, displayName, formName, bucket) {
+    const yes = new Set(matchers.filter((m, i) => answers?.[i] === true));
+    return { matches: (m) => yes.has(String(m)), displayName, formName: formName ?? "Normal", bucket: bucket ?? undefined };
+}
 
 // the mod's "*" patterns: a regex with each * as .*, which must match the whole id
 export function wildcard(pattern, id) {

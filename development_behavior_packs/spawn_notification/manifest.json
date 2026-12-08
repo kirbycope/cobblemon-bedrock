@@ -1,0 +1,62 @@
+{
+    "format_version": 2,
+    "header": {
+        "name": "Cobblemon Spawn Notification",
+        "description": "Cobblemon Spawn Notification Behavior Pack 2.0.0",
+        "uuid": "39f05f1d-e5e5-48c7-acad-d411942baafc",
+        "version": [
+            2,
+            0,
+            0
+        ],
+        "min_engine_version": [
+            1,
+            21,
+            90
+        ]
+    },
+    "modules": [
+        {
+            "description": "Cobblemon Spawn Notification",
+            "type": "data",
+            "uuid": "716a84b4-caa5-40d3-81e3-24de026afa7f",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "description": "Cobblemon Spawn Notification",
+            "type": "script",
+            "language": "javascript",
+            "uuid": "58d4c7ac-5061-4975-9bef-ec22e5997f1a",
+            "entry": "scripts/main.js",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        }
+    ],
+    "dependencies": [
+        {
+            "uuid": "18edc9ce-368c-4163-8977-5e6c415e45d0",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "module_name": "@minecraft/server",
+            "version": "2.6.0"
+        }
+    ],
+    "metadata": {
+        "authors": [
+            "Kirbycope"
+        ],
+        "license": "MIT"
+    }
+}

@@ -14,8 +14,10 @@ Sent by the core to every add-on that asks for them in its hello.
 | Event | When | Data | Needed by |
 | --- | --- | --- | --- |
 | `pokemon.spawned` | the core puts a wild Pokemon in the world: a natural spawn kept, a habitat, a Poke Snack, a rod, a herd member, a fossil machine, a command | `entity`, `species`, `form` and `formName` (its look, below), `cause` (`natural`, `habitat`, `snack`, `fished`, `herd`, `fossil`, `command`), `player` (the player it came about, when there is one), `bucket`, `spawn` (the spawn entry's id) | Tim Core, Unchained, Counter, Spawn Notification, PokeNav, Size Variations, CobbleCuisine, Myths and Legends, Research Tasks |
-| `pokemon.captured` | a ball catches a Pokemon, after it is the player's | `player`, `pid` (its party slot's) or `box` (the PC box it went to), `species`, `form`, `formName`, `ball`, `battle` (the battle's id, or none) | Counter, Research Tasks, Unchained, Spawn Notification, Capture XP, PlayerXP, Alpha Project |
+| `pokemon.captured` | a ball catches a Pokemon, after it is the player's | `player`, `pid` (its party slot's) or `box` (the PC box it went to), `entity` (the wild Pokemon's id, which still answers for it a while), `species`, `form`, `formName`, `ball`, `battle` (the battle's id, or none) | Counter, Research Tasks, Unchained, Spawn Notification, Capture XP, PlayerXP, Alpha Project |
 | `pokemon.fainted` | a Pokemon faints in a battle | `battle`, `species`, `form`, `formName`, `side` (`ally` or `foe`, from the battle's player), `wild` (no owner and no trainer), `entity`, `by` (the pids that faced it), `players` (the battle's players) | Counter, Research Tasks, Spawn Notification, SimpleTMs |
+| `pokemon.despawned` | the core's despawner takes a wild Pokemon out of the world | `entity` (its id, which still answers for it a while), `species`, `form`, `formName`, `dimension`, `location` | Spawn Notification |
+| `pokemon.hatched` | an egg hatches (Cobblemon EX only: Cobbreeding is part of it) | `player`, `pid` or `box`, `entity` (an id that answers for the new Pokemon a while, though it has no entity), `species`, `form`, `formName` | Spawn Notification |
 | `pokemon.leveled_up` | a Pokemon gains levels | `owner`, `pid`, `from`, `to` | Research Tasks |
 | `pokemon.evolved` | a Pokemon evolves | `owner`, `pid`, `from`, `to` | Research Tasks |
 | `pokemon.held_item_changed` | a held item is given or taken | `player`, `entity`, `old`, `new` | Mega Showdown, Myths and Legends |
@@ -30,6 +32,10 @@ Sent by the core to every add-on that asks for them in its hello.
 A Pokemon's look in an event or in `pokemon.get` is `form`, its form's aspect as `/givepokemon` takes it (`alolan`, or null for
 the species itself), and `formName`, the form's name in Cobblemon's species data (`FormData.name`: `Alola`, `Normal` for the
 species itself), which is what Counter counts by.
+
+A Pokemon the core has just taken out of the world (despawned, caught, slain, or knocked out and gone) still answers
+`pokemon.get` and `pokemon.matches` by its entity id for 30 seconds, read-only, so an add-on told of it can still ask
+about it; `entity` in `pokemon.get`'s answer is then none. A hatched Pokemon's id in `pokemon.hatched` answers the same way.
 
 ## Requests to the core
 
@@ -214,7 +220,8 @@ are empty until Mega Showdown's resource pack fills them.
 The core answers `core.info`, `item.name`, `species.get`, `pokemon.get`, `pokemon.matches`, `party.get` and every
 `rule.` request, applies `rule.item_lore` and `rule.spawn_exclusion` (Repel, the first add-on out of the core's packs,
 uses both), enforces the reservation tag, and sends `pokemon.captured`, `pokemon.spawned` (natural spawns, with the
-bucket and spawn the core draws for them, fossils revived, Pokemon fished up and drawn by a snack), `pokemon.fainted`, `pokemon.reservation_refused`, `battle.started` and `battle.ended`. Tim Core, the second add-on out, answers
+bucket and spawn the core draws for them, fossils revived, Pokemon fished up and drawn by a snack), `pokemon.fainted`, `pokemon.despawned`, `pokemon.hatched` (in Cobblemon EX), `pokemon.reservation_refused`, `battle.started`
+and `battle.ended`, and answers for a Pokemon just gone from the world a while. Tim Core, the second add-on out, answers
 `match`, `reserve` and `bucket`. The battle extension's actors are built: `battle.start` (a trainer's team, or a wild
 Pokemon), `type.chart`, and the core's `battle.choose` and `battle.next` to an actor, with StrongBattleAI in its place
 when it gives no usable answer; the turn hooks are not built yet. The core caps experience at the
@@ -223,4 +230,7 @@ third add-on out, is the first actor: it starts its trainers' battles with `batt
 RCT's own battle AI over the views, keeps the level cap score, and speaks on the `cbm:dialogue` screen. Counter, the
 fourth, records from `pokemon.captured`, `pokemon.fainted` and `pokemon.spawned` by each Pokemon's `formName`; inside
 Cobblemon EX the core records into it in place instead, so Unchained's boosters read each record just after it is made. Badges, the fifth, is items only and CobbleFurnies, the sixth, blocks and their scripts; neither uses the API.
+Spawn Notification, the seventh, tells of a wild Pokemon from its own spawn and death listeners and from
+`pokemon.spawned`, `pokemon.captured`, `pokemon.fainted`, `pokemon.despawned` and `pokemon.hatched`, asking `pokemon.get`
+and `species.get` of the core, and Tim Core's `match` (every matcher its situations name, in one request) and `bucket`.
 The rest of this reference is built as the add-ons that need it move onto the API, in the order of the split plan.
