@@ -1281,6 +1281,17 @@ Association) is described under Gyms and the Elite Four; this is how it sits on 
 spawner, the loot and the battle AI's choices on Cobblemon's views; `trainer_` checks the loot tables and the teams'
 moves.
 
+## Cobblemon Pokemon Badges
+The eight badges of Jamesssssssssssssss's [Cobblemon Pokemon Badges](https://modrinth.com/mod/cobblemon-pokemon-badges)
+0.1.1, designs by SireSolo, the fifth add-on out of Cobblemon's packs: `development_behavior_packs/cobblemonpokemonbadges`
+and `development_resource_packs/cobblemonpokemonbadges`. It is items only, with no scripts: the Boulder, Cascade, Thunder,
+Rainbow, Marsh, Soul, Volcano and Rising Badges, their names and icons, under the ids the mod gives them
+(`cobblemonpokemonbadges:boulder_badge` and the rest), so a world from Cobblemon EX keeps the badges in it. Nothing
+crafts one; the gym leaders hand them out (Radical Gyms, in Cobblemon EX), and `/give` does. The icons are All Rights
+Reserved, credited in the behavior pack's `BADGES_CREDITS.txt`.
+
+`node tools/battle_test/run.mjs badges` checks the eight items, their icons and names, and the packs port.py writes.
+
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
 (it is over GitHub's 100 MB limit for a file in the repository, so it is git-ignored). Pushing a
@@ -1344,7 +1355,7 @@ python tools/check_block_permutations.py            # the total and the heaviest
 - https://modrinth.com/mod/cobblefurnies
     - CobbleFurnies by LunazStudios, MIT: the furniture in the gyms, converted from its models and textures (All Rights Reserved), which `port.py` reads from a git-ignored clone at `java_cobblefurnies/`. It is credited, as its README asks, in the behavior pack's `COBBLEFURNIES_CREDITS.txt`.
 - https://modrinth.com/mod/cobblemon-pokemon-badges
-    - Cobblemon Pokemon Badges by Jamesssssssssssssss, designs by SireSolo: the eight badge icons and names (All Rights Reserved), read from the mod's jar in the git-ignored `java_badges/`. Credited in the behavior pack's `BADGES_CREDITS.txt`. Which leader gives which badge follows RCT's badge datapack by hd42.
+    - Cobblemon Pokemon Badges by Jamesssssssssssssss, designs by SireSolo: the eight badge icons and names (All Rights Reserved), read from the mod's jar in the git-ignored `java_badges/`. They are their own add-on's packs (`cobblemonpokemonbadges`), credited in its behavior pack's `BADGES_CREDITS.txt`. Which leader gives which badge follows RCT's badge datapack by hd42.
 - https://modrinth.com/mod/cobbledollars
     - CobbleDollars by Harmex, version 2.0.0 Beta-6.1 (All Rights Reserved): the money, the Cobble Merchant, its shop, bank and commands, re-implemented in `scripts/cobbledollars.js` from the mod's decompiled source; its default shop and bank, the merchant's profession texture and the money box texture are read from its jar in the git-ignored `java_cobbledollars/`. Credited in the behavior pack's `COBBLEDOLLARS_CREDITS.txt`.
 - https://modrinth.com/mod/cobblemonraiddens

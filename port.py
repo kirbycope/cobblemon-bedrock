@@ -122,12 +122,14 @@ def write_addon_manifests(pid, version):
     bp_manifest = {"format_version": 2,
                    "header": {"name": name, "description": f"{name} Behavior Pack {text}", "uuid": ids["behavior_header"],
                               "version": v, "min_engine_version": [1, 21, 90]},
-                   "modules": [{"description": name, "type": "data", "uuid": ids["behavior_data"], "version": v},
-                               {"description": name, "type": "script", "language": "javascript", "uuid": ids["behavior_script"],
-                                "entry": "scripts/main.js", "version": v}],
-                   "dependencies": [{"uuid": ids["resource_header"], "version": v},
-                                    {"module_name": "@minecraft/server", "version": "2.6.0"}],
+                   "modules": [{"description": name, "type": "data", "uuid": ids["behavior_data"], "version": v}],
+                   "dependencies": [{"uuid": ids["resource_header"], "version": v}],
                    "metadata": {"authors": ["Kirbycope"], "license": part["license"]}}
+    # the script module, for an add-on with scripts (Badges is items only)
+    if os.path.exists(f"{bp}/scripts/main.js"):
+        bp_manifest["modules"].append({"description": name, "type": "script", "language": "javascript", "uuid": ids["behavior_script"],
+                                       "entry": "scripts/main.js", "version": v})
+        bp_manifest["dependencies"].append({"module_name": "@minecraft/server", "version": "2.6.0"})
     # the forms module, for an add-on whose scripts show a form (RCT's dialogue, Trainer Card and Association)
     if any("@minecraft/server-ui" in open(path, encoding="utf-8").read() for path in glob.glob(f"{bp}/scripts/*.js")):
         bp_manifest["dependencies"].append({"module_name": "@minecraft/server-ui", "version": "2.0.0"})
@@ -9913,30 +9915,41 @@ def create_trainer_association():
 
 
 def create_badges():
-    """The eight Kanto badges as items with the badge mod's icons and names."""
+    """Cobblemon Pokemon Badges, in its own packs (development_*_packs/cobblemonpokemonbadges; tools/split/parts.json marks
+    it extracted): the eight Kanto badges as items with the badge mod's icons and names, and the credits. Items only, no
+    scripts: who hands a badge out is another add-on's business (RCT Badges, on a gym leader's first defeat)."""
     import urllib.request, zipfile
+    print("Creating Cobblemon Pokemon Badges...")
     if not os.path.exists(badgesJar):
         os.makedirs(os.path.dirname(badgesJar), exist_ok=True)
         urllib.request.urlretrieve(BADGES_JAR, badgesJar)
-    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
-    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
-    os.makedirs(f"{texturesItemsBedrock}/badges", exist_ok=True)
-    with zipfile.ZipFile(badgesJar) as jar:
-        names = json.loads(jar.read("assets/cobblemonpokemonbadges/lang/en_us.json"))
-        for badge in GYM_BADGES.values():
-            with open(f"{texturesItemsBedrock}/badges/{badge}.png", "wb") as file: file.write(jar.read(f"assets/cobblemonpokemonbadges/textures/item/{badge}.png"))
-            itemTextureData["texture_data"][f"cpb_{badge}"] = {"textures": [f"textures/items/badges/{badge}"]}
-            item = {"format_version": "1.21.90", "minecraft:item": {
-                "description": {"identifier": f"cobblemonpokemonbadges:{badge}", "menu_category": {"category": "items"}},
-                "components": {"minecraft:icon": f"cpb_{badge}", "minecraft:display_name": {"value": names.get(f"item.cobblemonpokemonbadges.{badge}", badge)},
-                               "minecraft:max_stack_size": 1}}}
-            with open(f"{itemsBedrock}/{badge}.json", "w") as file: file.write(json.dumps(item, indent=2))
-    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
-    with open(f"{behaviorPack}/BADGES_CREDITS.txt", "w", encoding="utf-8", newline="\n") as file:
-        file.write("The eight badge items (the cobblemonpokemonbadges: items) use the icons and names of Cobblemon Pokemon Badges by\n"
-                   "Jamesssssssssssssss (https://modrinth.com/mod/cobblemon-pokemon-badges), version 0.1.1, whose badge designs are\n"
-                   "credited to SireSolo. They remain their authors' work (the mod is All Rights Reserved) and are used with credit.\n"
-                   "Which leader gives which badge follows Radical Cobblemon Trainers' badge datapack by hd42.\n")
+    bp, rp = addon_packs("cobblemonpokemonbadges")
+    for generated in (f"{bp}/items", f"{rp}/textures"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    textures = {}
+    with into_addon("cobblemonpokemonbadges"):
+        os.makedirs(f"{texturesItemsBedrock}/badges", exist_ok=True)
+        os.makedirs(itemsBedrock, exist_ok=True)
+        with zipfile.ZipFile(badgesJar) as jar:
+            names = json.loads(jar.read("assets/cobblemonpokemonbadges/lang/en_us.json"))
+            for badge in GYM_BADGES.values():
+                with open(f"{texturesItemsBedrock}/badges/{badge}.png", "wb") as file: file.write(jar.read(f"assets/cobblemonpokemonbadges/textures/item/{badge}.png"))
+                textures[f"cpb_{badge}"] = {"textures": [f"textures/items/badges/{badge}"]}
+                item = {"format_version": "1.21.90", "minecraft:item": {
+                    "description": {"identifier": f"cobblemonpokemonbadges:{badge}", "menu_category": {"category": "items"}},
+                    "components": {"minecraft:icon": f"cpb_{badge}", "minecraft:display_name": {"value": names.get(f"item.cobblemonpokemonbadges.{badge}", badge)},
+                                   "minecraft:max_stack_size": 1}}}
+                with open(f"{itemsBedrock}/{badge}.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(item, indent=2) + "\n")
+        with open(f"{resourcePack}/textures/item_texture.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"resource_pack_name": "cobblemonpokemonbadges", "texture_name": "atlas.items", "texture_data": textures}, indent=4) + "\n")
+        with open(f"{behaviorPack}/BADGES_CREDITS.txt", "w", encoding="utf-8", newline="\n") as file:
+            file.write("The eight badge items (the cobblemonpokemonbadges: items) use the icons and names of Cobblemon Pokemon Badges by\n"
+                       "Jamesssssssssssssss (https://modrinth.com/mod/cobblemon-pokemon-badges), version 0.1.1, whose badge designs are\n"
+                       "credited to SireSolo. They remain their authors' work (the mod is All Rights Reserved) and are used with credit.\n"
+                       "Which leader gives which badge follows Radical Cobblemon Trainers' badge datapack by hd42.\n")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("cobblemonpokemonbadges", version)
+    print(f"Cobblemon Pokemon Badges: {len(textures)} badges in {os.path.relpath(bp, pwd)}.")
 
 
 # CobbleDollars by Harmex (https://modrinth.com/mod/cobbledollars, All Rights Reserved, used with credit): money, the Cobble
@@ -13946,7 +13959,6 @@ def create_gyms():
         file.write("export const GYM_CASES = " + json.dumps(cases) + ";\n")
         file.write("// the League's other tiles by their offset from the first, and the first tile's anchors with the block each stands for\n")
         file.write("export const GYM_LEAGUE = " + json.dumps(league) + ";\n")
-    create_badges()
     with open(f"{textsBedrock}/en_US.lang", "a", encoding="utf-8") as file:
         file.write("tile.cobblemon:gym_marker.name=Gym Marker\ntile.cobblemon:league_anchor.name=League Anchor\n")
     shutil.copyfile(f"{pwd}/radical_gyms/LICENSE", f"{behaviorPack}/RADICAL_GYMS_LICENSE.txt")
@@ -24262,7 +24274,9 @@ def main():
     if "tim_core" in EXTRACTED:
         create_tim_core()
     if "cobbled_counter" in EXTRACTED:
-        create_counter()   # after every item is written: Cobblemon's recipe for the Counter takes vanilla items only
+        create_counter()
+    if "cobblemonpokemonbadges" in EXTRACTED:
+        create_badges()   # after every item is written: Cobblemon's recipe for the Counter takes vanilla items only
     if "rctmod" in EXTRACTED:
         create_rct()   # after every item is written, whose ids the teams and the loot are checked against
     create_battle_data()

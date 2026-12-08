@@ -223,7 +223,8 @@ def compose(legacy, out, root=ROOT):
                         pack_rel = f"scripts/addons/{pid}/{pack_rel[len('scripts/'):]}"
                     lay(os.path.join(out, PACKS[kind], pack_rel), full, pack_rel, pid, owners)
                     count += 1
-            entries.append(f"./addons/{pid}/main.js")
+            if os.path.exists(os.path.join(root, PACKS["behavior"].replace("/cobblemon", f"/{pid}"), "scripts", "main.js")):
+                entries.append(f"./addons/{pid}/main.js")   # an add-on of items only (Badges) has no scripts
     except Conflict as e:
         print(f"compose_ex: {e}")
         return False
