@@ -8,6 +8,7 @@
 // battle. Every Pokemon has a Tera Type from the start (cobblemon:tera_type), one of its own types but one time in twenty.
 // main.js hands over what this needs (initTera) and shows the Terastallize button (BattleGimmickButton) while canTera holds.
 import { system, ItemStack } from "@minecraft/server";
+import { applyTera } from "./gimmicks.js";
 import { ActionFormData } from "@minecraft/server-ui";
 import { TERA_TYPES, TERA_SHARDS, TERA_ORB, OMNI_RINGS, TERA_POUCHES, POUCH_SLOTS, TERA_TINT, SHARDS_REQUIRED, SHARD_DROP_RATE, STELLAR_DROP_RATE,
     TERA_TEXT } from "./tera_data.js";
@@ -85,14 +86,6 @@ export function terastallize(battle, f) {
     D.teraForm?.(battle, f);   // Ogerpon's Embody Aspect, Terapagos's Stellar Form (fusion.js)
     return true;
 }
-// the battle state: the Tera Type, the types before (getTypes(false, true), which STAB still counts) and, unless Stellar,
-// the one type it has now
-function applyTera(f, type) {
-    f.tera = type;
-    f.preTeraTypes = [...f.info.types];
-    f.stellarBoosted = [];
-    if (type !== "stellar") f.info = { ...f.info, types: [type] };
-}
 // a Pokemon that Terastallized earlier in the battle comes back so (Showdown keeps it for the battle), quietly
 export function restoreTera(battle, f) {
     const type = D?.realBattle(battle).teras?.[D.memberKey(f?.entity)];
@@ -100,10 +93,6 @@ export function restoreTera(battle, f) {
     if (!f.tera) applyTera(f, type);
     teraLook(f.entity, type, false);
 }
-// a form change or a Transform builds the types afresh; a Terastallized Pokemon keeps its Tera Type
-export function keepTera(f) { if (f?.tera && f.tera !== "stellar") f.info = { ...f.info, types: [f.tera] }; }
-// setType and addType fail on a Terastallized Pokemon (Soak, Conversion, Protean, Color Change, Mimicry, Burn Up and the rest)
-export function typeLocked(f) { return !!f?.tera; }
 export function teraLook(entity, type, play) {
     if (!entity?.isValid || D.teraLookless?.(entity)) return;
     const n = TERA_TYPES.indexOf(type) + 1;
@@ -122,48 +111,8 @@ export function clearTeraLook(entity) {
     try { if (entity?.isValid) { entity.setProperty(TERA_PROP, 0); entity.setProperty(PLAY_PROP, false); } } catch (e) { }
 }
 
-// --- what it does to a move -------------------------------------------------------------------------------------------
-// modifySTAB: 1.5 for a type the Pokemon has or had before it Terastallized, 2 for its Tera Type that was also one of its
-// own (Adaptability 2.25, and 2 for any other type it has); Stellar instead strengthens each type's first move, by 2 if
-// it is a type of its own and by 4915/4096 if not (count marks the hit that uses the boost up, not an estimate)
-export function stabOf(a, type, count = false) {
-    if (!type || type === "???") return 1;
-    const own = a.info.types.includes(type), pre = (a.preTeraTypes ?? []).includes(type);
-    const isStab = own || pre;
-    if (a.tera === "stellar") {
-        const fresh = !(a.stellarBoosted ?? []).includes(type);
-        // Terapagos-Stellar never spends it (modifySTAB)
-        if (fresh) { if (count && a.form !== "stellar-form") a.stellarBoosted.push(type); return isStab ? 2 : 4915 / 4096; }
-        return isStab ? 1.5 : 1;
-    }
-    let stab = isStab ? 1.5 : 1;
-    if (a.tera && a.tera === type && pre) stab = 2;
-    if (a.ability === "adaptability" && own) stab = stab === 2 ? 2.25 : 2;
-    return stab;
-}
-// getDamage's Terastallization floor: a move of a type the Terastallized user has, below 60 power, not a priority move,
-// not a multi-hit one and not one whose power is worked out (a basePowerCallback with 0 or 150 listed), is 60
-const FULL_HP_POWER = new Set(["eruption", "waterspout", "dragonenergy"]);   // the basePowerCallback moves listed at 150
-export function teraPower(a, move, power) {
-    if (!a?.tera || power >= 60 || (move.priority ?? 0) > 0 || move.multihit) return power;
-    if (!(a.tera === "stellar" ? a.info.types : [a.tera]).includes(move.type)) return power;
-    const listed = D.MOVES[move.id]?.power ?? move.power;
-    if (listed === 0 || (listed === 150 && FULL_HP_POWER.has(move.id))) return power;
-    return 60;
-}
-// Tera Blast (moves.ts): its user's Tera Type, Physical where its Attack (with stages) beats its Sp. Atk, and as Stellar
-// 100 power that lowers the user's Attack and Sp. Atk by one each
-export function teraBlast(a, move) {
-    if (move.id !== "terablast" || !a?.tera) return move;
-    const st = (k) => a.stats[k] * D.stage(a.stages[k] ?? 0);
-    const out = { ...move, type: a.tera, category: st("atk") > st("spa") ? "Physical" : "Special" };
-    if (a.tera === "stellar") Object.assign(out, { power: 100, stellarBlast: true });
-    return out;
-}
-// and Stellar Tera Blast hits a Terastallized Pokemon super effectively (onEffectiveness, once for each of its types)
-export function teraEffectiveness(move, d, eff) {
-    return move.stellarBlast && d?.tera ? 2 ** d.info.types.length : eff;
-}
+// what it does to a move: the core's (gimmicks.js)
+export { keepTera, typeLocked, stabOf, teraPower, teraBlast, teraEffectiveness } from "./gimmicks.js";
 
 // --- Tera Shards ------------------------------------------------------------------------------------------------------
 // TeraShard.applyToPokemon: fifty of a type's shards, in the hand, change the Pokemon's Tera Type to it, with Mega

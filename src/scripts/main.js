@@ -22,14 +22,17 @@ import { NPC_SCENES, NPC_BATTLER } from "./npc_dialogue.js";
 import { initStorageNpc, tickStorageNpc, sceneNext, sceneAction, tellStarterSkipped } from "./storage_npc.js";
 import { parsePastureKey } from "./storage_npc.js";   // #part pastureloot
 import { initPastureLoot, tickPastureLoot, rollPastureLootNear } from "./pasture_loot.js";   // #part pastureloot
+// Tera, Dynamax and Z-Moves in battle, keyed by a fighter's state, which Mega Showdown sets (gimmicks.js)
+import { initGimmicks, keepTera, typeLocked, stabOf, teraPower, teraBlast, teraEffectiveness, endDynamax, clearDynamaxLook, maxMoveFor, maxMoveEffect,
+    dynamaxEndOfTurn, zStatusEffect, zHealOnEntry, zMoveEffect } from "./gimmicks.js";
 // #part mega_showdown
 import { initMega, canMega, megaEvolve, restoreMega } from "./mega.js";
-import { initZMoves, canZMove, zMoveFor, zPower, zStatusEffect, zHealOnEntry, zMoveEffect, isZCrystal, hasZRing } from "./zmoves.js";
+import { initZMoves, canZMove, zMoveFor, zPower, isZCrystal, hasZRing } from "./zmoves.js";
 import * as fusion from "./fusion.js";
 import { PEDESTAL_STOCK } from "./zmove_data.js";
-import { initTera, canTera, terastallize, restoreTera, keepTera, typeLocked, clearTeraLook, stabOf, teraPower, teraBlast, teraEffectiveness,
+import { initTera, canTera, terastallize, restoreTera, clearTeraLook,
     teraCode, rechargeTeraOrb, teraShardDrops, isTeraShard, useTeraShard, isTeraPouch, openTeraPouch, teraLook } from "./tera.js";
-import { initDynamax, canDynamax, dynamax, endDynamax, clearDynamaxLook, maxMoveFor, maxMoveEffect, dynamaxEndOfTurn, useDynamaxItem, DYNAMAX_ITEMS,
+import { initDynamax, canDynamax, dynamax, useDynamaxItem, DYNAMAX_ITEMS,
     canGigantamax } from "./dynamax.js";
 // #end
 // #part rct_badges
@@ -171,7 +174,7 @@ function held(f) {
 // whether a Pokemon's types may not change (Conversion, Soak, Protean and the rest fail): never, in Cobblemon itself
 function typesLocked(f) {
     let locked = false;
-    if (typeLocked(f)) locked = true;   // #part mega_showdown
+    if (typeLocked(f)) locked = true;
     return locked;
 }
 // whether a Pokemon's held item may not be taken, swapped, given or knocked off by a move: never, in Cobblemon itself
@@ -184,7 +187,7 @@ function heldLocked(f) {
 // once-a-move boost, rather than an estimate of the damage
 function stabFor(a, type, count = false) {
     let stab = !type || type === "???" || !a.info.types.includes(type) ? 1 : a.ability === "adaptability" ? 2 : 1.5;
-    stab = stabOf(a, type, count);   // #part mega_showdown
+    stab = stabOf(a, type, count);
     return stab;
 }
 // the lore lines an add-on gives its own items, after Cobblemon's own (TOOLTIPS, the TMs'): what an add-on registered
@@ -1768,8 +1771,8 @@ function useMove(battle, attacker, defender, move, called = false) {
         else if (!attacker.locked) attacker.locked = { id: move.id, left: 1 + Math.floor(Math.random() * 2) };
         else if (--attacker.locked.left <= 0) { attacker.locked = null; confuse(battle, attacker, true, true); }
     }
-    if (worked && move.isMax && move.category !== "Status") maxMoveEffect(battle, attacker, defender, move);   // #part mega_showdown
-    if (worked && move.isZ) zMoveEffect(battle, attacker, defender, move);   // #part mega_showdown
+    if (worked && move.isMax && move.category !== "Status") maxMoveEffect(battle, attacker, defender, move);
+    if (worked && move.isZ) zMoveEffect(battle, attacker, defender, move);
     if (!worked || battle.pvp || battle.swap) return;
     if (move.selfSwitch && attacker.hp > 0 && defender.hp > 0) battle.swap = { side: attacker === battle.ally ? "ally" : "foe", pass: move.selfSwitch === "copyvolatile" };
     else if (move.forceSwitch && move.category !== "Status" && attacker.hp > 0 && defender.hp > 0 && !defender.dmax && ability(defender, attacker) !== "suctioncups") battle.swap = { side: defender === battle.ally ? "ally" : "foe", drag: true };
@@ -1881,10 +1884,8 @@ function runMove(battle, attacker, defender, move, called = false) {
     const second = !!move.id && (attacker.charging === move.id || attacker.locked?.id === move.id || attacker.rolling?.id === move.id || (move.id === "bide" && !!attacker.bide));
     if (!called && !canAct(battle, attacker, move)) { attacker.charging = null; attacker.hiding = null; attacker.locked = null; attacker.rolling = null; attacker.bide = null; return; }
     if (battle.curFx) battle.curFx.used = true;
-    // #part mega_showdown
-    // runZPower: a Z status move's Z effect comes once the Pokemon can act, before the move itself (zmoves.js)
+    // runZPower: a Z status move's Z effect comes once the Pokemon can act, before the move itself (gimmicks.js)
     if (move.zStatus && !move.zDone) { move.zDone = true; zStatusEffect(battle, attacker, move); }
-    // #end
     const firstAction = !attacker.acted;
     attacker.acted = true;
     if (moveFails(battle, attacker, defender, move, firstAction)) return;
@@ -1929,7 +1930,7 @@ function runMove(battle, attacker, defender, move, called = false) {
     }
     if (move.id === "weatherball" && WEATHER_BALL[weatherOf(battle)]) move = { ...move, type: WEATHER_BALL[weatherOf(battle)] };
     if (move.id === "terrainpulse" && terrainOf(battle) && onGround(battle, attacker)) move = { ...move, type: TERRAIN_PULSE[terrainOf(battle)] };
-    move = teraBlast(attacker, move);   // Tera Blast takes a Terastallized user's Tera Type (tera.js)   // #part mega_showdown
+    move = teraBlast(attacker, move);   // Tera Blast takes a Terastallized user's Tera Type (tera.js)
     // Sleep Talk and Snore work only while the user sleeps; Sleep Talk uses another of its moves at random, without PP
     if (move.sleepUsable && attacker.status !== "slp") { say(battle, `§e${name} used ${move.name}!§r §7But it failed.`); return; }
     if (move.id === "sleeptalk") {
@@ -2107,7 +2108,7 @@ function runMove(battle, attacker, defender, move, called = false) {
         return;
     }
     let power0 = movePower(battle, attacker, defender, move);
-    power0 = teraPower(attacker, move, power0);   // a Terastallized user's 60 power floor (tera.js)   // #part mega_showdown
+    power0 = teraPower(attacker, move, power0);   // a Terastallized user's 60 power floor (tera.js)
     if (move.id === "present" && !power0) {
         say(battle, `§e${name} used Present!`);
         if (defender.hp >= defender.stats.hp) { say(battle, `§7${defender.info.name} can't receive the gift!`); return; }
@@ -2124,7 +2125,7 @@ function runMove(battle, attacker, defender, move, called = false) {
         if (move.id === "freezedry" && types.includes("water")) eff = effectiveness("ice", types.filter((t) => t !== "water")) * 2;
         if (move.id === "flyingpress") eff *= effectiveness("flying", types);
         if (eff === 0 && (atkAb === "scrappy" || atkAb === "mindseye") && (move.type === "normal" || move.type === "fighting")) eff = effectiveness(move.type, types.filter((t) => t !== "ghost"));
-        eff = teraEffectiveness(move, defender, eff);   // Stellar Tera Blast at a Terastallized Pokemon   // #part mega_showdown
+        eff = teraEffectiveness(move, defender, eff);   // Stellar Tera Blast at a Terastallized Pokemon
         defender.gleam = null;   // #part mega_showdown
         eff = fusion.teraShell(battle, defender, move, defAb, eff);   // Terapagos's Tera Shell at full HP (fusion.js)   // #part mega_showdown
         const stab = stabFor(attacker, move.type, true);   // once a move, a Stellar type's boost spent by it (tera.js)
@@ -2585,8 +2586,8 @@ const RESIST_BERRIES = { occa_berry: "fire", passho_berry: "water", wacan_berry:
 
 function freeze(entity, on) {
     if (!on) {
-        // #part mega_showdown
         clearDynamaxLook(entity);
+        // #part mega_showdown
         clearTeraLook(entity);
         // #end
         const base = prop(entity, BATTLE_FORM);
@@ -2704,7 +2705,7 @@ function endBattle(battle, text) {
     }
     const sides = battle.pvp ? (battle.doubles ? allActives(battle) : [battle.ally, battle.foe]) : battle.doubles ? battle.slots.a.filter(Boolean) : [battle.ally];
     for (const f of allActives(battle)) if (f) untransform(f);   // its own moves' PP is what is kept, not the copy's
-    for (const f of allActives(battle)) if (f) endDynamax(battle, f, true);   // its HP as it was before Dynamaxing   // #part mega_showdown
+    for (const f of allActives(battle)) if (f) endDynamax(battle, f, true);   // its HP as it was before Dynamaxing
     burmyCloaks(battle);
     for (const f of sides) if (f?.entity && !f.clone) { keepStatus(f.entity, f.hp > 0 ? f.status : null); if (!(battle.adjustLevel > 0)) keepPp(f.entity, f.moves); }
     for (const [id, k] of Object.entries(battle.kept ?? {})) {
@@ -2755,7 +2756,7 @@ function enter(battle, f, other) {
         if (wish === "lunardance") for (const m of f.moves) m.left = m.pp;
         say(battle, `§a${f.info.name} became cloaked in ${wish === "lunardance" ? "mystical moonlight" : "a healing wish"}!`);
     }
-    zHealOnEntry(battle, f);   // a Z-Move's healreplacement (zmoves.js)   // #part mega_showdown
+    zHealOnEntry(battle, f);   // a Z-Move's healreplacement (zmoves.js)
     entryHazards(battle, f);
     // Neutralizing Gas: while its holder is out, the other side's ability does nothing; it comes back once it has gone
     if (other.gassed !== undefined && f.ability !== "neutralizinggas") { other.ability = other.gassed; delete other.gassed; }
@@ -2785,7 +2786,7 @@ function changeForm(battle, f, form, text) {
     f.form = form;
     f.info = { ...species, ...(species.variants?.[n] ?? {}), name: f.info.name };   // it is still the same Pokemon by name
     f.stats = { ...statsOf(e, f.info, f.level), hp: f.stats.hp };
-    keepTera(f);   // a Terastallized Pokemon keeps its Tera Type through a form change   // #part mega_showdown
+    keepTera(f);   // a Terastallized Pokemon keeps its Tera Type through a form change
     if (text) say(battle, `§7${text}`);
     return true;
 }
@@ -2815,7 +2816,7 @@ function transform(battle, f, target, text) {
     f.stages = { ...target.stages };
     f.moves = target.moves.filter((m) => m.id).map((m) => ({ ...m, pp: 5, left: 5 }));
     f.ability = target.ability; f.transformed = true;
-    keepTera(f);   // #part mega_showdown
+    keepTera(f);
     say(battle, `§7${text ?? `${f.info.name} transformed into ${target.info.name}!`}`);
     return true;
 }
@@ -4682,7 +4683,7 @@ function switchTo(battle, entity) {
     const old = battle.ally.entity;
     battle.kept = battle.kept ?? {};
     const leaving = battle.ally;
-    endDynamax(battle, leaving, true);   // Showdown's dynamax condition ends on switching out   // #part mega_showdown
+    endDynamax(battle, leaving, true);   // Showdown's dynamax condition ends on switching out
     leaving.charging = null; leaving.hiding = null; leaving.mustRecharge = false; leaving.confused = 0; leaving.locked = null;
     leaving.sub = 0; leaving.seeded = false; leaving.taunt = 0; leaving.yawn = 0; leaving.perish = 0; leaving.destinyBond = false; leaving.protectChain = 0;
     leaving.encore = null; leaving.disabled = null; leaving.rolling = null; leaving.bide = null; leaving.furyCutter = null; leaving.curled = false;
@@ -4889,7 +4890,7 @@ function turn(battle) {
             if (a !== (mine ? ally : foe) || a.hp <= 0 || d.hp <= 0 || m === GYM_ITEM) { step(i + 1); return; }
             if (m === RECHARGE) { a.mustRecharge = false; say(battle, `§7${a.info.name} must recharge!`); step(i + 1); return; }
             if (a.encore && m.id !== a.encore.id && !a.charging && !a.locked && !a.rolling && !a.bide) m = a.moves.find((x) => x.id === a.encore.id && x.left > 0) ?? m;
-            m = maxMoveFor(a, m);   // a Dynamaxed Pokemon's move becomes its Max Move   // #part mega_showdown
+            m = maxMoveFor(a, m);   // a Dynamaxed Pokemon's move becomes its Max Move
             if (mine && useZ && a === ally && canZMove(battle, a)) { const z = zMoveFor(a, m); if (z) { zPower(battle, a); m = z; } }   // and a Z-Move (zmoves.js)   // #part mega_showdown
             useMove(battle, a, d, m);
             if (mine && battle.raid) raid.raidSupport(battle, m.id);   // a support move reaches every raider (raid/support)   // #part cobblemonraiddens
@@ -5027,18 +5028,15 @@ function pickAction(battle, options) {
         // #end
         // with the Z-Power button on, each tile shows the Z-Move its move becomes, and one with none is off (ZPowerTile)
         const zShown = zmove && battle.zArmed;
-        // #part mega_showdown
         // while Dynamaxed, or with the button on, each tile shows the Max Move its move becomes
-        let preview = null;
-        // #end
+        let preview = cur?.dmax ? cur : null;
         preview = cur?.dmax ? cur : dmax && battle.dmaxArmed ? { ...cur, dmax: { gmax: !!prop(cur.entity, GMAX_FACTOR) && canGigantamax(cur.entity.typeId) } } : null;   // #part mega_showdown
         for (const o of moves) {
             const base = o.move;
             let z = null;
             z = zShown && base !== STRUGGLE ? zMoveFor(cur, base) : null;   // #part mega_showdown
             const off = o.locked || (z ? blockedWhy(cur, { ...base, zPowered: true }) : o.blocked) || (base !== STRUGGLE && base.left <= 0) || (zShown && !z);
-            let m = z ?? base;
-            m = z ?? (preview && base !== STRUGGLE ? maxMoveFor(preview, base) : base);   // #part mega_showdown
+            let m = z ?? (preview && base !== STRUGGLE ? maxMoveFor(preview, base) : base);
             const colour = m === STRUGGLE ? "§f" : m.left === 0 ? "§c" : m.left <= Math.floor(m.pp / 2) ? "§6" : "§f";
             // the category's code after the name (port.py's MOVE_CATEGORY_CODES), for MoveCategoryIcon
             const category = { Physical: "p", Special: "s", Status: "x" }[m.category ?? MOVES[m.id]?.category] ?? "p";
@@ -5177,7 +5175,7 @@ function foeTurn(battle, chosen) {
 
 // burn and poison damage, then whoever fainted
 function endOfTurn(battle) {
-    dynamaxEndOfTurn(battle, allActives(battle));   // G-Max Wildfire and the rest, and a Dynamax's three turns (dynamax.js)   // #part mega_showdown
+    dynamaxEndOfTurn(battle, allActives(battle));   // G-Max Wildfire and the rest, and a Dynamax's three turns (dynamax.js)
     for (const f of allActives(battle)) {
         focus(battle, f);
         if (f.hp <= 0) continue;
@@ -6398,7 +6396,7 @@ function resolveMoves(battle) {
         if (moves[i].kind === "shift") { shiftToCenter(battle, a); step(i + 1); return; }
         if (m === RECHARGE) { a.mustRecharge = false; say(battle, `§7${a.info.name} must recharge!`); step(i + 1); return; }
         if (a.encore && m.id !== a.encore.id && !a.charging && !a.locked && !a.rolling && !a.bide) m = a.moves.find((x) => x.id === a.encore.id && x.left > 0) ?? m;
-        m = maxMoveFor(a, m);   // a Dynamaxed Pokemon's move becomes its Max Move   // #part mega_showdown
+        m = maxMoveFor(a, m);   // a Dynamaxed Pokemon's move becomes its Max Move
         if (moves[i].z && canZMove(battle, a)) { const z = zMoveFor(a, m); if (z) { zPower(battle, a); m = z; } }   // and a Z-Move (zmoves.js)   // #part mega_showdown
         const targets = moveTargets(battle, a, m, target, ally);
         if (!targets.length) { focus(battle, a); say(battle, `§e${a.info.name} used ${m.name}!§r §7But there was no target...`); step(i + 1); return; }
@@ -17752,6 +17750,9 @@ raid.start();
 // scripts/cobbleloots.js: Cobbleloots' Loot Balls, where they turn up, opening them, the creative editing and /cobbleloots
 cl.start();
 // #end
+initGimmicks({ MOVES, stage, syncHealth, changeForm, say, opponentsOf, livingIn, setWeather, setTerrain, boost, sideOf, inflict, confuse, held, attract, setProp,
+    itemName, HAZARDS, realBattle, trap, hurt, terrainOf,
+    clearTerrain: (battle) => { say(battle, `§7${TERRAIN_TEXT[terrainOf(battle)][1]}`); realBattle(battle).terrain = null; } });
 // #part mega_showdown
 initDynamax({ say, itemName, changeForm, realBattle, POKEMON, MOVES, syncHealth, prop, setProp, dmaxLevelOf, DMAX_LEVEL, GMAX_FACTOR, MAX_DYNAMAX_LEVEL, boost, inflict, confuse, attract, setWeather, setTerrain,
     sideOf, hurt, opponentsOf, livingIn, trap, held, HAZARDS, nicknameOf });

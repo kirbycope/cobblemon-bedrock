@@ -8,6 +8,7 @@
 // canZMove holds.
 import { Z_CRYSTALS, Z_RINGS, Z_MOVES } from "./zmove_data.js";
 import { OMNI_RINGS } from "./tera_data.js";
+import { zMoveFrom } from "./gimmicks.js";
 
 let D = null;   // main.js's functions and constants
 export function initZMoves(deps) { D = deps; }
@@ -53,23 +54,10 @@ export function canZMove(battle, f) {
     return f.moves.some((m) => m.left > 0 && !!zMoveIdFor(f, m));
 }
 
-// getActiveZMove: the move used in place of the chosen one. A signature Z-Move as it is; a status move as itself, its
-// name "Z-" first and its Z effect to come; any other the type's Z-Move at the move's Z power, its category and its
-// priority. The PP it spends is the base move's.
+// getActiveZMove: the move used in place of the chosen one (the core's zMoveFrom builds it)
 export function zMoveFor(f, m) {
     const id = zMoveIdFor(f, m);
-    if (!id) return null;
-    const base = D.MOVES[m.id] ?? m;
-    let out;
-    if (id === m.id) out = { ...m, name: `Z-${m.name}`, zPowered: true, zStatus: true, baseMove: m.id };
-    else {
-        const data = D.MOVES[id];
-        if (!data) return null;
-        out = { ...data, id, zPowered: true, baseMove: m.id, pp: m.pp,
-                ...(crystalOf(f).from ? {} : { power: base.zPower, category: base.category, priority: base.priority ?? 0 }) };
-    }
-    Object.defineProperty(out, "left", { get: () => m.left, set: (v) => { m.left = v; }, enumerable: true, configurable: true });
-    return out;
+    return id ? zMoveFrom(m, id, !!crystalOf(f)?.from) : null;
 }
 
 // runMove's "-zpower" and Mega Showdown's zMovesUsed: the side's Z-Move spent, the line, and the z_move effect (its
@@ -81,47 +69,5 @@ export function zPower(battle, f) {
     try { f.entity.dimension.playSound("mega_showdown.z_move", f.entity.location, { volume: 0.2, pitch: 0.75 }); } catch (e) { }
 }
 
-// runZPower for a status move: the base move's zMove.boost or zMove.effect, on the user, before the move itself
-export function zStatusEffect(battle, f, move) {
-    const base = D.MOVES[move.baseMove ?? move.id] ?? move, name = f.info.name;
-    if (base.zBoost) { D.boost(battle, f, base.zBoost, f, true); return; }
-    switch (base.zEffect) {
-        case "heal":
-            if (f.hp < f.stats.hp) { f.hp = f.stats.hp; D.syncHealth(f); D.say(battle, `§a${name}'s HP was restored by the Z-Power!`); }
-            break;
-        case "healreplacement":   // the next Pokemon sent out in its place is healed in full
-            D.sideOf(battle, f).zHealReplacement = true;
-            break;
-        case "clearnegativeboost":
-            if (Object.values(f.stages).some((v) => v < 0)) {
-                for (const k of Object.keys(f.stages)) if (f.stages[k] < 0) f.stages[k] = 0;
-                D.say(battle, `§7${name} returned its decreased stats to normal using its Z-Power!`);
-            }
-            break;
-        case "redirect":   // Follow Me's draw, which a single battle has no use for
-            if (battle.doubles) { f.spotlit = { turn: battle.turn, powder: false, rank: 1 }; D.say(battle, `§7${name} became the center of attention!`); }
-            break;
-        case "crit2":
-            if (!f.focusEnergy) { f.focusEnergy = true; D.say(battle, `§7${name} is getting pumped!`); }
-            break;
-        case "curse":
-            if (f.info.types.includes("ghost")) { if (f.hp < f.stats.hp) { f.hp = f.stats.hp; D.syncHealth(f); D.say(battle, `§a${name}'s HP was restored by the Z-Power!`); } }
-            else D.boost(battle, f, { atk: 1 }, f, true);
-            break;
-    }
-}
-
-// healreplacement's onSwitchIn: the one coming in where the Z-Move's user stood gets all its HP back
-export function zHealOnEntry(battle, f) {
-    const side = D.sideOf(battle, f);
-    if (!side.zHealReplacement || f.hp <= 0) return;
-    delete side.zHealReplacement;
-    if (f.hp < f.stats.hp) { f.hp = f.stats.hp; D.syncHealth(f); D.say(battle, `§a${f.info.name}'s HP was restored by the Z-Power!`); }
-}
-
-// the signature Z-Moves' own effects once they have hit (moves.ts): Genesis Supernova leaves Psychic Terrain,
-// Splintered Stormshards clears the terrain
-export function zMoveEffect(battle, a, d, move) {
-    if (move.id === "genesissupernova" && a.hp > 0) D.setTerrain(battle, "psychic", a);
-    if (move.id === "splinteredstormshards" && D.terrainOf(battle)) D.clearTerrain(battle);
-}
+// what a Z-Move does: the core's (gimmicks.js)
+export { zStatusEffect, zHealOnEntry, zMoveEffect } from "./gimmicks.js";
