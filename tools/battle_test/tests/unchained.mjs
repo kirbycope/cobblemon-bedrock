@@ -1,6 +1,6 @@
-// scripts/counter.js and scripts/unchained.js (Cobblemon Counter and Cobblemon Unchained, with Tim Core's matcher and
-// reservations): the records, streaks and scores, the chat line, the Counter's lines and commands, the boosters' points,
-// rolls and boosts, the matcher, main.js's hooks and views, the object settings, and what port.py writes for them
+// scripts/counter.js and scripts/unchained.js (Cobblemon Counter and Cobblemon Unchained, which use Tim Core's matcher and
+// reservations, tests/tim_core.mjs): the records, streaks and scores, the chat line, the Counter's lines and commands, the
+// boosters' points, rolls and boosts, main.js's hooks and views, the object settings, and what port.py writes for them
 import { M, D, check, mod, flush } from "../harness.mjs";
 import { readFileSync, existsSync } from "node:fs";
 
@@ -145,16 +145,6 @@ const scores = (ko = 0, capture = 0) => (ct, st) => (ct === "ko" ? (st === "stre
     check("debug writes the booster's reasoning", U.runBooster("ivSpawnBooster", pk(), scores(0, 0), seq(0), dbg).log.includes("No boost unlocked"));
 }
 
-// --- Tim Core's matcher ---------------------------------------------------------------------------------------------------
-{
-    const view = { level: 20, ivs: { hp: 31, atk: 31, def: 0, spa: 0, spd: 0, spe: 0 }, friendship: 70, labels: ["legendary"], types: ["electric"], primaryType: "electric",
-        secondaryType: undefined, eggGroups: ["field", "fairy"], ability: "static", form: "Normal", aspects: [], moves: ["thundershock"], matchesProps: (words) => words.join(" ") === "pikachu" };
-    check("ranges: level_min and level_max, max_ivs", U.matcherMatches("level_min=10 level_max=20", view) && !U.matcherMatches("level_min=21", view) && U.matcherMatches("max_ivs=2", view) && !U.matcherMatches("max_ivs=3", view));
-    check("sets: every listed type, any with any_type, none of not_types", !U.matcherMatches("types=electric,flying", view) && U.matcherMatches("types=electric,flying any_type", view)
-        && !U.matcherMatches("not_types=electric", view) && U.matcherMatches("egg_groups=fairy", view) && U.matcherMatches("labels=legendary", view));
-    check("the other words are Cobblemon's Pokemon properties", U.matcherMatches("pikachu", view) && !U.matcherMatches("raichu", view) && U.matcherMatches("pikachu level_min=5", view));
-}
-
 // --- the object settings --------------------------------------------------------------------------------------------------
 {
     const t = makeSettings("Test", "test:settings", { n: 1, types: [], obj: { a: 1, b: { c: 2 }, flag: false } });
@@ -182,7 +172,8 @@ const fakePlayer = (id = "p1") => {
         sendMessage: (t) => said.push(String(t)), getComponent: () => undefined, onScreenDisplay: { setActionBar: (t) => said.push(`bar:${t}`) } };
 };
 const fakeMon = (typeId, variant = 0) => {
-    const props = new Map(), e = { typeId, id: `m-${Math.random()}`, isValid: true, variant, props,
+    const props = new Map(), tags = new Set(), e = { typeId, id: `m-${Math.random()}`, isValid: true, variant, props, tags,
+        getTags: () => [...tags], hasTag: (t) => tags.has(t), addTag: (t) => { tags.add(t); return true; }, removeTag: (t) => tags.delete(t),
         getDynamicProperty: (k) => props.get(k), setDynamicProperty: (k, v) => (v === undefined ? props.delete(k) : props.set(k, v)), getDynamicPropertyIds: () => [...props.keys()],
         getComponent: (c) => (c === "minecraft:variant" ? { value: e.variant } : undefined), triggerEvent: (ev) => { const m = /set_variant_(\d+)/.exec(ev); if (m) e.variant = Number(m[1]); } };
     return e;
@@ -229,9 +220,9 @@ const PIKACHU = "cobblemon:p0025_pikachu", VULPIX = "cobblemon:p0037_vulpix";
 }
 {
     const holder = fakePlayer("holder"), other = fakePlayer("other"), wild = fakeMon(PIKACHU);
-    wild.props.set(U.RESERVED_FOR, "holder");
-    check("a Pokemon reserved for another player is not theirs, and they are told", M.reservedForOther(wild, other) && /That Pikachu is reserved for someone else\./.test(other.said.at(-1)));
-    check("its holder may", !M.reservedForOther(wild, holder));
+    M.entityView(wild).reserve("holder");
+    check("a booster's lockToPlayer reserves a wild Pokemon with Cobblemon's tag, which Cobblemon enforces",
+        wild.hasTag("cobblemon:reserved:holder") && M.reservedForOther(wild, other, "ball") && !M.reservedForOther(wild, holder, "ball"));
 }
 check("the Counter used on a Pokemon counts its species and form", JSON.stringify(M.ctrModeFor(fakeMon(VULPIX, 2))) === '{"species":"vulpix","form":"Alola"}');
 flush();
@@ -242,7 +233,7 @@ flush();
     check("every context records and boosts", ["\"capture\");", "\"resurrection\");", "\"hatch\");", "\"fish\");", "\"snack\");", "\"ko\");"].every((s) => main.includes(`ctrRecord(`) && main.includes(s))
         && ["\"capture\");", "\"resurrection\");", "\"egg\");", "\"fish\");", "\"snack\");", "\"spawn\");"].every((s) => main.includes(`unchainedBoost(`) && main.includes(s)));
     check("the command, the settings events and the reservations are wired", main.includes('add("cobbled_counter"') && main.includes('"cobblemon:counter_config"') && main.includes('"cobblemon:unchained_config"')
-        && main.includes("counter.loadSettings();") && main.includes("unchained.loadSettings();") && main.includes("reservedForOther(target, player)"));
+        && main.includes("counter.loadSettings();") && main.includes("unchained.loadSettings();") && main.includes('reservedForOther(target, player, "ball")'));
     check("a use of the Counter looks where the player does, since a usable item's press on a Pokemon arrives as a use", /itemUse\.subscribe\(\(\{ source: player, itemStack \}\) => \{\s+if \(itemStack\?\.typeId !== counter\.ITEM[\s\S]{0,200}getEntitiesFromViewDirection/.test(main));
     const item = JSON.parse(read("development_behavior_packs/cobblemon/items/counter/counter.json"));
     check("the Counter item stacks to one and shows its icon", item["minecraft:item"].description.identifier === "cobblemon:counter" && item["minecraft:item"].components["minecraft:max_stack_size"] === 1

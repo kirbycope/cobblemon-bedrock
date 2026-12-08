@@ -742,10 +742,10 @@ spot, the boosts, the herd, the despawn rule, the settings, the spawning of an a
 ## Unchained and Counter
 Chains and streaks raise the odds of shinies, perfect IVs and hidden abilities, from a port of
 [Cobblemon Unchained](https://modrinth.com/mod/cobblemon-unchained) by timinc at its default settings, with the
-[Cobblemon Counter](https://modrinth.com/mod/cobblemon-counter) it builds on, in full, and the parts of timinc's Tim Core
-that Unchained uses (`scripts/unchained.js`, `scripts/counter.js` and their hooks in `scripts/main.js`; modified versions
-of those MIT mods, whose licences ship as `UNCHAINED_LICENSE.txt`, `COUNTER_LICENSE.txt` and `TIM_CORE_LICENSE.txt` in
-the behavior pack).
+[Cobblemon Counter](https://modrinth.com/mod/cobblemon-counter) it builds on, in full (`scripts/unchained.js`,
+`scripts/counter.js` and their hooks in `scripts/main.js`; modified versions of those MIT mods, whose licences ship as
+`UNCHAINED_LICENSE.txt` and `COUNTER_LICENSE.txt` in the behavior pack). The matcher and the reservations it uses are
+Tim Core's (below).
 
 - **Records.** Each player's count of the Pokemon they have captured, knocked out (a wild one fainting in their battle,
   not a trainer's or a raid's), resurrected (a revived fossil handed over), fished up, hatched and drawn with a Poke
@@ -1221,6 +1221,31 @@ by region, the zones Cobblemon is told and that its check vetoes the same spawns
 under four settings), where Cobblemon's main.js checks, the add-on's own main.js, the tooltip, the check in the air, and the blocks, geometry,
 recipes and item tags port.py writes.
 
+## Tim Core
+The parts of timinc's library [Cobblemon Tim Core](https://modrinth.com/mod/cobblemon-tim-core) that his other mods use,
+from a port of Tim Core 1.36.1: a modified version of that MIT mod, whose licence ships as `TIM_CORE_LICENSE.txt` in its
+behavior pack. It is the second add-on out of Cobblemon's packs: its own behavior and resource pack,
+`development_behavior_packs/tim_core` and `development_resource_packs/tim_core`, which Unchained and Spawn Notification
+will require once they are out too. Until then they live in Cobblemon EX, beside it, and call its matcher directly.
+
+- **The matcher.** Tim Core's Pokemon matchers, which limit Unchained's boosters and choose Spawn Notification's
+  situations: words such as `labels=legendary`, `egg_groups=fairy`, `max_ivs=6`, `buckets=ultra-rare` or
+  `level_min=20`, all of which must hold, and Cobblemon's own Pokemon properties (`pikachu shiny`) for the rest. Other
+  add-ons ask it through the cobblemon-api (`match`, see `api/REFERENCE.md`); it reads the Pokemon and its species from
+  Cobblemon, which now carries every species' and form's egg groups, labels and form name (`species.get`), and Cobblemon
+  matches the property words itself (`pokemon.matches`).
+- **Reservations.** A wild Pokemon reserved for a player (Unchained's `lockToPlayer`) carries Cobblemon's
+  `cobblemon:reserved:<player id>` tag. Cobblemon refuses everyone else's Poke Balls (the ball drops) and attacks (the
+  damage is undone), and Tim Core tells them who it is reserved for. Tim Core answers `reserve` to set or clear one.
+- **Buckets.** The bucket a spawn was drawn from (common, uncommon, rare, ultra-rare), kept on the Pokemon when
+  Cobblemon names it in `pokemon.spawned`, and its name in the resource pack's text. Cobblemon names no bucket for a
+  natural spawn yet, so until that moves into Cobblemon, only Cobblemon EX's PokeNav-based guess gives one.
+- **Not ported.** Tim Core's Quick Ball rule, its Exp. All item tag (Capture XP keeps `forceExpAll` as its own setting)
+  and its party-full message, which none of the ported mods use.
+
+`node tools/battle_test/run.mjs tim_core` checks the matcher, the view it builds from Cobblemon's answers, the `match`
+request, the reservation tag and Cobblemon's enforcement of it, the refusal message, and the packs port.py writes.
+
 ## Building the add-on
 `cobblemon-bedrock.mcaddon` is built from the repository, never assembled by hand, and published as a release asset
 (it is over GitHub's 100 MB limit for a file in the repository, so it is git-ignored). Pushing a
@@ -1309,7 +1334,7 @@ python tools/check_block_permutations.py            # the total and the heaviest
     - Cobblemon Unchained by timinc (Timothy Metcalfe), MIT: the hidden ability, perfect IV and shiny boosters, ported in `scripts/unchained.js` from the source in the git-ignored `java_unchained/` (github.com/timinc-cobble/cobblemon-unchained). Its MIT licence, with a notice, ships as the behavior pack's `UNCHAINED_LICENSE.txt`.
 - https://modrinth.com/mod/cobblemon-counter
     - Cobblemon Counter by timinc (Timothy Metcalfe), MIT: the records and streaks, the form overrides, the commands and the Counter with its texture, ported in `scripts/counter.js` from the source in the git-ignored `java_counter/` (github.com/timinc-cobble/cobblemon-counter). Its MIT licence, with a notice, ships as the behavior pack's `COUNTER_LICENSE.txt`.
-    - Tim Core by timinc, MIT: the Pokemon matcher and the reservations Unchained uses, from the git-ignored `java_timcore/` (github.com/timinc-cobble/cobblemon-tim-core). Its MIT licence ships as `TIM_CORE_LICENSE.txt`.
+    - Tim Core by timinc, MIT: the Pokemon matcher, the reservations and the bucket names Unchained and Spawn Notification use, in its own packs (`development_*_packs/tim_core`), from the git-ignored `java_timcore/` (github.com/timinc-cobble/cobblemon-tim-core). Its MIT licence ships as `TIM_CORE_LICENSE.txt` in its behavior pack.
 - https://modrinth.com/mod/zoP5qy7S
     - Cobblemon Research Tasks 2.0 by JorgaoMC, MIT on its Modrinth page: the task set, the rewards and milestones, the Research Book and its checkmark and gift icons, the task editor and the command, ported in `scripts/research_tasks.js` from the jar in the git-ignored `java_researchtasks/`. The jar's own fabric.mod.json says MPL-2.0; the notice, which carries the MIT text and says so, ships as the behavior pack's `RESEARCH_TASKS_LICENSE.txt`.
 - https://modrinth.com/mod/cobblemon-pokenav

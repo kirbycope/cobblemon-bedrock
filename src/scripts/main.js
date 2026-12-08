@@ -9961,7 +9961,7 @@ function activateHabitat(key, h, block) {
                 setProp(pokemon, LEVEL, level); setProp(pokemon, EXP, expFor(POKEMON[typeId].expGroup, level));
                 setProp(pokemon, MOVESET, JSON.stringify(movesAt(formInfo(typeId, sp[8] ? variantFor(typeId, { form: sp[8] }) : 0), level)));
                 if (sp[8]) applyProps(pokemon, { form: sp[8] });
-                setProp(pokemon, sn.SPAWNED_IN_BUCKET, "");   // Tim Core's AttachBucket leaves a habitat's spawns without one   // #part tim_core
+                setProp(pokemon, sn.SPAWNED_IN_BUCKET, "");   // Tim Core's AttachBucket leaves a habitat's spawns without one   // #part spawn_notification
                 // #part unchained
                 // a habitat's spawn, with boostActivatedHabitatSpawns, has Unchained's spawn boosters for its cause: the
                 // nearest player within 64 blocks who is not in creative or spectator (ActivatedHabitatSpawning)
@@ -16266,10 +16266,8 @@ const POKEMON_PER_AREA = 9;   // pokemonPerChunk 1.0 over 3 by 3 chunks
 // #part cobblecuisine
 // CobbleCuisine (cobblecuisine.js): a form as its influences read it, and a wild Pokemon as its powers change it
 function ccForm(typeId, variant = 0) {
-    const info = formInfo(typeId, variant) ?? POKEMON[typeId] ?? {}, form = VARIANT_LOOKS[typeId]?.[variant]?.[0];
-    let eggGroups = [];
-    try { eggGroups = cobbreeding.groupsOf({ t: typeId, aspects: form ? [form] : [] }); } catch (e) { }
-    return { types: info.types ?? POKEMON[typeId]?.types ?? [], eggGroups, evYield: info.evYield ?? POKEMON[typeId]?.evYield ?? {} };
+    const info = formInfo(typeId, variant) ?? POKEMON[typeId] ?? {};
+    return { types: info.types ?? POKEMON[typeId]?.types ?? [], eggGroups: info.eggGroups ?? [], evYield: info.evYield ?? POKEMON[typeId]?.evYield ?? {} };
 }
 let ccForms;
 cc.init({ allForms: () => (ccForms ??= Object.keys(POKEMON).map((t) => ccForm(t))), NATURES, inBattle: (player) => battles.has(player.id),
@@ -17210,10 +17208,8 @@ world.afterEvents.projectileHitEntity.subscribe((event) => {
     flying.delete(projectile.id);
     const target = event.getEntityHit()?.entity;
     const player = source?.typeId === "minecraft:player" ? source : undefined;
-    // #part tim_core
-    // Tim Core's PokeballHitReserved: a Pokemon an Unchained booster reserved for someone else is not theirs to catch
-    if (target && POKEMON[target.typeId] && player && reservedForOther(target, player)) { dropBall(dimension, ballId, location, player); return; }
-    // #end
+    // a Pokemon reserved for someone else (cobblemon:reserved:<id>, Tim Core's PokeballHitReserved) is not theirs to catch
+    if (target && POKEMON[target.typeId] && player && reservedForOther(target, player, "ball")) { dropBall(dimension, ballId, location, player); return; }
     if (target && POKEMON[target.typeId] && player) startCapture(player, projectile.typeId, target, { ...location }, hitVector ?? { x: 0, y: 0, z: 1 });
     else dropBall(dimension, ballId, location, player);
 });
@@ -18552,8 +18548,42 @@ function apiSpecies({ species, form }) {
     return { species: typeId, name: info.name, form: looks[variant]?.[0] ?? null, forms: [...new Set(looks.map(([f]) => f).filter(Boolean))], types: info.types,
         baseStats: info.stats, abilities: info.abilities ?? [info.ability], hidden: info.hidden ?? [], catchRate: info.catchRate, experienceGroup: info.expGroup,
         baseExperience: info.baseExp, evYield: info.evYield ?? {}, maleRatio: info.maleRatio, height: info.height, weight: info.weight,
-        legendary: !!info.legendary, mythical: !!info.mythical, ultraBeast: !!info.ultraBeast };
+        legendary: !!info.legendary, mythical: !!info.mythical, ultraBeast: !!info.ultraBeast, eggGroups: info.eggGroups ?? [], labels: info.labels ?? [],
+        formName: info.formName ?? "Normal" };
 }
+// a Pokemon as a PC record ({ t, v, lv, n, mv, k }): a party member's own, or one read off its entity
+function entityRecord(e) {
+    if (e.isProxy) return e.slot.rec;
+    const k = {};
+    try { for (const id of e.getDynamicPropertyIds()) k[id] = e.getDynamicProperty(id); } catch (err) { }
+    return { t: e.typeId, v: variantOf(e), lv: prop(e, LEVEL), n: prop(e, NICK), mv: prop(e, MOVESET), k };
+}
+// whether a record meets Cobblemon's Pokemon properties (words as /givepokemon takes them; pokemon.matches)
+function recordMatches(rec, words) {
+    return pcMatches(rec, parseProps(Array.isArray(words) ? words : String(words).split(" ").filter(Boolean)), { POKEMON, SHINY_VARIANTS, VARIANT_LOOKS, speciesNamed });
+}
+// reservations (api/REFERENCE.md, Tags and scores): a wild Pokemon tagged cobblemon:reserved:<player id>, as Tim Core
+// reserves one for Unchained, is not another player's to catch (PokeballHitReserved) or hurt
+// (CantHurtPokemonEntityHelper); the ball drops, the damage is undone, and pokemon.reservation_refused tells the add-ons,
+// Tim Core telling the player who it is reserved for
+const RESERVED_TAG = "cobblemon:reserved:";
+function reservedHolder(pokemon) {
+    try { return pokemon.getTags().find((t) => t.startsWith(RESERVED_TAG))?.slice(RESERVED_TAG.length); } catch (e) { return undefined; }
+}
+function reserveFor(pokemon, id) {
+    try { for (const t of pokemon.getTags()) if (t.startsWith(RESERVED_TAG)) pokemon.removeTag(t); if (id) pokemon.addTag(`${RESERVED_TAG}${id}`); } catch (e) { }
+}
+function reservedForOther(pokemon, player, by) {
+    const holder = reservedHolder(pokemon);
+    if (holder === undefined || holder === player.id || prop(pokemon, OWNER) !== undefined) return false;
+    apiEmit("pokemon.reservation_refused", { player: player.id, entity: pokemon.id, holder, species: pokemon.typeId, name: POKEMON[pokemon.typeId]?.name ?? null, by });
+    return true;
+}
+world.afterEvents.entityHurt.subscribe(({ hurtEntity, damage, damageSource }) => {
+    const attacker = damageSource?.damagingEntity;
+    if (!POKEMON[hurtEntity?.typeId] || attacker?.typeId !== "minecraft:player" || !reservedForOther(hurtEntity, attacker, "attack")) return;
+    try { const h = hurtEntity.getComponent(EntityComponentTypes.Health); h?.setCurrentValue(Math.min(h.effectiveMax, h.currentValue + damage)); } catch (e) { }
+});
 // the entity or ball stand-in for a Pokemon the arguments name, and its owner's player when they are online
 function apiPokemon({ entity, owner, pid }) {
     if (entity !== undefined) {
@@ -18587,6 +18617,7 @@ startApiHost({ version: CORE_VERSION, ops: {
     "item.name": ({ item }) => itemName(String(item)),
     "species.get": apiSpecies,
     "pokemon.get": (args) => apiPokemonState(apiPokemon(args)),
+    "pokemon.matches": ({ properties, ...ref }) => recordMatches(entityRecord(apiPokemon(ref)), properties ?? ""),
     "party.get": ({ player }) => partyOf(String(player)).map((s) => ({ pid: s.pid, species: s.rec?.t ?? null, level: s.rec?.lv ?? null, fainted: !!s.rec?.f, entity: s.out ?? null })),
 } });
 
@@ -18854,7 +18885,9 @@ function unchainedBoost(player, view, context) {
     }
 }
 // #end
-// #part tim_core
+// #part unchained,spawn_notification
+// views of a Pokemon for Unchained's boosters and Spawn Notification's situations: what they read and change of it, and
+// what Tim Core's matcher reads of it
 // the look with the same form and gender, shiny
 function shinyLookOf(typeId, variant) {
     const looks = VARIANT_LOOKS[typeId], [form, female] = looks?.[variant] ?? [null, 0];
@@ -18874,15 +18907,13 @@ function matchViewOf(rec) {
     try { ivs = JSON.parse(k["cobblemon:ivs"] ?? "{}"); } catch (e) { }
     try { moves = JSON.parse(rec.mv ?? "[]"); } catch (e) { }
     const aspects = [look?.[0], look?.[2] ? "shiny" : null, k["cobblemon:gender"]].filter(Boolean);
-    // its form's labels (FormData.labels: gen1, legendary, paradox, mega...), as spawn_notification_data.js has them
-    const own = sn.labelsOf(rec.t, rec.v ?? 0);
-    const labels = own.length ? own : [info.legendary && "legendary", info.mythical && "mythical", info.ultraBeast && "ultra_beast"].filter(Boolean);
+    // its form's labels and egg groups (FormData.labels: gen1, legendary, paradox, mega...; FormData.eggGroups), the core's
     return {
-        level: rec.lv ?? 1, ivs, friendship: k["cobblemon:friendship"] ?? info.friendship ?? 50, labels, types: info.types ?? [], primaryType: info.types?.[0],
-        secondaryType: info.types?.[1], eggGroups: cobbreeding.groupsOf({ t: rec.t, aspects: look?.[0] ? [look[0]] : [] }), ability: k["cobblemon:ability"] ?? info.ability,
+        level: rec.lv ?? 1, ivs, friendship: k["cobblemon:friendship"] ?? info.friendship ?? 50, labels: info.labels ?? [], types: info.types ?? [], primaryType: info.types?.[0],
+        secondaryType: info.types?.[1], eggGroups: info.eggGroups ?? [], ability: k["cobblemon:ability"] ?? info.ability,
         bucket: k[sn.SPAWNED_IN_BUCKET] || undefined,
-        form: counter.formOf(rec.t, rec.v ?? 0), aspects, moves: Array.isArray(moves) ? moves : [],
-        matchesProps: (words) => pcMatches(rec, parseProps(words), { POKEMON, SHINY_VARIANTS, VARIANT_LOOKS, speciesNamed }),
+        form: info.formName ?? "Normal", aspects, moves: Array.isArray(moves) ? moves : [],
+        matchesProps: (words) => recordMatches(rec, words),
     };
 }
 function entityView(e) {
@@ -18893,12 +18924,8 @@ function entityView(e) {
         ivs: () => ivsOf(e), setIvs: (ivs) => setProp(e, "cobblemon:ivs", JSON.stringify(ivs)),
         shiny: () => isShiny(e),
         makeShiny: () => { const n = shinyLookOf(e.typeId, variantOf(e)); if (n >= 0) try { e.triggerEvent(`cobblemon:set_variant_${n}`); } catch (err) { } },
-        reserve: (id) => setProp(e, unchained.RESERVED_FOR, id),
-        matchView: () => {
-            const k = {};
-            try { for (const id of e.getDynamicPropertyIds()) k[id] = e.getDynamicProperty(id); } catch (err) { }
-            return matchViewOf({ t: e.typeId, v: variantOf(e), lv: prop(e, LEVEL), n: prop(e, NICK), mv: prop(e, MOVESET), k });
-        },
+        reserve: (id) => reserveFor(e, id),
+        matchView: () => matchViewOf(entityRecord(e)),
     };
 }
 function recordView(rec) {
@@ -18920,21 +18947,6 @@ function recordView(rec) {
         matchView: () => matchViewOf(rec),
     };
 }
-// Tim Core's reservations: a Pokemon reserved for another player is not this one's to catch (PokeballHitReserved) or
-// hurt (CantHurtPokemonEntityHelper, reservedPokemonEntitiesAreInvulnerable); they are told who it is reserved for
-function reservedForOther(pokemon, player) {
-    const holder = prop(pokemon, unchained.RESERVED_FOR);
-    if (holder === undefined || holder === player.id || prop(pokemon, OWNER) !== undefined) return false;
-    const who = world.getPlayers().find((p) => p.id === holder)?.name ?? unchained.TEXT["tim_core.bits.someone_else"];
-    try { player.sendMessage(unchained.TEXT["tim_core.feedback.reserved"].replace("%1$s", POKEMON[pokemon.typeId]?.name ?? "Pokemon").replace("%2$s", who)); } catch (e) { }
-    return true;
-}
-world.afterEvents.entityHurt.subscribe(({ hurtEntity, damage, damageSource }) => {
-    const attacker = damageSource?.damagingEntity;
-    if (!POKEMON[hurtEntity?.typeId] || attacker?.typeId !== "minecraft:player" || prop(hurtEntity, unchained.RESERVED_FOR) === undefined) return;
-    if (!reservedForOther(hurtEntity, attacker)) return;
-    try { const h = hurtEntity.getComponent(EntityComponentTypes.Health); h?.setCurrentValue(Math.min(h.effectiveMax, h.currentValue + damage)); } catch (e) { }
-});
 // #end
 
 // #part cobblemonresearchtasks
@@ -19353,7 +19365,7 @@ function pnMonView(player, e) {
     return {
         name: info?.name ?? POKEMON[e.typeId]?.name ?? "", labels: pokenav.labelsOf(e.typeId), evYield: info?.evYield ?? {}, caught: dexStatus(player, e.typeId) === 2,
         size: scaleOf(e), owned: prop(e, OWNER) !== undefined,
-        matchesProps: (words) => entityView(e).matchView().matchesProps(words),
+        matchesProps: (words) => recordMatches(entityRecord(e), words),
     };
 }
 function pnBiomeName(player) {
@@ -19408,7 +19420,7 @@ function snBucket(e) {
 }
 function snPokemonOf(view, displayName, typeId, variant, bucket) {
     const mv = view.matchView();
-    return { matches: (m) => unchained.matcherMatches(m, mv), displayName, formName: counter.formOf(typeId, variant), bucket };
+    return { matches: (m) => unchained.matcherMatches(m, mv), displayName, formName: formInfo(typeId, variant)?.formName ?? "Normal", bucket };
 }
 function snBiomeName(dimension, at) {
     try { const id = dimension.getBiome(at)?.id; if (id) return itemName(id); } catch (e) { }

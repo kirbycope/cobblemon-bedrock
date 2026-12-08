@@ -25,16 +25,18 @@ Sent by the core to every add-on that asks for them in its hello.
 | `fishing.reeled` | a rod reels in with a bite | `player`, `rod`, `luck`, `at`, `caught` (a species or an item) | Cobbleloots |
 | `party.healed` | a party is healed fully | `player` | Mega Showdown |
 | `pasture.broken` | a pasture block is broken | `dimension`, `location` | Cobbreeding |
+| `pokemon.reservation_refused` | the core refuses a player's ball or attack on a wild Pokemon reserved for another (`cobblemon:reserved:<id>`) | `player`, `entity`, `holder` (the player id it is reserved for), `species`, `name` (its display name), `by` (`ball` or `attack`) | Tim Core |
 
 ## Requests to the core
 
 | Operation | Arguments | Value | Needed by |
 | --- | --- | --- | --- |
 | `core.info` | | `api`, `version`, `addons` | every add-on |
-| `species.get` | `species` (`cobblemon:pikachu` or a dex number), `form` | name, types, base stats, abilities, hidden ability, egg groups, labels, catch rate, experience group, forms | Tim Core, Spawn Notification, Counter, Trainer Battle, SimpleTMs, TMCraft, Size Variations |
+| `species.get` | `species` (`cobblemon:pikachu` or a dex number), `form` (a look's aspect, `alolan`) | name, types, base stats, abilities, hidden ability, `eggGroups`, `labels` (`gen1`, `legendary`, `paradox`...), `formName` (Cobblemon's name for the form, `Alola`; `Normal` for the species itself), catch rate, experience group, forms; a form's own egg groups and labels where it has them | Tim Core, Spawn Notification, Counter, Trainer Battle, SimpleTMs, TMCraft, Size Variations |
 | `move.get` | `move` | name, type, category, power, accuracy, PP, flags | SimpleTMs, TMCraft, Trainer Battle |
 | `item.name` | `item` | its display name | CobbleDollars, Research Tasks |
 | `pokemon.get` | a Pokemon | species, form, level, experience, IVs, EVs, nature, ability, gender, shiny, held item, moves, benched moves, friendship, nickname, original trainer, marks, status, fainted, its entity if out | Tim Core, Unchained, SimpleTMs, TMCraft, Trainer Battle, Pokerus |
+| `pokemon.matches` | a Pokemon, `properties` (words as `/givepokemon` takes them: `pikachu shiny level=5`) | whether it has them all | Tim Core |
 | `pokemon.edit` | a Pokemon, `set` (any of: level, IVs, EVs, nature, ability, shiny, form, held item, moves, benched moves, friendship, nickname, marks, size) | the Pokemon after | Unchained, SimpleTMs, TMCraft, Size Variations, Alpha Project, Pokerus |
 | `pokemon.data.get` | a Pokemon, `key` | the add-on's value | Pokerus, Cobbreeding, Size Variations |
 | `pokemon.data.set` | a Pokemon, `key`, `value` (JSON, or none to clear) | | Pokerus, Cobbreeding, Size Variations |
@@ -64,7 +66,7 @@ Shared state the core reads synchronously. Any pack may set these.
 | Name | Kind | On | Meaning | Set by |
 | --- | --- | --- | --- | --- |
 | `cobblemon:no_catch` | tag | a Pokemon | a ball thrown at it drops without a capture | Fight or Flight, Raid Dens |
-| `cobblemon:reserved:<player id>` | tag | a Pokemon | only that player may catch or hurt it | Tim Core |
+| `cobblemon:reserved:<player id>` | tag | a wild Pokemon | only that player may catch or hurt it: another player's ball drops and their damage is undone, and the core sends `pokemon.reservation_refused` | Tim Core |
 | `cobblemon:keep_level` | tag | a wild Pokemon | the core does not roll its level | Alpha Project |
 | `cobblemon_api.level_cap` | score | a player | their Pokemon gain no experience past this level | RCT |
 
@@ -78,6 +80,16 @@ Answered by the add-ons that list them in their hello's `answers`.
 | `shop.open` | `player`, `entity`, `sneaking` | | CobbleDollars |
 | `battle.choose` (2.0) | `battle` (a snapshot of both sides and the field), `side` | an action: a move and its target, a switch or an item | RCT, Trainer Battle |
 | `battle.next` (2.0) | `battle`, `side` | the party index to send out | RCT, Trainer Battle |
+
+## Requests add-ons answer for each other
+
+An add-on's requests to another add-on go to it by its id (`api.request(op, args, "tim_core")`).
+
+| Add-on | Operation | Arguments | Value | Asked by |
+| --- | --- | --- | --- | --- |
+| `tim_core` | `match` | a Pokemon, and `matcher` (one Tim Core matcher: `labels=legendary any_label shiny`) or `matchers` (a list), `bucket` (to use instead of the one kept) | whether it matches, or a list of answers in the order of `matchers` | Unchained, Spawn Notification |
+| `tim_core` | `reserve` | `entity`, `player` (an id, or none to free it) | | Unchained |
+| `tim_core` | `bucket` | `entity` | `bucket`: the one it spawned from, or null | Spawn Notification |
 
 ## Planned for 2.0
 
@@ -103,7 +115,9 @@ are empty until Mega Showdown's resource pack fills them.
 
 ## Built so far
 
-The core answers `core.info`, `item.name`, `species.get`, `pokemon.get`, `party.get` and every `rule.` request,
-applies `rule.item_lore` and `rule.spawn_exclusion` (Repel, the first add-on out of the core's packs, uses both), and
-sends `pokemon.captured`, `pokemon.spawned` (natural spawns), `battle.started` (single battles) and `battle.ended`.
+The core answers `core.info`, `item.name`, `species.get`, `pokemon.get`, `pokemon.matches`, `party.get` and every
+`rule.` request, applies `rule.item_lore` and `rule.spawn_exclusion` (Repel, the first add-on out of the core's packs,
+uses both), enforces the reservation tag, and sends `pokemon.captured`, `pokemon.spawned` (natural spawns, with no
+bucket yet), `pokemon.reservation_refused`, `battle.started` (single battles) and `battle.ended`. Tim Core, the second
+add-on out, answers `match`, `reserve` and `bucket`.
 The rest of this reference is built as the add-ons that need it move onto the API, in the order of the split plan.

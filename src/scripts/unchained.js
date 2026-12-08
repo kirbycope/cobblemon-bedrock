@@ -26,7 +26,7 @@ import { COUNTER_TYPES, SCORE_TYPES } from "./counter.js";
 import { UNCHAINED_TEXT } from "./counter_data.js";
 
 export const SHINY_RATE = 8192;                      // Cobblemon.config.shinyRate
-export const RESERVED_FOR = "cobblemon:reserved_for"; // Tim Core's reserved_for, the player's id
+export const RESERVED_FOR = "cobblemon:reserved_for"; // a record's reservation (a Pokemon in the world is tagged instead)
 export const TEXT = UNCHAINED_TEXT;
 
 // AbstractBoosterConfig's fields, then each config class's points, thresholds and streaks to break
@@ -178,47 +178,6 @@ export function runBooster(name, pokemon, scoreOf, rand = Math.random, settings 
     return out;
 }
 
-// Tim Core's PokemonMatcher, for a booster's whitelist and blacklist: words of key=value (a list comma separated), each a
-// condition, all of which must hold; the words no key claims are Cobblemon's Pokemon properties (the species, shiny,
-// level=, form=, gender=, nature=, ability=, ...). view: { level, ivs, friendship, labels, types, primaryType,
-// secondaryType, eggGroups, ability, bucket (the one it spawned from, AttachBucket), form, aspects, moves, matchesProps(words) }
-const RANGES = [
-    [["max_ivs", "max_ivs_min"], ["max_ivs_max"], (v) => Object.values(v.ivs ?? {}).filter((n) => n === 31).length],
-    [["level_min", "lvl_min"], ["level_max", "lvl_max"], (v) => v.level],
-    [["total_ivs_min"], ["total_ivs_max"], (v) => Object.values(v.ivs ?? {}).reduce((a, b) => a + b, 0)],
-    [["friendship_min", "happiness_min"], ["friendship_max", "happiness_max"], (v) => v.friendship],
-];
-const SETS = [
-    [["labels"], ["not_labels"], ["any_label"], false, (v) => v.labels],
-    [["types", "elemental_types"], ["not_types"], ["any_type"], false, (v) => v.types],
-    [["primary_types"], ["not_primary_types"], null, true, (v) => [v.primaryType]],
-    [["secondary_types"], ["not_secondary_types"], null, true, (v) => (v.secondaryType ? [v.secondaryType] : [])],
-    [["egg_groups"], ["not_egg_groups"], null, true, (v) => v.eggGroups],
-    [["abilities"], ["not_abilities"], null, true, (v) => [v.ability]],
-    [["buckets"], ["not_buckets"], null, true, (v) => (v.bucket ? [v.bucket] : [])],
-    [["forms"], ["not_forms"], null, true, (v) => [v.form]],
-    [["aspects"], ["not_aspects"], ["any_aspects"], false, (v) => v.aspects],
-    [["active_moves"], ["not_active_moves"], ["any_active_moves"], false, (v) => v.moves],
-];
-const MATCHER_KEYS = new Set([...RANGES.flatMap(([a, b]) => [...a, ...b]), ...SETS.flatMap(([w, b, any]) => [...w, ...b, ...(any ?? [])])]);
-export function matcherMatches(matcher, view) {
-    const pairs = String(matcher).split(" ").filter(Boolean).map((w) => { const i = w.indexOf("="); return i < 0 ? [w.toLowerCase(), null] : [w.slice(0, i).toLowerCase(), w.slice(i + 1)]; });
-    const get = (keys) => { const p = pairs.findLast(([k]) => keys.includes(k)); return p ? p[1] : undefined; };
-    for (const [minKeys, maxKeys, getter] of RANGES) {
-        const min = get(minKeys), max = get(maxKeys);
-        if (!min && !max) continue;
-        const n = getter(view) ?? 0, lo = min ? Number.parseInt(min, 10) : -Infinity, hi = max ? Number.parseInt(max, 10) : Infinity;
-        if (!(n >= (Number.isNaN(lo) ? -1 : lo) && n <= (Number.isNaN(hi) ? -1 : hi))) return false;
-    }
-    for (const [whiteKeys, blackKeys, anyKeys, anyBackup, getter] of SETS) {
-        const white = get(whiteKeys), black = get(blackKeys);
-        if (!white && !black) continue;
-        const have = new Set((getter(view) ?? []).map(String)), w = white ? white.split(",") : [], b = black ? black.split(",") : [];
-        const anyWord = anyKeys ? pairs.findLast(([k]) => anyKeys.includes(k)) : undefined;
-        const any = anyWord ? anyWord[1] === null || /^(true|yes)$/i.test(anyWord[1]) : anyBackup;
-        const passedWhite = !w.length || (any ? w.some((x) => have.has(x)) : w.every((x) => have.has(x)));
-        if (!passedWhite || b.some((x) => have.has(x))) return false;
-    }
-    const rest = pairs.filter(([k]) => !MATCHER_KEYS.has(k)).map(([k, v]) => (v === null ? k : `${k}=${v}`));
-    return !rest.length || view.matchesProps(rest);
-}
+// Tim Core's PokemonMatcher, for a booster's whitelist and blacklist: Tim Core's pack's (scripts/addons/tim_core in
+// Cobblemon EX), on a view main.js builds (matchViewOf)
+export { matcherMatches } from "./addons/tim_core/matcher.js";

@@ -16355,8 +16355,6 @@ const POKEMON_PER_AREA = 9;   // pokemonPerChunk 1.0 over 3 by 3 chunks
 
 
 
-
-
 // Sleep (DrowsySensor, RestBehaviour): once a second a Pokemon that can sleep, in one of its sleeping hours, not hurt
 // lately and not in battle, grows drowsy at its drowsyChance and then naps; it rouses at its rouseChance, when its hours
 // end, or when hurt. Nobody walking by wakes it. Greninja, drowsy at 0.0014 a second, naps about once in twelve minutes.
@@ -17210,10 +17208,8 @@ world.afterEvents.projectileHitEntity.subscribe((event) => {
     flying.delete(projectile.id);
     const target = event.getEntityHit()?.entity;
     const player = source?.typeId === "minecraft:player" ? source : undefined;
-
-
-
-
+    // a Pokemon reserved for someone else (cobblemon:reserved:<id>, Tim Core's PokeballHitReserved) is not theirs to catch
+    if (target && POKEMON[target.typeId] && player && reservedForOther(target, player, "ball")) { dropBall(dimension, ballId, location, player); return; }
     if (target && POKEMON[target.typeId] && player) startCapture(player, projectile.typeId, target, { ...location }, hitVector ?? { x: 0, y: 0, z: 1 });
     else dropBall(dimension, ballId, location, player);
 });
@@ -18552,8 +18548,42 @@ function apiSpecies({ species, form }) {
     return { species: typeId, name: info.name, form: looks[variant]?.[0] ?? null, forms: [...new Set(looks.map(([f]) => f).filter(Boolean))], types: info.types,
         baseStats: info.stats, abilities: info.abilities ?? [info.ability], hidden: info.hidden ?? [], catchRate: info.catchRate, experienceGroup: info.expGroup,
         baseExperience: info.baseExp, evYield: info.evYield ?? {}, maleRatio: info.maleRatio, height: info.height, weight: info.weight,
-        legendary: !!info.legendary, mythical: !!info.mythical, ultraBeast: !!info.ultraBeast };
+        legendary: !!info.legendary, mythical: !!info.mythical, ultraBeast: !!info.ultraBeast, eggGroups: info.eggGroups ?? [], labels: info.labels ?? [],
+        formName: info.formName ?? "Normal" };
 }
+// a Pokemon as a PC record ({ t, v, lv, n, mv, k }): a party member's own, or one read off its entity
+function entityRecord(e) {
+    if (e.isProxy) return e.slot.rec;
+    const k = {};
+    try { for (const id of e.getDynamicPropertyIds()) k[id] = e.getDynamicProperty(id); } catch (err) { }
+    return { t: e.typeId, v: variantOf(e), lv: prop(e, LEVEL), n: prop(e, NICK), mv: prop(e, MOVESET), k };
+}
+// whether a record meets Cobblemon's Pokemon properties (words as /givepokemon takes them; pokemon.matches)
+function recordMatches(rec, words) {
+    return pcMatches(rec, parseProps(Array.isArray(words) ? words : String(words).split(" ").filter(Boolean)), { POKEMON, SHINY_VARIANTS, VARIANT_LOOKS, speciesNamed });
+}
+// reservations (api/REFERENCE.md, Tags and scores): a wild Pokemon tagged cobblemon:reserved:<player id>, as Tim Core
+// reserves one for Unchained, is not another player's to catch (PokeballHitReserved) or hurt
+// (CantHurtPokemonEntityHelper); the ball drops, the damage is undone, and pokemon.reservation_refused tells the add-ons,
+// Tim Core telling the player who it is reserved for
+const RESERVED_TAG = "cobblemon:reserved:";
+function reservedHolder(pokemon) {
+    try { return pokemon.getTags().find((t) => t.startsWith(RESERVED_TAG))?.slice(RESERVED_TAG.length); } catch (e) { return undefined; }
+}
+function reserveFor(pokemon, id) {
+    try { for (const t of pokemon.getTags()) if (t.startsWith(RESERVED_TAG)) pokemon.removeTag(t); if (id) pokemon.addTag(`${RESERVED_TAG}${id}`); } catch (e) { }
+}
+function reservedForOther(pokemon, player, by) {
+    const holder = reservedHolder(pokemon);
+    if (holder === undefined || holder === player.id || prop(pokemon, OWNER) !== undefined) return false;
+    apiEmit("pokemon.reservation_refused", { player: player.id, entity: pokemon.id, holder, species: pokemon.typeId, name: POKEMON[pokemon.typeId]?.name ?? null, by });
+    return true;
+}
+world.afterEvents.entityHurt.subscribe(({ hurtEntity, damage, damageSource }) => {
+    const attacker = damageSource?.damagingEntity;
+    if (!POKEMON[hurtEntity?.typeId] || attacker?.typeId !== "minecraft:player" || !reservedForOther(hurtEntity, attacker, "attack")) return;
+    try { const h = hurtEntity.getComponent(EntityComponentTypes.Health); h?.setCurrentValue(Math.min(h.effectiveMax, h.currentValue + damage)); } catch (e) { }
+});
 // the entity or ball stand-in for a Pokemon the arguments name, and its owner's player when they are online
 function apiPokemon({ entity, owner, pid }) {
     if (entity !== undefined) {
@@ -18587,27 +18617,9 @@ startApiHost({ version: CORE_VERSION, ops: {
     "item.name": ({ item }) => itemName(String(item)),
     "species.get": apiSpecies,
     "pokemon.get": (args) => apiPokemonState(apiPokemon(args)),
+    "pokemon.matches": ({ properties, ...ref }) => recordMatches(entityRecord(apiPokemon(ref)), properties ?? ""),
     "party.get": ({ player }) => partyOf(String(player)).map((s) => ({ pid: s.pid, species: s.rec?.t ?? null, level: s.rec?.lv ?? null, fainted: !!s.rec?.f, entity: s.out ?? null })),
 } });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 

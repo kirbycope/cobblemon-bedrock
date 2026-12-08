@@ -7,6 +7,7 @@
 import { world } from "@minecraft/server";
 import { SN_SITUATIONS, SN_SEGMENTS, SN_ADDITIONS, SN_BROADCASTS, SN_TEXT, SN_LABELS, SN_FORM_LABELS } from "./spawn_notification_data.js";
 import { makeSettings } from "./settings.js";
+import { bucketKey } from "./addons/tim_core/tim_core.js";
 
 export const TRIGGERS = ["spawned", "fished", "snacked", "captured", "fainted", "died", "despawned", "resurrected", "hatched"];
 // CUSTOM_POKEMON_PROPERTIES: a Pokemon's spawn or its leaving is told once
@@ -36,8 +37,6 @@ const config = makeSettings("Spawn Notification", "spawn_notification:config", D
 export const SETTINGS = config.values;
 export const { load: loadSettings, configure } = config;
 
-// Tim Core's bucket names (TimCoreConfig.bucketKeys, unknownBucketKey)
-const BUCKET_KEYS = { common: "tim_core.buckets.common", uncommon: "tim_core.buckets.uncommon", rare: "tim_core.buckets.rare", "ultra-rare": "tim_core.buckets.ultra_rare", boss: "tim_core.buckets.boss" };
 // a Pokemon's labels: its look's form's own, or its species' (FormData.labels)
 export function labelsOf(typeId, variant) { return SN_FORM_LABELS[typeId]?.[variant ?? 0] ?? SN_LABELS[typeId] ?? []; }
 
@@ -143,7 +142,7 @@ function composePart(part, ctx) {
         }
         case "spawn_notification:biome": return { text: ctx.biomeName ?? "?" };
         case "spawn_notification:dimension": return { tr: `dimension.${javaDimension(ctx.dimension).replace(":", ".")}`, args: [] };
-        case "spawn_notification:bucket": return { tr: BUCKET_KEYS[ctx.pokemon.bucket] ?? "tim_core.buckets.unknown", args: [] };
+        case "spawn_notification:bucket": return { tr: bucketKey(ctx.pokemon.bucket), args: [] };
         case "spawn_notification:coord_x": return { text: String(Math.floor(at.x)) };
         case "spawn_notification:coord_y": return { text: String(Math.floor(at.y)) };
         case "spawn_notification:coord_z": return { text: String(Math.floor(at.z)) };

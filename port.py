@@ -3720,9 +3720,10 @@ def learnset_data(entry, moves, level):
 def variant_battle_overrides(pokemon, species, moves=None, level=5, items=None):
     """What each variant that is one of the species' forms fights with: its name, types and stats, and, where the form declares
     its own (FormData's getters fall back to the species for each), its abilities, level-up and egg moves, EV yield, base
-    experience, base friendship, catch rate and weight. The form is the last whose aspects the look all has (Species.getForm),
-    so a regional form, a female form (Indeedee's F, aspect female) and a feature form (Rotom's appliances) each resolve; a
-    look matching no form fights as the species. The moves need Showdown's table and the spawn level (create_battle_data)."""
+    experience, base friendship, catch rate, weight, egg groups and labels, and the form's name. The form is the last whose
+    aspects the look all has (Species.getForm), so a regional form, a female form (Indeedee's F, aspect female) and a
+    feature form (Rotom's appliances) each resolve; a look matching no form fights as the species. The moves need
+    Showdown's table and the spawn level (create_battle_data)."""
     overrides = {}
     for n, variation in enumerate(resolver_variations(pokemon)):
         form = next((f for f in reversed(species.get("forms", [])) if f.get("aspects") and set(f["aspects"]) <= variation["aspects"]), None)
@@ -3749,6 +3750,9 @@ def variant_battle_overrides(pokemon, species, moves=None, level=5, items=None):
         if "baseFriendship" in form and form["baseFriendship"] != species.get("baseFriendship"): override["friendship"] = form["baseFriendship"]
         if "catchRate" in form and form["catchRate"] != species.get("catchRate"): override["catchRate"] = catch_rate(form)
         if "weight" in form and form["weight"] != species.get("weight"): override["weight"] = form["weight"]
+        if form.get("name") and form["name"] != "Normal": override["formName"] = form["name"]   # FormData.name, Normal when none
+        if "eggGroups" in form and form["eggGroups"] != species.get("eggGroups"): override["eggGroups"] = form["eggGroups"]
+        if "labels" in form and sorted(form["labels"]) != sorted(species.get("labels", [])): override["labels"] = sorted(form["labels"])
         # its own drop table (FormData.drops, which PokemonServerDelegate drops for it: an Alolan Diglett drops what an
         # Alolan Diglett drops); None where the form's table has no item Bedrock has
         if "drops" in form and form["drops"] != species.get("drops"): override["drops"] = species_drops(form, items if items is not None else _AnyItem())
@@ -8932,6 +8936,9 @@ def create_battle_data():
             "stats": {"hp": stats.get("hp", 40), "atk": stats.get("attack", 40), "def": stats.get("defence", 40), "spa": stats.get("special_attack", 40), "spd": stats.get("special_defence", 40), "spe": stats.get("speed", 40)},
             "moves": learned,
             "weight": species.get("weight", 0), "ultraBeast": "ultra_beast" in species.get("labels", []), "legendary": "legendary" in species.get("labels", []), "mythical": "mythical" in species.get("labels", []),
+            # Species.eggGroups and Species.labels (gen1, legendary, paradox...), which species.get gives the add-ons and
+            # Tim Core's matcher reads; a form with its own has them among its variant's
+            "eggGroups": species.get("eggGroups", []), "labels": sorted(species.get("labels", [])),
             "ability": abilities[0] if abilities else None, "abilities": abilities, "hidden": [a[2:] for a in species.get("abilities", []) if a.startswith("h:")], "canEvolve": bool(species.get("evolutions")), "baseExp": species.get("baseExperienceYield", 50),
             "expGroup": species.get("experienceGroup", "medium_fast"), "learnset": learnset, **({"egg": egg} if egg else {}),
             "rest": rest_data(species),
@@ -10927,6 +10934,32 @@ def unchained_source(name):
     return f"{folder}/common/src/main/resources"
 
 
+
+def create_tim_core():
+    """Cobblemon Tim Core, in its own packs (development_*_packs/tim_core; tools/split/parts.json marks it extracted): its
+    English text (the bucket names, the reservation message) in the resource pack, the licence notice and the manifests.
+    Its scripts (scripts/main.js, tim_core.js, matcher.js and the cobblemon-api library) are written by hand and kept."""
+    print("Creating Tim Core...")
+    repo, commit, folder = UNCHAINED_SOURCES["timcore"][:3]
+    res = unchained_source("timcore")
+    bp, rp = addon_packs("tim_core")
+    with open(f"{res}/assets/tim_core/lang/en_us.json", encoding="utf-8") as file: text = json.load(file)
+    os.makedirs(f"{rp}/texts", exist_ok=True)
+    with open(f"{rp}/texts/en_US.lang", "w", encoding="utf-8", newline="\n") as file:
+        file.write("".join(f"{key}={value}\n" for key, value in text.items()))
+    with open(f"{folder}/LICENSE", encoding="utf-8") as file: licence = file.read().strip()
+    os.makedirs(bp, exist_ok=True)
+    with open(f"{bp}/TIM_CORE_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+        file.write("scripts/main.js, scripts/tim_core.js and scripts/matcher.js in this behavior pack, and the text in its resource"
+                   "\npack, are a modified version of Cobblemon Tim Core by timinc (Timothy Metcalfe), ported from Java to Bedrock's"
+                   f"\nscripting API. Official source: {repo} (code at commit {commit}). It is not the official mod. Changed: only"
+                   "\nthe parts the ported mods use (the Pokemon matcher, reservations and spawn buckets), offered to them through the"
+                   "\ncobblemon-api, with Cobblemon enforcing the reservations and matching its own Pokemon properties.\n\n"
+                   "The mod's licence, as its repository gives it:\n\n" + licence + "\n")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("tim_core", version)
+    print(f"Tim Core: {len(text)} lines of text in {os.path.relpath(rp, pwd)}.")
+
 def counter_form_names():
     """Each species' looks as Cobblemon names their form (FormData.name), for Counter, which counts by species and form:
     {entity: {variant: form}}, the looks of the species itself ("Normal") left out. A look's form is the one
@@ -10996,6 +11029,7 @@ def create_unchained():
             "unlock": [{"item": "minecraft:redstone"}]}}, indent=2) + "\n")
     lang_add({"item.cobblemon:counter.name": counter_text["item.cobbled_counter.counter"]})
     for name, (repo, commit, folder, label, notice, what) in UNCHAINED_SOURCES.items():
+        if name == "timcore" and "tim_core" in EXTRACTED: continue   # Tim Core's pack carries its own (create_tim_core)
         with open(f"{folder}/LICENSE", encoding="utf-8") as file: licence = file.read().strip()
         with open(f"{behaviorPack}/{notice}", "w", encoding="utf-8", newline="\n") as file:
             file.write(f"{what} a modified version of Cobblemon {label} by timinc (Timothy Metcalfe), ported from Java to Bedrock's\n"
@@ -24133,6 +24167,8 @@ def main():
     create_item_tags()   # after every item is written; Cobblemon's own data, which Repel's recipes take
     if part_on("cobblemonrepel") or "cobblemonrepel" in EXTRACTED:
         create_repel()
+    if "tim_core" in EXTRACTED:
+        create_tim_core()
     create_battle_data()
     create_block_sounds()   # after the blocks and sounds, whose ids it pairs
     create_move_fx()   # after the client entities and particles, whose clips and ids it keeps
