@@ -176,16 +176,21 @@ export function markSpawn(pokemon, sp, player) {
     try { pokemon.setDynamicProperty(DETAIL, sp.id); } catch (e) { }
     if (player?.isValid) catalogue(player, [sp.id]);
 }
-// a wild Pokemon that spawned by Bedrock's spawn rules: the spawn of its species and form whose conditions hold where
-// it stands, drawn by weight, is its spawn; the nearest player within the spawning zone's reach is its cause
+// a wild Pokemon that spawned by Bedrock's spawn rules: the spawn Cobblemon drew for it (known), or else the spawn of its
+// species and form whose conditions hold where it stands, drawn by weight, is its spawn; the nearest player within the
+// spawning zone's reach is its cause
 export const CAUSE_RANGE = 96;
-export function onWildSpawn(entity) {
+export function onWildSpawn(entity, known) {
     if (!entity?.isValid || entity.getDynamicProperty(DETAIL) !== undefined || io.isOwned(entity)) return;
-    const aspect = io.aspectOf(entity);
-    const fits = spawnsOfEntity(entity.typeId).filter((sp) => (sp.event ? sp.event === `cobblemon:spawn_form_${aspect}` : true) && io.allowedAt(sp, entity));
-    if (!fits.length) return;
-    let roll = Math.random() * fits.reduce((s, sp) => s + sp.weight, 0), sp = fits[0];
-    for (const f of fits) { roll -= f.weight; if (roll <= 0) { sp = f; break; } }
+    let sp = known;
+    if (!sp) {
+        const aspect = io.aspectOf(entity);
+        const fits = spawnsOfEntity(entity.typeId).filter((s) => (s.event ? s.event === `cobblemon:spawn_form_${aspect}` : true) && io.allowedAt(s, entity));
+        if (!fits.length) return;
+        let roll = Math.random() * fits.reduce((n, s) => n + s.weight, 0);
+        sp = fits[0];
+        for (const f of fits) { roll -= f.weight; if (roll <= 0) { sp = f; break; } }
+    }
     let player;
     try { player = entity.dimension.getPlayers({ location: entity.location, maxDistance: CAUSE_RANGE, closest: 1 })[0]; } catch (e) { }
     markSpawn(entity, sp, player);

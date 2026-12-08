@@ -18938,6 +18938,27 @@ FORM_BUTTON = {"focus_enabled": True, "focus_magnet_enabled": True, "focus_wrap_
                                    {"from_button_id": "button.menu_ok", "to_button_id": "button.form_button_click", "mapping_type": "focused"}]}
 
 
+def share_pressed_faces(node):
+    """Points a button's pressed state at its hover face when the two are the same, dropping the copy. Every action form
+    builds every screen of server_form.json, so each control costs every form; 4174 of Cobblemon EX's 11056 were
+    pressed faces equal to their button's hover face (tools/battle_test/tests/ui_budget.mjs). Returns how many it shared."""
+    shared = 0
+    if isinstance(node, list):
+        return sum(share_pressed_faces(v) for v in node)
+    if not isinstance(node, dict):
+        return 0
+    if node.get("type") == "button" and isinstance(node.get("controls"), list):
+        hover_name, pressed_name = node.get("hover_control", "hover"), node.get("pressed_control", "pressed")
+        named = {next(iter(c)).split("@")[0]: c for c in node["controls"] if isinstance(c, dict) and len(c) == 1}
+        hover, pressed = named.get(hover_name), named.get(pressed_name)
+        if hover is not None and pressed is not None and hover is not pressed and hover_name != pressed_name \
+                and next(iter(hover.values())) == next(iter(pressed.values())) and "@" not in next(iter(pressed)):
+            node["controls"] = [c for c in node["controls"] if c is not pressed]
+            node["pressed_control"] = hover_name
+            shared += 1
+    return shared + sum(share_pressed_faces(v) for v in node.values())
+
+
 def focus_frame(image):
     """A hover frame for a button Cobblemon draws in one state only (its page arrows, the cry button), since on Java
     the mouse is the only way to reach them. With a controller the hover frame is the only sign of focus, so this one
@@ -19688,8 +19709,9 @@ def create_summary_ui():
             picture("gender", field("gender"), (69, 15), (5, 7), prefix="g"),
             picture("status", field("status"), (34, 4), (39, 7), prefix="st"),
             picture("shiny", field("shiny"), (62.5, 33.5), (8, 8), 5, prefix="shiny_"),   # Summary's shiny icon
-            # Mega Showdown's SummaryMixin: the Tera Type's icon, 32 by 30 at half scale at 58, 84
-            picture("tera", field("tera"), (58, 84), (16, 15), 5, prefix="tera_"),
+            # Mega Showdown's SummaryMixin: the Tera Type's icon, 32 by 30 at half scale at 58, 84 (its textures are Mega
+            # Showdown's, so without it the field stays and the picture goes, or it shows a missing texture)
+            *([picture("tera", field("tera"), (58, 84), (16, 15), 5, prefix="tera_")] if part_on("mega_showdown") else []),
             image("types_bg", "type_spacer_double", (5.5, 126), (67, 12)),
             picture("type1", field("type1"), (21, 123), (18, 18), 5), picture("type2", field("type2"), (39, 123), (18, 18), 5),
             {"item_icon": {"type": "image", "offset": [3, 104], "size": [16, 16], "layer": 4, "anchor_from": "top_left", "anchor_to": "top_left",
@@ -19887,7 +19909,7 @@ def create_pc_ui():
                 picture("shiny", "summary/shiny_", field("shiny"), (62.5, 28.5), (8, 8), 5),
                 picture("status", "summary/st", field("status"), (34, 1), (39, 7), 5),
                 # Mega Showdown's PCGUIMixin: the Tera Type's icon at 48.5, 57 from a Summary-sized box centred where the PC is
-                picture("tera", "summary/tera_", field("tera"), (57.5, 79), (16, 15), 5),
+                *([picture("tera", "summary/tera_", field("tera"), (57.5, 79), (16, 15), 5)] if part_on("mega_showdown") else []),
                 image("types_bg", "pc/type_spacer_double", (9, 118.5), (63, 6)),
                 picture("type1", "summary/", field("type1"), (22.5, 112), (18, 18), 5), picture("type2", "summary/", field("type2"), (40.5, 112), (18, 18), 5),
                 {"item_icon": {"type": "image", "offset": [3, 98], "size": [16, 16], "layer": 4, "anchor_from": "top_left", "anchor_to": "top_left",
@@ -22725,6 +22747,7 @@ def create_battle_ui():
     ui.update(create_trade_ui())
     ui.update(create_challenge_ui())
     add_focus_links(ui)
+    share_pressed_faces(ui)
     os.makedirs(f"{resourcePack}/ui", exist_ok=True)
     with open(f"{resourcePack}/ui/server_form.json", "w", encoding="utf-8") as file: file.write(json.dumps(ui, indent=2))
     print("  battle screen: Cobblemon's battle tiles and move tiles as a JSON UI layout")
@@ -22881,13 +22904,14 @@ def create_scan_hud():
 
 RIDE_MARKER = "cbm:ride"
 TOAST_MARKER = "cbm:toast"
+TOAST_ICON = 64   # the icon field's width, TOAST_ICON in scripts/main.js
 
 
 def create_toast_hud():
     """CobblemonToast at the screen's top right, as Minecraft's ToastManager places a toast: the Java client's
     advancement toast frame (160 by 32), the toast's item at 8, 8, its title at 30, 7 in its colour and its description
-    under it at 30, 18. main.js sends "cbm:toast", "y" or "n" for shown or not, the item's icon field (40), the title (40)
-    and the description; PartyOverlay's starter toast is the one sent, while a player has no starter."""
+    under it at 30, 18. main.js sends "cbm:toast", "y" or "n" for shown or not, the item's icon field (TOAST_ICON, 64: the
+    block and Trainer Battle token paths run to 50), the title (40) and the description; PartyOverlay's starter toast is the one sent, while a player has no starter."""
     out = f"{uiTextures}/toast"
     os.makedirs(out, exist_ok=True)
     frame = minecraft_texture("gui/sprites/toast/advancement", prefer="1.21")
@@ -22904,13 +22928,13 @@ def create_toast_hud():
     place = {"anchor_from": "top_right", "anchor_to": "top_right"}
     parts = [{"frame": {"type": "image", "texture": f"{T}/advancement", "size": [160, 32], "offset": [0, 0], "layer": 70, **place, "bindings": [shown]}},
              {"icon": {"type": "image", "size": [16, 16], "offset": [-(160 - 8 - 16), 8], "layer": 71, **place, "keep_ratio": False,
-                       "bindings": [shown, from_data(part(1, 41), "#texture")]}},
+                       "bindings": [shown, from_data(part(1, 1 + TOAST_ICON), "#texture")]}},
              # the title wide enough that its padding never ends it in "..." (taking the spaces off would take its own);
              # a sibling of data_control, as every part must be for its view binding to find it
              {"title": {"type": "label", "text": "#value", "size": [400, 9], "offset": [-(160 - 30 - 400), 7], "layer": 71, **place, "shadow": False,
-                        "color": [1.0, 85 / 255, 85 / 255], "bindings": [shown, from_data(f"(('%.{start + 81}s' * #preserved_text) - ('%.{start + 41}s' * #preserved_text))", "#value")]}},
+                        "color": [1.0, 85 / 255, 85 / 255], "bindings": [shown, from_data(f"(('%.{start + 1 + TOAST_ICON + 40}s' * #preserved_text) - ('%.{start + 1 + TOAST_ICON}s' * #preserved_text))", "#value")]}},
              {"description": {"type": "label", "text": "#value", "size": [125, 10], "offset": [-(160 - 30 - 125), 18], "layer": 71, **place, "shadow": False,
-                              "color": [85 / 255, 85 / 255, 85 / 255], "bindings": [shown, from_data(part(81), "#value")]}}]
+                              "color": [85 / 255, 85 / 255, 85 / 255], "bindings": [shown, from_data(part(1 + TOAST_ICON + 40), "#value")]}}]
     controls = [
         {"data_control": {"type": "panel", "size": [0, 0], "property_bag": {"#preserved_text": ""}, "bindings": [
             {"binding_name": "#hud_title_text_string"},

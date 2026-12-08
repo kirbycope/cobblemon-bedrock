@@ -73,7 +73,9 @@ check("the recorders name their family", T.recorderOf("tmcraft:tutor_move_record
     const P = TC_SPECIES[PIKA], nm = (n) => TC_MOVES[n][0];
     check("Pikachu's learnset by category (level, TM, tutor, egg, legacy)", ["l", "t", "u", "e", "g"].every((k) => P.f[0][k]?.length > 0)
         && P.f[0].t.map(nm).includes("thunderbolt") && P.f[0].e.map(nm).includes("fakeout"));
-    check("916 species", Object.keys(TC_SPECIES).length === 916, Object.keys(TC_SPECIES).length);
+    // every species the pack has, the add-ons' among them in EX (MissingMons, Myths and Legends)
+    const species = Object.keys(D.POKEMON);
+    check("a learnset entry for every species, and none other", species.length > 900 && Object.keys(TC_SPECIES).length === species.length && species.every((id) => TC_SPECIES[id]), `${Object.keys(TC_SPECIES).length} of ${species.length}`);
 }
 
 // --- status and the party list (useOnBlock) --------------------------------------------------------------------------------

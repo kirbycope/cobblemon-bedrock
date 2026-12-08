@@ -15642,7 +15642,10 @@ world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
             const cx = Math.floor(entity.location.x / 16) * 16, cz = Math.floor(entity.location.z / 16) * 16;
             const near = entity.dimension.getEntities({ families: ["pokemon"], location: { x: cx - 16, y: -64, z: cz - 16 }, volume: { x: 48, y: 384, z: 48 } });
             if (near.filter((e) => e.id !== entity.id).length >= POKEMON_PER_AREA) { entity.remove(); return; }
-            apiEmit("pokemon.spawned", { entity: entity.id, species: entity.typeId, cause: "natural", player: null, bucket: null });
+            // the spawn it came by, its bucket and id, as Cobblemon's spawner names the ones it draws
+            const drawn = naturalSpawnOf(entity);
+            if (drawn) setProp(entity, NATURAL_SPAWN, drawn.id);
+            apiEmit("pokemon.spawned", { entity: entity.id, species: entity.typeId, cause: "natural", player: null, bucket: drawn?.bucket ?? null, spawn: drawn?.id ?? null });
             // #part cobblecuisine
             // CobbleCuisine: a spawn about a player with an active meal is kept at its share of the meal's leaning, or not at all
             const eater = cc.nearestPlayer(entity.dimension, entity.location);
@@ -15665,6 +15668,34 @@ world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
     }, 3);
 });
 const POKEMON_PER_AREA = 9;   // pokemonPerChunk 1.0 over 3 by 3 chunks
+// Cobblemon's spawner draws a bucket and then a spawn detail; Bedrock's spawn rules only put the entity in the world. So
+// a natural spawn is given the spawn its species and form have whose conditions hold where it stands, drawn by weight
+// (the natural ones and the special ones whose blocks are about), and keeps its id as cobblemon:spawn
+const NATURAL_SPAWN = "cobblemon:spawn";
+let spawnsByEntity = null, spawnsById = null;
+function spawnById(id) {
+    spawnsById ??= new Map([WORLD_SPAWNS, SPECIAL_SPAWNS, FISHING_SPAWNS, SNACK_SPAWNS].flat().filter((sp) => sp?.id).map((sp) => [sp.id, sp]));
+    return typeof id === "string" ? spawnsById.get(id) : undefined;
+}
+function naturalSpawnOf(entity) {
+    if (!spawnsByEntity) {
+        spawnsByEntity = new Map();
+        for (const sp of [...WORLD_SPAWNS, ...SPECIAL_SPAWNS]) {
+            if (!sp?.id) continue;
+            if (!spawnsByEntity.has(sp.entity)) spawnsByEntity.set(sp.entity, []);
+            spawnsByEntity.get(sp.entity).push(sp);
+        }
+    }
+    const look = VARIANT_LOOKS[entity.typeId]?.[variantOf(entity)]?.[0] ?? null;
+    let tags = [];
+    try { tags = BIOME_TAGS[entity.dimension.getBiome(entity.location).id] ?? []; } catch (e) { }
+    const at = { dimension: entity.dimension, location: entity.location }, cast = { effects: [], luck: 0, lure: 0 };
+    const fits = (spawnsByEntity.get(entity.typeId) ?? []).filter((sp) => (sp.event ? sp.event === `cobblemon:spawn_form_${look}` : true) && spawnAllowed(sp, cast, at, tags));
+    if (!fits.length) return undefined;
+    let roll = Math.random() * fits.reduce((n, sp) => n + sp.weight, 0);
+    for (const sp of fits) { roll -= sp.weight; if (roll <= 0) return sp; }
+    return fits[fits.length - 1];
+}
 // #part cobblecuisine
 // CobbleCuisine (cobblecuisine.js): a form as its influences read it, and a wild Pokemon as its powers change it
 function ccForm(typeId, variant = 0) {
@@ -16749,6 +16780,9 @@ function giveStarter(player, chosen) {
         starterToast(player, false);
     });
 }
+// the toast's fields are fixed widths (port.py's create_toast_hud): the icon TOAST_ICON, the title 40; a longer one runs
+// into the next field (the PC's 45-character icon showed "al/pcWallpaper Unlocked" and the missing texture at 40)
+const TOAST_ICON = 64;
 
 // PartyOverlay's starter toast: while a player has no starter and no Pokemon, "Check out the starters!" with a Poke Ball
 // shows at the top right until they choose one. Cobblemon's description names the key that opens the starter screen
@@ -16756,7 +16790,7 @@ function giveStarter(player, chosen) {
 function starterToast(player, shown) {
     const field = (text, width) => text + " ".repeat(Math.max(0, width - text.length));
     try {
-        player.onScreenDisplay.setTitle(`cbm:toast${shown ? "y" : "n"}${field("textures/items/poke_ball", 40)}${field("Check out the starters!", 40)}Sneak twice`,
+        player.onScreenDisplay.setTitle(`cbm:toast${shown ? "y" : "n"}${field("textures/items/poke_ball", TOAST_ICON)}${field("Check out the starters!", 40)}Sneak twice`,
                                         { fadeInDuration: 0, stayDuration: 1, fadeOutDuration: 0 });
     } catch (e) { }
 }
@@ -16764,7 +16798,7 @@ function starterToast(player, shown) {
 // Toast.expireAfter), then the starter toast back if it is still due, or the frame hidden
 function hudToast(player, icon, title, description, ticks) {
     const field = (text, width) => text + " ".repeat(Math.max(0, width - text.length));
-    try { player.onScreenDisplay.setTitle(`cbm:toasty${field(icon, 40)}${field(title, 40)}${description}`, { fadeInDuration: 0, stayDuration: 1, fadeOutDuration: 0 }); } catch (e) { }
+    try { player.onScreenDisplay.setTitle(`cbm:toasty${field(icon, TOAST_ICON)}${field(title, 40)}${description}`, { fadeInDuration: 0, stayDuration: 1, fadeOutDuration: 0 }); } catch (e) { }
     // the HUD under a battle's screens never sees a title sent while they are open, so a toast that ends in a battle is
     // taken down once the battle is over (a minute at most), or it would come back with the HUD and stay
     const hide = (late) => system.runTimeout(() => {
@@ -18800,7 +18834,7 @@ world.afterEvents.itemUse.subscribe(({ source: player, itemStack }) => {
 // a wild Pokemon that came by the spawn rules, once it has settled (one sent out or hatched is owned by then)
 world.afterEvents.entitySpawn.subscribe(({ entity }) => {
     if (!POKEMON[entity?.typeId]) return;
-    system.runTimeout(() => { try { pokenav.onWildSpawn(entity); } catch (e) { } }, 10);
+    system.runTimeout(() => { try { pokenav.onWildSpawn(entity, spawnById(prop(entity, NATURAL_SPAWN))); } catch (e) { } }, 10);
 });
 system.runInterval(() => pokenav.tickOverlays(), 5);
 // #end
@@ -18812,15 +18846,12 @@ function snWild(e) {
     try { return !!POKEMON[e?.typeId] && prop(e, OWNER) === undefined && !e.hasTag("trainer_pokemon"); } catch (err) { return false; }
 }
 const snGameMode = (p) => { try { return String(p.getGameMode()).toLowerCase(); } catch (e) { return ""; } };
-let snSpawnById = null;
-// the bucket a Pokemon spawned from (Tim Core's getBucket): kept on it, or that of the spawn PokeNav found it came by
+// the bucket a Pokemon spawned from (Tim Core's getBucket): kept on it, or that of the spawn it came by (Cobblemon's, or
+// the one PokeNav found)
 function snBucket(e) {
     const kept = prop(e, sn.SPAWNED_IN_BUCKET);
     if (kept !== undefined) return kept || undefined;
-    const id = prop(e, pokenav.DETAIL);
-    if (typeof id !== "string") return undefined;
-    snSpawnById ??= new Map([WORLD_SPAWNS, SPECIAL_SPAWNS, FISHING_SPAWNS, SNACK_SPAWNS].flat().filter((sp) => sp?.id).map((sp) => [sp.id, sp]));
-    const bucket = snSpawnById.get(id)?.bucket;
+    const bucket = (spawnById(prop(e, NATURAL_SPAWN)) ?? spawnById(prop(e, pokenav.DETAIL)))?.bucket;
     if (bucket) setProp(e, sn.SPAWNED_IN_BUCKET, bucket);
     return bucket;
 }

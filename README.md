@@ -1238,8 +1238,9 @@ will require once they are out too. Until then they live in Cobblemon EX, beside
   `cobblemon:reserved:<player id>` tag. Cobblemon refuses everyone else's Poke Balls (the ball drops) and attacks (the
   damage is undone), and Tim Core tells them who it is reserved for. Tim Core answers `reserve` to set or clear one.
 - **Buckets.** The bucket a spawn was drawn from (common, uncommon, rare, ultra-rare), kept on the Pokemon when
-  Cobblemon names it in `pokemon.spawned`, and its name in the resource pack's text. Cobblemon names no bucket for a
-  natural spawn yet, so until that moves into Cobblemon, only Cobblemon EX's PokeNav-based guess gives one.
+  Cobblemon names it in `pokemon.spawned`, and its name in the resource pack's text. For a natural spawn Cobblemon
+  draws the spawn itself (Bedrock's spawn rules put the Pokemon in the world without one): the spawn of its species and
+  form whose conditions hold where it stands, by weight, which PokeNav catalogues too.
 - **Not ported.** Tim Core's Quick Ball rule, its Exp. All item tag (Capture XP keeps `forceExpAll` as its own setting)
   and its party-full message, which none of the ported mods use.
 

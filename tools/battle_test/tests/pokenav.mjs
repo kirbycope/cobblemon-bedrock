@@ -142,8 +142,8 @@ check("chances shown to a sensible number of places", N.percent(50) === "50.0%" 
     const main = read("development_behavior_packs/cobblemon/scripts/main.js");
     check("a wild battle catalogues its spawn", /register\(player, foeEntity\.typeId, 1[^\n]*\n\s*if \(!trainer\) pokenav\.onEncounter\(player, foeEntity\)/.test(main));
     check("a reel, a snack's draw and the player's spawner mark their spawn", main.includes("pokenav.markSpawn(pokemon, spawn, player)") && main.includes("pokenav.markSpawn(pokemon, plan.spawn, snacker)")
-        && main.includes("pokenav.markSpawn(spawnDrawn(dim, drawn, spot), drawn, player)") && main.includes("pokenav.markSpawn(e, draw.drawn, player)"));
-    check("a wild spawn by the spawn rules is matched to its spawn", main.includes("pokenav.onWildSpawn(entity)"));
+        && main.includes("const spawnedNow = spawnDrawn(dim, drawn, spot);") && main.includes("pokenav.markSpawn(spawnedNow, drawn, player)") && main.includes("pokenav.markSpawn(e, draw.drawn, player)"));
+    check("a wild spawn by the spawn rules is matched to its spawn", main.includes("pokenav.onWildSpawn(entity, spawnById(prop(entity, NATURAL_SPAWN)))"));
     check("the items' uses, the overlays, the command and the settings event", main.includes("pokenav.usePokenav(player)") && main.includes("pokenav.openPokefinder(player)")
         && main.includes("pokenav.openFishingnav(player)") && main.includes("pokenav.tickOverlays()") && main.includes('add("pokenav"') && main.includes('"cobblemon:pokenav_config"'));
     check("the Location screen and the FishingNav have their helpers", typeof M !== "undefined" && main.includes("function pnLocationSamples") && main.includes("function pnFishingContext"));

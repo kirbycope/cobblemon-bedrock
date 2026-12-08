@@ -1,5 +1,6 @@
 // Lasting effects on one Pokemon, delayed hits and the rest (move batch 4)
 import { M, mon, battle, move, check, flush, damage } from "../harness.mjs";
+import { system } from "../stub_server.mjs";
 
 function rolled(roll, fn) { const random = Math.random; Math.random = () => roll; try { return fn(); } finally { Math.random = random; } }
 const use = (a, d, id, b = battle(a, d), roll = 0.5) => rolled(roll, () => { M.useMove(b, a, d, move(id)); flush(); return b; });
@@ -67,7 +68,7 @@ const plain = (opts = {}) => mon("Snorlax", { ability: "thickfat", ...opts });
 }
 {
     const a = plain(), d = plain(), b = battle(a, d);
-    a.lastHit = { dmg: 40, physical: false, tick: 0 };
+    a.lastHit = { dmg: 40, physical: false, tick: system.currentTick };   // this tick: an earlier test file may have moved the clock
     const random = Math.random; Math.random = () => 0.5;
     try { const before = d.hp; M.useMove(b, a, d, move("comeuppance")); flush(); check("Comeuppance returns half again the damage just taken", before - d.hp === 60, b.log.join(" / ")); }
     finally { Math.random = random; }

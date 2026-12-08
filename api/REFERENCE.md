@@ -209,8 +209,8 @@ are empty until Mega Showdown's resource pack fills them.
 
 The core answers `core.info`, `item.name`, `species.get`, `pokemon.get`, `pokemon.matches`, `party.get` and every
 `rule.` request, applies `rule.item_lore` and `rule.spawn_exclusion` (Repel, the first add-on out of the core's packs,
-uses both), enforces the reservation tag, and sends `pokemon.captured`, `pokemon.spawned` (natural spawns, with no
-bucket yet), `pokemon.reservation_refused`, `battle.started` and `battle.ended`. Tim Core, the second add-on out, answers
+uses both), enforces the reservation tag, and sends `pokemon.captured`, `pokemon.spawned` (natural spawns, with the
+bucket and spawn the core draws for them), `pokemon.reservation_refused`, `battle.started` and `battle.ended`. Tim Core, the second add-on out, answers
 `match`, `reserve` and `bucket`. The battle extension's actors are built: `battle.start` (a trainer's team, or a wild
 Pokemon), `type.chart`, and the core's `battle.choose` and `battle.next` to an actor, with StrongBattleAI in its place
 when it gives no usable answer; the turn hooks are not built yet. The core caps experience at the

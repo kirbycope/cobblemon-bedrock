@@ -5,7 +5,8 @@
 import { readFileSync } from "node:fs";
 import { check } from "../harness.mjs";
 
-const CEILING = 10500;   // counted as below: 7,715 in 1.0.561, 18,283 in 1.0.563, 10,147 in 1.0.564
+const CEILING = 9500;   // counted as below: 7,715 in 1.0.561, 18,283 in 1.0.563, 10,147 in 1.0.564, 11,056 in EX at the
+// 2.0 split; then 8,665 in Vanilla and 9,186 in EX once a button whose pressed face is its hover face names that one
 const ui = JSON.parse(readFileSync(new URL("../../../development_resource_packs/cobblemon/ui/server_form.json", import.meta.url), "utf-8"));
 const count = (node) => {
     if (Array.isArray(node)) return node.reduce((n, v) => n + count(v), 0);
