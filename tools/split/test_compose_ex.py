@@ -1,0 +1,89 @@
+"""python -m unittest tools/split/test_compose_ex.py: Cobblemon EX's merge rules (tools/split/compose_ex.py)."""
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import compose_ex  # noqa: E402
+
+
+class MergeJson(unittest.TestCase):
+    def test_objects_merge_by_key(self):
+        a = {"texture_data": {"cobblemon_poke_ball": {"textures": "a"}}}
+        b = {"texture_data": {"repel_repel": {"textures": "b"}}}
+        self.assertEqual(compose_ex.merge_json(a, b)["texture_data"].keys(), {"cobblemon_poke_ball", "repel_repel"})
+
+    def test_same_key_same_value_is_fine(self):
+        a = {"x": {"textures": "a"}}
+        self.assertEqual(compose_ex.merge_json(a, json.loads(json.dumps(a))), a)
+
+    def test_same_key_other_value_is_a_conflict(self):
+        with self.assertRaises(compose_ex.Conflict):
+            compose_ex.merge_json({"x": {"textures": "a"}}, {"x": {"textures": "b"}})
+
+    def test_flipbooks_merge_by_texture(self):
+        a = [{"flipbook_texture": "t/a", "atlas_tile": "a"}]
+        b = [{"flipbook_texture": "t/a", "atlas_tile": "a"}, {"flipbook_texture": "t/b", "atlas_tile": "b"}]
+        self.assertEqual([f["atlas_tile"] for f in compose_ex.merge_json(a, b)], ["a", "b"])
+
+    def test_catalog_groups_merge_by_name(self):
+        a = [{"category": "items", "groups": [{"group": {"name": "balls"}, "items": ["cobblemon:poke_ball"]}]}]
+        b = [{"category": "items", "groups": [{"group": {"name": "repels"}, "items": ["repel:repel"]}]}]
+        merged = compose_ex.merge_json(a, b)
+        self.assertEqual(len(merged), 1)
+        self.assertEqual([g["group"]["name"] for g in merged[0]["groups"]], ["balls", "repels"])
+
+    def test_plain_lists_union(self):
+        self.assertEqual(compose_ex.merge_json(["en_US"], ["en_US", "de_DE"]), ["en_US", "de_DE"])
+
+
+class MergeLang(unittest.TestCase):
+    def test_keys_added_and_comments_kept(self):
+        merged = compose_ex.merge_lang("## Cobblemon\nitem.a=A\n", "item.b=B\n")
+        self.assertEqual(merged, "## Cobblemon\nitem.a=A\nitem.b=B\n")
+
+    def test_same_key_same_text_ignoring_the_comment(self):
+        self.assertEqual(compose_ex.merge_lang("item.a=A\t#\n", "item.a=A\n"), "item.a=A\t#\n")
+
+    def test_same_key_other_text_is_a_conflict(self):
+        with self.assertRaises(compose_ex.Conflict):
+            compose_ex.merge_lang("item.a=A\n", "item.a=B\n")
+
+
+class Lay(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = self.dir.name
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def write(self, name, text):
+        path = os.path.join(self.root, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as file:
+            file.write(text)
+        return path
+
+    def test_a_new_file_is_copied(self):
+        target = os.path.join(self.root, "out", "a.json")
+        compose_ex.lay(target, self.write("a.json", "{}"), "entities/a.json", "x", {})
+        self.assertTrue(os.path.exists(target))
+
+    def test_the_same_path_with_other_bytes_is_a_conflict(self):
+        target = self.write("out/entities/a.json", "{}")
+        with self.assertRaises(compose_ex.Conflict):
+            compose_ex.lay(target, self.write("b.json", '{"a": 1}'), "entities/a.json", "x", {})
+
+    def test_a_shared_list_merges(self):
+        target = self.write("out/textures/item_texture.json", '{"texture_data": {"a": {"textures": "a"}}}')
+        compose_ex.lay(target, self.write("b.json", '{"texture_data": {"b": {"textures": "b"}}}'),
+                       "textures/item_texture.json", "x", {})
+        with open(target, encoding="utf-8") as file:
+            self.assertEqual(set(json.load(file)["texture_data"]), {"a", "b"})
+
+
+if __name__ == "__main__":
+    unittest.main()
