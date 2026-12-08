@@ -42,6 +42,27 @@ pack, and `cobblemon` inside Cobblemon EX, since every command of one pack must 
 
 [examples/hello-cobblemon](examples/hello-cobblemon) is a complete add-on that uses each of these.
 
+## Running a trainer
+
+An add-on can start a battle against a trainer of its own and choose that trainer's moves. Cobblemon asks it each turn,
+while the player chooses, and shows it both sides with its own damage estimates; an answer it cannot use, or none,
+falls back to Cobblemon's own trainer AI. REFERENCE.md's Battles section lists every field.
+
+```js
+api.answer("battle.choose", (view) => {
+    // the usable move that does the most damage to the player's first Pokemon
+    const best = view.self.moves.filter((m) => m.usable).sort((a, b) => b.against[0].damage - a.against[0].damage)[0];
+    return best ? { move: best.id } : null;
+});
+api.answer("battle.next", (view) => ({ switch: view.choices[0] }));
+
+await api.request("battle.start", {
+    player: player.id,
+    team: [{ species: "cobblemon:geodude", level: 12 }, { species: "cobblemon:onix", level: 14, moves: ["rockthrow", "bind"] }],
+    trainer: { entity: npc.id, name: "Brock", actor: "my_addon" },
+});
+```
+
 ## Documents
 
 - [PROTOCOL.md](PROTOCOL.md): how the packs talk (script events, the handshake, timing, versions, errors, limits).

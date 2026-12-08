@@ -108,7 +108,7 @@ import { installWorld, adjustSendOut, sendOutRaft, babyScale, airAbove } from ".
 installWorld({ prop: (e, k) => prop(e, k), setProp: (e, k, v) => setProp(e, k, v), isAlpha: (e) => isAlpha(e), battling: (e) => battling(e),
                natureOf: (e) => natureOf(e), ivsOf: (e) => ivsOf(e), variantOf: (e) => variantOf(e) });
 import { registerItemBehaviours, handBack, regionalFoodInteract } from "./item_behaviours.js";
-import { startApiHost, apiEmit, apiWants, apiRule, apiError, spawnExcluded } from "./api_host.js";
+import { startApiHost, apiEmit, apiWants, apiRule, apiError, apiRequest, spawnExcluded } from "./api_host.js";
 
 import { initBlockLogic, machineSignals, fossilBroken, recallPartyToHealer, healerParticles, REVIVED_LEVEL } from "./block_logic.js";
 import { ruleOn, registerRuleCommands, registerExtraCommands, battleGuard, watchNaturalSpawns, healPcBoxes, PROP_KEYS, PROP_FLAGS, parseExtraProp, parseExtraFlag, extraRecord, extraEntity, pcMatches, canLearn, tmStacks, dexCommand, fillPokecenterChest } from "./rules.js";
@@ -4787,7 +4787,9 @@ function turn(battle) {
         for (const o of options) if (o.kind === "move" && o.move !== STRUGGLE && o.move.id !== battle.choiceLock) o.locked = true;
     }
     const lockedIn = forcedMove(ally);
-    (lockedIn ? Promise.resolve({ kind: "move", move: lockedIn }) : pickAction(battle, options)).then((choice) => {
+    // the trainer's add-on chooses while the player does, and the turn waits for both (battle.choose)
+    const asked = askActor(battle), chosen = lockedIn ? Promise.resolve({ kind: "move", move: lockedIn }) : pickAction(battle, options);
+    (asked ? Promise.all([chosen, asked]).then(([choice]) => choice) : chosen).then((choice) => {
         if (!battles.has(battle.player.id)) return;
         if (!choice) { minimise(battle); return; }
         if (choice.kind === "catch") { minimise(battle, "§7Throw a Poke Ball at your opponent to capture it."); return; }
@@ -6106,9 +6108,163 @@ function gymDamage(battle, a, d, move) {
 // whose trainer it is
 function gymFoeAction(battle) {
     const g = battle.gym;
+    if (g.actor) return actorAction(battle, battle.foe);   // the add-on a battle.start named its actor (battle.choose)
 
 
     return strongFoeMove(battle, g.skill);
+}
+// The battle extension's actors (api/REFERENCE.md, "Battles"): a trainer battle started by battle.start names the add-on
+// choosing the trainer's side. Showdown asks both sides at once from the same state, so the core asks the actor
+// battle.choose for each of the trainer's Pokemon out as it asks the player, and the turn goes on once both have answered;
+// battle.next picks the one to send in after a faint or a pivot. An actor that is gone, fails or takes over a second
+// leaves the choice to Cobblemon's StrongBattleAI at the trainer's skill.
+const API_VOLATILES = { confused: "confused", attracted: "attracted", seeded: "seeded", taunt: "taunt", yawn: "yawn", cursed: "cursed", ingrain: "ingrain",
+    aquaring: "aquaring", encore: "encore", disabled: "disabled", torment: "torment", nightmare: "nightmare", trappedBy: "trapped", bound: "bound",
+    magnetRise: "magnetrise", telekinesis: "telekinesis", sub: "substitute", focusEnergy: "focusenergy", charging: "charging", mustRecharge: "recharging" };
+const API_STATS = ["atk", "def", "spa", "spd", "spe"];
+// a side's conditions as plain values: a turn count, a layer count or a flag (Wish's own object as its turns left)
+const plainCopy = (o) => Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k, Number.isFinite(v?.turns) ? v.turns : v])
+    .filter(([, v]) => ["number", "boolean", "string"].includes(typeof v)));
+function apiMoveView(battle, f, m, opponents) {
+    return { id: m.id, name: m.name, type: m.type, category: m.category, power: m.power ?? 0, accuracy: m.accuracy === true ? true : m.accuracy ?? 100,
+        priority: m.priority ?? 0, target: m.target ?? "normal", pp: m.pp ?? 0, left: m.left ?? 0, usable: canPick(f, m), stab: stabFor(f, m.type),
+        against: opponents.map((o) => ({ key: memberKey(o.entity) ?? null, effectiveness: effectiveness(m.type, o.info.types), damage: Math.round(gymDamage(battle, f, o, m)) })) };
+}
+function apiFighterView(battle, f, opponents = []) {
+    if (!f) return null;
+    const e = f.entity;
+    return { key: memberKey(e) ?? null, entity: e?.isValid ? e.id : null, slot: f.slot ?? 0, partyIndex: f.partyIndex ?? null, species: e?.typeId ?? null,
+        form: e?.isValid ? VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null : null, name: f.info.name, level: f.level, types: [...f.info.types],
+        ability: f.ability ?? null, heldItem: f.held ?? null, lastItem: f.lastItem ?? null, hp: Math.max(0, f.hp), maxHp: f.stats.hp, status: f.status ?? null,
+        stats: Object.fromEntries(API_STATS.map((k) => [k, f.stats[k]])), stages: { ...f.stages },
+        volatiles: Object.entries(API_VOLATILES).filter(([k]) => f[k]).map(([, name]) => name), protectChain: f.protectChain ?? 0,
+        grounded: onGround(battle, f), trapped: f.hp > 0 && trappedIn(battle, f), moves: f.moves.map((m) => apiMoveView(battle, f, m, opponents)) };
+}
+// a trainer's party member that is not out: its spec, at its level, with what it kept from its last time out
+function apiBenchView(member, index) {
+    const s = member.spec, info = POKEMON[s.t], v = VARIANT_LOOKS[s.t]?.findIndex((l) => l[0] === s.form), form = v > 0 ? info.variants?.[v] : null;
+    const base = (form?.stats ?? info.stats), maxHp = hpAt(base.hp, s.lv, s.ivs?.hp ?? 31, s.evs?.hp ?? 0);
+    return { index, key: trainerMemberKeys.get(s) ?? null, species: s.t, form: s.form ?? null, level: s.lv, types: [...(form?.types ?? info.types)],
+        ability: s.ability ?? null, heldItem: s.held ?? null, nature: s.nature ?? null, ivs: s.ivs ?? null, evs: s.evs ?? null,
+        stats: Object.fromEntries(API_STATS.map((k) => [k, statAt(base[k], s.lv, s.ivs?.[k] ?? 31, s.evs?.[k] ?? 0, NATURES[s.nature] ? natureMultiplier(s.nature, k) : 1)])),
+        hp: member.down ? 0 : member.kept ? member.kept.hp : maxHp, maxHp, status: member.kept?.status ?? null, out: !!member.out, fainted: !!member.down,
+        moves: (s.moves ?? []).filter((id) => MOVES[id]).map((id) => ({ id, type: MOVES[id].type, category: MOVES[id].category, power: MOVES[id].power ?? 0,
+            accuracy: MOVES[id].accuracy === true ? true : MOVES[id].accuracy ?? 100, priority: MOVES[id].priority ?? 0 })) };
+}
+// what an actor is shown: the trainer's Pokemon choosing (self), its partners, the player's Pokemon out, the trainer's bench,
+// and the field, each side's conditions as its own and the opponent's
+function apiBattleView(battle, f, slot = f?.slot ?? 0) {
+    const g = battle.gym, real = realBattle(battle);
+    const opponents = battle.doubles ? battle.slots.a.filter(alive) : [battle.ally].filter((o) => o?.hp > 0);
+    const allies = battle.doubles ? battle.slots.b.filter((o) => alive(o) && o !== f) : [];
+    const own = sideOf(battle, f ?? battle.foe), theirs = sideOf(battle, opponents[0] ?? battle.ally);
+    return { battle: real.apiId ?? null, turn: battle.turn, format: battle.triples ? "triples" : battle.doubles ? "doubles" : "singles", slot,
+        trainer: { name: g.name ?? null, data: g.data ?? null }, turnsOut: (g.turns ?? 0) + 1,
+        self: apiFighterView(battle, f, opponents), allies: allies.map((o) => apiFighterView(battle, o, opponents)),
+        opponents: opponents.map((o) => apiFighterView(battle, o, [f].filter(Boolean))), opponentBench: benchOf(battle, "ally").length,
+        bench: g.party.map((p, i) => [p, i]).filter(([p, i]) => !p.out && i !== g.at).map(([p, i]) => apiBenchView(p, i)),
+        field: { weather: weatherOf(battle), terrain: terrainOf(battle), trickRoom: real.trickRoom ?? 0, gravity: real.gravity ?? 0, magicRoom: real.magicRoom ?? 0,
+            wonderRoom: real.wonderRoom ?? 0, own: plainCopy(own), opponent: plainCopy(theirs) } };
+}
+function actorFailed(g, e) {
+    if (g.actorWarned) return;
+    g.actorWarned = true;
+    console.warn(`[cobblemon] battle actor ${g.actor}: ${e?.message ?? e}; Cobblemon's AI chooses for it`);
+}
+// asked as the player is: null for a battle with no actor (nothing waits), else a promise that settles once every
+// trainer Pokemon out that is free to choose has an answer or has none
+function askActor(battle) {
+    const g = battle.gym;
+    if (!g?.actor) return null;
+    g.plans = new Map();
+    const foes = (battle.doubles ? battle.slots.b.filter(alive) : [battle.foe]).filter((f) => f?.hp > 0 && !forcedMove(f));
+    return Promise.all(foes.map((f) => apiRequest(g.actor, "battle.choose", apiBattleView(battle, f))
+        .then((a) => { if (a && typeof a === "object") g.plans.set(f, a); }, (e) => actorFailed(g, e))));
+}
+// the actor's answer as the engine's action: a move it may pick, a switch to a party member that can come in, or a
+// medicine on itself; anything else, or no answer, is StrongBattleAI's
+function actorAction(battle, f) {
+    const g = battle.gym, a = g.plans?.get(f);
+    g.plans?.delete(f);
+    g.turns++;
+    if (a) {
+        if (Number.isInteger(a.switch)) {
+            const p = g.party[a.switch];
+            if (p && !p.down && !p.out && a.switch !== g.at && !trappedIn(battle, f)) return gymSwitchTo(a.switch);
+        }
+        if (a.item && actorItem(battle, f, String(a.item))) return GYM_ITEM;
+        if (a.move) {
+            const usable = f.moves.filter((m) => canPick(f, m));
+            const m = usable.find((x) => x.id === a.move);
+            if (m) return m;
+            if (!usable.length) return STRUGGLE;
+        }
+    }
+    return strongFoeMove(battle, g.skill ?? 5);
+}
+// a trainer's medicine (MEDICINE's heal and cure, as on the player's side): false when it would do nothing; the actor
+// keeps count of its own bag
+function actorItem(battle, f, id) {
+    const effect = MEDICINE[id];
+    if (!effect || effect.revive || f.hp <= 0) return false;
+    const amount = effect.heal === "max" ? f.stats.hp : effect.heal === "third" ? Math.floor(f.stats.hp * 0.33) : Number(effect.heal) || 0;
+    const cures = !!(effect.cure && f.status && (effect.cure === true || effect.cure.includes(f.status)));
+    if (!cures && !(amount && f.hp < f.stats.hp)) return false;
+    if (amount) f.hp = Math.min(f.stats.hp, f.hp + amount);
+    if (cures) { f.status = null; f.toxic = 0; f.sleep = 0; }
+    syncHealth(f);
+    say(battle, `§e${battle.gym.name} used a ${itemName(id)} on ${f.info.name}!`);
+    return true;
+}
+// battle.next: the party index the actor sends in, or null for StrongBattleAI's pick
+function actorNext(battle, left, reason, slot) {
+    const g = battle.gym, f = battle.doubles ? battle.slots.b[slot] : battle.foe;
+    return apiRequest(g.actor, "battle.next", { ...apiBattleView(battle, f, slot), reason, choices: left.map(([, i]) => i) })
+        .then((a) => (Number.isInteger(a?.switch) && left.some(([, i]) => i === a.switch) ? a.switch : null), (e) => { actorFailed(g, e); return null; });
+}
+// battle.start: a wild battle with a Pokemon in the world, or a trainer's team battle whose side an add-on may choose
+const API_FORMATS = { singles: 1, doubles: 2, triples: 3 };
+function apiTeamSpec(s) {
+    const typeId = s?.species && (POKEMON[s.species] ? s.species : speciesNamed(String(s.species).replace(/^cobblemon:/, "")));
+    if (!typeId || !POKEMON[typeId]) throw apiError("bad_args", `no species ${s?.species}`);
+    const info = POKEMON[typeId], lv = Math.max(1, Math.min(100, Math.floor(Number(s.level) || info.level || 5)));
+    const female = s.gender === "female" || (s.gender === undefined && (info.maleRatio ?? 0.5) >= 0 && Math.random() >= (info.maleRatio ?? 0.5));
+    const spec = { t: typeId, lv, moves: Array.isArray(s.moves) && s.moves.length ? s.moves.map(String).filter((m) => MOVES[m]).slice(0, 4) : movesAt(info, lv), female, shiny: !!s.shiny };
+    if (s.form) spec.form = String(s.form);
+    if (s.ability) spec.ability = String(s.ability);
+    if (s.nature) spec.nature = String(s.nature);
+    if (s.ivs) spec.ivs = s.ivs;
+    if (s.evs) spec.evs = s.evs;
+    if (s.heldItem) spec.held = String(s.heldItem);
+    if (s.ball) spec.ball = String(s.ball);
+    return spec;
+}
+function apiStartBattle({ player, foe, team, trainer }) {
+    const p = world.getPlayers().find((x) => x.id === String(player));
+    if (!p) throw apiError("not_found", `no player ${player}`);
+    if (battles.has(p.id)) throw apiError("busy", "that player is in a battle");
+    if (foe !== undefined) {
+        const e = world.getEntity(String(foe));
+        if (!e?.isValid || !POKEMON[e.typeId] || prop(e, OWNER)) throw apiError("bad_args", "foe is not a wild Pokemon");
+        startBattle(p, e, false);
+        if (!battles.has(p.id)) throw apiError("refused", "the battle did not start");
+        return { battle: battles.get(p.id).apiId ?? null };
+    }
+    const npc = trainer?.entity ? world.getEntity(String(trainer.entity)) : undefined;
+    if (!npc?.isValid) throw apiError("bad_args", "trainer.entity must be an entity in the world");
+    const specs = (Array.isArray(team) ? team : []).map(apiTeamSpec);
+    if (!specs.length) throw apiError("bad_args", "the team is empty");
+    const n = API_FORMATS[trainer.format ?? "singles"];
+    if (!n) throw apiError("bad_args", `no format ${trainer.format}`);
+    const t = { name: String(trainer.name ?? "Trainer"), skill: Math.max(0, Math.min(5, Math.floor(Number(trainer.skill ?? 5)))), data: trainer.data ?? null };
+    if (trainer.actor) t.actor = String(trainer.actor);
+    if (Number.isFinite(trainer.cooldown)) t.cooldown = trainer.cooldown;
+    if (n > 1) startDoubleBattle(p, npc, specs, t, n); else startTeamBattle(p, npc, specs, t);
+    // both start their battle five ticks on, once the trainer's Pokemon are out
+    return new Promise((resolve, reject) => system.runTimeout(() => {
+        const b = battles.get(p.id);
+        if (b?.gym?.npc === npc) resolve({ battle: realBattle(b).apiId ?? null }); else reject(apiError("refused", "the battle did not start"));
+    }, 6));
 }
 
 
@@ -6164,31 +6320,40 @@ function gymNextPokemon(battle, swap) {
     let pick = null;
     if (swap?.to !== undefined) pick = left.find(([, i]) => i === swap.to) ?? left[0];
     else if (swap?.random) pick = left[Math.floor(Math.random() * left.length)];
-
-
-    pick ??= left.reduce((best, c) => (score(c) > score(best) ? c : best));   // StrongBattleAI's: the best matchup
-    const [next, index] = pick;
-    const entity = spawnGymPokemon(g.npc.isValid ? g.npc : battle.foe.entity, next.spec, battle.player);
-    if (!entity) return false;
-    g.at = index; g.turns = 0;
-    if (swap) {
-        const old = leaving.entity;
-        say(battle, `§7${g.name} withdrew ${leaving.info.name}!`);
-        freeze(old, false);
-        beamIn(old, () => (g.npc.isValid ? g.npc.getHeadLocation() : old.location), false, () => { try { if (old.isValid) old.remove(); } catch (e) { } });
+    const best = () => left.reduce((b, c) => (score(c) > score(b) ? c : b));   // StrongBattleAI's: the best matchup
+    // the actor's pick (battle.next) comes in a moment; the Pokemon takes longer than that to come out anyway
+    if (!pick && g.actor) {
+        actorNext(battle, left, swap ? "pivot" : "faint", 0).then((i) => {
+            if (battles.has(battle.player.id) && !bring(left.find(([, k]) => k === i) ?? best())) endBattle(battle, "§7The battle ended.");
+        }).catch((e) => battleFailed(battle, e));
+        return true;
     }
-    system.runTimeout(() => {
-        if (!battles.has(battle.player.id) || !entity.isValid) { try { entity.remove(); } catch (e) { } return; }
-        const f = fighter(entity);
-        if (next.kept) { Object.assign(f, next.kept); next.kept = null; syncHealth(f); }
-        freeze(entity, true);
-        battle.foe = f;
-        say(battle, `§6${g.name} sent out ${f.info.name}! §7(Lv ${f.level})`);
-        register(battle.player, entity.typeId, 1, variantOf(entity));
-        enter(battle, f, battle.ally);
-        if (swap?.then) swap.then(); else system.runTimeout(() => turn(battle), 20);
-    }, 30);
-    return true;
+
+
+    return bring(pick ?? best());
+    function bring([next, index]) {
+        const entity = spawnGymPokemon(g.npc.isValid ? g.npc : battle.foe.entity, next.spec, battle.player);
+        if (!entity) return false;
+        g.at = index; g.turns = 0;
+        if (swap) {
+            const old = leaving.entity;
+            say(battle, `§7${g.name} withdrew ${leaving.info.name}!`);
+            freeze(old, false);
+            beamIn(old, () => (g.npc.isValid ? g.npc.getHeadLocation() : old.location), false, () => { try { if (old.isValid) old.remove(); } catch (e) { } });
+        }
+        system.runTimeout(() => {
+            if (!battles.has(battle.player.id) || !entity.isValid) { try { entity.remove(); } catch (e) { } return; }
+            const f = fighter(entity);
+            if (next.kept) { Object.assign(f, next.kept); next.kept = null; syncHealth(f); }
+            freeze(entity, true);
+            battle.foe = f;
+            say(battle, `§6${g.name} sent out ${f.info.name}! §7(Lv ${f.level})`);
+            register(battle.player, entity.typeId, 1, variantOf(entity));
+            enter(battle, f, battle.ally);
+            if (swap?.then) swap.then(); else system.runTimeout(() => turn(battle), 20);
+        }, 30);
+        return true;
+    }
 }
 // a trainer beaten: Cobblemon's NPC trainers give nothing (NPCBattleActor's rewards are commented out); RCT's give what
 // RCT does (rctWon)
@@ -6944,8 +7109,9 @@ function startDoubleBattle(player, npc, team, trainer, n = 2) {
     system.runTimeout(() => {
         if (!player.isValid || foes.some((e) => e && !e.isValid) || battles.has(player.id)) { for (const e of foes) try { e?.remove(); } catch (err) { } return; }
         const battle = { player, doubles: true, triples: n === 3, trainer: trainer.name, turn: 0, slots: { a: emptySlots(n), b: emptySlots(n) }, faced: new Set(),
-                         gym: { npc, party: foeParty, at: 0, turns: 0, itemsLeft: 0, bag: [], margin: 0, ...trainer } };
+                         gym: { npc, party: foeParty, at: 0, turns: 0, itemsLeft: 0, bag: [], margin: 0, ...trainer }, apiId: `${player.id}@${system.currentTick}` };
         holdBattle(battle);
+        apiEmit("battle.started", { battle: battle.apiId, kind: "npc", players: [player.id], foe: foes[0].id });
         battleMusic(player, "pvn"); resetBattleCrits(player);
         foes.forEach((e, i) => {
             if (!e) return;
@@ -7031,10 +7197,12 @@ function doubleTurn(battle) {
     faceAll(battle);
     const mine = battle.slots.a.filter(alive);
     battle.picks = [];
+    const asked = askActor(battle);   // the trainer's add-on chooses while the player does (battle.choose)
+    const trainerTurn = () => { if (!battles.has(battle.player.id)) return; trainerPicks(battle); resolveDouble(battle); };
     const ask = (k) => {
         if (!battles.has(battle.player.id)) return;
         battle.resume = () => ask(k);
-        if (k >= mine.length) { battle.choosing = "-"; trainerPicks(battle); resolveDouble(battle); return; }
+        if (k >= mine.length) { battle.choosing = "-"; if (asked) asked.then(trainerTurn).catch((e) => battleFailed(battle, e)); else trainerTurn(); return; }
         const f = mine[k];
         battle.choosing = String(f.slot);
         focus(battle, f);
@@ -7097,7 +7265,8 @@ function trainerPicks(battle) {
         const all = battle.slots.a.map((f, i) => [f, i]).filter(([f]) => alive(f)), near = all.filter(([f]) => adjacent(battle, g, f));
         const mine = near.length ? near : all;
         if (!mine.length) return;
-        const [target, slot] = mine[Math.floor(Math.random() * mine.length)];
+        const plan = battle.gym?.plans?.get(g);   // an actor's target, by the slot of the player's Pokemon it named
+        const [target, slot] = mine.find(([, i]) => plan && i === plan.target) ?? mine[Math.floor(Math.random() * mine.length)];
         focusPair(battle, g, target);
         let move = forcedMove(g) ?? (battle.gym ? gymFoeAction(battle) : pickFoeMove(g));
         if (move?.gymSwitch && !battle.picks.some((p) => p.to === move.to) && !battle.gym.party[move.to]?.out) { battle.picks.push({ f: g, kind: "trainerSwitch", to: move.to }); continue; }
@@ -7180,6 +7349,13 @@ function switchSlot(battle, leaving, entity) {
 function trainerIn(battle, slot, opts, then) {
     const g = battle.gym, bench = g.party.map((p, i) => [p, i]).filter(([p]) => !p.down && !p.out);
     if (!bench.length) { then(); return; }
+    // an actor picks the one coming in (battle.next), then this goes on with its pick
+    if (g.actor && opts.to === undefined && !opts.random && !opts.asked) {
+        actorNext(battle, bench, opts.swap ? "pivot" : "faint", slot)
+            .then((to) => { if (battles.has(battle.player.id)) trainerIn(battle, slot, { ...opts, to: to ?? undefined, asked: true }, then); })
+            .catch((e) => battleFailed(battle, e));
+        return;
+    }
     const [next, index] = (opts.to !== undefined && bench.find(([, i]) => i === opts.to)) || (opts.random ? bench[Math.floor(Math.random() * bench.length)] : bench[0]);
     const leaving = battle.slots.b[slot];
     if (opts.swap && leaving) {
@@ -18610,14 +18786,18 @@ function apiBattleResult(battle) {
     const real = realBattle(battle), wiped = [...(real.wipedSides ?? [])], pvp = !!real.pvp;
     const players = [real.player?.id, pvp ? real.opponent?.id : null].filter(Boolean);
     const winners = wiped.includes("foe") || (real.captured && !pvp) ? [real.player?.id] : pvp && wiped.length && !wiped.includes("foe") ? [real.opponent?.id] : [];
-    return { battle: real.apiId ?? null, kind: pvp ? "pvp" : real.trainer || real.gym ? "npc" : "wild", players, winners: winners.filter(Boolean),
-        defeated: (real.pendingExp ?? []).filter((p) => p.loser === "foe").map((p) => p.foe?.level ?? 0), captured: !!real.captured, wiped };
+    const g = real.gym;
+    return { battle: real.apiId ?? null, kind: pvp ? "pvp" : real.trainer || g ? "npc" : "wild", players, winners: winners.filter(Boolean),
+        defeated: (real.pendingExp ?? []).filter((p) => p.loser === "foe").map((p) => p.foe?.level ?? 0), captured: !!real.captured, wiped,
+        trainer: g ? { name: g.name ?? null, entity: g.npc?.isValid ? g.npc.id : null, actor: g.actor ?? null, data: g.data ?? null } : null };
 }
 startApiHost({ version: CORE_VERSION, ops: {
     "item.name": ({ item }) => itemName(String(item)),
     "species.get": apiSpecies,
     "pokemon.get": (args) => apiPokemonState(apiPokemon(args)),
     "pokemon.matches": ({ properties, ...ref }) => recordMatches(entityRecord(apiPokemon(ref)), properties ?? ""),
+    "battle.start": apiStartBattle,
+    "type.chart": () => ({ types: Object.keys(TYPES), chart: Object.fromEntries(Object.keys(TYPES).map((at) => [at, Object.fromEntries(Object.keys(TYPES).map((dt) => [dt, effectiveness(at, [dt])]))])) }),
     "party.get": ({ player }) => partyOf(String(player)).map((s) => ({ pid: s.pid, species: s.rec?.t ?? null, level: s.rec?.lv ?? null, fainted: !!s.rec?.f, entity: s.out ?? null })),
 } });
 

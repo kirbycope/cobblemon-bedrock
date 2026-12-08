@@ -20,8 +20,8 @@ Sent by the core to every add-on that asks for them in its hello.
 | `pokemon.evolved` | a Pokemon evolves | `owner`, `pid`, `from`, `to` | Research Tasks |
 | `pokemon.held_item_changed` | a held item is given or taken | `player`, `entity`, `old`, `new` | Mega Showdown, Myths and Legends |
 | `pokemon.sent_out` | a party member is sent out | `owner`, `pid`, `entity` | Trainer Battle |
-| `battle.started` | a battle begins | `battle`, `kind` (`wild`, `npc`, `pvp`), `players`, `foe` (an entity) | PokeNav, Raid Dens |
-| `battle.ended` | a battle ends | `battle`, `kind`, `players`, `winners` (player ids), `defeated` (the levels of the losing side's Pokemon), `captured`, `wiped` (the sides with none left) | CobbleDollars, PlayerXP, Pokerus, Trainer Battle |
+| `battle.started` | a battle begins | `battle`, `kind` (`wild`, `npc`, `pvp`), `players`, `foe` (an entity: the first one out) | PokeNav, Raid Dens |
+| `battle.ended` | a battle ends | `battle`, `kind`, `players`, `winners` (player ids), `defeated` (the levels of the losing side's Pokemon), `captured`, `wiped` (the sides with none left), `trainer` (`name`, `entity`, `actor`, `data` as `battle.start` gave them; none in a wild or player battle) | CobbleDollars, PlayerXP, Pokerus, Trainer Battle, RCT |
 | `fishing.reeled` | a rod reels in with a bite | `player`, `rod`, `luck`, `at`, `caught` (a species or an item) | Cobbleloots |
 | `party.healed` | a party is healed fully | `player` | Mega Showdown |
 | `pasture.broken` | a pasture block is broken | `dimension`, `location` | Cobbreeding |
@@ -45,7 +45,8 @@ Sent by the core to every add-on that asks for them in its hello.
 | `party.give` | `player`, `properties` (as `/givepokemon` takes them) | `pid`, and where it went (`party` or `pc`) | Raid Dens, Cobbreeding, Myths and Legends |
 | `pokemon.spawn` | `dimension`, `location`, `properties` (as `/spawnpokemon`) | `entity` | Alpha Project, Myths and Legends, Mega Showdown |
 | `catch.chance` | `player`, `entity`, `ball` | `percent`, `guaranteed`, the ball's multiplier | Catch Rate Display |
-| `battle.start` | `player`, and `foe` (an entity) or `team` (specs) with `trainer` (`name`, `actor`: the id of the add-on choosing its moves) | `battle` | RCT, Trainer Battle, Raid Dens |
+| `battle.start` | `player`, and `foe` (a wild Pokemon's entity) or `team` and `trainer` (see [Battles](#battles)) | `battle`, once it has begun | RCT, Trainer Battle, Raid Dens |
+| `type.chart` | | `types`, and `chart`: attacking type to defending type to its multiplier | RCT, Trainer Battle |
 
 ## Rules
 
@@ -78,8 +79,8 @@ Answered by the add-ons that list them in their hello's `answers`.
 | --- | --- | --- | --- |
 | `item.use` | `player`, a Pokemon, `item` | `consume` (whether the item is spent), `message` | CobbleCuisine, Mega Showdown |
 | `shop.open` | `player`, `entity`, `sneaking` | | CobbleDollars |
-| `battle.choose` (2.0) | `battle` (a snapshot of both sides and the field), `side` | an action: a move and its target, a switch or an item | RCT, Trainer Battle |
-| `battle.next` (2.0) | `battle`, `side` | the party index to send out | RCT, Trainer Battle |
+| `battle.choose` | the view of a battle the add-on is the actor of (see [Battles](#battles)) | an action: `move` (and `target`), `switch` or `item` | RCT, Trainer Battle |
+| `battle.next` | the same view, `reason` (`faint` or `pivot`), `choices` (the party indexes that may come in) | `switch`: the one to send in | RCT, Trainer Battle |
 
 ## Requests add-ons answer for each other
 
@@ -91,11 +92,89 @@ An add-on's requests to another add-on go to it by its id (`api.request(op, args
 | `tim_core` | `reserve` | `entity`, `player` (an id, or none to free it) | | Unchained |
 | `tim_core` | `bucket` | `entity` | `bucket`: the one it spawned from, or null | Spawn Notification |
 
+## Battles
+
+### Actors
+
+A trainer battle an add-on starts with `battle.start` can name an actor: the add-on that chooses the trainer's side.
+Its arguments are `player`, `team` and `trainer`:
+
+- `team`: one to six specs, each `species` (`cobblemon:pikachu`, or Cobblemon's own id), `level`, and any of `form` (a
+  look's aspect), `moves` (the ones it knows at its level when none are given), `ability`, `nature`, `ivs`, `evs`,
+  `heldItem`, `gender`, `shiny` and `ball`.
+- `trainer`: `entity` (the trainer in the world, whom its Pokemon come out from; required), `name`, `actor` (an add-on's
+  id), `data` (any JSON, handed back in every view and in `battle.ended`), `format` (`singles`, `doubles` or `triples`),
+  `skill` (0 to 5, the skill of Cobblemon's StrongBattleAI when it chooses instead; 5 when none is given) and `cooldown`
+  (the ticks before the trainer battles again).
+
+It resolves to `{ battle }` once the trainer's Pokemon are out, or fails with `busy` (the player is battling already),
+`not_found`, `bad_args` or `refused`.
+
+Showdown asks both sides for their choices at once, from the same state, so the core asks the actor `battle.choose` for
+each of the trainer's Pokemon out at the moment it shows the player their choices, and the turn goes on once both have
+answered. A Pokemon locked into its move (recharging, charging, rolling, Outrage's lock) is not asked about. After a faint,
+and after a pivot (U-turn, Volt Switch, Baton Pass), the core asks `battle.next`. Whatever the actor answers that the
+trainer may not do (a move it does not know or cannot pick now, a switch to one out or fainted, while trapped, a medicine
+that would do nothing), no answer, an error, or an actor that is not there or takes more than a second, leaves that
+choice to Cobblemon's StrongBattleAI, and the core warns once a battle in the log.
+
+The view an actor gets:
+
+| Field | What it holds |
+| --- | --- |
+| `battle`, `turn`, `format`, `slot` | the battle's id, its turn, the format, and the slot of the Pokemon choosing |
+| `trainer` | `name`, and `data` as `battle.start` gave it |
+| `turnsOut` | the turns the Pokemon choosing has been out, this one counted |
+| `self` | the Pokemon choosing (below) |
+| `allies` | its partners out, in a double or triple battle |
+| `opponents` | the player's Pokemon out |
+| `opponentBench` | how many of the player's Pokemon could still come in |
+| `bench` | the trainer's party members not out: `index`, `key`, `species`, `form`, `level`, `types`, `ability`, `heldItem`, `nature`, `ivs`, `evs`, `stats` (at its level), `hp`, `maxHp`, `status`, `fainted`, and `moves` (`id`, `type`, `category`, `power`, `accuracy`, `priority`) |
+| `field` | `weather`, `terrain`, `trickRoom`, `gravity`, `magicRoom`, `wonderRoom` (the turns left), and `own` and `opponent`: each side's conditions (`reflect`, `lightscreen`, `auroraveil`, `tailwind`, `safeguard`, `mist`, `spikes`, `toxicspikes`, `stealthrock`, `stickyweb`, `wish`, with their turns or layers) |
+
+A Pokemon out is `key` (the same across its switches), `entity`, `slot`, `partyIndex`, `species`, `form`, `name`, `level`,
+`types`, `ability`, `heldItem`, `lastItem`, `hp`, `maxHp`, `status`, `stats` (`atk`, `def`, `spa`, `spd`, `spe`, before
+stages), `stages`, `volatiles` (`confused`, `attracted`, `seeded`, `taunt`, `yawn`, `cursed`, `ingrain`, `aquaring`,
+`encore`, `disabled`, `torment`, `nightmare`, `trapped`, `bound`, `magnetrise`, `telekinesis`, `substitute`,
+`focusenergy`, `charging`, `recharging`), `protectChain`, `grounded`, `trapped` (it cannot switch out), and `moves`:
+`id`, `name`, `type`, `category`, `power`, `accuracy`, `priority`, `target`, `pp`, `left`, `usable` (it may pick it now),
+`stab`, and `against`: for each opponent its `key`, the move's `effectiveness` and the core's `damage` estimate (Gen V's
+formula on stats and stages, STAB and type, no roll or critical hit).
+
+An action is one of:
+
+- `{ move: "flamethrower", target: 1 }`: a move, `target` the slot of the player's Pokemon it goes at in a double or
+  triple battle (any it can reach when none is given);
+- `{ switch: 2 }`: the party member at that index comes in, before any move;
+- `{ item: "cobblemon:hyper_potion" }`: a medicine on the Pokemon choosing, as `MEDICINE` heals and cures, said in the
+  battle as the trainer's; the actor keeps count of its own bag.
+
+`battle.next` answers `{ switch: index }`, one of its `choices`. The actor hears the battle's end as `battle.ended`, whose
+`trainer` names it and whose `winners` say who won.
+
+### Turn hooks (designed for 2.0, built as Raid Dens, Fight or Flight and Mega Showdown move out)
+
+Requests the core sends, in every battle, to the add-ons that list them in their hello's `answers`, at the points where
+the engine already waits: each gets the battle's view and answers a list of effects, applied in the order the add-ons
+connected. An add-on with nothing to do answers an empty list.
+
+| Hook | When | Effects it may answer | For |
+| --- | --- | --- | --- |
+| `battle.starting` | before a battle begins | `refuse` (with a message), `say` | Raid Dens (only its raiders battle a boss) |
+| `battle.turn_start` | before the choices are asked | `no_switch`, `no_run`, `end`, `say` | Raid Dens |
+| `battle.before_moves` | the choices made, before anyone moves | `form` (a Pokemon's form, with its stats and types), `state`, `say` | Mega Showdown (Mega Evolution, Terastallization, Dynamax, Ultra Burst) |
+| `battle.after_move` | after each move | `hp`, `status`, `boost`, `say`, `end` | Raid Dens (support moves, the shared HP pool) |
+| `battle.switch_in` | a Pokemon comes in | `form`, `hp`, `state`, `say` | Mega Showdown (a Mega comes back Mega, Z-Move healing) |
+| `battle.faint` | a Pokemon faints | `end` (the add-on settles the battle), `say` | Raid Dens (the raid won for every raider) |
+| `battle.turn_end` | after the turn's end effects | `hp`, `status`, `form`, `say`, `end` | Mega Showdown (Dynamax's three turns, G-Max effects) |
+
+`end` carries `text` and `winner` (`player`, `trainer` or `none`). The gimmicks' effects inside a move (Tera's STAB and
+60 power floor, Max and Z-Moves in place of a move, Tera Shell's resistance) cannot wait on another pack in the middle of
+the damage formula, so they become the core's own mechanics, keyed by `state` an add-on sets on a Pokemon (its Tera
+Type, its Dynamax), and are designed with Mega Showdown's extraction alongside content registration.
+
 ## Planned for 2.0
 
-- Battle extensions: hook points in the battle engine (turn start, action choice, before a move, move modifiers, form
-  change, end of turn, switch, faint) that an add-on joins when a battle starts, so the core awaits its answers there.
-  Mega Showdown, Raid Dens and Fight or Flight run on these.
 - Content registration: what an add-on adds to the core's own tables: species, forms and spawns (MissingMons, Mega
   Showdown's forms, Myths and Legends, Legendary Encounters), marks (Pokerus), the items a Pokemon may hold (Mega
   Showdown's Mega Stones, Z-Crystals and Ogerpon's masks), campfire pot recipes (CobbleCuisine, Mega Showdown's Max
@@ -118,6 +197,8 @@ are empty until Mega Showdown's resource pack fills them.
 The core answers `core.info`, `item.name`, `species.get`, `pokemon.get`, `pokemon.matches`, `party.get` and every
 `rule.` request, applies `rule.item_lore` and `rule.spawn_exclusion` (Repel, the first add-on out of the core's packs,
 uses both), enforces the reservation tag, and sends `pokemon.captured`, `pokemon.spawned` (natural spawns, with no
-bucket yet), `pokemon.reservation_refused`, `battle.started` (single battles) and `battle.ended`. Tim Core, the second
-add-on out, answers `match`, `reserve` and `bucket`.
+bucket yet), `pokemon.reservation_refused`, `battle.started` and `battle.ended`. Tim Core, the second add-on out, answers
+`match`, `reserve` and `bucket`. The battle extension's actors are built: `battle.start` (a trainer's team, or a wild
+Pokemon), `type.chart`, and the core's `battle.choose` and `battle.next` to an actor, with StrongBattleAI in its place
+when it gives no usable answer; the turn hooks are not built yet.
 The rest of this reference is built as the add-ons that need it move onto the API, in the order of the split plan.
