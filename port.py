@@ -390,13 +390,14 @@ LEGENDARY_CREDIT = ("The legendary and mythical spawn rules in spawn_rules/ are 
                     "used under the MIT licence:\n\n")
 
 
-def legendary_spawn_pools():
+def legendary_spawn_pools(addon=False):
     """The Legendary Encounters datapack's spawn pools (legendary_encounters/README.md), as {species name: pool}: the
     ultra-rare natural spawns Cobblemon itself never gives a legendary or mythical. It was written against an older
     Cobblemon, so its fields are put back into this one's names: "context" is spawnablePositionType, and a Pokemon is
-    named without its cobblemon: namespace, as Cobblemon's own pools name them."""
+    named without its cobblemon: namespace, as Cobblemon's own pools name them. Cobblemon's own run reads them only when
+    the add-on is part of it (the legacy single pack); addon=True reads them for the add-on's own packs."""
     pools = {}
-    if not part_on("legendary_encounters"): return pools
+    if not (addon or (part_on("legendary_encounters") and "legendary_encounters" not in EXTRACTED)): return pools
     for path in sorted(glob.glob(f"{LEGENDARY_POOLS}/*.json")):
         with open(path, encoding="utf-8") as file: pool = json.load(file)
         if not pool.get("enabled", True): continue
@@ -6531,6 +6532,10 @@ def int_range(text, default=None):
     return [int(m.group(1)), int(m.group(2) or m.group(1))] if m else default
 
 
+# the empty cobblemon:spawn_mult_<n> events every species Cobblemon spawns by no rule of its own keeps for an add-on's
+# rules to fire (Legendary Encounters' have at most three conditions a species)
+SPAWN_EVENTS_RESERVED = 4
+
 HERD_PASS = 8   # CobblemonConfig.maximumSpawnsPerPass: a spawning pass, and so a herd, makes at most this many
 
 
@@ -6606,7 +6611,7 @@ def create_spawn_rules():
     # picked by weight; then the pass fills it. Each such first member spawns naturally with the herd's conditions and
     # its share of the herd's weight, and its spawn fires cobblemon:herd_seed (with its form, cobblemon:herd_seed_<form>),
     # on which scripts/main.js rolls the rest of the herd about it from scripts/herds.js
-    written = 0; skipped = 0; by_pool = {}
+    counts = {"written": 0, "skipped": 0}
     herds, seeds, seed_events, herd_table = herd_spawns(), {}, {}, []
     for herd, members in herds:
         first = [m for m in members if m["leader"]] or [m for m in members if m["follower"]]
@@ -6626,76 +6631,88 @@ def create_spawn_rules():
         for key in ("canSeeSky", "minSkyLight", "maxSkyLight", "timeRange", "moonPhase", "isRaining", "minY", "maxY"):
             if key in condition: entry[key] = condition[key]
         herd_table.append(entry)
-    for pokemon in pokemons:
-        species = species_for(pokemon)
-        pool = pools.get(pokemon, {"spawns": []})
-        if not species or not (pool["spawns"] or seeds.get(pokemon)): continue
-        kind = movement_kind(species)
-        conditions = []
-        form_events = set(json.load(open(f"{entitiesBedrock}/{pokemon}.behavior.json", encoding="utf-8"))["minecraft:entity"].get("events", {}))             if os.path.exists(f"{entitiesBedrock}/{pokemon}.behavior.json") else set()
-        for spawn, member in [(s, None) for s in pool.get("spawns", [])] + seeds.get(pokemon, []):
-            words = spawn.get("pokemon", "").split(" ")
-            if words[0] != species_key(species): continue
-            # a form's entry ("rattata alolan", "region_bias=alola") spawns that form through its herd event; a shiny
-            # or another property spawns as the species, rolled as usual
-            form = spawn_form(words[1:], form_events)
-            rule = spawn_condition(spawn, species, kind)
-            if rule and member:
-                # an alpha herd's first member has a seed of its own, so the script fills it from the alpha herds only
-                key = ("alpha_" + form if form else "alpha") if spawn.get("bucket") == "boss" else form
-                rule["minecraft:herd"]["event"] = f"cobblemon:herd_seed_{key}" if key else "cobblemon:herd_seed"; rule["minecraft:herd"]["event_skip_count"] = 0
-                seed_events.setdefault(pokemon, set()).add(key)
+    # each species' conditions by population pool, from the pools given: {population: {pokemon: [(rule, spawn)]}}
+    def gather(pools):
+        by_pool = {}
+        for pokemon in pokemons:
+            species = species_for(pokemon)
+            pool = pools.get(pokemon, {"spawns": []})
+            if not species or not (pool["spawns"] or seeds.get(pokemon)): continue
+            kind = movement_kind(species)
+            conditions = []
+            form_events = set(json.load(open(f"{entitiesBedrock}/{pokemon}.behavior.json", encoding="utf-8"))["minecraft:entity"].get("events", {}))             if os.path.exists(f"{entitiesBedrock}/{pokemon}.behavior.json") else set()
+            for spawn, member in [(s, None) for s in pool.get("spawns", [])] + seeds.get(pokemon, []):
+                words = spawn.get("pokemon", "").split(" ")
+                if words[0] != species_key(species): continue
+                # a form's entry ("rattata alolan", "region_bias=alola") spawns that form through its herd event; a shiny
+                # or another property spawns as the species, rolled as usual
+                form = spawn_form(words[1:], form_events)
+                rule = spawn_condition(spawn, species, kind)
+                if rule and member:
+                    # an alpha herd's first member has a seed of its own, so the script fills it from the alpha herds only
+                    key = ("alpha_" + form if form else "alpha") if spawn.get("bucket") == "boss" else form
+                    rule["minecraft:herd"]["event"] = f"cobblemon:herd_seed_{key}" if key else "cobblemon:herd_seed"; rule["minecraft:herd"]["event_skip_count"] = 0
+                    seed_events.setdefault(pokemon, set()).add(key)
+                    multiplied(rule, spawn, pokemon)
+                    if rule: conditions.append((rule, spawn))
+                    continue
+                if rule and form: rule["minecraft:herd"]["event"] = f"cobblemon:spawn_form_{form}"; rule["minecraft:herd"]["event_skip_count"] = 0
+                # Bedrock's spawn rules have no weather filter, so a spawn that needs one (isThundering, isRaining: rain counting
+                # thunder, as its condition does) fires an event on spawning that tests the weather where it stands and takes it
+                # away again in the wrong weather. The Legendary Encounters datapack's "weather" key is no SpawningCondition
+                # field, which Cobblemon's loader passes over, so its Zapdos spawns in any weather there and here
+                cond = spawn.get("condition", {})
+                weather = "thunder" if cond.get("isThundering") else "rain" if cond.get("isRaining") is True else "clear" if cond.get("isRaining") is False else None
+                # a slime chunk spawn (Ditto's, the Goomy line's) fires an event the script answers, taking it away outside one
+                if rule and cond.get("isSlimeChunk") and not form:
+                    rule["minecraft:herd"]["event"] = "cobblemon:spawn_slime_chunk"; rule["minecraft:herd"]["event_skip_count"] = 0
+                    slime_events.add(pokemon); weather = None
+                if rule and weather and not form:
+                    rule["minecraft:herd"]["event"] = f"cobblemon:spawn_weather_{weather}"; rule["minecraft:herd"]["event_skip_count"] = 0
+                    weather_events.setdefault(pokemon, set()).add(weather)
+                # a region_bias entry ("cyndaquil region_bias=hisui") marks the Pokemon with its bias, which the script keeps
+                # and evolves it by (main.js, evolutionsOf), where the species has a bias form to evolve by
+                bias = next((w.split("=", 1)[1] for w in words[1:] if w.startswith("region_bias=")), None)
+                if rule and bias and not form and not weather and bias in bias_evolutions(species):
+                    rule["minecraft:herd"]["event"] = f"cobblemon:spawn_bias_{bias}"; rule["minecraft:herd"]["event_skip_count"] = 0
+                    bias_events.setdefault(pokemon, set()).add(bias)
                 multiplied(rule, spawn, pokemon)
                 if rule: conditions.append((rule, spawn))
-                continue
-            if rule and form: rule["minecraft:herd"]["event"] = f"cobblemon:spawn_form_{form}"; rule["minecraft:herd"]["event_skip_count"] = 0
-            # Bedrock's spawn rules have no weather filter, so a spawn that needs one (isThundering, isRaining: rain counting
-            # thunder, as its condition does) fires an event on spawning that tests the weather where it stands and takes it
-            # away again in the wrong weather. The Legendary Encounters datapack's "weather" key is no SpawningCondition
-            # field, which Cobblemon's loader passes over, so its Zapdos spawns in any weather there and here
-            cond = spawn.get("condition", {})
-            weather = "thunder" if cond.get("isThundering") else "rain" if cond.get("isRaining") is True else "clear" if cond.get("isRaining") is False else None
-            # a slime chunk spawn (Ditto's, the Goomy line's) fires an event the script answers, taking it away outside one
-            if rule and cond.get("isSlimeChunk") and not form:
-                rule["minecraft:herd"]["event"] = "cobblemon:spawn_slime_chunk"; rule["minecraft:herd"]["event_skip_count"] = 0
-                slime_events.add(pokemon); weather = None
-            if rule and weather and not form:
-                rule["minecraft:herd"]["event"] = f"cobblemon:spawn_weather_{weather}"; rule["minecraft:herd"]["event_skip_count"] = 0
-                weather_events.setdefault(pokemon, set()).add(weather)
-            # a region_bias entry ("cyndaquil region_bias=hisui") marks the Pokemon with its bias, which the script keeps
-            # and evolves it by (main.js, evolutionsOf), where the species has a bias form to evolve by
-            bias = next((w.split("=", 1)[1] for w in words[1:] if w.startswith("region_bias=")), None)
-            if rule and bias and not form and not weather and bias in bias_evolutions(species):
-                rule["minecraft:herd"]["event"] = f"cobblemon:spawn_bias_{bias}"; rule["minecraft:herd"]["event_skip_count"] = 0
-                bias_events.setdefault(pokemon, set()).add(bias)
-            multiplied(rule, spawn, pokemon)
-            if rule: conditions.append((rule, spawn))
-            else: skipped += 1
-        if not conditions: continue
-        # one population pool per file: water spawns go in water_animal, and a species that spawns both
-        # on land and in water keeps only its land spawns, because water spawns counted in the animal
-        # pool fill it from every shore and starve the land spawns (vanilla cows included)
-        water = [p for p in conditions if "minecraft:spawns_underwater" in p[0]]
-        if len(water) == len(conditions): population = "water_animal"
-        else: population = "animal"; conditions = [p for p in conditions if "minecraft:spawns_underwater" not in p[0]]
-        by_pool.setdefault(population, {})[pokemon] = conditions
-    # after the split, so a species keeps the whole of its share in the pool it actually spawns in, and over every
-    # species of the pool at once, since a weight is a share of what else holds there
-    for population, species in by_pool.items():
-        for pokemon, conditions in normalise_weights(species, "water" if population == "water_animal" else "land").items():
-            for rule in conditions:
-                # a condition rarer than a rule's least weight, 1, spawns at 1 and the script keeps it in its share
-                # (normalise_weights' keep) as it keeps a multiplier's: a top of 1 over that share, or its own top over it
-                keep = rule.pop("cobblemon:keep", None)
-                if keep is None: continue
-                own, table = rule["minecraft:herd"].get("event", ""), mult_table.setdefault(entity_id(pokemon), [])
-                if own.startswith("cobblemon:spawn_mult_"): entry = table[int(own.rsplit("_", 1)[1])]; entry["top"] = round(entry["top"] / keep, 3)
-                else:
-                    table.append({"top": round(1 / keep, 3), "wm": [], **({"was": own} if own else {})})
-                    rule["minecraft:herd"]["event"] = f"cobblemon:spawn_mult_{len(table) - 1}"; rule["minecraft:herd"]["event_skip_count"] = 0
-            data = {"format_version": "1.8.0", "minecraft:spawn_rules": {"description": {"identifier": entity_id(pokemon), "population_control": population}, "conditions": conditions}}
-            with open(f"{spawnRulesBedrock}/{pokemon}.json", "w") as file: file.write(json.dumps(data, indent=4))
-            written += 1
+                else: counts["skipped"] += 1
+            if not conditions: continue
+            # one population pool per file: water spawns go in water_animal, and a species that spawns both
+            # on land and in water keeps only its land spawns, because water spawns counted in the animal
+            # pool fill it from every shore and starve the land spawns (vanilla cows included)
+            water = [p for p in conditions if "minecraft:spawns_underwater" in p[0]]
+            if len(water) == len(conditions): population = "water_animal"
+            else: population = "animal"; conditions = [p for p in conditions if "minecraft:spawns_underwater" not in p[0]]
+            by_pool.setdefault(population, {})[pokemon] = conditions
+        return by_pool
+    # the rules written into folder, each species' weights a share of everything else in its pool (normalise_weights),
+    # only the species named when only is given
+    def write(by_pool, folder, only=None):
+        # after the split, so a species keeps the whole of its share in the pool it actually spawns in, and over every
+        # species of the pool at once, since a weight is a share of what else holds there
+        for population, species in by_pool.items():
+            for pokemon, conditions in normalise_weights(species, "water" if population == "water_animal" else "land").items():
+                for rule in conditions:
+                    # a condition rarer than a rule's least weight, 1, spawns at 1 and the script keeps it in its share
+                    # (normalise_weights' keep) as it keeps a multiplier's: a top of 1 over that share, or its own top over it
+                    keep = rule.pop("cobblemon:keep", None)
+                    if keep is None or (only is not None and pokemon not in only): continue
+                    own, table = rule["minecraft:herd"].get("event", ""), mult_table.setdefault(entity_id(pokemon), [])
+                    if own.startswith("cobblemon:spawn_mult_"): entry = table[int(own.rsplit("_", 1)[1])]; entry["top"] = round(entry["top"] / keep, 3)
+                    else:
+                        table.append({"top": round(1 / keep, 3), "wm": [], **({"was": own} if own else {})})
+                        rule["minecraft:herd"]["event"] = f"cobblemon:spawn_mult_{len(table) - 1}"; rule["minecraft:herd"]["event_skip_count"] = 0
+                data = {"format_version": "1.8.0", "minecraft:spawn_rules": {"description": {"identifier": entity_id(pokemon), "population_control": population}, "conditions": conditions}}
+                if only is not None and pokemon not in only: continue
+                with open(f"{folder}/{pokemon}.json", "w") as file: file.write(json.dumps(data, indent=4))
+                counts["written"] += 1
+    core_pools = gather(pools)
+    write(core_pools, spawnRulesBedrock)
+    written, skipped = counts["written"], counts["skipped"]
+    core_spawned = {p for species in core_pools.values() for p in species}
     # the legendary spawn rules are made from an MIT datapack, whose licence asks for its notice in every copy, so the
     # behavior pack (and the .mcaddon built from it) carries it beside them
     if legendary:
@@ -6758,8 +6775,67 @@ def create_spawn_rules():
         file.write("// generated by port.py (create_spawn_rules): Cobblemon's herd spawns, alpha herds (boss) among them, each member's entity, form event, weight, levels and most\n")
         file.write("export const HERDS = " + json.dumps(herd_table, separators=(",", ":")) + ";\n")
     print(f"Herds: {len(herd_table)} herd spawns, {sum(len(v) for v in seeds.values())} first members spawning naturally across {len(seeds)} species.")
-    print(f"Create spawn rules complete: {written} Pokemon spawn naturally ({legendary} legendary and mythical from Legendary Encounters), {skipped} spawn entries not expressible (structures, nearby blocks, fishing, modded biomes).")
+    # a species Cobblemon spawns by no rule of its own carries empty cobblemon:spawn_mult_0 to _3 events, which an add-on's
+    # spawn rules for it fire (Legendary Encounters'), the script keeping each in the share spawn.natural gives
+    reserved = 0
+    for pokemon in pokemons:
+        path = f"{entitiesBedrock}/{pokemon}.behavior.json"
+        if pokemon in core_spawned or not species_for(pokemon) or not os.path.exists(path): continue
+        with open(path, encoding="utf-8") as file: text = file.read()
+        data = json.loads(text); events = data["minecraft:entity"].setdefault("events", {})
+        if any(k.startswith("cobblemon:spawn_mult_") for k in events): continue
+        for n in range(SPAWN_EVENTS_RESERVED): events[f"cobblemon:spawn_mult_{n}"] = {}
+        second = text.split(chr(10))[1]
+        with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(data, indent=len(second) - len(second.lstrip())))
+        reserved += 1
+    print(f"Create spawn rules complete: {written} Pokemon spawn naturally ({legendary} legendary and mythical from Legendary Encounters), {skipped} spawn entries not expressible (structures, nearby blocks, fishing, modded biomes), {reserved} species keep spawn events for an add-on's rules.")
+    # Legendary Encounters in its own packs: its pools weighed against Cobblemon's own in a second pass, and only its
+    # species' rules written, into the add-on's spawn_rules, with their keep factors and level ranges for spawn.natural
+    if "legendary_encounters" in EXTRACTED:
+        # the tables the passes fill start again, so nothing of Cobblemon's own goes with the add-on's
+        mult_table, weather_events, slime_events, bias_events, seed_events = {}, {}, set(), {}, {}
+        with_legendary, added = {k: {**v, "spawns": list(v.get("spawns", []))} for k, v in pools.items()}, {}
+        for name, pool in legendary_spawn_pools(addon=True).items():
+            pokemon = folders.get(name)
+            if not pokemon or pokemon in core_spawned: continue
+            with_legendary.setdefault(pokemon, {"spawns": []})["spawns"] += pool.get("spawns", [])
+            added[pokemon] = pool
+        bp, _ = addon_packs("legendary_encounters")
+        fresh(f"{bp}/spawn_rules")
+        counts["written"] = 0
+        write(gather(with_legendary), f"{bp}/spawn_rules", only=set(added))
+        create_legendary_encounters(added, counts["written"], mult_table, weather_events, slime_events, bias_events)
 
+
+
+# Cobblemon Legendary Encounters (legendary_encounters/, an MIT datapack): ultra-rare natural spawns for the legendary and
+# mythical Pokemon Cobblemon never spawns. Its own add-on (development_*_packs/legendary_encounters): the spawn rules
+# create_spawn_rules weighs against Cobblemon's pools, and the data its script hands Cobblemon (spawn.natural): each
+# species' level range and the keep factor of each condition, which fires the species' reserved cobblemon:spawn_mult_<n>.
+def create_legendary_encounters(added, written, mult_table, weather_events, slime_events, bias_events):
+    bp, _ = addon_packs("legendary_encounters")
+    data = {}
+    for pokemon, pool in sorted(added.items()):
+        entity = entity_id(pokemon)
+        # a weather, slime chunk or region bias event is the species' own in Cobblemon's entity, which reserves none
+        assert pokemon not in weather_events and pokemon not in slime_events and pokemon not in bias_events, pokemon
+        conditions = mult_table.get(entity, [])
+        assert len(conditions) <= SPAWN_EVENTS_RESERVED and not any(c.get("was") for c in conditions), (pokemon, conditions)
+        if not os.path.exists(f"{bp}/spawn_rules/{pokemon}.json"): continue
+        levels = [int_range(s.get("level"), [5, 5]) for s in pool.get("spawns", [])]
+        data[entity] = {"levels": [min(l[0] for l in levels), max(l[1] for l in levels)], "conditions": conditions}
+    os.makedirs(f"{bp}/scripts", exist_ok=True)
+    with open(f"{bp}/scripts/legendary_encounters_data.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// generated by port.py (create_legendary_encounters): each legendary's level range and, by the n of its\n"
+                   "// cobblemon:spawn_mult_<n> event, what Cobblemon keeps each spawn condition by (top, wm), handed to spawn.natural\n")
+        file.write("export const LEGENDARY_SPAWNS = " + json.dumps(data, separators=(",", ":")) + ";\n")
+    # its licence asks for its notice in every copy, so the behavior pack (and the .mcaddon built from it) carries it
+    with open(f"{pwd}/legendary_encounters/LICENSE", encoding="utf-8") as file: notice = file.read()
+    with open(f"{bp}/LEGENDARY_ENCOUNTERS_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+        file.write(LEGENDARY_CREDIT + notice)
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("legendary_encounters", version)
+    print(f"Legendary Encounters: {written} legendary and mythical Pokemon spawn naturally, {sum(len(v['conditions']) for v in data.values())} conditions kept by the script.")
 
 
 # ---------------------------------------------------------------------------

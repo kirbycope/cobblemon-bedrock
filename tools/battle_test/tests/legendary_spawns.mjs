@@ -1,13 +1,25 @@
-// The legendary and mythical spawn rules port.py makes from the Legendary Encounters datapack (legendary_spawn_pools,
-// create_spawn_rules): the conditions Zapdos gets and its share of a spot's picks against Cobblemon's own odds
+// Legendary Encounters, an add-on in its own packs (development_*_packs/legendary_encounters): the legendary and mythical
+// spawn rules port.py makes from the datapack (legendary_spawn_pools, create_spawn_rules' second pass), the conditions
+// Zapdos gets and its share of a spot's picks against Cobblemon's own odds, the data its script hands Cobblemon, and
+// Cobblemon's side of it (spawn.natural, the reserved cobblemon:spawn_mult_<n> events)
+import { M, D, check, mod, addonMod, startAddon } from "../harness.mjs";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
-import { check } from "../harness.mjs";
 
-const pack = (path) => new URL(`../../../development_behavior_packs/cobblemon/${path}`, import.meta.url);
-const rules = (name) => existsSync(pack(`spawn_rules/${name}.json`)) ? JSON.parse(readFileSync(pack(`spawn_rules/${name}.json`), "utf-8"))["minecraft:spawn_rules"] : null;
-const ALL = readdirSync(pack("spawn_rules")).filter((f) => /^\d{4}_/.test(f)).map((f) => rules(f.slice(0, -5)));
+const EX = !!process.env.COBBLEMON_EX;
+const own = (id, name) => (EX ? mod(`addons/${id}/${name}`) : addonMod(id, name));
+const started = EX ? null : await startAddon("legendary_encounters");
+const XM = await own("legendary_encounters", "main.js");
+const LE = (await own("legendary_encounters", "legendary_encounters_data.js")).LEGENDARY_SPAWNS;
+const api = started ?? XM.api;
+
+const pack = (path, id = "cobblemon") => new URL(`../../../development_behavior_packs/${id}/${path}`, import.meta.url);
+const readRules = (id) => (name) => existsSync(pack(`spawn_rules/${name}.json`, id)) ? JSON.parse(readFileSync(pack(`spawn_rules/${name}.json`, id), "utf-8"))["minecraft:spawn_rules"] : null;
+const coreRules = readRules("cobblemon"), leRules = readRules("legendary_encounters");
+const rules = (name) => leRules(name) ?? coreRules(name);
+const ALL = ["cobblemon", "legendary_encounters"].flatMap((id) => readdirSync(pack("spawn_rules", id)).filter((f) => /^\d{4}_/.test(f)).map((f) => readRules(id)(f.slice(0, -5))));
 const TAGS = JSON.parse(readFileSync(new URL("../../bedrock_biome_tags.json", import.meta.url), "utf-8"));
-const MULT = JSON.parse(readFileSync(pack("scripts/spawn_multipliers.js"), "utf-8").match(/SPAWN_MULTIPLIERS = (.*);/)[1]);
+const CORE_MULT = JSON.parse(readFileSync(pack("scripts/spawn_multipliers.js"), "utf-8").match(/SPAWN_MULTIPLIERS = (.*);/)[1]);
+const MULT = { ...CORE_MULT, ...Object.fromEntries(Object.entries(LE).map(([t, v]) => [t, v.conditions])) };
 const event = (c) => c["minecraft:herd"]?.event ?? "";
 
 {
@@ -42,4 +54,26 @@ const event = (c) => c["minecraft:herd"]?.event ?? "";
     }
     const ratio = (zapdos / total) / (0.002 * 0.6 / 121.6);
     check("Zapdos' kept share in the savanna is Cobblemon's within a factor of 3", ratio > 1 / 3 && ratio < 3, `${ratio.toFixed(2)} times, ${(100 * zapdos / total).toFixed(5)}%`);
+}
+{
+    // the add-on's own packs carry its rules; Cobblemon's carry none of a legendary's, and keep its spawn events empty
+    const leFiles = readdirSync(pack("spawn_rules", "legendary_encounters"));
+    check("the add-on carries its legendaries' spawn rules, Cobblemon's pack none of them", leFiles.length >= 15 && leFiles.every((f) => !existsSync(pack(`spawn_rules/${f}`))), `${leFiles.length} rules`);
+    check("every one of them is in the data the script hands Cobblemon", leFiles.every((f) => LE[JSON.parse(readFileSync(pack(`spawn_rules/${f}`, "legendary_encounters"), "utf-8"))["minecraft:spawn_rules"].description.identifier]));
+    check("Zapdos rolls in the datapack's levels", JSON.stringify(LE["cobblemon:p0145_zapdos"]?.levels) === "[50,70]", JSON.stringify(LE["cobblemon:p0145_zapdos"]?.levels));
+    const zapdos = JSON.parse(readFileSync(pack("entities/0145_zapdos.behavior.json"), "utf-8"))["minecraft:entity"].events;
+    check("Cobblemon's Zapdos keeps four empty spawn events for the add-on's rules", [0, 1, 2, 3].every((n) => JSON.stringify(zapdos[`cobblemon:spawn_mult_${n}`]) === "{}"));
+    const pikachu = JSON.parse(readFileSync(pack("entities/0025_pikachu.behavior.json"), "utf-8"))["minecraft:entity"].events;
+    check("a species with spawns of its own reserves none", !Object.keys(pikachu).some((k) => /^cobblemon:spawn_mult_[0-3]$/.test(k)) || (CORE_MULT["cobblemon:p0025_pikachu"]?.length ?? 0) > 0);
+    check("the add-on's licence notice sits in its pack, not Cobblemon's", existsSync(pack("LEGENDARY_ENCOUNTERS_LICENSE.txt", "legendary_encounters")) && !existsSync(pack("LEGENDARY_ENCOUNTERS_LICENSE.txt")));
+}
+{
+    // spawn.natural: Cobblemon takes each legendary's conditions and levels, and refuses a species it spawns itself
+    const z = "cobblemon:p0145_zapdos", pikachu = "cobblemon:p0025_pikachu";
+    const out = await api.request("spawn.natural", { species: { [z]: LE[z], [pikachu]: { levels: [1, 2], conditions: [] } } });
+    check("spawn.natural takes Zapdos and refuses Pikachu, which Cobblemon spawns itself", out.taken.includes(z) && out.refused.includes(pikachu), JSON.stringify(out));
+    check("and Zapdos now rolls in 50 to 70", JSON.stringify(D.POKEMON[z].range) === "[50,70]" && D.POKEMON[z].level === 50, JSON.stringify(D.POKEMON[z].range));
+    check("a species past the reserved events is refused", (await api.request("spawn.natural", { species: { "cobblemon:p0146_moltres": { levels: [50, 70], conditions: [{}, {}, {}, {}, {}] } } })).refused.length === 1);
+    const levels = new Set(Array.from({ length: 200 }, () => M.wildLevel({ typeId: z })));
+    check("a wild Zapdos rolls its level there", [...levels].every((n) => n >= 50 && n <= 70) && levels.size > 10, [...levels].sort().join());
 }

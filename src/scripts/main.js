@@ -17748,6 +17748,7 @@ startApiHost({ version: CORE_VERSION, ops: {
     "spawn.nearby": apiSpawnNearby,
     "spawn.fishing": apiSpawnFishing,
     "spawn.ids": apiSpawnIds,
+    "spawn.natural": apiSpawnNatural,
     "pokedex.get": apiPokedex,
     // every species, light: its id, name, national dex number and party icon (Research Tasks' book lists them)
     "species.list": () => Object.keys(POKEMON).map((t) => ({ species: t, name: POKEMON[t].name, dex: Number(t.slice("cobblemon:p".length, "cobblemon:p".length + 4)) || 0,
@@ -18113,6 +18114,26 @@ function apiSpawnIds({ species }) {
     const all = [WORLD_SPAWNS, SPECIAL_SPAWNS, FISHING_SPAWNS, SNACK_SPAWNS].flat().filter((sp) => sp?.id);
     const key = species === undefined || species === null ? null : String(species).toLowerCase().replace(/^[^:]*:/, "").replace(/^p\d+_/, "");
     return [...new Set(all.filter((sp) => key === null || String(sp.entity).replace(/^[^:]*:/, "").replace(/^p\d+_/, "") === key).map((sp) => sp.id))];
+}
+// An add-on's natural spawns for species Cobblemon spawns by no rule of its own (Legendary Encounters' legendaries):
+// { species: { typeId: { levels: [low, high], conditions: [{ top, wm }] } } }. The add-on's spawn rules fire the
+// species' reserved cobblemon:spawn_mult_<n> (port.py, SPAWN_EVENTS_RESERVED: 0 to 3), whose condition n keeps the
+// spawn in its share as Cobblemon's own do (multipliedSpawn), and a wild one rolls its level in levels (wildLevel).
+// A species Cobblemon spawns naturally itself is refused, and so is one past the reserved events -> { taken, refused }
+const SPAWN_EVENTS_RESERVED = 4;
+const OWN_NATURAL = new Set(WORLD_SPAWNS.map((sp) => sp.entity).concat(Object.keys(SPAWN_MULTIPLIERS)));
+function apiSpawnNatural({ species }) {
+    if (!species || typeof species !== "object") throw apiError("bad_args", "species: { typeId: { levels: [low, high], conditions: [{ top, wm }] } }");
+    const taken = [], refused = [];
+    for (const [t, given] of Object.entries(species)) {
+        const conditions = Array.isArray(given?.conditions) ? given.conditions : [], levels = given?.levels;
+        const [lo, hi] = Array.isArray(levels) ? levels.map((n) => Math.max(1, Math.min(100, Math.floor(Number(n))))) : [];
+        if (!POKEMON[t] || OWN_NATURAL.has(t) || conditions.length > SPAWN_EVENTS_RESERVED || !(lo <= hi)) { refused.push(t); continue; }
+        SPAWN_MULTIPLIERS[t] = conditions.map((c) => ({ top: Number(c?.top) > 0 ? Number(c.top) : 1, wm: Array.isArray(c?.wm) ? c.wm : [] }));
+        POKEMON[t].level = lo; POKEMON[t].range = [lo, hi];
+        taken.push(t);
+    }
+    return { taken, refused };
 }
 // a player's Pokedex: each species seen (1) or caught (2), or the ones asked for (0 for neither)
 function apiPokedex({ player, species }) {

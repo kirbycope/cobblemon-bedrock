@@ -64,6 +64,7 @@ about it; `entity` in `pokemon.get`'s answer is then none. A hatched Pokemon's i
 | `spawn.fishing` | `player` | null while the bobber flies, else what may bite at the bobber (or where the player stands): `rod` and `rodName` (the rod cast, or the first in the inventory), `bait` and `baitName`, `bobber`, `factor` (the rarity a lure and Luck of the Sea add, as an exponent on the bucket weights), `pokemonChance` (0.85, a reel bringing a Pokemon), `buckets`, `sample` (a list of `[key, weight]`), `spawns` | PokeNav |
 | `spawn.ids` | `species` (optional: its name as a spawn writes it, `pikachu`, or its identifier) | the spawn detail ids Cobblemon's spawn tables carry, every one or the species' | PokeNav |
 | `pokedex.get` | `player`, `species` (optional, a list) | each species the player has seen (1) or caught (2); with `species`, each of those, 0 for neither | PokeNav |
+| `spawn.natural` | `species`: species id to `levels` (`[low, high]`) and `conditions` (at most four, each `{ top, wm }`: the share a spawn is kept in, as Cobblemon's own natural spawns keep theirs) | `taken` and `refused` (a species Cobblemon spawns naturally itself, or one with more conditions than it keeps events for). The add-on's spawn rule for a taken species fires `cobblemon:spawn_mult_<n>`, which Cobblemon's entity holds empty for it, and Cobblemon keeps the spawn by condition n and rolls its level in `levels` | Legendary Encounters |
 | `battle.start` | `player`, and `foe` (a wild Pokemon's entity) or `team` and `trainer` (see [Battles](#battles)) | `battle`, once it has begun | RCT, Trainer Battle, Raid Dens |
 | `type.chart` | | `types`, and `chart`: attacking type to defending type to its multiplier | RCT, Trainer Battle |
 | `display.icon` | `item` | `index` (the item's slot in the Display Case's item icons, 0 for none) and `block` (its slot among block icons, 0 for none), for a block of the add-on's own that draws an item as the case does | Mega Showdown (the Pedestal) |
@@ -364,4 +365,8 @@ and giving `abilityName` and `hiddenAbility`), `species.get` (now with the learn
 now also tells of the Pokemon Cobblemon's own spawner draws about a player (a special spawn, a Myths and Legends
 encounter) with that player, and `battle.started`. The catalogue and each Pokemon's spawn are kept in its own dynamic
 properties, so a world that ran PokeNav inside Cobblemon 1.x starts its catalogue over.
+Legendary Encounters, the twenty-second, is spawn rules and data: its legendaries' rules sit in its own behavior pack,
+weighed against Cobblemon's pools when the port writes them, and on load it hands each one's level range and conditions
+to `spawn.natural` (new). A species without natural spawns of its own keeps four empty `cobblemon:spawn_mult_<n>` events
+in Cobblemon's pack for that.
 The rest of this reference is built as the add-ons that need it move onto the API, in the order of the split plan.
