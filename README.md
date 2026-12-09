@@ -15,7 +15,7 @@ Since 2.0.0 it comes in three forms:
 
 ## Installing
 
-1. Download Cobblemon, or Cobblemon EX, from the latest release, plus any add-ons you want.
+1. Download Cobblemon (plus any addons you want), or Cobblemon EX, from the latest release
 1. Double-click each file. Minecraft imports its behavior pack and its resource pack.
 1. In the world's settings, under Behavior Packs, turn on Cobblemon (or Cobblemon EX), then each add-on. Each
    behavior pack brings its own resource pack with it. Keep the add-ons above Cobblemon in the active list, so the
@@ -23,9 +23,7 @@ Since 2.0.0 it comes in three forms:
 1. An add-on in the Needs column below works only with those add-ons turned on as well.
 
 A world made before 2.0.0 needs Cobblemon EX: Cobblemon on its own has new pack ids and sees none of the old world's
-Pokemon data. Do not turn separate add-ons on in an EX world: EX already holds them. An add-on that finds itself
-beside EX turns its scripts off and says so in chat, but its blocks and models would still load. An add-on turned on
-without Cobblemon says in chat that Cobblemon is missing.
+Pokemon data. Do not add separate add-ons in an EX world: EX already holds them.
 
 No experiments are needed. The scripts use the stable `@minecraft/server` 2.6.0 and `@minecraft/server-ui` 2.0.0.
 Every pack's description ends with its version ("Cobblemon for Bedrock 2.0.0"), so an older copy can be told apart in
@@ -80,9 +78,6 @@ Pokemon's entity without replacing Cobblemon's.
 The detailed notes on each feature (what was ported, the numbers it uses, its commands) are in
 [docs/readme-1.x.md](docs/readme-1.x.md), the README of the 1.x releases, until each add-on has its own page.
 
-## Credits and licences
-
-Who made each part and the licence it is under are in [CREDITS.md](CREDITS.md).
 
 ## Making an add-on
 
@@ -111,7 +106,9 @@ git-ignored `java*/` folders. The committed packs are its output:
 python port.py                                  # Cobblemon
 $env:PORT_PARTS = "all"; python port.py         # Cobblemon with every part, in a worktree (EX's overlay comes from it)
 python tools/build_addon.py --all               # every .mcaddon: Cobblemon, EX and each add-on
-python tools/build_addon.py --part ex           # one of them
+python tools/build_addon.py                     # cobblemon-bedrock.mcaddon only: Cobblemon
+python tools/build_addon.py --part ex           # cobblemon-ex.mcaddon only: Cobblemon EX, composed into build/ex first
+python tools/build_addon.py --part repel        # one add-on's .mcaddon, by its id or its file name
 python tools/build_addon.py --all --check       # exit 1 when an archive on disk is stale
 ```
 
