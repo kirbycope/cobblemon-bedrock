@@ -4,8 +4,8 @@
 //
 // - Each species has its tasks (the default master_config.json, research_tasks_data.js): capture it, evolve into it,
 //   knock out Pokemon with it (any, a species, a type), reach a friendship, level it up, fish it up and ride it so far.
-// - What counts (MasteryManager's handlers, hooked in main.js): a Pokemon knocked out in battle counts for the species
-//   of the player's Pokemon that dealt the blow (BATTLE_FAINTED's context origin); a capture, an evolution (for the
+// - What counts (MasteryManager's handlers; main.js hears Cobblemon's events through the cobblemon-api): a Pokemon
+//   knocked out in battle counts for the species of the player's Pokemon that dealt the blow (BATTLE_FAINTED's context origin); a capture, an evolution (for the
 //   species it became), each level gained, a Pokemon fished up (with the bait on the rod, any bait matching "any"), every
 //   block ridden on a Pokemon (counted every second, sideways only) and a party member's friendship (looked at every
 //   half second; the task keeps the highest it has seen).
@@ -15,7 +15,7 @@
 //   species' tasks, with its reward once every one is done.
 // - An operator in creative edits a species' tasks from its page (TaskEditorScreen): delete one, add one of the nine
 //   kinds, save; and saves or loads the whole set as a preset ("default_preset" is the mod's own set).
-// - /cobblemon:cobblemonresearchtasks <player> reset tasks|rewards and complete all|<species> (operators), as the mod's
+// - /cobblemonresearchtasks:cobblemonresearchtasks <player> reset tasks|rewards and complete all|<species> (operators), as the mod's
 //   command.
 //
 // Where it is not the mod's, on purpose:
@@ -28,9 +28,9 @@
 import { RT_TYPES, RT_IDS, RT_TITLES, RT_ITEMS, RT_TASKS, RT_SPECIES_REWARDS, RT_TIERS } from "./research_tasks_data.js";
 
 export const BOOK = "cobblemonresearchtasks:research_book";
-export const DATA = "cobblemon:research_tasks";              // a player's records (PlayerMasteryData), in pieces
-export const CONFIG = "cobblemon:research_tasks_master";     // the world's changes to the master config, in pieces
-export const PRESETS = "cobblemon:research_tasks_presets";   // the world's presets, in pieces
+export const DATA = "cobblemonresearchtasks:data";              // a player's records (PlayerMasteryData), in pieces
+export const CONFIG = "cobblemonresearchtasks:master";          // the world's changes to the master config, in pieces
+export const PRESETS = "cobblemonresearchtasks:presets";        // the world's presets, in pieces
 export const DEFAULT_PRESET = "default_preset";
 export const TYPES = RT_TYPES;
 export const TIER_REQUIRED = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];   // claimGlobalTier's percentages

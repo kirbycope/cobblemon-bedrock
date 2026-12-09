@@ -46,7 +46,6 @@ import * as alphaProject from "./alpha_project.js";   // #part cobblemonalphas
 // Counter's own modules, which Cobblemon EX carries in its add-ons' folder: EX records in place   // #part cobbled_counter
 import * as counter from "./addons/cobbled_counter/counter.js";   // #part cobbled_counter
 import * as ctrStore from "./addons/cobbled_counter/store.js";   // #part cobbled_counter
-import * as research from "./research_tasks.js";   // #part cobblemonresearchtasks
 import * as pokenav from "./pokenav.js";   // #part cobblenav
 import * as tmcraft from "./tmcraft.js";   // #part tmcraft
 import * as cc from "./cobblecuisine.js";   // #part cobblecuisine
@@ -5377,7 +5376,9 @@ function gainExperience(battle, f, foe, amount) {
         }
     }
     if (level > startLevel) note.up = true;
-    if (level > startLevel) rtLevelUp(f.entity, level - startLevel);   // Research Tasks' LEVEL_UP_EVENT   // #part cobblemonresearchtasks
+    // LEVEL_UP_EVENT (Research Tasks)
+    if (level > startLevel) apiEmit("pokemon.leveled_up", { owner: prop(f.entity, OWNER) ?? null, pid: prop(f.entity, PID) ?? null, entity: f.entity.isProxy ? null : f.entity.id,
+        species: f.entity.typeId, ...apiLook(f.entity.typeId, f.entity.isProxy ? f.entity.slot?.rec?.v : variantOf(f.entity)), from: startLevel, to: level });
     setProp(f.entity, EXP, exp); setProp(f.entity, LEVEL, level); setProp(f.entity, MOVESET, JSON.stringify(ids));
     // the fighter goes on at its new level with the share of health it had, as Pokemon's level setter keeps it
     // (currentHealth = ceil(hpRatio * maxHealth), the ratio a Float); a candy comes this way too
@@ -5407,21 +5408,23 @@ function recordTurnFaced(battle) {
     for (const f of mine) for (const o of theirs) if (alive(f) && alive(o)) recordFaced(real, f, o);
 }
 function facedBy(battle, foe) { return [...(realBattle(battle).facedBy?.get(memberKey(foe?.entity)) ?? [])]; }
+// the Pokemon whose move knocked a fighter out (BATTLE_FAINTED's context origin), when it is not the fighter itself
+function knockedOutBy(foe) {
+    const by = foe?.lastHit?.by, e = by && by !== foe ? by.entity : undefined;
+    return e ? { owner: prop(e, OWNER) ?? null, pid: prop(e, PID) ?? null, species: e.typeId } : null;
+}
 function recordBattleFaint(battle, foe, loser, winners) {
     battleRules.recordFaint(realBattle(battle), foe, loser, winners ?? battle, facedBy(battle, foe));
     const wild = !battle.trainer && !battle.gym && !!foe?.entity && prop(foe.entity, OWNER) === undefined;
     if (foe?.entity && apiWants("pokemon.fainted")) {
         const side = loser === "foe" || prop(foe.entity, OWNER) !== battle.player?.id ? "foe" : "ally";
         apiEmit("pokemon.fainted", { battle: realBattle(battle).apiId ?? null, species: foe.entity.typeId, ...apiLook(foe.entity.typeId, variantOf(foe.entity)),
-            side, wild, entity: foe.entity.id, by: facedBy(battle, foe), players: [battle.player?.id].filter(Boolean) });
+            side, wild, entity: foe.entity.id, by: facedBy(battle, foe), players: [battle.player?.id].filter(Boolean),
+            types: foe.info?.types ?? POKEMON[foe.entity.typeId]?.types ?? [], knockedOutBy: knockedOutBy(foe) });
     }
     // #part cobbled_counter
     // Counter's BattleFaintedHandler: a wild Pokemon knocked out in a player's battle against the wild
     if (loser === "foe" && wild) ctrRecord(battle.player, foe.entity.typeId, variantOf(foe.entity), "ko");
-    // #end
-    // #part cobblemonresearchtasks
-    // Research Tasks' BATTLE_FAINTED: for the species of the player's Pokemon that dealt the knock-out
-    rtDefeat(foe);
     // #end
 }
 function payBattleExperience(battle) {
@@ -7738,7 +7741,8 @@ world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
             const slot = kept?.[PID] && partyOf(owner).find((s) => s.pid === kept[PID]);
             if (slot) { slot.out = entity.id; slot.rec = partySnapshot(entity); saveParty(owner); }
             if (player) register(player, entity.typeId, 2, variantOf(entity));
-            if (player) rtEvent(player, (d) => research.onEvolve(d, entity.typeId));   // Research Tasks' EVOLUTION_COMPLETE   // #part cobblemonresearchtasks
+            // EVOLUTION_COMPLETE (Research Tasks)
+            apiEmit("pokemon.evolved", { owner, pid: kept?.[PID] ?? null, entity: entity.id, from, to: entity.typeId, ...apiLook(entity.typeId, variantOf(entity)) });
             player?.sendMessage(`§a${kept?.[NICK] || POKEMON[from]?.name} evolved into ${POKEMON[entity.typeId].name}!`);
         } catch (e) { }
     });
@@ -10939,11 +10943,7 @@ function reel(cast) {
                 setProp(pokemon, LEVEL, level); setProp(pokemon, "cobblemon:fished", true); markEntryDrops(pokemon, spawn);
                 applyBait(pokemon, cast);
                 ctrRecord(player, pokemon.typeId, variantOf(pokemon), "fish");   // then Counter's FishedUpHandler once it has   // #part cobbled_counter
-                apiEmit("pokemon.spawned", { entity: pokemon.id, species: pokemon.typeId, ...apiLook(pokemon.typeId, variantOf(pokemon)), cause: "fished", player: player.id, bucket: spawn.bucket ?? null, spawn: spawn.id ?? null });
-                // #part cobblemonresearchtasks
-                // Research Tasks' BOBBER_SPAWN_POKEMON_POST, with the rod's bait (none is cobblemon:empty_bait)
-                rtEvent(player, (d) => research.onFish(d, pokemon.typeId, cast.bait?.id ?? "cobblemon:empty_bait"));
-                // #end
+                apiEmit("pokemon.spawned", { entity: pokemon.id, species: pokemon.typeId, ...apiLook(pokemon.typeId, variantOf(pokemon)), cause: "fished", player: player.id, bucket: spawn.bucket ?? null, spawn: spawn.id ?? null, bait: cast.bait?.id ?? null });
                 pokenav.markSpawn(pokemon, spawn, player);   // PokeNav's catalogue (BOBBER_SPAWN_POKEMON_POST)   // #part cobblenav
                 if ((POKEMON[spawn.entity]?.weight ?? 0) < 900) {   // lighter than 90 kg: pulled to the player
                     const p = player.location, dx = p.x - at.x, dz = p.z - at.z, len = Math.hypot(dx, dz) || 1;
@@ -13620,7 +13620,7 @@ function ballProxy(player, slot, store) {
             slot.rec.t = to; slot.rec.v = Math.max(0, n);
             if (ability) (slot.rec.k ??= {})["cobblemon:ability"] = ability;
             store.save();
-            rtEvent(player, (d) => research.onEvolve(d, to));   // Research Tasks' EVOLUTION_COMPLETE   // #part cobblemonresearchtasks
+            apiEmit("pokemon.evolved", { owner: player.id, pid: slot.pid ?? null, entity: null, from, to, ...apiLook(to, slot.rec.v) });   // EVOLUTION_COMPLETE (Research Tasks)
             try { register(player, to, 2, slot.rec.v); player.sendMessage(`§a${slot.rec.n || POKEMON[from]?.name} evolved into ${POKEMON[to].name}!`); } catch (e) { }
         },
         getProperty: none, setProperty: none, teleport: none, addEffect: none, removeEffect: none, playAnimation: none, applyImpulse: none,
@@ -14757,27 +14757,6 @@ function registerCommands(registry) {
         later(() => apSpawnAlpha(key, player.dimension, at, herd));
         return ok();
     });
-    // #end
-    // #part cobblemonresearchtasks
-    // Research Tasks' /cobblemonresearchtasks (ResearchTasksCommand, permission level 2): <player> reset tasks|rewards,
-    // <player> complete all|<species>
-    registry.registerEnum("cobblemon:researchaction", ["reset", "complete"]);
-    add("cobblemonresearchtasks", "Research Tasks: resets a player's tasks or rewards, or completes all their tasks or one species'",
-        [{ type: P.PlayerSelector, name: "player" }, { type: P.Enum, name: "cobblemon:researchaction" }, { type: P.String, name: "what" }], [],
-        (origin, players, action, what) => {
-            const targets = (players ?? []).filter((p) => p?.isValid), w = String(what ?? "").toLowerCase().trim();
-            if (action === "reset" && w !== "tasks" && w !== "rewards") return bad("Reset tasks or rewards");
-            rtMaster();
-            let changed = 0;
-            for (const target of targets) {
-                const data = rtData(target);
-                if (action === "reset") (w === "tasks" ? research.resetTasks : research.resetRewards)(data);
-                else changed += w === "all" ? research.completeAll(data) : research.completeSpecies(data, w);
-                later(() => rtSave(target));   // persistNow
-            }
-            if (action === "reset") return ok(`Reset ${w} for ${targets.length} player(s)`);
-            return ok(`Completed tasks (${changed} updates) for ${targets.length} player(s)`);
-        });
     // #end
     // #part cobblenav
     // PokeNav's /pokenav catalogue <player> grant|revoke id <id>|species <species>|all, and list (CatalogueCommand,
@@ -15930,7 +15909,6 @@ function caught(ball, pos, player, pokemon, ballId, gone) {
             // Counter's CatchHandler, then Unchained's capture boosters (a lower priority), on the Pokemon before it is kept
             ctrRecord(player, pokemon.typeId, variantOf(pokemon), "capture");
             // #end
-            rtEvent(player, (d) => research.onCapture(d, pokemon.typeId));   // Research Tasks' POKEMON_CAPTURED   // #part cobblemonresearchtasks
             const species = pokemon.typeId, look = apiLook(species, variantOf(pokemon)), caughtId = pokemon.id, caughtAt = { ...pokemon.location };
             const kept = keepCaught(player, pokemon, ballId, battle?.foe);   // first, so the battle's end does not heal it as a wild one
             // the caught Pokemon's entity leaves the world: it answers by its id a while yet (rememberGone)
@@ -17488,6 +17466,12 @@ function apiItemLore(typeId) {
 // a Pokemon's look as the add-ons' events give it: its form's aspect (a look of VARIANT_LOOKS, alolan) and its form's
 // name (FormData.name, Normal for the species itself)
 function apiLook(typeId, variant) { return { form: VARIANT_LOOKS[typeId]?.[variant]?.[0] ?? null, formName: formInfo(typeId, variant)?.formName ?? "Normal" }; }
+// a party slot's friendship: its entity's while it is out, else its record's (friendshipOf)
+function slotFriendship(s) {
+    const e = memberEntity(s);
+    if (e) return friendshipOf(e);
+    return s.rec?.k?.["cobblemon:friendship"] ?? (s.rec?.t ? formInfo(s.rec.t, s.rec.v ?? 0)?.friendship : undefined) ?? 50;
+}
 function apiSpecies({ species, form }) {
     const name = String(species ?? "");
     const typeId = POKEMON[name] ? name : speciesNamed(name.replace(/^cobblemon:/, ""));
@@ -17763,6 +17747,9 @@ startApiHost({ version: CORE_VERSION, ops: {
         return { loaded: true, set: true };
     },
     "species.get": apiSpecies,
+    // every species, light: its id, name, national dex number and party icon (Research Tasks' book lists them)
+    "species.list": () => Object.keys(POKEMON).map((t) => ({ species: t, name: POKEMON[t].name, dex: Number(t.slice("cobblemon:p".length, "cobblemon:p".length + 4)) || 0,
+        icon: `${PC_UI}/icons/${iconOf(t)}` })),
     "pokemon.get": (args) => apiPokemonState(apiPokemon(args)),
     "catch.chance": apiCatchChance,
     "pokemon.matches": ({ properties, ...ref }) => recordMatches(entityRecord(apiPokemon(ref)), properties ?? ""),
@@ -17876,7 +17863,12 @@ startApiHost({ version: CORE_VERSION, ops: {
         if (!battles.has(player.id)) offerLevelEvolutions(player);
         return { gained: Math.max(0, (prop(e, EXP) ?? 0) - before), level: prop(e, LEVEL) ?? f.level };
     },
-    "party.get": ({ player }) => partyOf(String(player)).map((s) => ({ pid: s.pid, species: s.rec?.t ?? null, level: s.rec?.lv ?? null, fainted: !!s.rec?.f, entity: s.out ?? null })),
+    "party.get": ({ player }) => {
+        let rental = false;
+        rental = trainerbattle.swappedFor({ id: String(player) });   // Trainer Battle's rental or flat-level clones stand in   // #part cobblemontrainerbattle
+        return partyOf(String(player)).map((s) => ({ pid: s.pid, species: s.rec?.t ?? null, level: s.rec?.lv ?? null, fainted: !!s.rec?.f, entity: s.out ?? null,
+            friendship: slotFriendship(s), rental }));
+    },
 } });
 
 // #part cobblemonalphas
@@ -18026,355 +18018,6 @@ function entityView(e) {
         shiny: () => isShiny(e),
         makeShiny: () => { const n = shinyLookOf(e.typeId, variantOf(e)); if (n >= 0) try { e.triggerEvent(`cobblemon:set_variant_${n}`); } catch (err) { } },
     };
-}
-// #end
-
-// #part cobblemonresearchtasks
-// Research Tasks (research_tasks.js). A player's records live in their own dynamic property in pieces, as Counter's do,
-// cached while they are online; the world's changes to the master config (the editor's, a preset loaded) and its presets
-// in world properties the same way
-const rtCache = new Map();   // player id -> their records
-const rtRides = new Map();   // player id -> the ride being measured (MasteryManager.RideTrack)
-const rtPiece = (base, i) => (i ? `${base}_${i}` : base);
-function rtRead(holder, base) {
-    let text = "";
-    try {
-        text = holder.getDynamicProperty(rtPiece(base, 0)) ?? "";
-        for (let i = 1; ; i++) { const more = holder.getDynamicProperty(rtPiece(base, i)); if (typeof more !== "string") break; text += more; }
-    } catch (e) { }
-    return text;
-}
-function rtWrite(holder, base, value) {
-    const pieces = textPieces(JSON.stringify(value));
-    pieces.forEach((piece, i) => holder.setDynamicProperty(rtPiece(base, i), piece));
-    for (let i = pieces.length; holder.getDynamicProperty(rtPiece(base, i)) !== undefined; i++) holder.setDynamicProperty(rtPiece(base, i), undefined);
-}
-function rtData(player) {
-    let data = rtCache.get(player.id);
-    if (data) return data;
-    try { data = research.normalize(JSON.parse(rtRead(player, research.DATA) || "{}")); } catch (e) { data = research.emptyData(); }
-    rtCache.set(player.id, data);
-    return data;
-}
-function rtSave(player) { try { rtWrite(player, research.DATA, rtData(player)); } catch (e) { console.warn(`[cobblemon] research tasks save: ${e}`); } }
-world.afterEvents.playerLeave.subscribe(({ playerId }) => { rtCache.delete(playerId); rtRides.delete(playerId); });
-let rtMasterLoaded = false;
-function rtMaster() {
-    if (rtMasterLoaded) return;
-    rtMasterLoaded = true;
-    try { research.setChanges(JSON.parse(rtRead(world, research.CONFIG) || "{}")); } catch (e) { research.setChanges(research.emptyChanges()); }
-}
-function rtSaveMaster() { rtWrite(world, research.CONFIG, research.getChanges()); }
-// the presets: the mod's default_preset (its default master config, no changes) unless one was saved over it
-function rtPresets() {
-    let presets = {};
-    try { presets = JSON.parse(rtRead(world, research.PRESETS) || "{}"); } catch (e) { }
-    return { [research.DEFAULT_PRESET]: research.emptyChanges(), ...presets };
-}
-// MasteryManager.sendActionBar: gold, over the hotbar
-function rtTell(player, message) { try { player.onScreenDisplay.setActionBar(`§6${message}`); } catch (e) { } }
-// a handler run on a player's records: saved when it changed them, each task it finished told
-function rtEvent(player, run) {
-    if (!player?.isValid) return;
-    try {
-        rtMaster();
-        const out = run(rtData(player));
-        if (out?.changed) rtSave(player);
-        for (const label of out?.done ?? []) rtTell(player, `Completed: ${label}`);
-    } catch (e) { console.warn(`[cobblemon] research tasks: ${e}`); }
-}
-// tryResolveOwnerPlayer: the player who owns a Pokemon, when they are online
-function rtOwner(entity) {
-    let id;
-    try { id = entity && prop(entity, OWNER); } catch (e) { }
-    return id ? world.getPlayers().find((p) => p.id === id) : undefined;
-}
-// BATTLE_FAINTED: the knock-out counts for the species of the Pokemon that dealt it (the faint's context origin), a
-// player's, with the species and types of the one knocked out
-function rtDefeat(foe) {
-    const by = foe?.lastHit?.by, player = rtOwner(by?.entity), target = foe?.entity?.typeId;
-    if (!player || !target || by === foe) return;
-    rtEvent(player, (d) => research.onDefeat(d, by.entity.typeId, target, foe.info?.types ?? POKEMON[target]?.types ?? []));
-}
-// EXPERIENCE_GAINED_EVENT_POST and LEVEL_UP_EVENT: the levels a player's Pokemon gained
-function rtLevelUp(entity, levels) {
-    const player = rtOwner(entity);
-    if (player) rtEvent(player, (d) => research.onLevelUp(d, entity.typeId, levels));
-}
-// giveRewards: each stack into the inventory, what does not fit dropped at the player's feet; an item that does not
-// exist is skipped
-function rtGive(player, items) {
-    const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
-    for (const { id, count } of items ?? []) {
-        let left = Math.max(1, count ?? 1);
-        while (left > 0) {
-            let stack;
-            try { stack = new ItemStack(id, 1); } catch (e) { break; }
-            stack.amount = Math.min(left, stack.maxAmount); left -= stack.amount;
-            let rest = stack;
-            try { rest = inv ? inv.addItem(stack) : stack; } catch (e) { }
-            if (rest) try { player.dimension.spawnItem(rest, player.location); } catch (e) { }
-        }
-    }
-}
-// ensureResearchBookGranted: the book, once, on joining
-world.afterEvents.playerSpawn.subscribe(({ player, initialSpawn }) => {
-    if (!initialSpawn) return;
-    system.runTimeout(() => {
-        if (!player.isValid) return;
-        const data = rtData(player);
-        if (data.b) return;
-        rtGive(player, [{ id: research.BOOK, count: 1 }]);
-        data.b = true; rtSave(player);
-    }, 60);
-});
-// the server tick's scans: a party's friendship every half second (scanAndUpdateFriendship), a ride every second
-// (scanAndUpdateRiding)
-system.runInterval(() => {
-    for (const player of world.getPlayers()) {
-        const party = partyOf(player.id);
-        if (!party.length || trainerbattle.swappedFor(player)) continue;   // Trainer Battle's clones are not theirs
-        rtEvent(player, (d) => {
-            const out = { changed: false, done: [] };
-            for (const slot of party) {
-                if (!slot?.rec?.t || !POKEMON[slot.rec.t]) continue;
-                const r = research.onFriendship(d, slot.rec.t, friendshipOf(memberEntity(slot) ?? ballProxy(player, slot)));
-                out.changed ||= r.changed; out.done.push(...r.done);
-            }
-            return out;
-        });
-    }
-}, research.FRIENDSHIP_TICKS);
-system.runInterval(() => {
-    for (const player of world.getPlayers()) {
-        let ride;
-        try { ride = player.getComponent(EntityComponentTypes.Riding)?.entityRidingOn; } catch (e) { }
-        if (!ride?.isValid || !POKEMON[ride.typeId]) { rtRides.delete(player.id); continue; }
-        const { track, blocks } = research.rideStep(rtRides.get(player.id), player.location);
-        rtRides.set(player.id, track);
-        if (blocks > 0) rtEvent(player, (d) => research.onRide(d, ride.typeId, blocks));
-    }
-}, research.RIDE_TICKS);
-
-// The Research Book (MasteryScreen): the tasks done of all of them and the milestones, the species by dex number with a
-// search, and each species' page with its tasks and reward
-world.afterEvents.itemUse.subscribe(({ source: player, itemStack }) => {
-    if (itemStack?.typeId === research.BOOK && player?.isValid) rtOpen(player);
-});
-const RT_LAST = "cobblemon:research_tasks_last";   // ClientPrefs' lastSpecies
-const RT_PAGE = 40;
-let rtSpeciesList;
-// every species with tasks, sorted by dex number: { key, dex, name, typeId }
-function rtEntries() {
-    rtMaster();
-    const typeIds = new Map(Object.keys(POKEMON).map((t) => [research.keyOf(t), t]));
-    const list = research.allSpecies().map((key) => {
-        const typeId = typeIds.get(key), dex = research.dexOf(key) || (typeId ? Number(typeId.slice("cobblemon:p".length, "cobblemon:p".length + 4)) : 0);
-        const name = POKEMON[typeId]?.name ?? research.pathOf(key).split(/[\s_-]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
-        return { key, dex, name, typeId };
-    });
-    if (!rtSpeciesList || rtSpeciesList.length !== list.length) rtSpeciesList = list.sort((a, b) => a.dex - b.dex);
-    return rtSpeciesList;
-}
-const rtCanEdit = (player) => { try { return player.playerPermissionLevel >= 2 && player.getGameMode() === "Creative"; } catch (e) { return false; } };
-const rtStacks = (items) => (items ?? []).map((s) => `${s.count} ${itemName(s.id)}`).join(", ");
-function rtHeader(data) {
-    const o = research.overall(data), bars = Math.round(o.pct / 5);
-    return `${o.done}§7 / ${o.total} §7tasks (§a${o.pct.toFixed(1)}§7%%)§r\n§a${"|".repeat(bars)}§8${"|".repeat(20 - bars)}§r`;
-}
-// a form, shown again a second later while the player is busy in another screen
-function rtShow(player, form, then, busy = 0) {
-    form.show(player).then((r) => {
-        if (r.canceled && r.cancelationReason === FormCancelationReason.UserBusy && busy < 10) {
-            system.runTimeout(() => { if (player.isValid) rtShow(player, form, then, busy + 1); }, 20);
-            return;
-        }
-        then(r);
-    }).catch((e) => console.warn(`[cobblemon] research book: ${e}`));
-}
-function rtOpen(player) {
-    const data = rtData(player), last = rtEntries().find((e) => e.key === player.getDynamicProperty(RT_LAST));
-    const form = new ActionFormData().title("Research Tasks").body(rtHeader(data));
-    const go = [];
-    form.button("Milestone Rewards", research.ICON_GIFT); go.push(() => rtMilestones(player));
-    form.button("Pokémon"); go.push(() => rtList(player, 0, ""));
-    form.button("Search Pokémon..."); go.push(() => rtSearch(player));
-    if (last) { form.button(`${last.name} #${last.dex}`, last.typeId ? `${PC_UI}/icons/${iconOf(last.typeId)}` : undefined); go.push(() => rtSpecies(player, last.key)); }
-    rtShow(player, form, (r) => { if (!r.canceled) go[r.selection]?.(); });
-}
-// the ten milestones: claimed (a check), ready to claim (a gift) or out of reach yet; one pressed is claimed
-// (ClaimGlobalRewardPayload), one out of reach shows what it gives
-function rtMilestones(player, note = "") {
-    const data = rtData(player), pct = research.overall(data).pct;
-    const form = new ActionFormData().title("Research Tasks").body(`${rtHeader(data)}${note ? `\n\n${note}` : ""}`);
-    research.TIER_REQUIRED.forEach((need, i) => {
-        const claimed = data.g.includes(i + 1), unlocked = pct >= need - 0.1;
-        // plain text: the icon tells claimed from claimable, and a colour code goes unreadable on the hover's green
-        form.button(`${need}%%${claimed ? " (claimed)" : ""}\n${rtStacks(research.tierRewards(i + 1))}`, claimed ? research.ICON_DONE : unlocked ? research.ICON_GIFT : undefined);
-    });
-    form.button("Back");
-    rtShow(player, form, (r) => {
-        if (r.canceled) return;
-        if (r.selection === 10) { rtOpen(player); return; }
-        const tier = r.selection + 1;
-        if (data.g.includes(tier)) { rtMilestones(player); return; }
-        if (pct < research.TIER_REQUIRED[tier - 1] - 0.1) { rtMilestones(player, `§7${research.TIER_REQUIRED[tier - 1]}%%: §f${rtStacks(research.tierRewards(tier))}`); return; }
-        rtMaster();
-        const { message, items } = research.claimTier(data, tier);
-        if (items.length) { rtGive(player, items); rtSave(player); }
-        if (message) rtTell(player, message);
-        rtMilestones(player);
-    });
-}
-function rtSearch(player) {
-    new ModalFormData().title("Research Tasks").textField("Search", "Search Pokémon...").show(player).then((r) => {
-        if (!r.canceled) rtList(player, 0, String(r.formValues?.[0] ?? "").replace(/[%§]/g, "").trim());
-    }).catch(() => { });
-}
-// the species, forty to a page: a name or dex number searched for narrows them (onSearch)
-function rtList(player, page, query) {
-    const data = rtData(player), q = query.toLowerCase();
-    const shown = q ? rtEntries().filter((e) => e.name.toLowerCase().includes(q) || String(e.dex).includes(q)) : rtEntries();
-    const pages = Math.max(1, Math.ceil(shown.length / RT_PAGE));
-    page = Math.min(Math.max(0, page), pages - 1);
-    const form = new ActionFormData().title("Research Tasks").body(`${q ? `§7"${query}": ` : ""}§7${shown.length} Pokémon, page ${page + 1} of ${pages}`);
-    const go = [];
-    if (page > 0) { form.button("Previous page"); go.push(() => rtList(player, page - 1, query)); }
-    for (const e of shown.slice(page * RT_PAGE, page * RT_PAGE + RT_PAGE)) {
-        const done = research.isSpeciesComplete(data, e.key), claimed = data.r.includes(e.key);
-        form.button(`${e.name} #${e.dex}${done ? (claimed ? " (claimed)" : " (reward ready)") : ""}`, e.typeId ? `${PC_UI}/icons/${iconOf(e.typeId)}` : undefined);
-        go.push(() => rtSpecies(player, e.key, () => rtList(player, page, query)));
-    }
-    if (page < pages - 1) { form.button("Next page"); go.push(() => rtList(player, page + 1, query)); }
-    form.button("Back"); go.push(() => rtOpen(player));
-    rtShow(player, form, (r) => { if (!r.canceled) go[r.selection]?.(); });
-}
-// a species' page (drawPokemonDetailsFixed): its tasks, done ones in green and the rest with their progress, and its reward
-// once every task is done; an operator in creative edits its tasks from here
-function rtSpecies(player, key, back = () => rtOpen(player)) {
-    rtMaster();
-    const data = rtData(player), e = rtEntries().find((x) => x.key === key) ?? { key, dex: research.dexOf(key), name: research.pathOf(key) };
-    player.setDynamicProperty(RT_LAST, key);
-    const tasks = research.tasksOf(key) ?? [], complete = research.isSpeciesComplete(data, key), claimed = data.r.includes(key);
-    const lines = [`§6§l${e.name} §r§7#${e.dex}`];
-    if (complete && claimed) lines.push("§2Completed & Claimed");
-    lines.push("", "§l§7Tasks§r");
-    if (!tasks.length) lines.push("§8No tasks defined");
-    for (const t of tasks) {
-        const done = research.isDone(data, key, t), target = research.targetOf(t), cur = research.progress(data, key, t);
-        lines.push(done ? `§a${research.bookLabel(e.name, t)}` : `§f${research.bookLabel(e.name, t)}${target > 1 ? ` §7${Math.min(cur, target)}/${target}` : ""}`);
-    }
-    const rewards = research.speciesRewards(key);
-    if (rewards.length) lines.push("", `§7Reward: §f${rtStacks(rewards)}`);
-    const form = new ActionFormData().title("Research Tasks").body(lines.join("\n").replaceAll("%", "%%"));
-    const go = [];
-    if (complete && !claimed) {
-        form.button("Complete - Claim Reward!", research.ICON_GIFT);
-        go.push(() => {
-            const { message, items } = research.claimSpecies(data, key);
-            if (items.length) { rtGive(player, items); rtSave(player); }
-            if (message) rtTell(player, message);
-            rtSpecies(player, key, back);
-        });
-    }
-    if (rtCanEdit(player)) { form.button("Edit Tasks"); go.push(() => rtEditor(player, key, tasks.map((t) => ({ ...t })), back)); }
-    form.button("Back"); go.push(back);
-    rtShow(player, form, (r) => { if (!r.canceled) go[r.selection]?.(); });
-}
-
-// The task editor (TaskEditorScreen), for an operator in creative: the species' tasks as cards, each deleted from its
-// own card; a task added (TaskCreationDialog), saved (SaveTasksPayload), and the whole set saved or loaded as a preset
-function rtEditor(player, key, work, back) {
-    if (!rtCanEdit(player)) return;
-    const e = rtEntries().find((x) => x.key === key) ?? { name: research.pathOf(key) };
-    const form = new ActionFormData().title(`Task Editor: ${e.name}`)
-        .body(`§7${work.length} task${work.length !== 1 ? "s" : ""} configured${work.length ? "" : "\n§8No tasks yet. Click '+ Add New Task' to get started!"}`.replaceAll("%", "%%"));
-    const go = [];
-    work.forEach((t, i) => {
-        const title = t.title ? t.title : t.type;
-        form.button(`#${i + 1} ${title.length > 45 ? `${title.slice(0, 42)}...` : title}\n${research.taskDetails(t)}`.replaceAll("%", "%%"));
-        go.push(() => {
-            new ActionFormData().title(`Task Editor: ${e.name}`).body(`#${i + 1} ${title}\n${research.taskDetails(t)}`.replaceAll("%", "%%"))
-                .button("Delete").button("Back").show(player).then((r) => {
-                    if (!r.canceled && r.selection === 0) work.splice(i, 1);
-                    rtEditor(player, key, work, back);
-                }).catch(() => { });
-        });
-    });
-    form.button("+ Add New Task"); go.push(() => rtNewTask(player, key, work, back));
-    form.button("Save"); go.push(() => {
-        rtMaster();
-        research.saveTasks(key, work); rtSaveMaster();
-        player.sendMessage(`§aTasks saved for cobblemon:${key}`);
-        rtSpecies(player, key, back);
-    });
-    form.button("Save Preset"); go.push(() => rtSavePreset(player, key, work, back));
-    form.button("Load Preset"); go.push(() => rtLoadPreset(player, key, work, back));
-    form.button("Cancel"); go.push(() => rtSpecies(player, key, back));
-    rtShow(player, form, (r) => { if (!r.canceled) go[r.selection]?.(); });
-}
-// TaskCreationDialog: the kind first (each with its tooltip), then the fields that kind asks for
-function rtNewTask(player, key, work, back) {
-    const e = rtEntries().find((x) => x.key === key) ?? { name: research.pathOf(key) };
-    const kinds = research.TYPES;
-    const pick = new ActionFormData().title("Create New Task").body(`§7for §f${e.name}\n§7Select Task Type:`);
-    for (const type of kinds) pick.button(`${type}\n${research.TYPE_HELP[type]}`);
-    pick.button("Cancel");
-    rtShow(player, pick, (r) => {
-        if (r.canceled || r.selection >= kinds.length) { rtEditor(player, key, work, back); return; }
-        const type = kinds[r.selection], fields = ["title"];
-        const form = new ModalFormData().title("Create New Task").textField("Display Title", "e.g. Master Catcher");
-        if (research.needsAmount(type)) { form.textField("Amount", "e.g. 5"); fields.push("amount"); }
-        if (research.needsTargetSpecies(type)) { form.textField("Target Species", "e.g. pikachu"); fields.push("targetSpecies"); }
-        if (research.needsTargetType(type)) { form.textField("Target Type", "e.g. electric"); fields.push("targetType"); }
-        if (research.needsFriendship(type)) { form.textField("Min Friendship", "0-255"); fields.push("friendship"); }
-        if (research.needsMove(type)) { form.textField("Required Move", "e.g. tackle"); fields.push("move"); }
-        form.submitButton("Create Task");
-        form.show(player).then((res) => {
-            if (!res.canceled) {
-                const values = Object.fromEntries(fields.map((f, i) => [f, res.formValues?.[i] ?? ""]));
-                work.push(research.newTask(type, values, rtUuid()));
-            }
-            rtEditor(player, key, work, back);
-        }).catch(() => { });
-    });
-}
-function rtUuid() {
-    const hex = () => Math.floor(Math.random() * 16).toString(16);
-    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => (c === "x" ? hex() : (8 + Math.floor(Math.random() * 4)).toString(16)));
-}
-// PresetNameDialog and SavePresetPayload: the master config as saved, under a name of letters, digits, _ and -
-function rtSavePreset(player, key, work, back) {
-    new ModalFormData().title("Save Preset").textField("Enter Preset Name:", "Preset Name").submitButton("Save").show(player).then((r) => {
-        if (!r.canceled) {
-            const name = research.presetName(r.formValues?.[0]);
-            if (name) {
-                rtMaster();
-                const saved = JSON.parse(rtRead(world, research.PRESETS) || "{}");
-                saved[name] = research.getChanges();
-                rtWrite(world, research.PRESETS, saved);
-                player.sendMessage(`§aPreset saved: ${name}`);
-            }
-        }
-        rtEditor(player, key, work, back);
-    }).catch(() => { });
-}
-// ConfirmationDialog, then PresetLoadDialog and LoadPresetPayload: the preset becomes the master config
-function rtLoadPreset(player, key, work, back) {
-    new MessageFormData().title("Load Preset?").body("All unsaved changes will be lost.").button1("Confirm").button2("Cancel").show(player).then((c) => {
-        if (c.canceled || c.selection !== 0) { rtEditor(player, key, work, back); return; }
-        const presets = rtPresets(), names = Object.keys(presets).sort();
-        const form = new ActionFormData().title("Load Preset").body("§7Select a Preset to Load:");
-        for (const name of names) form.button(name);
-        form.button("Cancel");
-        rtShow(player, form, (r) => {
-            if (r.canceled || r.selection >= names.length) { rtEditor(player, key, work, back); return; }
-            const name = names[r.selection];
-            research.setChanges(presets[name]); rtMasterLoaded = true; rtSaveMaster(); rtSpeciesList = undefined;
-            player.sendMessage(`§aPreset loaded: ${name}`);
-            rtEditor(player, key, (research.tasksOf(key) ?? []).map((t) => ({ ...t })), back);
-        });
-    }).catch(() => { });
 }
 // #end
 

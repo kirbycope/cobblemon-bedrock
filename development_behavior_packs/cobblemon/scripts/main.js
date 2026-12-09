@@ -52,7 +52,6 @@ import { DEFENDERS, PREDATORS } from "./defenders.js";
 
 
 
-
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -5377,7 +5376,9 @@ function gainExperience(battle, f, foe, amount) {
         }
     }
     if (level > startLevel) note.up = true;
-
+    // LEVEL_UP_EVENT (Research Tasks)
+    if (level > startLevel) apiEmit("pokemon.leveled_up", { owner: prop(f.entity, OWNER) ?? null, pid: prop(f.entity, PID) ?? null, entity: f.entity.isProxy ? null : f.entity.id,
+        species: f.entity.typeId, ...apiLook(f.entity.typeId, f.entity.isProxy ? f.entity.slot?.rec?.v : variantOf(f.entity)), from: startLevel, to: level });
     setProp(f.entity, EXP, exp); setProp(f.entity, LEVEL, level); setProp(f.entity, MOVESET, JSON.stringify(ids));
     // the fighter goes on at its new level with the share of health it had, as Pokemon's level setter keeps it
     // (currentHealth = ceil(hpRatio * maxHealth), the ratio a Float); a candy comes this way too
@@ -5407,18 +5408,20 @@ function recordTurnFaced(battle) {
     for (const f of mine) for (const o of theirs) if (alive(f) && alive(o)) recordFaced(real, f, o);
 }
 function facedBy(battle, foe) { return [...(realBattle(battle).facedBy?.get(memberKey(foe?.entity)) ?? [])]; }
+// the Pokemon whose move knocked a fighter out (BATTLE_FAINTED's context origin), when it is not the fighter itself
+function knockedOutBy(foe) {
+    const by = foe?.lastHit?.by, e = by && by !== foe ? by.entity : undefined;
+    return e ? { owner: prop(e, OWNER) ?? null, pid: prop(e, PID) ?? null, species: e.typeId } : null;
+}
 function recordBattleFaint(battle, foe, loser, winners) {
     battleRules.recordFaint(realBattle(battle), foe, loser, winners ?? battle, facedBy(battle, foe));
     const wild = !battle.trainer && !battle.gym && !!foe?.entity && prop(foe.entity, OWNER) === undefined;
     if (foe?.entity && apiWants("pokemon.fainted")) {
         const side = loser === "foe" || prop(foe.entity, OWNER) !== battle.player?.id ? "foe" : "ally";
         apiEmit("pokemon.fainted", { battle: realBattle(battle).apiId ?? null, species: foe.entity.typeId, ...apiLook(foe.entity.typeId, variantOf(foe.entity)),
-            side, wild, entity: foe.entity.id, by: facedBy(battle, foe), players: [battle.player?.id].filter(Boolean) });
+            side, wild, entity: foe.entity.id, by: facedBy(battle, foe), players: [battle.player?.id].filter(Boolean),
+            types: foe.info?.types ?? POKEMON[foe.entity.typeId]?.types ?? [], knockedOutBy: knockedOutBy(foe) });
     }
-
-
-
-
 
 
 
@@ -7738,7 +7741,8 @@ world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
             const slot = kept?.[PID] && partyOf(owner).find((s) => s.pid === kept[PID]);
             if (slot) { slot.out = entity.id; slot.rec = partySnapshot(entity); saveParty(owner); }
             if (player) register(player, entity.typeId, 2, variantOf(entity));
-
+            // EVOLUTION_COMPLETE (Research Tasks)
+            apiEmit("pokemon.evolved", { owner, pid: kept?.[PID] ?? null, entity: entity.id, from, to: entity.typeId, ...apiLook(entity.typeId, variantOf(entity)) });
             player?.sendMessage(`§a${kept?.[NICK] || POKEMON[from]?.name} evolved into ${POKEMON[entity.typeId].name}!`);
         } catch (e) { }
     });
@@ -10939,11 +10943,7 @@ function reel(cast) {
                 setProp(pokemon, LEVEL, level); setProp(pokemon, "cobblemon:fished", true); markEntryDrops(pokemon, spawn);
                 applyBait(pokemon, cast);
 
-                apiEmit("pokemon.spawned", { entity: pokemon.id, species: pokemon.typeId, ...apiLook(pokemon.typeId, variantOf(pokemon)), cause: "fished", player: player.id, bucket: spawn.bucket ?? null, spawn: spawn.id ?? null });
-
-
-
-
+                apiEmit("pokemon.spawned", { entity: pokemon.id, species: pokemon.typeId, ...apiLook(pokemon.typeId, variantOf(pokemon)), cause: "fished", player: player.id, bucket: spawn.bucket ?? null, spawn: spawn.id ?? null, bait: cast.bait?.id ?? null });
 
                 if ((POKEMON[spawn.entity]?.weight ?? 0) < 900) {   // lighter than 90 kg: pulled to the player
                     const p = player.location, dx = p.x - at.x, dz = p.z - at.z, len = Math.hypot(dx, dz) || 1;
@@ -13620,7 +13620,7 @@ function ballProxy(player, slot, store) {
             slot.rec.t = to; slot.rec.v = Math.max(0, n);
             if (ability) (slot.rec.k ??= {})["cobblemon:ability"] = ability;
             store.save();
-
+            apiEmit("pokemon.evolved", { owner: player.id, pid: slot.pid ?? null, entity: null, from, to, ...apiLook(to, slot.rec.v) });   // EVOLUTION_COMPLETE (Research Tasks)
             try { register(player, to, 2, slot.rec.v); player.sendMessage(`§a${slot.rec.n || POKEMON[from]?.name} evolved into ${POKEMON[to].name}!`); } catch (e) { }
         },
         getProperty: none, setProperty: none, teleport: none, addEffect: none, removeEffect: none, playAnimation: none, applyImpulse: none,
@@ -14813,27 +14813,6 @@ function registerCommands(registry) {
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     // PokemonEditCommand (pokemoneditother is in rules.js)
     add(["pokemonedit", "pokeedit"], "Changes a party Pokemon's properties: level=, shiny, gender=, nature=, ability=, form=, nickname=", [{ type: P.Integer, name: "slot" }, { type: P.String, name: "properties" }], words(COMMAND_PROPS), (origin, slot, ...w) => {
         const player = commandPlayer(origin), m = player && memberAt(player, slot);
@@ -15926,7 +15905,6 @@ function caught(ball, pos, player, pokemon, ballId, gone) {
             // is the player's, since that changes who it is and one sent to the PC leaves the world
             const level = prop(pokemon, LEVEL) ?? fighter(pokemon)?.level ?? 1;
             const by = battle && realBattle(battle).foe?.entity?.id === pokemon.id ? facedBy(battle, realBattle(battle).foe) : null;
-
 
 
 
@@ -17488,6 +17466,12 @@ function apiItemLore(typeId) {
 // a Pokemon's look as the add-ons' events give it: its form's aspect (a look of VARIANT_LOOKS, alolan) and its form's
 // name (FormData.name, Normal for the species itself)
 function apiLook(typeId, variant) { return { form: VARIANT_LOOKS[typeId]?.[variant]?.[0] ?? null, formName: formInfo(typeId, variant)?.formName ?? "Normal" }; }
+// a party slot's friendship: its entity's while it is out, else its record's (friendshipOf)
+function slotFriendship(s) {
+    const e = memberEntity(s);
+    if (e) return friendshipOf(e);
+    return s.rec?.k?.["cobblemon:friendship"] ?? (s.rec?.t ? formInfo(s.rec.t, s.rec.v ?? 0)?.friendship : undefined) ?? 50;
+}
 function apiSpecies({ species, form }) {
     const name = String(species ?? "");
     const typeId = POKEMON[name] ? name : speciesNamed(name.replace(/^cobblemon:/, ""));
@@ -17763,6 +17747,9 @@ startApiHost({ version: CORE_VERSION, ops: {
         return { loaded: true, set: true };
     },
     "species.get": apiSpecies,
+    // every species, light: its id, name, national dex number and party icon (Research Tasks' book lists them)
+    "species.list": () => Object.keys(POKEMON).map((t) => ({ species: t, name: POKEMON[t].name, dex: Number(t.slice("cobblemon:p".length, "cobblemon:p".length + 4)) || 0,
+        icon: `${PC_UI}/icons/${iconOf(t)}` })),
     "pokemon.get": (args) => apiPokemonState(apiPokemon(args)),
     "catch.chance": apiCatchChance,
     "pokemon.matches": ({ properties, ...ref }) => recordMatches(entityRecord(apiPokemon(ref)), properties ?? ""),
@@ -17876,357 +17863,13 @@ startApiHost({ version: CORE_VERSION, ops: {
         if (!battles.has(player.id)) offerLevelEvolutions(player);
         return { gained: Math.max(0, (prop(e, EXP) ?? 0) - before), level: prop(e, LEVEL) ?? f.level };
     },
-    "party.get": ({ player }) => partyOf(String(player)).map((s) => ({ pid: s.pid, species: s.rec?.t ?? null, level: s.rec?.lv ?? null, fainted: !!s.rec?.f, entity: s.out ?? null })),
+    "party.get": ({ player }) => {
+        let rental = false;
+
+        return partyOf(String(player)).map((s) => ({ pid: s.pid, species: s.rec?.t ?? null, level: s.rec?.lv ?? null, fainted: !!s.rec?.f, entity: s.out ?? null,
+            friendship: slotFriendship(s), rental }));
+    },
 } });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
