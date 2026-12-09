@@ -20,8 +20,7 @@ import { POKEMON, MOVES, METRONOME_POOL, TYPES, BALLS, ABILITY_NAMES, ABILITY_DE
 import { SUMMARY_LAYOUT } from "./summary_layout.js";
 import { NPC_SCENES, NPC_BATTLER } from "./npc_dialogue.js";
 import { initStorageNpc, tickStorageNpc, sceneNext, sceneAction, tellStarterSkipped } from "./storage_npc.js";
-import { parsePastureKey } from "./storage_npc.js";   // #part pastureloot
-import { initPastureLoot, tickPastureLoot, rollPastureLootNear } from "./pasture_loot.js";   // #part pastureloot
+import { parsePastureKey } from "./storage_npc.js";
 // Tera, Dynamax and Z-Moves in battle, keyed by a fighter's state, which Mega Showdown sets (gimmicks.js)
 import { initGimmicks, applyTera, startDynamax, zMoveFrom, keepTera, typeLocked, stabOf, teraPower, teraBlast, teraEffectiveness, endDynamax, clearDynamaxLook, maxMoveFor, maxMoveEffect,
     dynamaxEndOfTurn, zStatusEffect, zHealOnEntry, zMoveEffect, ivyCudgelType, starstorm, embody, teraShell, shellGleam, maskBoost, clearTeraLook } from "./gimmicks.js";
@@ -7319,13 +7318,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
             : slots.findIndex((slot) => (POKEMON[partyMember(source, slot)?.typeId]?.name ?? "").toLowerCase() === want);
         if (i >= 0) source.setDynamicProperty(PARTY_SEL, i);
         source.sendMessage(i >= 0 ? `§7Selected ${want} (slot ${i + 1})` : `§7No ${want} in the party`);
-    // #part pastureloot
-    } else if (event.id === "cobblemon:pasture_loot_roll") {
-        // testing: "/execute as <player> run scriptevent cobblemon:pasture_loot_roll" rolls Pasture Loot's drop once for
-        // every pastured Pokemon within 32 blocks, the item limit still in force
-        const n = rollPastureLootNear(source, 32);
-        try { source.sendMessage?.(`Pasture Loot: rolled ${n} pastured Pokemon`); } catch (err) { }
-    // #end
     } else if (event.id === "cobblemon:fossil_time") {
         // testing: /execute as <player> run scriptevent cobblemon:fossil_time <seconds> sets what running machines have left
         loadMachines();
@@ -10009,6 +10001,25 @@ function getDrops(table) {
         possible = possible.filter((e) => !(e === drop && e[5] <= taken) && e[4] <= left);
     }
     return out;
+}
+// SpawnDrops.at: the first natural spawn of a species with its own drops whose biomes take a spot's biome tags (a Nether
+// Gastly's ghast tears), as Cobblemon Pasture Loot reads a place's table
+function placeDrops(typeId, tags) {
+    for (const spawn of WORLD_SPAWNS) {
+        if (spawn.entity !== typeId || !spawn.drops) continue;
+        if (filterPasses(spawn.biome, tags) && !(spawn.notBiome && filterPasses(spawn.notBiome, tags))) return spawn.drops;
+    }
+    return null;
+}
+// pokemon.drops: one roll of the table a wild Pokemon of its form would drop at a place (its pasture's, else where it
+// stands, unless a location is given): the place's own spawn table, else its form's, each item with its rolled count
+function apiDrops({ location, ...ref }) {
+    const e = apiPokemon(ref), home = e.isProxy ? null : parsePastureKey(prop(e, PASTURE_AT));
+    let at = location ?? (home && home.dim === e.dimension?.id ? home : null), tags = [];
+    try { at ??= e.location; tags = BIOME_TAGS[e.dimension.getBiome(at).id] ?? []; } catch (err) { }
+    const table = placeDrops(e.typeId, tags) ?? formInfo(e.typeId, variantOf(e))?.drops;
+    if (!table) return { items: [] };
+    return { items: getDrops(table).map(([item, , qlo, qhi]) => ({ item, count: qlo + Math.floor(Math.random() * (qhi - qlo + 1)) })).filter((d) => d.count > 0) };
 }
 function wildDrops(e, battle) {
     try {
@@ -17198,11 +17209,6 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
 initStorageNpc({ prop, setProp, summaryParty, missingShare, healerRecords, healerCharge, healingAt, useHealingMachine, recall, setPastureLamp,
                  startNpcBattle, showScene, POKEMON, NPC_BATTLER, PASTURE_AT, OWNER, STATUS, PP_LEFT, pastureViewers });
 system.runInterval(tickStorageNpc, 20);
-// #part pastureloot
-// scripts/pasture_loot.js: Pasture Loot's drops from pastured Pokemon, rolled every second
-initPastureLoot({ prop, friendshipOf, formInfo, variantOf, getDrops, filterPasses, parsePastureKey, PASTURE_AT, FAINTED });
-system.runInterval(tickPastureLoot, 20);
-// #end
 // #part fightorflight
 fof.initFightOrFlight({ POKEMON, MOVES, TYPES, prop, LEVEL, OWNER, FAINTED, MOVESET, statsOf, formInfo, movesAt, effectiveNature, isAlpha, isShiny, sizeCategory,
     aspectsOf: (e) => { const form = VARIANT_FORMS[e.typeId]?.[e.getComponent?.("minecraft:variant")?.value ?? 0]; return form ? [form] : []; },
@@ -17566,6 +17572,11 @@ function apiAbility(e) {
     if (a) setProp(e, "cobblemon:ability", a);
     return a ?? null;
 }
+// the pasture block a pastured Pokemon is tethered to: { dimension, x, y, z }, or null
+function apiPasture(e) {
+    const home = parsePastureKey(prop(e, PASTURE_AT));
+    return home ? { dimension: home.dim, x: home.x, y: home.y, z: home.z } : null;
+}
 function apiPokemonState(e) {
     let moves = [];
     try { moves = JSON.parse(prop(e, MOVESET) ?? "[]"); } catch (err) { }
@@ -17576,7 +17587,7 @@ function apiPokemonState(e) {
         originalTrainer: prop(e, OT) ?? null, owner: prop(e, OWNER) ?? null, pid: prop(e, PID) ?? null, marks: marksOf(e), activeMark: prop(e, ACTIVE_MARK) ?? null, status: statusOf(e) ?? null,
         fainted: !!prop(e, FAINTED), entity: e.isProxy ? null : e.id,
         teraType: TERA_TYPES.includes(prop(e, TERA_TYPE)) ? prop(e, TERA_TYPE) : e.isProxy ? null : teraTypeOf(e), dmaxLevel: dmaxLevelOf(e), gmaxFactor: !!prop(e, GMAX_FACTOR),
-        inBattle: !e.isProxy && battling(e), pastured: !!prop(e, PASTURE_AT), tradeable: prop(e, "cobblemon:tradeable") !== false, size: scaleOf(e) };
+        inBattle: !e.isProxy && battling(e), pastured: !!prop(e, PASTURE_AT), pasture: apiPasture(e), tradeable: prop(e, "cobblemon:tradeable") !== false, size: scaleOf(e) };
 }
 // a battle's outcome for battle.ended, read before the experience is paid (which empties the foes knocked out)
 function apiBattleResult(battle) {
@@ -17754,6 +17765,7 @@ startApiHost({ version: CORE_VERSION, ops: {
     "species.list": () => Object.keys(POKEMON).map((t) => ({ species: t, name: POKEMON[t].name, dex: Number(t.slice("cobblemon:p".length, "cobblemon:p".length + 4)) || 0,
         icon: `${PC_UI}/icons/${iconOf(t)}`, types: POKEMON[t].types ?? [], labels: POKEMON[t].labels ?? [], evYield: POKEMON[t].evYield ?? {} })),
     "pokemon.get": (args) => apiPokemonState(apiPokemon(args)),
+    "pokemon.drops": apiDrops,
     "catch.chance": apiCatchChance,
     "pokemon.matches": ({ properties, ...ref }) => recordMatches(entityRecord(apiPokemon(ref)), properties ?? ""),
     "battle.start": apiStartBattle,

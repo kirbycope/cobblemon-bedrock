@@ -10211,9 +10211,9 @@ def cobbledollars_offers(offers, items):
     return out
 
 
-# Cobblemon Pasture Loot by DrEmixam (https://modrinth.com/mod/cobblemon-pasture-loot): scripts/pasture_loot.js is a
-# port of its pasture drops at their default settings, read from its source cloned into the git-ignored
-# java_pastureloot/. Its licence (DrEmixam's Lab License, section 4) asks a port to carry the licence and copyright
+# Cobblemon Pasture Loot by DrEmixam (https://modrinth.com/mod/cobblemon-pasture-loot): its own add-on
+# (development_*_packs/pastureloot), whose hand-written scripts/pasture_loot.js is a port of its pasture drops at their
+# default settings, read from its source cloned into the git-ignored java_pastureloot/. Its licence (DrEmixam's Lab License, section 4) asks a port to carry the licence and copyright
 # notice, to say it is a modified version, and to link an official source, which PASTURE_LOOT_LICENSE.txt does.
 PASTURE_LOOT_REPO = "https://github.com/dremixam/CobblemonPastureLoot.git"
 PASTURE_LOOT_COMMIT = "4275cf6"   # 2.x for Cobblemon 1.8, 5 Nov 2026
@@ -10226,7 +10226,7 @@ def create_pasture_loot_license():
         subprocess.run(["git", "clone", "-q", PASTURE_LOOT_REPO, pastureLootSource], check=True)
         subprocess.run(["git", "-C", pastureLootSource, "checkout", "-q", PASTURE_LOOT_COMMIT], check=True)
     with open(f"{pastureLootSource}/LICENSE.md", encoding="utf-8") as file: licence = file.read()
-    with open(f"{behaviorPack}/PASTURE_LOOT_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+    with into_addon("pastureloot"), open(f"{behaviorPack}/PASTURE_LOOT_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
         file.write("scripts/pasture_loot.js in this behavior pack is a modified version of Cobblemon Pasture Loot by DrEmixam,\n"
                    "ported from Java to Bedrock's scripting API at the mod's default settings, without its settings files,\n"
                    f"overrides or commands. Official source: https://modrinth.com/mod/cobblemon-pasture-loot (code at commit\n"
@@ -24628,7 +24628,7 @@ def main():
         create_gyms()   # after the furniture and the structures' folders, and Cobblemon's blocks
     if "cobbledollars" in EXTRACTED:
         create_cobbledollars()   # after every item is written, whose icons its shops show
-    if part_on("pastureloot"):
+    if "pastureloot" in EXTRACTED:
         create_pasture_loot_license()
     if part_on("fightorflight"):
         create_fight_or_flight()
