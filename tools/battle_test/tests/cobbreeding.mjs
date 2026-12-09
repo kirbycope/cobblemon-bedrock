@@ -1,18 +1,25 @@
-// scripts/cobbreeding.js (Cobbreeding): which pairs make which egg, what the egg inherits, the pasture's laying, the
-// egg's timer and hatch, the Mirror Herb, the settings, and main.js's hooks, toggles, commands and licence
-import { M, D, check, mod } from "../harness.mjs";
+// Cobbreeding, an add-on in its own packs (development_*_packs/cobbreeding): cobbreeding.js's rules (which pairs make
+// which egg, what the egg inherits, the pasture's laying, the egg's timer and hatch, the Mirror Herb, the settings), and
+// main.js through Cobblemon's API: the parents read with pokemon.get and pokemon.moves, the hatch through party.give, the
+// pasture's use, button and breaking, the Summary's neuter switch, and the add-on's packs
+import { M, D, check, mod, mon, addonMod, startAddon } from "../harness.mjs";
 import { readFileSync, existsSync } from "node:fs";
-import { ItemStack, BlockPermutation, world, clock } from "../stub_server.mjs";
+import { world, clock } from "@minecraft/server";
 
-const C = await mod("cobbreeding.js");
-const B = await mod("cobbreeding_data.js");
+const EX = !!process.env.COBBLEMON_EX;
+const own = (id, name) => (EX ? mod(`addons/${id}/${name}`) : addonMod(id, name));
+const started = EX ? null : await startAddon("cobbreeding");
+const C = await own("cobbreeding", "cobbreeding.js");
+const B = await own("cobbreeding", "cobbreeding_data.js");
+const XM = await own("cobbreeding", "main.js");
+const api = started ?? XM.api;
 const root = new URL("../../../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf-8");
 const S = (over = {}) => ({ ...C.SETTINGS, ...over });
 const id = (name) => Object.keys(D.POKEMON).find((t) => D.POKEMON[t].name === name);
 // a scripted Math.random: each call takes the next value
 const rolls = (...values) => { let n = 0; return () => values[n++ % values.length]; };
-// a Pokemon as main.js's cbParent gives it
+// a Pokemon as main.js's parent() gives it
 const P = (name, over = {}) => ({ t: id(name), look: null, aspects: [over.gender ?? "male"], gender: "male", neutered: false, held: "", nature: "hardy",
     ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, ability: D.POKEMON[id(name)].abilities?.[0], ball: "cobblemon:poke_ball",
     shiny: false, ot: "Ash", alpha: false, bias: undefined, known: [], ...over });
@@ -125,73 +132,105 @@ check("five egg moves for four slots fill all four", C.applyEggMoves(["a"], ["b"
     check("the activation limit: -1 is none", C.canActivate(99) && !C.canActivate(2, S({ maxNumberOfActivatedPasturePerPlayer: 2 })) && C.canActivate(1, S({ maxNumberOfActivatedPasturePerPlayer: 2 })));
 }
 
-// --- main.js, end to end --------------------------------------------------------------------------------------------------------
+// --- the add-on through Cobblemon -------------------------------------------------------------------------------------------
 {
-    const log = [];
-    const p = { id: "cb-player", name: "Tester", isValid: true, location: { x: 0, y: 64, z: 0 }, sendMessage: (t) => log.push(String(t)), playSound() { },
-        props: {}, getDynamicProperty(k) { return this.props[k]; }, setDynamicProperty(k, v) { this.props[k] = v; } };
-    // a couple of party Pokemon as cbParent reads them
-    const slot = (pid, name, k = {}) => ({ pid, rec: { t: id(name), v: 0, lv: 30, k, mv: JSON.stringify(["thunderbolt", "wish"]) }, out: null });
-    M.partyOf(p.id).push(slot("cb-a", "Pikachu", { "cobblemon:gender": "male", "cobblemon:held": "cobblemon:everstone", "cobblemon:nature": "timid" }),
-        slot("cb-b", "Raichu", { "cobblemon:gender": "female", "cobblemon:caught_ball": "cobblemon:great_ball" }));
-    const [a, b] = M.summaryParty(p).map(M.cbParent);
-    check("cbParent reads the gender, item, nature, ball and every move it knows", a.gender === "male" && a.held === "everstone" && a.nature === "timid" && b.ball === "cobblemon:great_ball" && a.known.includes("wish"));
+    const log = [], items = [];
+    const p = { id: "cb-player", name: "Tester", isValid: true, location: { x: 0, y: 64, z: 0 }, dimension: { id: "minecraft:overworld", spawnItem() { } },
+        sendMessage: (t) => log.push(String(t)), playSound() { }, getDynamicProperty: () => undefined, setDynamicProperty() { },
+        getComponent: (t) => (t === "Inventory" ? { container: { addItem: (i) => { items.push(i); } } } : undefined) };
+    const getPlayers = world.getPlayers, getEntity = world.getEntity, getDimension = world.getDimension;
+    world.getPlayers = () => [p];
+    // two parents out of their balls, as pokemon.get, pokemon.moves and pokemon.data read them
+    const dad = mon("Pikachu", { level: 30, gender: "male", held: "everstone", moves: ["thunderbolt", "wish"] }).entity;
+    const mum = mon("Raichu", { level: 30, gender: "female", moves: ["thunderbolt"] }).entity;
+    dad.setDynamicProperty("cobblemon:nature", "timid");
+    dad.setDynamicProperty("cobblemon:held", "cobblemon:everstone");
+    mum.setDynamicProperty("cobblemon:caught_ball", "cobblemon:great_ball");
+    world.getEntity = (x) => [dad, mum].find((e) => e.id === x);
+    const [a, b] = await Promise.all([XM.parent(dad.id), XM.parent(mum.id)]);
+    check("a parent as Cobblemon gives it: gender, item, nature, ball and every move it knows", a.gender === "male" && a.held === "everstone" && a.nature === "timid"
+        && b.ball === "cobblemon:great_ball" && a.known.includes("wish"), JSON.stringify([a.gender, a.held, a.nature, b.ball, a.known.slice(0, 5)]));
     const eggs = C.possibleEggs([a, b]);
-    const egg = M.cbMakeEgg(eggs);
-    check("the egg: a Pichu with the Everstone's nature, the mother's ball and a timer of its cycles", egg.p.species === "pichu" && egg.p.nature === "timid"
-        && egg.p.pokeball === "cobblemon:great_ball" && egg.m === C.eggTimer(id("Pichu")), JSON.stringify(egg));
-    const item = M.cbEggItem(egg);
-    check("as an item: the egg with its Pokemon and timer on it, the species and time in its lore", item.typeId === C.EGG && JSON.parse(item.getDynamicProperty(C.EGG_DATA)).species === "pichu"
+    await XM.prefetch(eggs);
+    const props = C.chooseEgg(eggs, XM.io);
+    check("the egg: a Pichu with the Everstone's nature and the mother's ball", props?.species === "pichu" && props.nature === "timid" && props.pokeball === "cobblemon:great_ball", JSON.stringify(props));
+    check("its egg moves and abilities come from species.get", XM.io.abilities(id("Pichu"), []).n.length > 0 && Array.isArray(XM.io.eggMoves(id("Pichu"), [])) && XM.io.eggMoves(id("Pichu"), []).length > 0);
+    const egg = { p: props, m: C.eggTimer(id("Pichu")) }, item = XM.eggItem(egg);
+    check("as an item: its Pokemon and timer on it, the species and time in its lore", item.typeId === C.EGG && JSON.parse(item.getDynamicProperty(C.EGG_DATA)).species === "pichu"
         && item.lore.join("|") === `§r§fPichu|§r§f${C.ticksToTime(egg.m)}`, JSON.stringify(item.lore));
-    p.props = {};
+
     const before = M.partyOf(p.id).length;
-    const rec = M.cbHatch(p, { ...egg.p, moves: ["wish"], shiny: false });
-    const hatched = M.partyOf(p.id).at(-1)?.rec;
-    check("it hatches into the party at level 1 with friendship 120 and its egg move", rec && M.partyOf(p.id).length === before + 1 && hatched.t === id("Pichu") && hatched.lv === 1
-        && hatched.k["cobblemon:friendship"] === 120 && JSON.parse(hatched.mv).includes("wish") && hatched.k["cobblemon:nature"] === "timid", JSON.stringify(hatched));
-    check("an egg of an unknown species is deleted with the mod's words", M.cbHatch(p, { species: "notamon" }) === null && log.at(-1) === C.TEXT.unresolved);
-    const wooloo = M.cbHatch(p, { species: "wooloo", shiny: false });
-    check("a Wooloo hatches already shorn", wooloo?.k["cobblemon:sheared"] === true);
+    const given = await XM.hatch(p, { ...props, moves: ["wish"], shiny: false, neutered: true });
+    const hatched = M.partyOf(p.id).at(-1);
+    check("it hatches through party.give into the party at level 1 and friendship 120, with its nature", given?.where === "party" && M.partyOf(p.id).length === before + 1
+        && hatched.rec.t === id("Pichu") && hatched.rec.lv === 1 && hatched.rec.k["cobblemon:friendship"] === 120 && hatched.rec.k["cobblemon:nature"] === "timid", JSON.stringify(hatched?.rec));
+    check("its IVs and ball are the egg's", JSON.parse(hatched.rec.k["cobblemon:ivs"] ?? "{}").hp === props.ivs.hp && hatched.rec.k["cobblemon:caught_ball"] === "cobblemon:great_ball");
+    check("its egg move is laid into its moveset with pokemon.edit", JSON.parse(hatched.rec.mv ?? "[]").includes("wish"), hatched.rec.mv);
+    check("and a neutered egg hatches neutered, in the add-on's own data", await api.request("pokemon.data.get", { owner: p.id, pid: hatched.pid, key: C.NEUTERED }) === true);
+    check("an egg of an unknown species is deleted with the mod's words", await XM.hatch(p, { species: "notamon" }) === null && log.at(-1) === C.TEXT.unresolved);
+    await XM.hatch(p, { species: "wooloo", shiny: false });
+    check("a Wooloo hatches already shorn", M.partyOf(p.id).at(-1)?.rec.k["cobblemon:sheared"] === true, JSON.stringify(M.partyOf(p.id).at(-1)?.rec.k));
+    check("the hatchpokemonegg words: level 1, friendship 120, the IVs by Cobblemon's names", XM.hatchWords("cobblemon:p0172_pichu", { ivs: { hp: 3, spe: 9 }, nature: "bold" }, null, true).join(" ")
+        === "cobblemon:p0172_pichu level=1 friendship=120 alpha nature=bold hp_iv=3 speed_iv=9");
 
     // the pasture's 40-tick pass, twice: the first starts the breeding timer and keeps it, the second lays (4 Dec 2026, in game:
     // a new pasture's data was saved only when its first pass changed it, which it never does, so it restarted every pass)
-    const pastureBlock = { typeId: "cobblemon:pasture", location: { x: 3, y: 64, z: 3 }, dimension: { playSound() { } },
-        permutation: BlockPermutation.resolve("cobblemon:pasture", { "cobblemon:part": "bottom", "cobbreeding:breeding": true, "cobbreeding:has_egg": false }),
-        setPermutation(perm) { this.permutation = perm; } };
-    const getDimension = world.getDimension;
-    world.getDimension = () => ({ getBlock: () => pastureBlock });
-    const key = "minecraft:overworld|3,64,3", parents = M.summaryParty(p).slice(0, 2);
+    const pasture = { dimension: "minecraft:overworld", x: 3, y: 64, z: 3 }, key = XM.keyOf(pasture), shown = [];
+    const block = { typeId: "cobblemon:pasture", dimension: { playSound() { } } };
+    world.getDimension = () => ({ getBlock: () => block, getEntities: () => shown.filter((e) => e.isValid),
+        spawnEntity: (t, at) => { const e = { typeId: t, location: at, isValid: true, remove() { this.isValid = false; } }; shown.push(e); return e; } });
+    check("the pasture screen's button is the breeding switch, off at first", XM.pastureButtons({ pasture }).icon === "textures/ui/cobbreeding/breed_n");
+    check("pressing it switches breeding on", XM.toggleBreeding({ player: p.id, pasture, id: "breeding" }) === true && XM.pastureButtons({ pasture }).icon === "textures/ui/cobbreeding/breed_y");
     const fast = {}; C.configure("minBreedingTimeInTicks 100", fast, () => { }); C.configure("maxBreedingTimeInTicks 100", fast, () => { });
-    M.cbTickPasture(key, parents, 1000, false);
-    const started = M.cbData(key);
-    check("a pasture's first breeding pass saves its timer", started?.t === 1000 && started?.r === 100 && M.cbIndex().includes(key), JSON.stringify(started));
-    M.cbTickPasture(key, parents, 1040, false);
-    check("and it is not restarted by the next", M.cbData(key)?.t === 1000);
-    M.cbTickPasture(key, parents, 1120, false);
-    check("an egg is laid once the time is up, and the block shows it", C.hasEggs(M.cbData(key)) && pastureBlock.permutation.getState("cobbreeding:has_egg") === true, JSON.stringify(M.cbData(key)));
+    await XM.tickPasture(key, [dad.id, mum.id], 1000, false);
+    check("a pasture's first breeding pass saves its timer", XM.data(key)?.t === 1000 && XM.data(key)?.r === 100 && XM.indexed().includes(key), JSON.stringify(XM.data(key)));
+    await XM.tickPasture(key, [dad.id, mum.id], 1040, false);
+    check("and it is not restarted by the next", XM.data(key)?.t === 1000);
+    await XM.tickPasture(key, [dad.id, mum.id], 1120, false);
+    check("an egg is laid once the time is up, and the pasture shows it", C.hasEggs(XM.data(key)) && shown.filter((e) => e.isValid && e.typeId === XM.EGG_ENTITY).length === 1, JSON.stringify(XM.data(key)));
+    check("a use of the pasture's top opens its screen as ever", XM.useAnswer({ player: p.id, pasture, part: "top" }) === null);
+    check("a use of its bottom gives the egg in place of the screen", XM.useAnswer({ player: p.id, pasture, part: "bottom" })?.handled === true && items.at(-1)?.typeId === C.EGG
+        && !C.hasEggs(XM.data(key)) && !shown.some((e) => e.isValid));
+    check("with no egg left the bottom opens the screen again", XM.useAnswer({ player: p.id, pasture, part: "bottom" }) === null);
     C.configure("reset", {}, () => { });
-    M.cbSave(key, null); world.getDimension = getDimension;
+    XM.pastureBroken({ dimension: pasture.dimension, location: { x: 3, y: 64, z: 3 } });
+    check("breaking the pasture clears its breeding and its switch", XM.data(key) === null && !XM.indexed().includes(key) && XM.activated()[key] === undefined);
     // 4 Dec 2026, in game: getAbsoluteTime stands still with the daylight cycle off, so the pastures count their own time
     clock.ticks = 5000; world.setDynamicProperty("cobbreeding:game_time", undefined);
-    const t0 = M.cbGameTime(40), t1 = M.cbGameTime(40);
-    check("it starts from the world's absolute time", t0 === 5040);
-    check("the pastures' game time advances and is saved whatever the time of day does", t1 === t0 + 40 && world.getDynamicProperty("cobbreeding:game_time") === t1);
-    check("and the pasture pass runs on it", read("development_behavior_packs/cobblemon/scripts/main.js").includes("const now = cbGameTime(cobbreeding.PASTURE_TICKS)"));
+    const t0 = XM.gameTime(40), t1 = XM.gameTime(40);
+    check("the pastures' clock starts from the world's absolute time", t0 === 5040);
+    check("and advances and is saved whatever the time of day does", t1 === t0 + 40 && world.getDynamicProperty("cobbreeding:game_time") === t1);
 
-    const main = read("development_behavior_packs/cobblemon/scripts/main.js");
-    check("the pasture's bottom gives an egg before the screen opens", /if \(cbCollectEgg\(block, player\)\) return;[^\n]*\n\s*openPasture\(block, player\);/.test(main));
-    check("breaking a pasture clears its breeding", main.includes("cbPastureBroken(keyOf(block.dimension, bottom.location));"));
-    check("the pasture screen's breeding toggle is button 66, the Summary's neuter toggle 87 + SWAP_ROWS", main.includes("if (pick === 66) { cbToggleBreeding(block, player);")
-        && main.includes("if (pick === 87 + SWAP_ROWS) {") && main.includes("cobbreeding.TEXT.notOt"));
-    check("the commands and the settings event", ['add("givepokemonegg"', 'add("hatchpokemonegg"', 'add("cobbreeding"', '"cobblemon:cobbreeding_config"'].every((x) => main.includes(x)));
-    const form = JSON.parse(read("development_resource_packs/cobblemon/ui/server_form.json"));
-    const pasture = JSON.stringify(form.cobblemon_pasture), summary = JSON.stringify(form);
-    check("the screens carry the two buttons", pasture.includes('"collection_index":66') && summary.includes('"button_107"'));
-    const block = JSON.parse(read("development_behavior_packs/cobblemon/blocks/pasture.json"))["minecraft:block"];
-    check("the pasture has the egg and breeding states, and an egg model on the bottom", block.description.states["cobbreeding:has_egg"] && block.description.states["cobbreeding:breeding"]
-        && block.permutations.some((x) => x.condition.includes("q.block_state('cobbreeding:has_egg')") && !x.condition.includes("!q.block_state('cobbreeding:has_egg')")));
-    check("the egg item stacks to 1", JSON.parse(read("development_behavior_packs/cobblemon/items/cobbreeding/pokemon_egg.json"))["minecraft:item"].components["minecraft:max_stack_size"] === 1);
-    check("the toggle textures are in the resource pack", ["pc/breed_y", "pc/breed_n", "summary/neuter_y", "summary/neuter_n"].every((n) => existsSync(new URL(`development_resource_packs/cobblemon/textures/ui/cobblemon/${n}.png`, root))));
-    check("the mod's licence ships with the pack, whole", existsSync(new URL("development_behavior_packs/cobblemon/COBBREEDING_LICENSE.txt", root))
-        && read("development_behavior_packs/cobblemon/COBBREEDING_LICENSE.txt").includes("may NOT be used for the purpose of training"));
+    // the neuter switch on the Summary of one's own Pokemon
+    const ref = { entity: dad.id };
+    check("the Summary shows no switch on another's Pokemon", await XM.summaryButtons({ pokemon: ref, own: false }) === null);
+    check("on one's own it shows the neuter switch, off", (await XM.summaryButtons({ pokemon: ref, own: true }))?.icon === "textures/ui/cobbreeding/neuter_n");
+    check("pressing it neuters, and again undoes it", await XM.toggleNeuter({ player: p.id, pokemon: ref, id: "neuter" }) === true
+        && (await XM.summaryButtons({ pokemon: ref, own: true })).icon === "textures/ui/cobbreeding/neuter_y"
+        && await XM.toggleNeuter({ player: p.id, pokemon: ref, id: "neuter" }) === false);
+    dad.setDynamicProperty("cobblemon:ot", "Someone Else");
+    check("only the original trainer may", await XM.toggleNeuter({ player: p.id, pokemon: ref, id: "neuter" }) === false && log.at(-1) === C.TEXT.notOt);
+    check("the egg command words: a species and its form, or random", (await XM.eggFromWords("pikachu form=alolan neutered=true"))?.p.neutered === true
+        && (await XM.eggFromWords("random")).p.species === "random" && await XM.eggFromWords("notamon") === null);
+    world.getPlayers = getPlayers; world.getEntity = getEntity; world.getDimension = getDimension;
+}
+
+// --- Cobblemon's side, and the packs ------------------------------------------------------------------------------------------
+{
+    check("pasture.list answers the pastures with Pokemon out", Array.isArray(await api.request("pasture.list")));
+    const core = read("src/scripts/main.js");
+    check("Cobblemon asks the add-ons on a pasture's use, for its button and for the Summary's", ['askFirst("pasture.use"', 'askFirst("pasture.buttons"', 'askFirst("summary.buttons"'].every((x) => core.includes(x)));
+    check("and tells them when a pasture is broken", core.includes('apiEmit("pasture.broken"'));
+    check("Cobblemon alone has no Cobbreeding left", !/cobbreeding/i.test(core.replace(/\/\/[^\n]*/g, "")));
+    const bp = "development_behavior_packs/cobbreeding", rp = "development_resource_packs/cobbreeding";
+    check("the egg item stacks to 1", JSON.parse(read(`${bp}/items/pokemon_egg.json`))["minecraft:item"].components["minecraft:max_stack_size"] === 1);
+    check("the pasture's egg is an entity that takes no harm and does not fall", (() => {
+        const c = JSON.parse(read(`${bp}/entities/pasture_egg.json`))["minecraft:entity"].components;
+        return c["minecraft:physics"].has_gravity === false && c["minecraft:damage_sensor"].triggers[0].deals_damage === "no" && "minecraft:persistent" in c;
+    })());
+    check("drawn by the mod's three egg cubes", JSON.parse(read(`${rp}/models/entity/pasture_egg.geo.json`))["minecraft:geometry"][0].bones[0].cubes.length === 3);
+    check("the toggle textures and their hovers are in the add-on's resource pack", ["breed_y", "breed_n", "neuter_y", "neuter_n"].every((n) =>
+        existsSync(new URL(`${rp}/textures/ui/cobbreeding/${n}.png`, root)) && existsSync(new URL(`${rp}/textures/ui/cobbreeding/${n}_hover.png`, root))));
+    check("the mod's licence ships with the add-on, whole", read(`${bp}/COBBREEDING_LICENSE.txt`).includes("may NOT be used for the purpose of training")
+        && !existsSync(new URL("development_behavior_packs/cobblemon/COBBREEDING_LICENSE.txt", root)));
 }

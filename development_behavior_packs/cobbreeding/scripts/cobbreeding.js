@@ -6,7 +6,7 @@
 //   egg if one is a Ditto, or if they share an egg group and are a female and a male (getPossibleEggs). The baby is the
 //   root of the mother's line (getBaby), in the form whose showdown id holds hers.
 // - Once one is possible, an egg is laid after a random 8000 to 14000 ticks, and the pasture holds 5 (the pasture's own
-//   inventory): its bottom shows an egg, and using the bottom takes one (PastureBlockMixin).
+//   inventory): an egg sits on its bottom, and using the bottom takes one (PastureBlockMixin).
 // - The egg carries a whole Pokemon (chooseEgg): egg moves from what either parent knows or can relearn, the mother's
 //   ability slot (kept 8 times in 10, 6 for a hidden one), three IVs from the parents (five with a Destiny Knot, the
 //   first from a Power item), an Everstone holder's nature, the mother's ball, shininess at 1 in 8192 (2048 when the
@@ -16,20 +16,23 @@
 // - A Pokemon holding a Mirror Herb in a pasture learns, every 600 ticks, the egg moves the others know (applyMirrorHerb).
 // - The Summary's neuter button (only the original trainer's) keeps a Pokemon from breeding.
 //
-// The settings are the mod's config, kept as a world property of the changes: "/scriptevent cobblemon:cobbreeding_config"
-// lists what was changed, "<setting>" shows one, "<setting> <value>" sets it, "reset [setting]" puts one or all back.
+// The settings are the mod's config, kept as a world property of the changes: "/scriptevent cobbreeding:config" lists
+// what was changed, "<setting>" shows one, "<setting> <value>" sets it, "reset [setting]" puts one or all back.
+//
+// This module is the mod's rules alone; main.js keeps the pastures, the eggs and the hatching, and asks Cobblemon, in
+// another pack, what it needs through the cobblemon-api.
 import { makeSettings } from "./settings.js";
 import { BREEDING, INHERITED_ASPECTS } from "./cobbreeding_data.js";
 
 export const EGG = "cobbreeding:pokemon_egg";
 export const EGG_DATA = "cobbreeding:egg", TIMER = "cobbreeding:timer";   // on the egg item: its Pokemon's properties, and the ticks left
-export const NEUTERED = "cobbreeding:neutered";                            // on a Pokemon (NeuterProperty's persistentData "neutered")
+export const NEUTERED = "neutered";                                       // a Pokemon's pokemon.data (NeuterProperty's persistentData "neutered")
 export const DEFAULT_TIMER = 600;      // PokemonEgg.DEFAULT_TIMER: ticks an egg cycle
 export const PASTURE_TICKS = 40;       // Cobblemon's pastureBlockUpdateTicks
 export const VERSION = "2.3.0";        // Cobbreeding.VERSION, which the info command prints
 export const INCUBATORS = ["magmaarmor", "flamebody", "steamengine"];
 
-const config = makeSettings("Cobbreeding", "cobblemon:cobbreeding_config", {
+const config = makeSettings("Cobbreeding", "cobbreeding:config", {
     minBreedingTimeInTicks: 8000,
     maxBreedingTimeInTicks: 14000,
     mirrorHerbTimeInTicks: 600,
@@ -277,6 +280,8 @@ export function eggSpecies(props) {
     return { t, form: i < 0 ? 0 : i };
 }
 // EggUtilities.calculateTimer: the species' egg cycles x 600 x eggHatchMultiplier
+// any species that breeds, for a random egg's timer before its species is picked
+export function anyType(rand = Math.random) { return pick(Object.keys(BREEDING), rand); }
 export function eggTimer(typeId, s = SETTINGS) { return Math.floor((BREEDING[typeId]?.c ?? 20) * DEFAULT_TIMER * timing(s).hatch); }
 // the egg's name (PokemonEgg's NAME): the species, then the form's name when it is not the standard one
 export function eggName(props, speciesName) {

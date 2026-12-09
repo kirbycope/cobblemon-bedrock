@@ -49,7 +49,6 @@ import { DEFENDERS, PREDATORS } from "./defenders.js";
 
 
 
-
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -7284,13 +7283,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 
 
 
-
-
-
-
-
-
-
     } else if (event.id === "cobblemon:biome") {
         // testing: "/execute as <player> run scriptevent cobblemon:biome" logs the biome the wallpaper unlocks read there
         let id = "?";
@@ -7968,7 +7960,7 @@ world.afterEvents.playerBreakBlock.subscribe(({ block, brokenBlockPermutation })
     if (type === "cobblemon:pasture") {
         const bottom = brokenBlockPermutation.getState("cobblemon:part") === "bottom" ? block : block.below();
         emptyPasture(block.dimension, keyOf(block.dimension, bottom.location), bottom.location);
-
+        apiEmit("pasture.broken", { dimension: block.dimension.id, location: { ...bottom.location } });   // Cobbreeding's eggs go with it
     }
     if (type !== "cobblemon:restoration_tank") return;
     loadMachines();
@@ -9696,7 +9688,25 @@ function predation() {
 }
 function battling(e) { try { return !!e.getProperty("cobblemon:battle"); } catch (err) { return false; } }
 function dist(a, b) { return Math.hypot(a.location.x - b.location.x, a.location.y - b.location.y, a.location.z - b.location.z); }
+// An add-on's button on a screen (pasture.buttons, summary.buttons), asked of the add-ons that answer it in the order they
+// connected: the first to offer one keeps the slot ({ id, label, icon }, with the add-on's id), or none
+async function askFirst(op, args) {
+    for (const id of apiAnswering(op)) {
+        try { const v = await apiRequest(id, op, args); if (v) return { ...v, addon: id }; }
+        catch (e) { console.warn(`[cobblemon] ${id} ${op}: ${e?.message ?? e}`); }
+    }
+    return null;
+}
+// a pasture as the API names it, by its key: { dimension, x, y, z } of its bottom block
+function pastureRef(key) {
+    const home = parsePastureKey(key);
+    return home ? { dimension: home.dim, x: home.x, y: home.y, z: home.z } : null;
+}
 function openPasture(block, player, state) {
+    if (!apiAnswering("pasture.buttons").length) { openPastureNow(block, player, state, null); return; }
+    askFirst("pasture.buttons", { player: player.id, pasture: pastureRef(pastureKey(block)) }).then((slot) => openPastureNow(block, player, state, slot));
+}
+function openPastureNow(block, player, state, slot) {
     if (battles.has(player.id)) { player.sendMessage("§cYou cannot use a pasture while in battle!"); return; }
     if (!state) { tidyPastured(player); state = { box: 0, sel: null, page: 0 }; }
     const key = pastureKey(block), here = pasturedHere(block.dimension, key, block.location).filter((e) => e.isValid && !recalling.has(e.id));
@@ -9745,14 +9755,17 @@ function openPasture(block, player, state) {
         const e = shown[n], can = e && prop(e, OWNER) === player.id && DEFENDERS_SET.has(e.typeId);
         form.button(e ? "defend" : "", can ? `${PC_UI}/pc/def_${prop(e, CONFLICT) ? "y" : "n"}` : `${PC_UI}/pc/none`);   // empty text: no row
     }
-
-
-
-
+    // an add-on's button (pasture.buttons: Cobbreeding's PastureBreedingButton), or none
+    form.button(slot ? String(slot.label ?? "") : "", slot?.icon ? String(slot.icon) : `${PC_UI}/pc/none`);
     form.show(player).then((r) => {
         if (r.canceled || r.selection === 32) { pastureViewers.delete(player.id); setPastureLamp(block, false); return; }
         const pick = r.selection, again = (delay = 0) => system.runTimeout(() => openPasture(block, player, state), delay);
-
+        if (pick === 66) {
+            if (!slot) { again(); return; }
+            apiRequest(slot.addon, "pasture.button", { player: player.id, pasture: pastureRef(key), id: slot.id }).catch((e) => console.warn(`[cobblemon] ${slot.addon} pasture.button: ${e?.message ?? e}`))
+                .finally(() => { try { player.playSound("cobblemon.pc.click"); } catch (e) { } again(); });
+            return;
+        }
         if (pick >= 50 && pick < 50 + PASTURE_LIMIT) {
             const e = shown[pick - 50];
             if (e?.isValid && prop(e, OWNER) === player.id && DEFENDERS_SET.has(e.typeId)) {
@@ -13892,7 +13905,19 @@ function relearnable(entity, f) {
     for (const id of EVOLUTION_MOVES[entity?.typeId] ?? []) if (MOVES[id] && !known.includes(id) && !out.includes(id)) out.push(id);
     return out;
 }
+// a Pokemon on a screen as the API names it: its entity when it is out, and its owner and pid
+function apiRefOf(e) {
+    const owner = prop(e, OWNER), pid = prop(e, PID);
+    return { ...(e?.isProxy ? {} : { entity: e?.id }), ...(owner !== undefined ? { owner } : {}), ...(pid !== undefined ? { pid } : {}) };
+}
 function showSummary(source, tab = "i", viewer, selected = 0, side = "p") {
+    if (!apiAnswering("summary.buttons").length || !source?.isValid) { showSummaryNow(source, tab, viewer, selected, side, null); return; }
+    const player = viewer ?? world.getPlayers().find((p) => p.id === prop(source, OWNER)) ?? nearestPlayer(source);
+    if (!player) return;
+    askFirst("summary.buttons", { player: player.id, pokemon: apiRefOf(source), own: prop(source, OWNER) === player.id })
+        .then((slot) => showSummaryNow(source, tab, viewer, selected, side, slot));
+}
+function showSummaryNow(source, tab = "i", viewer, selected = 0, side = "p", slot = null) {
     const player = viewer ?? world.getPlayers().find((p) => p.id === prop(source, OWNER)) ?? nearestPlayer(source);
     const f = source?.isValid ? fighter(source) : undefined;
     if (!player || !f) return;
@@ -14095,10 +14120,8 @@ function showSummary(source, tab = "i", viewer, selected = 0, side = "p") {
     const hideable = mine && !!held && !showCosmetic.has(player.id);
     form.button("item visibility", `${SUMMARY_UI}/${hideable ? `itv_${prop(source, ITEM_HIDDEN) ? "h" : "v"}` : "none"}`);
     form.button("portrait", `${SUMMARY_UI}/none`);
-
-
-
-
+    // an add-on's button (summary.buttons: Cobbreeding's ToggleNeuterButton on your own Pokemon), or none
+    form.button(slot ? String(slot.label ?? "") : "", slot?.icon ? String(slot.icon) : `${SUMMARY_UI}/none`);
     form.show(player).then((r) => {
         if (r.canceled || r.selection === 10) return;
         const pick = r.selection;
@@ -14107,17 +14130,12 @@ function showSummary(source, tab = "i", viewer, selected = 0, side = "p") {
             if (hideable) { setProp(source, ITEM_HIDDEN, prop(source, ITEM_HIDDEN) ? undefined : true); showHeld(source); try { player.playSound("cobblemon.gui.click"); } catch (e) { } }
             showSummary(source, tab, player, selected, side); return;
         }
-
-
-
-
-
-
-
-
-
-
-
+        if (pick === 87 + SWAP_ROWS) {
+            if (!slot) { showSummary(source, tab, player, selected, side); return; }
+            apiRequest(slot.addon, "summary.button", { player: player.id, pokemon: apiRefOf(source), id: slot.id }).catch((e) => console.warn(`[cobblemon] ${slot.addon} summary.button: ${e?.message ?? e}`))
+                .finally(() => { if (source.isValid) showSummary(source, tab, player, selected, side); });
+            return;
+        }
         if (pick === 86 + SWAP_ROWS) { const cry = POKEMON[source.typeId]?.cry; if (cry) try { player.playSound(cry); } catch (e) { } showSummary(source, tab, player, selected, side); return; }
         if (pick <= 2) { showSummary(source, ["i", "m", "s"][pick], player, selected); return; }
         if (pick === 42 + SWAP_ROWS) { showSummary(source, "k", player, selected); return; }
@@ -14387,7 +14405,6 @@ function recordFor(typeId, props) {
     if (props.nature) k["cobblemon:nature"] = props.nature.toLowerCase();
     if (props.ability) k["cobblemon:ability"] = props.ability.toLowerCase().replace(/[^a-z]/g, "");
     if (props.held_item) k["cobblemon:held"] = props.held_item.includes(":") ? props.held_item : `cobblemon:${props.held_item}`;
-
     return extraRecord({ t: typeId, v: variantFor(typeId, props), lv: level, xp: expFor(info.expGroup, level), mv: JSON.stringify(movesAt(formInfo(typeId, variantFor(typeId, props)), level)), f: false, hp: 1, n: props.nickname ?? null, k }, props, propApi());
 }
 // properties put on a Pokemon that exists (pokemonedit, spawnpokemon)
@@ -14400,7 +14417,6 @@ function applyProps(e, props) {
     if (props.held_item) setProp(e, "cobblemon:held", props.held_item.includes(":") ? props.held_item : `cobblemon:${props.held_item}`);
     if (props.nickname) setProp(e, "cobblemon:nickname", props.nickname);
     if (props.region_bias) setProp(e, REGION_BIAS, props.region_bias.toLowerCase());
-
     extraEntity(e, props, propApi());
     if (props.shiny !== undefined || props.form) {
         // a form alone keeps the shininess it has (a spawned one's own roll)
@@ -14758,45 +14774,6 @@ function registerCommands(registry) {
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     // PokemonEditCommand (pokemoneditother is in rules.js)
     add(["pokemonedit", "pokeedit"], "Changes a party Pokemon's properties: level=, shiny, gender=, nature=, ability=, form=, nickname=", [{ type: P.Integer, name: "slot" }, { type: P.String, name: "properties" }], words(COMMAND_PROPS), (origin, slot, ...w) => {
         const player = commandPlayer(origin), m = player && memberAt(player, slot);
@@ -15070,8 +15047,10 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRe
     blockComponentRegistry.registerCustomComponent("cobblemon:pasture", {
         onPlayerInteract({ block, player }) {
             if (!player) return;
-
-            openPasture(block, player);
+            // an add-on may take the use instead (pasture.use: Cobbreeding's bottom with eggs in it gives one)
+            if (!apiAnswering("pasture.use").length) { openPasture(block, player); return; }
+            askFirst("pasture.use", { player: player.id, pasture: pastureRef(pastureKey(block)), part: block.permutation.getState("cobblemon:part") })
+                .then((taken) => { if (!taken?.handled) openPasture(block, player); });
         }
     });
     blockComponentRegistry.registerCustomComponent("cobblemon:pc", {
@@ -17239,211 +17218,6 @@ system.runInterval(tickStorageNpc, 20);
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 initGimmicks({ MOVES, stage, syncHealth, changeForm, say, opponentsOf, livingIn, setWeather, setTerrain, boost, sideOf, inflict, confuse, held, attract, setProp,
     itemName, HAZARDS, realBattle, trap, hurt, terrainOf, lookFormOf: (e) => VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null,
     clearTerrain: (battle) => { say(battle, `§7${TERRAIN_TEXT[terrainOf(battle)][1]}`); realBattle(battle).terrain = null; } });
@@ -17587,7 +17361,8 @@ function apiPokemonState(e) {
         originalTrainer: prop(e, OT) ?? null, owner: prop(e, OWNER) ?? null, pid: prop(e, PID) ?? null, marks: marksOf(e), activeMark: prop(e, ACTIVE_MARK) ?? null, status: statusOf(e) ?? null,
         fainted: !!prop(e, FAINTED), entity: e.isProxy ? null : e.id,
         teraType: TERA_TYPES.includes(prop(e, TERA_TYPE)) ? prop(e, TERA_TYPE) : e.isProxy ? null : teraTypeOf(e), dmaxLevel: dmaxLevelOf(e), gmaxFactor: !!prop(e, GMAX_FACTOR),
-        inBattle: !e.isProxy && battling(e), pastured: !!prop(e, PASTURE_AT), pasture: apiPasture(e), tradeable: prop(e, "cobblemon:tradeable") !== false, size: scaleOf(e) };
+        inBattle: !e.isProxy && battling(e), pastured: !!prop(e, PASTURE_AT), pasture: apiPasture(e), ball: prop(e, "cobblemon:caught_ball") ?? "cobblemon:poke_ball",
+        alpha: !!isAlpha(e), regionBias: prop(e, REGION_BIAS) ?? null, tradeable: prop(e, "cobblemon:tradeable") !== false, size: scaleOf(e) };
 }
 // a battle's outcome for battle.ended, read before the experience is paid (which empties the foes knocked out)
 function apiBattleResult(battle) {
@@ -17656,7 +17431,7 @@ function apiTake({ player, ...ref }) {
     return { record };
 }
 // party.give: a record from party.take, or properties as /givepokemon takes them, into the party, else the PC
-function apiGive({ player, record, properties }) {
+function apiGive({ player, record, properties, hatched, sheared, regionBias }) {
     const p = apiPlayer(player);
     let rec;
     if (record !== undefined) {
@@ -17667,10 +17442,20 @@ function apiGive({ player, record, properties }) {
         if (!typeId) throw apiError("bad_args", `no species ${props.species ?? ""}`);
         rec = recordFor(typeId, props);
     }
+    // a Wooloo or Mareep hatched comes shorn (sheared), a Hisuian-born one keeps its region bias (regionBias)
+    if (sheared) rec.k[SHEARED] = true;
+    if (regionBias) rec.k[REGION_BIAS] = String(regionBias).toLowerCase();
     const where = addRecord(p, rec);
     if (!where) throw apiError("denied", "the party and the PC are full");
     if (record === undefined) register(p, rec.t, 2, rec.v);
-    return where.slot ? { pid: where.slot.pid, where: "party" } : { pid: null, where: "pc", box: where.box };
+    // an egg hatched (Cobbreeding's HATCH_EGG_POST): pokemon.hatched for the add-ons, the new Pokemon answering by an id
+    // of its own a while (rememberGone)
+    if (hatched && apiWants("pokemon.hatched")) {
+        const id = `hatched:${system.currentTick}:${++hatchedCount}`;
+        rememberGone(id, rec, p.dimension, p.location, [], { [OWNER]: p.id, [PID]: where.slot?.pid });
+        apiEmit("pokemon.hatched", { player: p.id, pid: where.slot?.pid ?? null, box: where.box ?? null, slot: where.index ?? null, entity: id, species: rec.t, ...apiLook(rec.t, rec.v ?? 0) });
+    }
+    return where.slot ? { pid: where.slot.pid, where: "party" } : { pid: null, where: "pc", box: where.box, slot: where.index ?? null };
 }
 // pokemon.spawn: a wild Pokemon as /spawnpokemon makes one (level 1 unless the properties give one), kept with
 // doPokemonSpawning off as a command's is
@@ -17766,6 +17551,23 @@ startApiHost({ version: CORE_VERSION, ops: {
         icon: `${PC_UI}/icons/${iconOf(t)}`, types: POKEMON[t].types ?? [], labels: POKEMON[t].labels ?? [], evYield: POKEMON[t].evYield ?? {} })),
     "pokemon.get": (args) => apiPokemonState(apiPokemon(args)),
     "pokemon.drops": apiDrops,
+    // a Pokemon's moves: its moveset, its benched moves and every move it knows or can relearn (Pokemon.allAccessibleMoves)
+    "pokemon.moves": (ref) => {
+        const e = apiPokemon(ref), level = prop(e, LEVEL) ?? POKEMON[e.typeId]?.level ?? 1;
+        let moves = [];
+        try { moves = JSON.parse(prop(e, MOVESET) ?? "[]"); } catch (err) { }
+        return { moves, benched: benchedOf(e), accessible: [...accessibleMoves(e.typeId, level, moves, benchedOf(e))] };
+    },
+    // the pastures with Pokemon out in them: each one's place and its Pokemon's entity ids
+    "pasture.list": () => {
+        const groups = new Map();
+        for (const dim of ["overworld", "nether", "the_end"]) {
+            let owned = [];
+            try { owned = world.getDimension(dim).getEntities({ families: ["owned"] }); } catch (e) { continue; }
+            for (const e of owned) { const key = prop(e, PASTURE_AT); if (key && POKEMON[e.typeId]) { if (!groups.has(key)) groups.set(key, []); groups.get(key).push(e.id); } }
+        }
+        return [...groups].map(([key, ids]) => ({ pasture: pastureRef(key), pokemon: ids })).filter((p) => p.pasture);
+    },
     "catch.chance": apiCatchChance,
     "pokemon.matches": ({ properties, ...ref }) => recordMatches(entityRecord(apiPokemon(ref)), properties ?? ""),
     "battle.start": apiStartBattle,
@@ -17882,7 +17684,7 @@ startApiHost({ version: CORE_VERSION, ops: {
         let rental = false;
 
         return partyOf(String(player)).map((s) => ({ pid: s.pid, species: s.rec?.t ?? null, level: s.rec?.lv ?? null, fainted: !!s.rec?.f, entity: s.out ?? null,
-            friendship: slotFriendship(s), rental }));
+            friendship: slotFriendship(s), ability: s.rec?.k?.["cobblemon:ability"] ?? null, rental }));
     },
 } });
 
