@@ -5,18 +5,18 @@
 //   a bar and a percentage (or GUARANTEED), the critical capture chance beside it, the health factor, the status bonus,
 //   the ball's multiplier with whether its condition is met and why, and the turn for a Timer or Quick Ball. Held out of
 //   battle while looking at a wild Pokemon within 8 blocks, it shows the same with the WILD tag and the out-of-combat
-//   0.5x. The panel sits where the mod puts it by default, bottom centre above the hotbar, drawn by the resource pack's
-//   HUD (port.py create_catch_hud) from a title this sends: hudTitle.
+//   0.5x. The panel sits where the mod puts it by default, bottom centre above the hotbar, drawn by Cobblemon's resource
+//   pack's HUD from a title this sends (hudTitle; api/REFERENCE.md, HUD titles).
 // - A species the player's Pokedex has not yet encountered shows only "??? Lv?" and "Not yet encountered"
 //   (hideUnencounteredInfo).
-// - The mod's G key holds a ranked comparison of 24 balls, the top 12 shown; here it is "/cobblemon:catchrate compare",
-//   which prints it to chat. The K key turns the HUD off and on; here it is "/cobblemon:catchrate toggle", kept per
-//   player. "/cobblemon:catchrate info" prints the settings, as the mod's own /catchrate info does.
-// - The odds are the port's own capture calculation (main.js's captureRoll uses modifiedRate and shakeProbability from
-//   here), so what is shown is what a throw rolls. As in the mod, the percentage is the four shake checks passing, and
-//   the critical capture chance, which needs one, is shown on its own.
+// - The mod's G key holds a ranked comparison of 24 balls, the top 12 shown; here it is "/<namespace>:catchrate compare",
+//   which prints it to chat. The K key turns the HUD off and on; here it is "/<namespace>:catchrate toggle", kept per
+//   player. "/<namespace>:catchrate info" prints the settings, as the mod's own /catchrate info does.
+// - The odds are Cobblemon's own capture calculation, asked of it with the cobblemon-api's catch.chance, so what is shown
+//   is what a throw rolls. As in the mod, the percentage is the four shake checks passing, and the critical capture
+//   chance, which needs one, is shown on its own. The formula is kept here too, for the tests to check the core's answer.
 //
-// The settings are the mod's config, as a world property of the changes: "/scriptevent cobblemon:catch_rate_config"
+// The settings are the mod's config, as a world property of the changes: "/scriptevent <namespace>:catch_rate_config"
 // lists them, "<setting> <value>" sets one, "reset" puts them back.
 import { makeSettings } from "./settings.js";
 
@@ -110,6 +110,34 @@ export function ballCondition(ball, mult, ctx) {
     return { met: true, reason: "" };
 }
 
+// --- the panel's data from catch.chance's answer (null multiplier and rate: a guaranteed ball's Infinity); an unencountered
+// species is the caller's to hide (hideUnencounteredInfo) -----------------------------------------------------------------
+export function panelData(a) {
+    const mult = a.multiplier ?? Infinity, rate = a.rate ?? Infinity, inBattle = !!a.battle;
+    const ctx = { inBattle, turn: a.turn ?? 0, level: a.level, speed: a.speed, weight: a.weight, light: a.light, moonPhase: a.moonPhase, love: a.love ?? undefined };
+    const { met, reason } = ballCondition({ rule: a.rule ?? undefined, ancient: !!a.ancient, id: a.ballId ?? "" }, mult, ctx);
+    return { name: a.name, level: a.level, wild: !inBattle, encountered: true, percent: a.percent, guaranteed: !!a.guaranteed,
+        crit: a.guaranteed ? 0 : critChance(rate, a.caught ?? 0), hpFactor: (3 - (2 * a.hp) / a.maxHp) / 3, status: a.status ?? undefined,
+        ballName: a.ballName, mult, met, reason, turn: a.turn ?? 0, timed: a.rule === "timer" || a.rule === "quick" };
+}
+
+// --- the look-up out of battle: BallComparisonCalculator's, the nearest Pokemon within 8 blocks looked straight at. The
+// add-on knows no species' height, so a Pokemon counts as looked at when any point up its first two blocks is in the cone
+export function lookCandidates(eye, look, entities) {
+    const found = [];
+    for (const e of entities) {
+        let best = -1, dist = Infinity;
+        for (const up of [0.25, 0.6, 1, 1.5, 2]) {
+            const v = { x: e.location.x - eye.x, y: e.location.y + up - eye.y, z: e.location.z - eye.z }, d = Math.hypot(v.x, v.y, v.z);
+            if (!d || d > LOOK_DISTANCE) continue;
+            const dot = (v.x * look.x + v.y * look.y + v.z * look.z) / d;
+            if (dot > best) { best = dot; dist = d; }
+        }
+        if (best > LOOK_DOT) found.push({ entity: e, dist });
+    }
+    return found.sort((a, b) => a.dist - b.dist).map((f) => f.entity);
+}
+
 // --- the panel ------------------------------------------------------------------------------------------------------------
 const BAR = 20;
 export function bar(percent, guaranteed) {
@@ -148,7 +176,7 @@ export function comparisonLines(list, { wild, turn }) {
     return lines;
 }
 
-// the panel as the title the resource pack's HUD reads (port.py create_catch_hud): the marker, "y", the width class
+// the panel as the title Cobblemon's resource pack's HUD reads (port.py create_catch_hud): the marker, "y", the width class
 // (a to d for 100, 130, 160 and 190 pixels), the number of lines as a letter (a for 1 to i for 9: the HUD's comparisons
 // read a digit as a number, which never equals the quoted one), then the lines; "n" hides it
 export const HUD_MARKER = "cbm:catch", HUD_WIDTHS = [100, 130, 160, 190], HUD_LINES = 9;

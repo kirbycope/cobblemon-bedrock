@@ -10597,27 +10597,33 @@ def create_player_xp():
 
 
 # Catch Rate Display by Akkiruk (https://modrinth.com/mod/catch-rate-display): a panel of the chance a held Poke Ball
-# catches the Pokemon in battle or looked at, all script (scripts/catch_rate_display.js and its hooks in main.js) but for
-# the notice. Read from its source cloned into the git-ignored java_catchrate/. MIT; its LICENSE names no holder past the
-# year, so the notice copies it as it is and names the author beside it.
+# catches the Pokemon in battle or looked at. Its own add-on (development_*_packs/catchrate_display), all script
+# (scripts/main.js and catch_rate_display.js, kept) asking Cobblemon's catch.chance, its panel the core HUD's cbm:catch
+# title (create_catch_hud). Read from its source cloned into the git-ignored java_catchrate/ for the notice. MIT; its
+# LICENSE names no holder past the year, so the notice copies it as it is and names the author beside it.
 CATCH_RATE_REPO = "https://github.com/Akkiruk/catchrate-display"
 CATCH_RATE_COMMIT = "4d077de"   # 2.12.11, Minecraft 1.21.1
 catchRateSource = f"{pwd}/java_catchrate"
 
 
-def create_catch_rate_display_license():
+def create_catch_rate_display():
+    """Catch Rate Display, in its own packs (tools/split/parts.json marks it extracted): the notice and the manifests."""
+    print("Creating Catch Rate Display...")
     if not os.path.exists(f"{catchRateSource}/LICENSE"):
         subprocess.run(["git", "clone", "-q", CATCH_RATE_REPO, catchRateSource], check=True)
         subprocess.run(["git", "-C", catchRateSource, "checkout", "-q", CATCH_RATE_COMMIT], check=True)
     with open(f"{catchRateSource}/LICENSE", encoding="utf-8") as file: licence = file.read().strip()
-    with open(f"{behaviorPack}/CATCH_RATE_DISPLAY_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
-        file.write("scripts/catch_rate_display.js in this behavior pack, with its hooks in scripts/main.js, is a modified version of\n"
-                   "Catch Rate Display by Akkiruk, ported from Java to Bedrock's scripting API at the mod's default settings, its\n"
-                   "panel drawn by the resource pack's HUD (ui/hud_screen.json) and its keys the /cobblemon:catchrate command.\n"
-                   "Official source: "
-                   f"https://modrinth.com/mod/catch-rate-display (code at commit {CATCH_RATE_COMMIT} of {CATCH_RATE_REPO}).\n"
-                   "It is not the official mod. The mod's licence, as its repository gives it (the author is Akkiruk):\n\n"
-                   + licence + "\n")
+    with into_addon("catchrate_display"):
+        with open(f"{behaviorPack}/CATCH_RATE_DISPLAY_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+            file.write("scripts/main.js and scripts/catch_rate_display.js in this behavior pack are a modified version of\n"
+                       "Catch Rate Display by Akkiruk, ported from Java to Bedrock's scripting API at the mod's default settings, its\n"
+                       "panel drawn by Cobblemon's HUD and its keys the /catchrate command.\n"
+                       "Official source: "
+                       f"https://modrinth.com/mod/catch-rate-display (code at commit {CATCH_RATE_COMMIT} of {CATCH_RATE_REPO}).\n"
+                       "It is not the official mod. The mod's licence, as its repository gives it (the author is Akkiruk):\n\n"
+                       + licence + "\n")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("catchrate_display", version)
 
 
 # Pokerus by timinc (https://modrinth.com/mod/pokerus): a rare infection caught after a wild battle that spreads to the
@@ -24533,8 +24539,8 @@ def main():
         create_player_xp()
     if part_on("cobblemonsizevariation"):
         create_size_variations()   # after every item is written, and the sounds
-    if part_on("catchrate_display"):
-        create_catch_rate_display_license()
+    if "catchrate_display" in EXTRACTED:
+        create_catch_rate_display()
     if "pokerus" in EXTRACTED:
         create_pokerus()
     if part_on("cobbreeding"):

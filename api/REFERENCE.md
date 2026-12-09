@@ -57,7 +57,7 @@ about it; `entity` in `pokemon.get`'s answer is then none. A hatched Pokemon's i
 | `party.take` | `player`, a Pokemon of their party (out, or `owner` and `pid`) | `record`: the Pokemon, whole, for `party.give`; refused in battle or in a pasture | Mega Showdown (a fusion item holds the partner) |
 | `party.give` | `player`, `properties` (as `/givepokemon` takes them) or `record` (from `party.take`) | `pid`, and where it went (`party` or `pc`, with `box`) | Raid Dens, Cobbreeding, Myths and Legends, Mega Showdown |
 | `pokemon.spawn` | `dimension`, `location`, `properties` (as `/spawnpokemon`: level 1 unless they give one) | `entity` | Alpha Project, Myths and Legends, Mega Showdown |
-| `catch.chance` | `player`, `entity`, `ball` | `percent`, `guaranteed`, the ball's multiplier | Catch Rate Display |
+| `catch.chance` | `player`, `ball` (an item id), and `entity` (a Pokemon; none for the player's wild battle foe) | `battle` (whether the player is in a battle), `ball` (false for an item that is no ball); for a Pokemon the player could throw at (their wild battle's foe, or out of battle a wild one that is no one's, no trainer's and not refusing balls) also `entity`, `species`, `name`, `level`, `percent` (all four shake checks passing, as Cobblemon's capture roll works them out), `guaranteed`, `multiplier` and `rate` (the modified catch rate; both null for a guaranteed ball), `hp`, `maxHp`, `status`, `ballName`, `rule` (the ball's condition: `quick`, `timer`, `dusk`...), `ancient`, `turn`, `speed` and `weight` (the species'), `light` (for a Dusk Ball), `moonPhase` (a Moon Ball), `love` (a Love Ball in battle: both genders), `caught` (the species the player's Pokedex has caught, for the critical capture chance), `encountered` | Catch Rate Display |
 | `battle.start` | `player`, and `foe` (a wild Pokemon's entity) or `team` and `trainer` (see [Battles](#battles)) | `battle`, once it has begun | RCT, Trainer Battle, Raid Dens |
 | `type.chart` | | `types`, and `chart`: attacking type to defending type to its multiplier | RCT, Trainer Battle |
 | `display.icon` | `item` | `index` (the item's slot in the Display Case's item icons, 0 for none) and `block` (its slot among block icons, 0 for none), for a block of the add-on's own that draws an item as the case does | Mega Showdown (the Pedestal) |
@@ -104,6 +104,15 @@ and needs no request (a form waits on the player, far past a request's timeout).
 
 A dialogue's face is the texture `textures/ui/cobblemon/dialogue/face_<key>`, which the add-on's own resource pack
 supplies (RCT's are `face_rct_0` and on, one for each trainer).
+
+The core's HUD also draws panels from a title that starts with a marker, which it keeps off the screen as a title, so any
+pack can show one with `player.onScreenDisplay.setTitle` (stay 1, no fades; the HUD keeps the last one up until another
+replaces it, and ignores one the same as it holds).
+
+| Title marker | What follows | Used by |
+| --- | --- | --- |
+| `cbm:money` | two fields of 13 bytes (the balance, then the difference), each spaces then `§r` and the text; `y` or `n` for a difference shown; `g` or `r` for its colour | CobbleDollars |
+| `cbm:catch` | `y` to show it (`n` alone hides it), the width class (`a` to `d`: 100, 130, 160, 190 pixels), the number of lines as a letter (`a` for 1 to `i` for 9), then the lines joined by newlines, `%` written `%%`; a box with an orange border, bottom centre above the hotbar | Catch Rate Display |
 
 ## Requests the core sends to add-ons
 
@@ -328,4 +337,6 @@ which could not be sent to another pack.
 SafePastures, the seventeenth, tags a pastured Pokemon `cobblemon:pasture_safe` on the entity event `cobblemon:pasture`,
 which the damage sensor on every species now honours. An owned Pokemon that loads untagged is tagged when `pokemon.get`
 says it is `pastured`: the script API cannot see `minecraft:home`, and the core's dynamic properties are its own.
+Catch Rate Display, the eighteenth, asks `catch.chance` (new for it) for the odds on its player's wild battle foe, or on
+the Pokemon it finds the player looking at, and draws them with the HUD's `cbm:catch` title.
 The rest of this reference is built as the add-ons that need it move onto the API, in the order of the split plan.

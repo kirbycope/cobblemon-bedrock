@@ -54,7 +54,6 @@ import { DEFENDERS, PREDATORS } from "./defenders.js";
 
 
 
-
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -7236,13 +7235,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         try { for (const id of source.getDynamicPropertyIds()) props[id] = source.getDynamicProperty(id); } catch (e) { }
         let shown; try { shown = source.getProperty("cobblemon:intrinsic"); } catch (e) { }
         console.warn(`[cobblemon] ${source.typeId} variant ${variantOf(source)} intrinsic ${shown} ${JSON.stringify(props).slice(0, 600)}`);
-
-
-
-
-
-
-
 
 
 
@@ -14918,25 +14910,6 @@ function registerCommands(registry) {
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     // PokemonEditCommand (pokemoneditother is in rules.js)
     add(["pokemonedit", "pokeedit"], "Changes a party Pokemon's properties: level=, shiny, gender=, nature=, ability=, form=, nickname=", [{ type: P.Integer, name: "slot" }, { type: P.String, name: "properties" }], words(COMMAND_PROPS), (origin, slot, ...w) => {
         const player = commandPlayer(origin), m = player && memberAt(player, slot);
@@ -15841,89 +15814,48 @@ function worldBallMultiplier(player, f, ballId) {
     }
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+// catch.chance (Catch Rate Display): the odds a ball has on a Pokemon, as captureRoll would roll them, and what a panel
+// shows beside them. With no entity it is the player's wild battle foe; an entity out of battle is answered only when
+// the player could throw at it (wild, not someone's, not a trainer's, not being caught, not refusing balls). Always
+// { battle } (whether the player is in a battle); { ball: false } for an item that is no ball; then the odds, or none
+function apiCatchChance({ player, entity, ball: ballId }) {
+    const p = apiPlayer(player), battle = battles.get(p.id), ball = BALLS[String(ballId)];
+    if (!ball) return { battle: !!battle, ball: false };
+    let pokemon;
+    if (battle) {
+        if (battle.trainer || battle.pvp || battle.raid || !battle.foe?.entity?.isValid) return { battle: true };
+        if (entity !== undefined && String(entity) !== battle.foe.entity.id) return { battle: true };
+        pokemon = battle.foe.entity;
+    } else {
+        if (entity === undefined) return { battle: false };
+        try { pokemon = world.getEntity(String(entity)); } catch (e) { }
+        if (!pokemon?.isValid || !POKEMON[pokemon.typeId] || prop(pokemon, OWNER) || capturing.has(pokemon.id)) return { battle: false };
+        try {
+            if (pokemon.hasComponent(EntityComponentTypes.IsTamed) || pokemon.hasTag("trainer_pokemon") || pokemon.hasTag("cobblemon:no_catch") || prop(pokemon, TRAINER_MEMBER) || pokemon.getProperty("cobblemon:battle")) return { battle: false };
+        } catch (e) { return { battle: false }; }
+        if (prop(pokemon, "cobblemon:uncatchable")) return { battle: false };
+
+
+    }
+    const f = battle ? battle.foe : fighter(pokemon);
+    if (!f) return { battle: !!battle };
+    const mult = battle ? ballMultiplier(battle, ballId) : worldBallMultiplier(p, f, ballId);
+    let catchRateOf = f.info.catchRate;
+
+    const rate = mult === Infinity ? Infinity : modifiedCatchRate({ maxHp: f.stats.hp, hp: f.hp, catchRate: catchRateOf, inBattle: !!battle, mult, level: f.level, status: f.status });
+    const chance = rate === Infinity ? 65537 : shakeProbability(rate), guaranteed = chance >= 65537;
+    let caught = 0, encountered = true, light, moonPhase, love;
+    try { caught = caughtSpecies(p); } catch (e) { }
+    try { encountered = dexStatus(p, pokemon.typeId) >= 1; } catch (e) { }
+    if (ball.rule === "dusk") light = maxLocalRawBrightness(f.entity);
+    if (ball.rule === "moon") { moonPhase = 0; try { moonPhase = world.getMoonPhase(); } catch (e) { } }
+    if (ball.rule === "love" && battle?.ally?.entity?.isValid) love = { wild: genderOf(f.entity), battler: genderOf(battle.ally.entity) };
+    // Infinity is no JSON: a guaranteed ball's multiplier and rate are sent as null
+    return { battle: !!battle, ball: true, entity: pokemon.id, species: pokemon.typeId, name: f.info.name, level: f.level,
+        percent: guaranteed ? 100 : Math.pow(chance / 65537, 4) * 100, guaranteed, multiplier: mult === Infinity ? null : mult, rate: rate === Infinity ? null : rate,
+        hp: f.hp, maxHp: f.stats.hp, status: f.status ?? null, ballName: ball.name ?? ballId, rule: ball.rule ?? null, ancient: !!ball.ancient,
+        turn: battle?.turn ?? 0, speed: f.info.stats.spe, weight: f.info.weight, light: light ?? null, moonPhase: moonPhase ?? null, love: love ?? null, caught, encountered };
+}
 
 const captureBattles = new Map();   // the battle a capture belongs to, by the Pokemon's id
 function startCapture(player, projectileId, pokemon, hit, velocity, battle) {
@@ -17602,7 +17534,6 @@ system.runInterval(tickStorageNpc, 20);
 
 
 
-
 initGimmicks({ MOVES, stage, syncHealth, changeForm, say, opponentsOf, livingIn, setWeather, setTerrain, boost, sideOf, inflict, confuse, held, attract, setProp,
     itemName, HAZARDS, realBattle, trap, hurt, terrainOf, lookFormOf: (e) => VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null,
     clearTerrain: (battle) => { say(battle, `§7${TERRAIN_TEXT[terrainOf(battle)][1]}`); realBattle(battle).terrain = null; } });
@@ -17896,6 +17827,7 @@ startApiHost({ version: CORE_VERSION, ops: {
     },
     "species.get": apiSpecies,
     "pokemon.get": (args) => apiPokemonState(apiPokemon(args)),
+    "catch.chance": apiCatchChance,
     "pokemon.matches": ({ properties, ...ref }) => recordMatches(entityRecord(apiPokemon(ref)), properties ?? ""),
     "battle.start": apiStartBattle,
     // a move's name, type, category, power, accuracy (true: it never misses) and PP: { move } for one, { moves } for a
