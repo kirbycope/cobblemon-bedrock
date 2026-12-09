@@ -149,6 +149,9 @@ export function ultraEffects(p) {
 }
 
 // --- Ogerpon's masks (FormChangeHeldItem) -------------------------------------------------------------------------------
+// Myths and Legends' own three masks are these, when it is in the world beside this pack: its held item forms give way to
+// these for them (myths_and_legends.js's MSD_MASKS), which carry their Tera Types and hold too
+for (const m of ["cornerstone", "wellspring", "hearthflame"]) HELD_FORMS[`mythsandlegends:${m}_mask`] ??= HELD_FORMS[`mega_showdown:${m}_mask`];
 const heldFormOf = (id, species) => (id && HELD_FORMS[id]?.species === species ? HELD_FORMS[id] : null);
 // rule.held_locked: the masks' onTakeItem, nothing takes a mask from Ogerpon (Knock Off, Trick, Thief)
 export const MASK_LOCKS = Object.fromEntries(Object.entries(HELD_FORMS).map(([id, m]) => [id, [m.species]]));

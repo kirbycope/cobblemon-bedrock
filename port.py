@@ -13293,6 +13293,25 @@ def mal_transformations():
     return rules
 
 
+def mal_chest_loot(entries=None):
+    """Myths and Legends' slot (loot_slot) in each chest table its LootTableModifier names, vanilla's taken where
+    Cobblemon has none. Cobblemon's pack holds the slots empty, which a Vanilla run writes too while the add-on is
+    extracted (the add-on's pack then fills them); given the mod's entries, each slot holds one pool at its table's
+    chance, one roll. -> (how many tables, the ones left out)"""
+    with open(f"{MAL_DATA}/loot_defaults.json", encoding="utf-8") as file: loot = json.load(file)
+    injected, skipped = 0, []
+    for table, chance in {**loot["common_chest_chances"], **loot["rare_chest_chances"]}.items():
+        ns, path = table.split(":", 1)
+        if ns != "minecraft" or path.startswith("archaeology/") or path.startswith("gameplay/hero_of_the_village/"): skipped.append(table); continue
+        path = MAL_TABLES.get(path, path)
+        if not loot_slot("mythsandlegends", path): skipped.append(table); continue
+        if entries:
+            with open(f"{behaviorPack}/loot_tables/slots/mythsandlegends/{path}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"pools": [{"rolls": 1, "conditions": [{"condition": "random_chance", "chance": chance}], "entries": entries}]}, indent=2) + "\n")
+        injected += 1
+    return injected, skipped
+
+
 def create_myths_and_legends():
     """The mod's 87 items (KeyItem, the Zygarde Cell, Core and Cube) with their icons and English names; scripts/
     myths_and_legends_data.js with its spawns, transformations, key items, loot weights and text; the key items in
@@ -13337,22 +13356,7 @@ def create_myths_and_legends():
         entry = {"type": "item", "name": item, "weight": weight(item)}
         if item in counts: entry["functions"] = [{"function": "set_count", "count": {"min": counts[item][0], "max": counts[item][1]}}]
         entries.append(entry)
-    injected, skipped = 0, []
-    for table, chance in {**loot["common_chest_chances"], **loot["rare_chest_chances"]}.items():
-        ns, path = table.split(":", 1)
-        if ns != "minecraft" or path.startswith("archaeology/") or path.startswith("gameplay/hero_of_the_village/"): skipped.append(table); continue
-        path = MAL_TABLES.get(path, path)
-        target = f"{behaviorPack}/loot_tables/{path}.json"
-        if os.path.exists(target):
-            with open(target, encoding="utf-8") as file: chest = json.load(file)
-        else:
-            try: chest = newest_vanilla_file(f"loot_tables/{path}.json")
-            except FileNotFoundError: skipped.append(table); continue
-        chest["pools"] = [p for p in chest.get("pools", []) if not p.get("entries") or not all(str(e.get("name", "")).startswith("mythsandlegends:") for e in p["entries"])]
-        chest["pools"].append({"rolls": 1, "conditions": [{"condition": "random_chance", "chance": chance}], "entries": entries})
-        os.makedirs(os.path.dirname(target), exist_ok=True)
-        with open(target, "w", encoding="utf-8") as file: file.write(json.dumps(chest, indent=2))
-        injected += 1
+    injected, skipped = mal_chest_loot(entries)
     spawns, missing = mal_spawns()
     rules = mal_transformations()
     keep = ("commands.mythsandlegends.", "chat.mythsandlegends.", "mythsandlegends.", "force_spawning_disabled", "gui.mythsandlegends.")
@@ -24839,14 +24843,17 @@ def main():
         create_simpletms()   # after the loot injections and the structures' chests, whose tables it adds to
     if "tmcraft" in EXTRACTED:
         create_tmcraft()   # after create_tms and create_simpletms, whose items its recipes turn into, and the villager's gathering
+    if part_on("mythsandlegends"):
+        create_myths_and_legends()   # after the loot injections and the structures' chests; before create_cobblecuisine, whose village tables keep its slot
+    elif "mythsandlegends" in EXTRACTED:
+        mal_source()
+        mal_chest_loot()   # Cobblemon's empty slots in the chests the add-on fills
     if part_on("cobblecuisine"):
         create_cobblecuisine()   # after the loot injections and create_simpletms, whose village chests it adds to
     if part_on("cobbleloots"):
         create_cobbleloots()   # after create_display_case, whose item entity it scales, and every item its tables name
     if "spawn_notification" in EXTRACTED:
         create_spawn_notification()
-    if part_on("mythsandlegends"):
-        create_myths_and_legends()   # after the loot injections and every other chest table it adds to
     if part_on("missingmons"):
         create_missingmons()   # after the general items, whose texture list it adds to
     if part_on("cobblemontrainerbattle"):

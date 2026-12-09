@@ -37,7 +37,6 @@ import { DEFENDERS, PREDATORS } from "./defenders.js";
 // Counter's own modules, which Cobblemon EX carries in its add-ons' folder: EX records in place   // #part cobbled_counter
 import * as counter from "./addons/cobbled_counter/counter.js";   // #part cobbled_counter
 import * as ctrStore from "./addons/cobbled_counter/store.js";   // #part cobbled_counter
-import * as mal from "./myths_and_legends.js";   // #part mythsandlegends
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -4149,12 +4148,13 @@ function openWheel(player, target) {
         } },
         west: { icon: "ride", tip: "Ride", on: rideable && riding.canMount(player, target), act: () => { if (riding.sizeRefused(player, target)) return; try { target.getComponent("minecraft:rideable").addRider(player); } catch (e) { } } },
         northwest: { icon: "shoulder", tip: "Shoulder", on: canShoulder(target, player), act: () => mountShoulder(target, player) },
-        southwest: mal.wheelOption(player, target),   // Myths and Legends' Fuse / Unfuse and Change Form, by the item in hand   // #part mythsandlegends
     };
-    // an add-on's option (rule.wheel) in a place still free: shown on its species, offered while the Pokemon holds one of
-    // its items (any, when it names none), and used by the add-on (wheel.use)
+    // an add-on's option (rule.wheel) in a place still free: shown on its species (and, with hand, only while the player's
+    // main hand holds one of those items: Myths and Legends' Fuse and Change Form), offered while the Pokemon holds one of
+    // its held items (any, when it names none), and used by the add-on (wheel.use)
     for (const [addon, rule] of apiRule("rule.wheel")) for (const o of Array.isArray(rule.options) ? rule.options : []) {
         if (!WHEEL_FREE.includes(o?.place) || options[o.place] || !(o.species ?? []).includes(target.typeId)) continue;
+        if (Array.isArray(o.hand) && !o.hand.includes(hand)) continue;
         const id = String(o.id ?? o.icon);
         options[o.place] = { icon: String(o.icon), tip: String(o.tip ?? ""), on: !o.held?.length || o.held.includes(heldItem(target)),
             act: () => apiRequest(addon, "wheel.use", { player: player.id, entity: target.id, option: id }).catch((e) => console.warn(`[cobblemon] ${addon} wheel.use: ${e?.message ?? e}`)) };
@@ -7140,13 +7140,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         try { for (const id of source.getDynamicPropertyIds()) props[id] = source.getDynamicProperty(id); } catch (e) { }
         let shown; try { shown = source.getProperty("cobblemon:intrinsic"); } catch (e) { }
         console.warn(`[cobblemon] ${source.typeId} variant ${variantOf(source)} intrinsic ${shown} ${JSON.stringify(props).slice(0, 600)}`);
-    // #part mythsandlegends
-    } else if (event.id === "cobblemon:mal_config") {
-        // Myths and Legends' settings: "/scriptevent cobblemon:mal_config [setting[.field] [value] | reset [setting]]"
-        const said = mal.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (err) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
     } else if (event.id === "cobblemon:biome") {
         // testing: "/execute as <player> run scriptevent cobblemon:biome" logs the biome the wallpaper unlocks read there
         let id = "?";
@@ -10485,7 +10478,7 @@ function spawnsAt(dim, where, naturalToo, extra = []) {
     try { tags = BIOME_TAGS[dim.getBiome(spot).id] ?? []; } catch (e) { return null; }
     const at = { dimension: dim, location: spot, sky: where.sky }, cast = { effects: [], luck: 0, lure: 0 };
     const allowed = (sp) => (sp.pos ?? "grounded") === pos && spawnAllowed(sp, cast, at, tags);
-    // and Myths and Legends' spawns whose items and party the player has (myths_and_legends.js)
+    // and an add-on's spawns this player meets the items and party of (extra: playerSpawnsFor)
     const special = (extra.length ? SPECIAL_SPAWNS.concat(extra) : SPECIAL_SPAWNS).filter(allowed);
     if (!special.length && !naturalToo) return null;
     const place = placeTest(dim, spot, ground, tags);
@@ -10550,30 +10543,95 @@ function spawnDrawn(dim, drawn, spot) {
     });
     return pokemon;
 }
+// An add-on's spawns that come about one player only (content.register's PLAYER_SPAWNS, by id: Myths and Legends'), in
+// SPECIAL_SPAWNS' form with the player's side of their conditions besides: items ([item, count, ...]: all carried, in
+// the inventory or the off hand; ItemRequirementsCondition), party ([species name, count]: so many of each in the
+// party; PartyRequirementsCondition), thunder (true while it thunders, false while it does not) and legend (none about
+// a player tagged cobblemon:no_legendary_spawns). The add-on takes what a spawn costs itself, on pokemon.spawned
+const PLAYER_SPAWNS = {};
+const NO_LEGENDS = "cobblemon:no_legendary_spawns";   // the player's own: no legendary or mythical spawns about them
+const spawnSpecies = (id) => id.slice(id.indexOf("_") + 1).replace(/_/g, "");   // cobblemon:p0144_articuno -> articuno
+function carriedCount(player, id) {
+    let n = 0;
+    try {
+        const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
+        for (let i = 0; inv && i < inv.size; i++) { const it = inv.getItem(i); if (it?.typeId === id) n += it.amount; }
+        const off = player.getComponent(EntityComponentTypes.Equippable)?.getEquipment(EquipmentSlot.Offhand);
+        if (off?.typeId === id) n += off.amount;
+    } catch (e) { }
+    return n;
+}
+function fitsPlayer(player, sp) {
+    if (sp.legend && player.hasTag(NO_LEGENDS)) return false;
+    if (sp.thunder !== undefined && (weatherIn(player.dimension) === "Thunder") !== sp.thunder) return false;
+    if (Array.isArray(sp.items) && sp.items.length) {
+        const need = new Map();
+        for (const [id, n] of sp.items) need.set(id, (need.get(id) ?? 0) + (Number(n) || 1));
+        for (const [id, n] of need) if (carriedCount(player, id) < n) return false;
+    }
+    if (Array.isArray(sp.party) && sp.party.length) {
+        const names = partyOf(player.id).map((s) => spawnSpecies(s.rec.t));
+        if (!sp.party.every(([species, n]) => names.filter((x) => x === species).length >= (Number(n) || 1))) return false;
+    }
+    return true;
+}
+function playerSpawnsFor(player) {
+    const out = [];
+    for (const sp of Object.values(PLAYER_SPAWNS)) if (sp?.entity && POKEMON[sp.entity] && fitsPlayer(player, sp)) out.push(sp);
+    return out;
+}
+const isLegendForm = (typeId, variant) => (formInfo(typeId, variant ?? 0)?.labels ?? []).some((l) => l === "legendary" || l === "mythical");
+// a spawn drawn about a player tagged cobblemon:no_legendary_spawns that is legendary or mythical is cancelled
+// (Myths and Legends' SpawnEventListener)
+const refusesLegend = (player, drawn) => !!player?.hasTag?.(NO_LEGENDS) && (!!drawn?.legend || isLegendForm(drawn?.entity));
+// a natural one, about the nearest player, taken back
+function refusesWildLegend(entity) {
+    if (!isLegendForm(entity.typeId, variantOf(entity))) return false;
+    const player = entity.dimension.getPlayers({ location: entity.location, maxDistance: SPAWN_REACH, closest: 1 })[0];
+    return !!player && player.hasTag(NO_LEGENDS);
+}
+// spawn.force: one of the given spawns (ids, the core's or PLAYER_SPAWNS') whose player conditions hold, at the first of
+// up to 64 places in random order across a square width wide and height tall about the player that one fits (Myths and
+// Legends' ForceSpawningUtils) -> { entity, spawn }, or { entity: null, reason: "no_match" (none holds for the player)
+// or "no_context" (no place took one) }; its pokemon.spawned has cause "forced"
+function apiSpawnForce({ player, spawns, width, height }) {
+    const p = apiPlayer(player);
+    if (!Array.isArray(spawns) || !spawns.length) throw apiError("bad_args", "spawns: spawn ids");
+    const fitting = [...new Set(spawns.map(String))].map(spawnById).filter((sp) => sp?.entity && POKEMON[sp.entity] && fitsPlayer(p, sp) && !refusesLegend(p, sp));
+    if (!fitting.length) return { entity: null, reason: "no_match" };
+    const half = Math.max(1, Math.floor((Number(width) || 100) / 2)), tall = Number(height) || 50, dim = p.dimension, at = p.location;
+    for (let n = 0; n < 64; n++) {
+        const c = { x: Math.floor(at.x + (Math.random() * 2 - 1) * half), y: Math.floor(at.y), z: Math.floor(at.z + (Math.random() * 2 - 1) * half) };
+        const where = spawnerSpot(dim, c);
+        if (!where || Math.abs(where.spot.y - at.y) > tall / 2 || spawnExcluded(dim, where.spot)) continue;
+        const drawn = spawnsAt(dim, where, false, fitting)?.fits.find((sp) => fitting.includes(sp));
+        if (!drawn) continue;
+        let entity;
+        try { entity = spawnDrawn(dim, drawn, where.spot); } catch (e) { continue; }
+        announceSpawn(entity, drawn, p, "forced");
+        return { entity: entity.id, spawn: drawn.id };
+    }
+    return { entity: null, reason: "no_context" };
+}
 function specialSpawn(player) {
     const dim = player.dimension;
     const angle = Math.random() * Math.PI * 2, r = SPECIAL_RANGE[0] + Math.random() * (SPECIAL_RANGE[1] - SPECIAL_RANGE[0]);
     const where = spawnerSpot(dim, { x: Math.floor(player.location.x + Math.cos(angle) * r), y: Math.floor(player.location.y), z: Math.floor(player.location.z + Math.sin(angle) * r) });
     if (!where) return;
     const { spot, ground, pos } = where;
-    let extra = [];
-    extra = mal.entriesFor(player);   // Myths and Legends' spawns for the items the player carries   // #part mythsandlegends
+    const extra = playerSpawnsFor(player);   // an add-on's spawns for the items and party the player has (PLAYER_SPAWNS)
     const here = spawnsAt(dim, where, false, extra);
     if (!here) return;
     const { fits, pool, base } = here;
     const { bucket, drawn } = drawSpawn(pool, here) ?? {};
     if (!fits.includes(drawn)) return;
     if (spawnExcluded(dim, spot)) return;   // in an add-on's exclusion zone (rule.spawn_exclusion)
-    if (mal.refuses(player, drawn)) return;   // #part mythsandlegends
+    if (refusesLegend(player, drawn)) return;   // a legendary or mythical about a player tagged cobblemon:no_legendary_spawns
     try {
         const cx = Math.floor(spot.x / 16) * 16, cz = Math.floor(spot.z / 16) * 16;
         if (dim.getEntities({ families: ["pokemon"], location: { x: cx - 16, y: -64, z: cz - 16 }, volume: { x: 48, y: 384, z: 48 } }).length >= POKEMON_PER_AREA) return;
         const spawnedNow = spawnDrawn(dim, drawn, spot);
         announceSpawn(spawnedNow, drawn, player);
-        // #part mythsandlegends
-        mal.spawned(player, drawn);   // Myths and Legends: the items its spawn consumes
-        system.runTimeout(() => mal.broadcast(spawnedNow, player), 8);
-        // #end
         if (specialLog) console.warn(`[cobblemon] special spawn ${drawn.entity} at ${ground.x} ${ground.y} ${ground.z} (${pos}): ${drawn.near ? "near " + drawn.near.slice(0, 3).join(" ") : ""}${drawn.base ? " on " + base : ""}${drawn.village ? " in a village" : ""}${drawn.structures ? " in " + drawn.structures[0].split("/").pop() : ""} (${bucket}, ${fits.length} of ${pool.length} could come)`);
     } catch (e) { }
 }
@@ -14152,7 +14210,6 @@ function giveHeld(player, target) {
     const old = heldItem(target);
     setProp(target, HELD, id); consumeHand(player);
     if (old) giveOrDrop(player, old);
-    mal.heldChanged(player, target, old, id);   // Myths and Legends' held item forms   // #part mythsandlegends
     apiEmit("pokemon.held_item_changed", { player: player.id, entity: target.isProxy ? null : target.id, owner: prop(target, OWNER) ?? null, pid: prop(target, PID) ?? null, old: old ?? null, new: id });
     showHeld(target);
     player.sendMessage(`§a${POKEMON[target.typeId].name} is now holding the ${itemName(id)}.`);
@@ -14166,7 +14223,6 @@ function takeHeld(source) {
     if (!held) { player.sendMessage("§7It isn't holding anything."); return; }
     if (owner?.id !== player.id) { player.sendMessage("§7That isn't your Pokemon."); return; }
     setProp(source, HELD, undefined); giveOrDrop(player, held);
-    mal.heldChanged(player, source, held, undefined);   // #part mythsandlegends
     apiEmit("pokemon.held_item_changed", { player: player.id, entity: source.isProxy ? null : source.id, owner: prop(source, OWNER) ?? null, pid: prop(source, PID) ?? null, old: held, new: null });
     player.sendMessage(`§aYou took the ${itemName(held)} from ${POKEMON[source.typeId].name}.`);
 }
@@ -14703,7 +14759,6 @@ battleGuard(() => battles);
 watchNaturalSpawns({ POKEMON, prop, OWNER, LEVEL, PID, cause: EntityInitializationCause.Spawned });
 system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRegistry }) => {
     try { registerCommands(customCommandRegistry); } catch (e) { console.warn(`[cobblemon] commands: ${e}`); }
-    try { mal.registerCommands(customCommandRegistry, CustomCommandParamType, ok, bad); } catch (e) { console.warn(`[myths and legends] commands: ${e}`); }   // #part mythsandlegends
     registerApricornComponents(blockComponentRegistry);
     registerWoodComponents(blockComponentRegistry);
     registerModelBlockComponents(blockComponentRegistry);
@@ -14975,10 +15030,8 @@ world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
             if (!entity.isValid || prop(entity, LEVEL) !== undefined || prop(entity, OWNER) !== undefined || entity.getTags().length) return;
             // a natural spawn in an add-on's exclusion zone (rule.spawn_exclusion: a Repel's) is cancelled
             if (spawnExcluded(entity.dimension, entity.location)) { entity.remove(); return; }
-            // #part mythsandlegends
-            // Myths and Legends: a legendary or mythical spawn about a player who has turned them off
-            if (mal.refusesWild(entity)) { entity.remove(); return; }
-            // #end
+            // a legendary or mythical spawn about a player tagged cobblemon:no_legendary_spawns (Myths and Legends' /mal legendary)
+            if (refusesWildLegend(entity)) { entity.remove(); return; }
             const cx = Math.floor(entity.location.x / 16) * 16, cz = Math.floor(entity.location.z / 16) * 16;
             const near = entity.dimension.getEntities({ families: ["pokemon"], location: { x: cx - 16, y: -64, z: cz - 16 }, volume: { x: 48, y: 384, z: 48 } });
             if (near.filter((e) => e.id !== entity.id).length >= POKEMON_PER_AREA) { entity.remove(); return; }
@@ -14986,17 +15039,6 @@ world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
             const drawn = spawnById(prop(entity, NATURAL_SPAWN)) ?? naturalSpawnOf(entity);
             if (drawn) setProp(entity, NATURAL_SPAWN, drawn.id);
             if (!announced.has(entity.id)) apiEmit("pokemon.spawned", { entity: entity.id, species: entity.typeId, ...apiLook(entity.typeId, variantOf(entity)), cause: "natural", player: null, bucket: drawn?.bucket ?? null, spawn: drawn?.id ?? null });
-            // #part mythsandlegends
-            // a natural spawn kept, once its wild level is set: the broadcast for the player it spawned about
-            // (PlayerSpawner's cause), the nearest
-            system.runTimeout(() => {
-                try {
-                    if (!entity.isValid || prop(entity, OWNER) !== undefined) return;
-                    const player = entity.dimension.getPlayers({ location: entity.location, maxDistance: SPAWN_REACH, closest: 1 })[0];
-                    mal.broadcast(entity, player);   // Myths and Legends' spawn broadcast
-                } catch (e) { }
-            }, 2);
-            // #end
         } catch (e) { }
     }, 3);
 });
@@ -15009,7 +15051,7 @@ let spawnsByEntity = null, spawnsById = null;
 // a spawn the core's own spawner drew about a player (a special spawn, a Myths and Legends encounter): kept on the
 // Pokemon as its spawn and told at once with that player, once its form is set; the natural spawn's telling skips it
 const announced = new Set();
-function announceSpawn(pokemon, drawn, player) {
+function announceSpawn(pokemon, drawn, player, cause = "natural") {
     if (!pokemon) return;
     try { if (drawn?.id) setProp(pokemon, NATURAL_SPAWN, drawn.id); } catch (e) { }
     announced.add(pokemon.id);
@@ -15018,12 +15060,12 @@ function announceSpawn(pokemon, drawn, player) {
         announced.delete(id);
         try {
             if (!pokemon.isValid) return;
-            apiEmit("pokemon.spawned", { entity: id, species: pokemon.typeId, ...apiLook(pokemon.typeId, variantOf(pokemon)), cause: "natural", player: playerId, bucket: drawn?.bucket ?? null, spawn: drawn?.id ?? null });
+            apiEmit("pokemon.spawned", { entity: id, species: pokemon.typeId, ...apiLook(pokemon.typeId, variantOf(pokemon)), cause, player: playerId, bucket: drawn?.bucket ?? null, spawn: drawn?.id ?? null });
         } catch (e) { }
     }, 2);
 }
 function spawnById(id) {
-    spawnsById ??= new Map([WORLD_SPAWNS, SPECIAL_SPAWNS, FISHING_SPAWNS, SNACK_SPAWNS].flat().filter((sp) => sp?.id).map((sp) => [sp.id, sp]));
+    spawnsById ??= new Map([WORLD_SPAWNS, SPECIAL_SPAWNS, FISHING_SPAWNS, SNACK_SPAWNS, Object.values(PLAYER_SPAWNS)].flat().filter((sp) => sp?.id).map((sp) => [sp.id, sp]));
     return typeof id === "string" ? spawnsById.get(id) : undefined;
 }
 function naturalSpawnOf(entity) {
@@ -15045,7 +15087,7 @@ function naturalSpawnOf(entity) {
     for (const sp of fits) { roll -= sp.weight; if (roll <= 0) return sp; }
     return fits[fits.length - 1];
 }
-const SPAWN_REACH = 128;   // Bedrock spawns mobs up to 128 blocks from a player   // #part mythsandlegends
+const SPAWN_REACH = 128;   // Bedrock spawns mobs up to 128 blocks from a player
 
 // Sleep (DrowsySensor, RestBehaviour): once a second a Pokemon that can sleep, in one of its sleeping hours, not hurt
 // lately and not in battle, grows drowsy at its drowsyChance and then naps; it rouses at its rouseChance, when its hours
@@ -16488,6 +16530,10 @@ function giveBooks(player) {
 }
 world.afterEvents.playerSpawn.subscribe(({ player, initialSpawn }) => {
     if (initialSpawn) system.runTimeout(() => giveBooks(player), 40);
+    // Myths and Legends' /mal legendary off, kept by the core before the add-on left it: the tag now
+    if (initialSpawn && player.getDynamicProperty("mythsandlegends:legendary") === false) {
+        try { player.addTag(NO_LEGENDS); player.setDynamicProperty("mythsandlegends:legendary", undefined); } catch (e) { }
+    }
 });
 world.afterEvents.playerSpawn.subscribe(({ player, initialSpawn }) => {
     if (!initialSpawn || player.getDynamicProperty(STARTER_CHOSEN)) return;
@@ -17103,6 +17149,9 @@ function setFormOutOfBattle(e, form) {
 }
 // pokemon.data: an add-on's own values on a Pokemon, kept with it through its ball, the PC and trades
 const dataKey = (addon, key) => `cobblemon_api:${addon}:${key}`;
+// what an add-on kept on a Pokemon while it was a part of the core, read through pokemon.data until the add-on writes
+// that key again: a Myths and Legends fusion carries its partner (add-on:key -> the core's old property)
+const LEGACY_DATA = { "mythsandlegends:fusion": "mythsandlegends:fusion" };
 function apiPlayer(id) {
     const player = world.getPlayers().find((p) => p.id === String(id));
     if (!player) throw apiError("not_found", `${id} is not online`);
@@ -17166,7 +17215,7 @@ function apiSpawn({ dimension, location, properties }) {
 // the add-on's run placed them. Only what is named here can be extended; for the same key a later add-on wins
 const CONTENT_TABLES = { POKEMON, MOVES, VARIANT_LOOKS, VARIANT_FORMS, SHINY_VARIANTS, DEX_INFO, DEX_VARIATIONS, DEX_EVO_TREES, DEX_EVO_OF,
     ABILITY_NAMES, ABILITY_DESC, MOVE_DESC, HELD_INDEX, DISPLAY_INDEX, ITEM_ICONS, TOOLTIPS, MEDICINE, COSMETICS, TM_SPECIES, RIDES,
-    FX_ANIMS, FX_BONES, FX_PRIMARY, SENDOUT_WATER, MARKS, EV_BOOSTS , SEASONINGS, SEASONING_FILTERS, POT_PROCESSORS, COMPOSTABLES };
+    FX_ANIMS, FX_BONES, FX_PRIMARY, SENDOUT_WATER, MARKS, EV_BOOSTS , SEASONINGS, SEASONING_FILTERS, POT_PROCESSORS, COMPOSTABLES, PLAYER_SPAWNS };
 const CONTENT_LISTS = { HELD_ITEMS, POT_SHAPED, POT_SHAPELESS, CHEST_LOOT, DEFENDERS };
 function addToDex(regions) {
     const lists = REGIONS.map((r) => r.entries.map((n) => NATIONAL[n]));
@@ -17196,6 +17245,7 @@ function apiContent({ tables, lists, dex }) {
         if (!entries || typeof entries !== "object") continue;
         Object.assign(CONTENT_TABLES[name], entries);
         counts[name] = Object.keys(entries).length;
+        if (name === "PLAYER_SPAWNS") spawnsById = null;   // looked up again with the add-on's spawns in
     }
     for (const [name, items] of Object.entries(lists ?? {})) {
         const list = CONTENT_LISTS[name], have = new Set(list.map((x) => JSON.stringify(x)));
@@ -17258,6 +17308,7 @@ startApiHost({ version: CORE_VERSION, ops: {
     "spawn.fishing": apiSpawnFishing,
     "spawn.ids": apiSpawnIds,
     "spawn.natural": apiSpawnNatural,
+    "spawn.force": apiSpawnForce,
     "pokedex.get": apiPokedex,
     // every species, light: its id, name, national dex number and party icon (Research Tasks' book lists them)
     "species.list": () => Object.keys(POKEMON).map((t) => ({ species: t, name: POKEMON[t].name, dex: Number(t.slice("cobblemon:p".length, "cobblemon:p".length + 4)) || 0,
@@ -17435,13 +17486,16 @@ startApiHost({ version: CORE_VERSION, ops: {
         return apiPokemonState(e);
     },
     "pokemon.data.get": ({ key, ...ref }, from) => {
-        const raw = prop(apiPokemon(ref), dataKey(from, String(key)));
+        const e = apiPokemon(ref), legacy = LEGACY_DATA[`${from}:${key}`];
+        const raw = prop(e, dataKey(from, String(key))) ?? (legacy ? prop(e, legacy) : undefined);
         try { return raw === undefined ? null : JSON.parse(raw); } catch (err) { return null; }
     },
     "pokemon.data.set": ({ key, value, ...ref }, from) => {
         const e = apiPokemon(ref);
         if (!e.isValid) throw apiError("denied", "that Pokemon is no longer in the world");
         setProp(e, dataKey(from, String(key)), value === undefined || value === null ? undefined : JSON.stringify(value));
+        const legacy = LEGACY_DATA[`${from}:${key}`];
+        if (legacy) setProp(e, legacy, undefined);
         return true;
     },
     "party.take": apiTake,
@@ -17609,7 +17663,7 @@ function apiSpawnFishing({ player }) {
 }
 // every spawn detail id the tables carry, or one species' (by the species' name as a spawn writes it: pikachu)
 function apiSpawnIds({ species }) {
-    const all = [WORLD_SPAWNS, SPECIAL_SPAWNS, FISHING_SPAWNS, SNACK_SPAWNS].flat().filter((sp) => sp?.id);
+    const all = [WORLD_SPAWNS, SPECIAL_SPAWNS, FISHING_SPAWNS, SNACK_SPAWNS, Object.values(PLAYER_SPAWNS)].flat().filter((sp) => sp?.id);
     const key = species === undefined || species === null ? null : String(species).toLowerCase().replace(/^[^:]*:/, "").replace(/^p\d+_/, "");
     return [...new Set(all.filter((sp) => key === null || String(sp.entity).replace(/^[^:]*:/, "").replace(/^p\d+_/, "") === key).map((sp) => sp.id))];
 }
@@ -17642,19 +17696,5 @@ function apiPokedex({ player, species }) {
     return out;
 }
 
-// #part mythsandlegends
-// Myths and Legends (scripts/myths_and_legends.js, with its author's permission): what it reads of the party, the
-// spawner and the forms, its key items and Zygarde Cube used in the air, and its settings
-mal.initMal({ POKEMON, VARIANT_LOOKS, PARTY_SIZE, OWNER, LEVEL, NICK, prop, setProp, variantOf, partyOf, saveParty, slotOf, memberEntity, partySnapshot,
-    labelsOf: (typeId, variant) => formInfo(typeId, variant)?.labels ?? [],
-    addRecord, removeMember, itemName, weatherIn, spawnerSpot, spawnsAt, spawnDrawn, markSpawn: announceSpawn,
-    inBattle: battling, formOf: (e) => VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null, setForm: (player, e, form) => setFormOutOfBattle(e, form), speciesName: (id) => id.slice(id.indexOf("_") + 1).replace(/_/g, "") });
-system.run(() => { try { mal.loadSettings(); } catch (e) { } });
-world.afterEvents.itemUse.subscribe(({ source, itemStack }) => {
-    const id = itemStack?.typeId;
-    if (source?.typeId !== "minecraft:player" || !id?.startsWith("mythsandlegends:")) return;
-    try { mal.useInAir(source, id); } catch (e) { console.warn(`[myths and legends] ${e}`); }
-});
-// #end
 
 

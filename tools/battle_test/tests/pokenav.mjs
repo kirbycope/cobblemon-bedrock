@@ -159,8 +159,8 @@ check("chances shown to a sensible number of places", N.percent(50) === "50.0%" 
 {
     const main = read("development_behavior_packs/cobblemon/scripts/main.js");
     check("Cobblemon has none of PokeNav's code", !/pokenav\./.test(main) && !/pokenav_config|pnLocationSamples|pnFishingContext/.test(main) && !/import .*pokenav/.test(main));
-    check("its own spawner's spawns (special, Myths and Legends) are told once, with their player", /announceSpawn\(spawnedNow, drawn, player\)/.test(main) && /announceSpawn\(e, draw\.drawn, player\)/.test(main)
-        && /markSpawn: announceSpawn/.test(read("src/scripts/main.js")) && /if \(!announced\.has\(entity\.id\)\) apiEmit\("pokemon\.spawned"/.test(main));
+    check("its own spawner's spawns (special, an add-on's PLAYER_SPAWNS, spawn.force's) are told once, with their player", /announceSpawn\(spawnedNow, drawn, player\)/.test(main) && /announceSpawn\(e, draw\.drawn, player\)/.test(main)
+        && /announceSpawn\(entity, drawn, p, "forced"\)/.test(main) && /if \(!announced\.has\(entity\.id\)\) apiEmit\("pokemon\.spawned"/.test(main));
     check("the spawn requests and the Pokedex are in the API", /"spawn\.nearby": apiSpawnNearby/.test(main) && /"spawn\.fishing": apiSpawnFishing/.test(main)
         && /"spawn\.ids": apiSpawnIds/.test(main) && /"pokedex\.get": apiPokedex/.test(main));
 }

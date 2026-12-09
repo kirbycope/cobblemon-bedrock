@@ -164,8 +164,8 @@ check("the placement turn is RotationPropertyHelper.fromYaw: facing north 0, eas
 // --- Cobblemon's main.js and the add-on's -------------------------------------------------------------------------------
 {
     const main = read("development_behavior_packs/cobblemon/scripts/main.js");
-    check("Cobblemon checks the exclusion zones at a natural spawn, a herd and its members, the habitat block's and the script spawner's",
-        (main.match(/spawnExcluded\(/g) ?? []).length === 6);
+    check("Cobblemon checks the exclusion zones at a natural spawn, a herd and its members, the habitat block's, the script spawner's and spawn.force's",
+        (main.match(/spawnExcluded\(/g) ?? []).length === 7);
     const body = (name) => { const at = main.indexOf(`\nfunction ${name}(`); return at < 0 ? null : main.slice(at, main.indexOf("\n}", at)); };
     check("but not at a fished one (reel) or a Poke Snack's (snackTick)", body("reel") !== null && body("snackTick") !== null
         && !body("reel").includes("spawnExcluded") && !body("snackTick").includes("spawnExcluded"));
