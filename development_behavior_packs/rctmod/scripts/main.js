@@ -37,13 +37,15 @@ async function syncSpecies() {
 api.on("content.registered", ({ species }) => { if (species?.length) syncSpecies(); });
 
 // trainer.spawn: { dimension, location, trainer (an RCT id), replace (blocks: the same trainer within it makes way first,
-// as a rematch calls a gym's trainer back fresh) } -> { entity }
-api.answer("trainer.spawn", ({ dimension, location, trainer, replace }) => {
+// as a rematch calls a gym's trainer back fresh), keep (blocks: the same trainer within it stays and none is spawned, as
+// a gym's door plate leaves one already out) } -> { entity, kept }
+api.answer("trainer.spawn", ({ dimension, location, trainer, replace, keep }) => {
     const dim = world.getDimension(String(dimension));
+    if (keep > 0) for (const old of dim.getEntities({ type: TRAINER, location, maxDistance: Number(keep) })) if (trainerOf(old) === trainer) return { entity: old.id, kept: true };
     if (replace > 0) for (const old of dim.getEntities({ type: TRAINER, location, maxDistance: Number(replace) })) if (trainerOf(old) === trainer) old.remove();
     const npc = spawnTrainer(dim, location, String(trainer));
     if (!npc) throw Object.assign(new Error(`no trainer ${trainer}`), { code: "not_found" });
-    return { entity: npc.id };
+    return { entity: npc.id, kept: false };
 });
 // defeats: { player } -> { trainer id: how many times the player has beaten it } (TrainerPlayerData's defeat counts),
 // which RCT Badges reads for a leader's first win, as the datapack's rctmod:defeat_count condition does

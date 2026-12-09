@@ -1047,12 +1047,10 @@ def every_gym(t):
                 # onto the plate itself (go counts half a block over within as there); and if no trainer comes, the
                 # runner puts the player square on it, so the report tells a missed step from a gym that does nothing
                 left = navigator(t).go((plate[0] + 0.5, plate[1], plate[2] + 0.5), within=0.3, timeout=60)
-                # the plate goes once it has fired (scripts/main.js), which says the step landed better than a trainer
-                # looked for at once
+                # the plate stays (issue #87), so the trainer coming out says the step landed
                 fired = False
                 for _ in range(8):
-                    got = bridge.data("mc_block_get", dimension=gdim, location=dict(zip("xyz", plate)))
-                    if "pressure_plate" not in json.dumps(got): fired = True; break
+                    if bridge.entities(type="cobblemon:rct_trainer", dimension=gdim, location=dict(zip("xyz", plate)), max_distance=32): fired = True; break
                     time.sleep(1)
                 if fired: t.note(f"{town}: walked onto the door plate")
                 else:

@@ -2,14 +2,14 @@
 // Radical Cobblemon Trainers ones, a gym building's display cases follow the building however it was turned
 // (scripts/gym_world.js and gyms.js), the cases are filled through Cobblemon's display_case.set and the gym sites told
 // to RCT as trainer.sites, and the packs port.py writes
-import { check, mod, addonMod } from "../harness.mjs";
+import { check, mod, addonMod, startAddon } from "../harness.mjs";
 import { world } from "@minecraft/server";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 
 const EX = !!process.env.COBBLEMON_EX;   // run.mjs --ex: the scripts are build/ex's, the gyms' under scripts/addons
 const own = (name) => (EX ? mod(`addons/radical_gyms/${name}`) : addonMod("radical_gyms", name));
 const G = await own("gym_world.js");
-const { GYM_CASES, GYM_TRAINER_IDS, GYM_TRAINER_NAMES, GYM_LEAGUE, GYM_GEMS } = await own("gyms.js");
+const { GYM_CASES, GYM_TRAINER_IDS, GYM_TRAINER_NAMES, GYM_LEAGUE, GYM_GEMS, GYM_PLATES } = await own("gyms.js");
 const { RCT_TRAINERS } = await (EX ? mod("addons/rctmod/rct_trainers.js") : addonMod("rctmod", "rct_trainers.js"));
 const core = globalThis[Symbol.for("cobblemon-api")];   // the core's host, as main.js started it
 const root = new URL("../../../", import.meta.url);
@@ -68,6 +68,81 @@ check("and the rematch gems are named by marker index", Object.keys(GYM_GEMS).le
     check("a site whose marker is gone is forgotten", asked[0]?.args.sites.leader_brock_019e?.length === 0 && JSON.parse(world.getDynamicProperty(G.GYM_SITES)).leader_brock_019e.length === 0);
     world.setDynamicProperty(G.GYM_SITES, undefined);
     world.setDynamicProperty("cobblemon:gym_cases_done", undefined);
+}
+
+// the doorway plate (issue #87): it stays, and calls the trainer for a player who has not beaten it unless it is out
+// already; a player who has won is told about the rematch button; a plate an earlier version took comes back
+{
+    const brock = GYM_TRAINER_IDS.indexOf("leader_brock_019e");
+    check("every doorway has its plate to put back: the gyms' bamboo, the League's own", Object.keys(GYM_PLATES).length === 13
+        && GYM_PLATES[brock] === "minecraft:bamboo_pressure_plate" && Object.values(GYM_PLATES).every((b) => /^minecraft:\w+_pressure_plate$/.test(b)), JSON.stringify(GYM_PLATES));
+    const marker = (role, trainer, at) => ({ typeId: "cobblemon:gym_marker", location: at, x: at.x, y: at.y, z: at.z,
+        permutation: { getState: (k) => ({ "cobblemon:role": role, "cobblemon:trainer": trainer, "cobblemon:rise": 2 })[k] } });
+    const door = { x: 100, y: 60, z: 100 }, spotAt = { x: 100, y: 60, z: 110 };
+    const blocks = new Map();
+    const dim = { id: "minecraft:overworld", getBlock: (at) => blocks.get(`${at.x},${at.y},${at.z}`) };
+    blocks.set(`${spotAt.x},${spotAt.y},${spotAt.z}`, { ...marker("spot", brock, spotAt), dimension: dim });
+    const entranceBlock = { ...marker("entrance", brock, door), dimension: dim };
+    const entrance = G.gymMarker(entranceBlock);
+    const asked = [], told = [];
+    let beaten = {}, kept = false;
+    G.setAsk(async (op, args, to) => {
+        asked.push({ op, args, to });
+        if (op === "defeats") return beaten;
+        if (op === "trainer.spawn") return { entity: "t1", kept };
+        return { loaded: false };
+    });
+    const player = { id: "p1", sendMessage: (m) => told.push(m) };
+    const spawns = () => asked.filter((a) => a.op === "trainer.spawn");
+    const first = await G.callFromDoor(entrance, player);
+    check("the door calls the trainer for a player who has not beaten it, leaving one already out (keep), not replacing it", first === "called"
+        && spawns().length === 1 && spawns()[0].to === "rctmod" && spawns()[0].args.trainer === "leader_brock_019e" && spawns()[0].args.keep === 48
+        && spawns()[0].args.replace === undefined && spawns()[0].args.location.z === spotAt.z + 0.5, JSON.stringify(spawns()));
+    kept = true;
+    check("a trainer already out stays out", (await G.callFromDoor(entrance, player)) === "out");
+    asked.length = 0;
+    beaten = { leader_brock_019e: 1 };
+    const won = await G.callFromDoor(entrance, player);
+    check("a player who has beaten the trainer calls nobody, and is told the rematch button takes a Rock Gem", won === "beaten" && spawns().length === 0
+        && told.length === 1 && told[0].includes("Rock Gem") && told[0].includes("Leader Brock"), JSON.stringify(told));
+    await G.callFromDoor(entrance, player);
+    check("and is not told again at once", told.length === 1);
+    // the plate put back three blocks over the marker, on its floor
+    const set = [];
+    const air = { typeId: "minecraft:air", setType: (id) => set.push(id) };
+    blocks.set(`${door.x},${door.y + 2},${door.z}`, { typeId: "minecraft:stone" });
+    blocks.set(`${door.x},${door.y + 3},${door.z}`, air);
+    check("a doorway whose plate was taken gets its plate back", G.restorePlate(entrance) === true && set[0] === "minecraft:bamboo_pressure_plate");
+    blocks.set(`${door.x},${door.y + 3},${door.z}`, { typeId: "minecraft:bamboo_pressure_plate", setType: (id) => set.push(id) });
+    check("a doorway that has its plate is left alone", G.restorePlate(entrance) === false && set.length === 1);
+    blocks.set(`${door.x},${door.y + 2},${door.z}`, air); blocks.set(`${door.x},${door.y + 3},${door.z}`, air);
+    check("and no plate goes in over air", G.restorePlate(entrance) === false && set.length === 1);
+    const source = read(EX ? "build/ex/development_behavior_packs/cobblemon/scripts/addons/radical_gyms/gym_world.js" : "development_behavior_packs/radical_gyms/scripts/gym_world.js");
+    check("nothing takes the door plate away any more", !source.includes('setType("minecraft:air")'));
+    world.setDynamicProperty(G.GYM_SITES, undefined);
+    world.setDynamicProperty("cobblemon:gym_cases_done", undefined);
+    world.setDynamicProperty("cobblemon:gym_boxes", undefined);
+}
+
+// RCT's trainer.spawn: keep leaves the same trainer already out where it is, replace calls it fresh
+if (core) {
+    await startAddon("rctmod");
+    const { RCT_TRAINER_IDS } = await (EX ? mod("addons/rctmod/rct_trainers.js") : addonMod("rctmod", "rct_trainers.js"));
+    const n = RCT_TRAINER_IDS.indexOf("leader_brock_019e");
+    const removed = [], spawned = [];
+    const out = { id: "old", getProperty: (k) => (k === "cobblemon:trainer" ? n : undefined), remove: () => removed.push("old") };
+    const dimension = world.getDimension;
+    world.getDimension = () => ({ getEntities: () => [out], spawnEntity: () => { const e = { id: `new${spawned.length}`, setProperty() { }, setDynamicProperty() { }, triggerEvent() { } }; spawned.push(e); return e; } });
+    try {
+        const args = { dimension: "minecraft:overworld", location: { x: 0, y: 64, z: 0 }, trainer: "leader_brock_019e" };
+        const keep = await core.request("radical_gyms", "trainer.spawn", { ...args, keep: 48 }, "rctmod");
+        check("trainer.spawn with keep answers the trainer already out and spawns none", keep.entity === "old" && keep.kept === true && spawned.length === 0 && removed.length === 0, JSON.stringify(keep));
+        const fresh = await core.request("radical_gyms", "trainer.spawn", { ...args, replace: 48 }, "rctmod");
+        check("with replace the one out makes way for a new one", fresh.kept === false && removed.length === 1 && spawned.length === 1, JSON.stringify(fresh));
+    } finally { world.getDimension = dimension; }
+    // starting RCT cut its trainers' teams to this world's species (species.list); the later files expect the full teams
+    for (let n = 0; n < 20; n++) await new Promise((r) => setImmediate(r));
+    (await (EX ? mod("addons/rctmod/rct.js") : addonMod("rctmod", "rct.js"))).keepSpecies({ has: () => true });
 }
 
 // Cobblemon's display_case.set: a case not loaded says so, a block that is no case is left alone

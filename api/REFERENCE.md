@@ -180,7 +180,7 @@ An add-on's requests to another add-on go to it by its id (`api.request(op, args
 | `cobbled_counter` | `scores` | `player`, `species`, `form` (its form name, `Normal` for the species') | each counter type (`capture`, `ko`, `resurrection`, `fish`, `hatch`, `snack`) with its `count` and `streak` for that species and form | Unchained |
 | `cobbled_counter` | `break_streak` | `player`, `types` (counter types) | the types whose streak was broken | Unchained |
 | `cobbledollars` | `earn` | `player`, `amount` (whole CobbleDollars) | `balance`: the player's new balance, as a string | Raid Dens |
-| `rctmod` | `trainer.spawn` | `dimension`, `location`, `trainer` (an RCT trainer id), `replace` (blocks: the same trainer within it is removed first) | `entity` | Radical Gyms |
+| `rctmod` | `trainer.spawn` | `dimension`, `location`, `trainer` (an RCT trainer id), `replace` (blocks: the same trainer within it is removed first), `keep` (blocks: the same trainer within it stays and none is spawned) | `entity`, `kept` | Radical Gyms |
 | `rctmod` | `trainer.sites` | `sites`: trainer id to a list of `[dimension, x, y, z]` where that trainer stands before it is called out, replacing what was told before | | Radical Gyms |
 | `rctmod` | `defeats` | `player` | each RCT trainer id the player has beaten, with how many times (the win `battle.ended` just told of counted) | RCT Badges |
 | `radical_gyms` | `gym.scan` | `player` | (searches the blocks around the player for gyms, and tells RCT any it finds with `trainer.sites`) | RCT |

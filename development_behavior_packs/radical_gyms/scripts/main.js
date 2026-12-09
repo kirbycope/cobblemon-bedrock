@@ -8,7 +8,7 @@
 // - gym.scan (asked by RCT): the blocks around a player searched for gyms while their card has nothing to point at.
 import { world, system } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
-import { setAsk, gymMarker, noteGymSite, scanForGyms, completeLeague, tellSites, gymSites, GYM_SITES } from "./gym_world.js";
+import { setAsk, gymMarker, noteGymSite, scanForGyms, completeLeague, tellSites, gymSites, restorePlate, GYM_SITES } from "./gym_world.js";
 
 export const api = createAddon({ id: "radical_gyms", name: "Radical Gyms & Structures", version: "2.0.0" });
 const ns = api.commandNamespace;
@@ -22,13 +22,15 @@ api.answer("gym.scan", ({ player }) => {
     return null;
 });
 
-// the markers' random ticks: a spot marker remembers where its trainer stands, a League anchor builds the League
+// the markers' random ticks: a spot marker remembers where its trainer stands, a doorway's puts back a plate that was
+// taken, a League anchor builds the League
 system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
     blockComponentRegistry.registerCustomComponent("cobblemon:league_anchor", { onRandomTick({ block }) { completeLeague(block); } });
     blockComponentRegistry.registerCustomComponent("cobblemon:gym_site", {
         onRandomTick({ block }) {
             const m = gymMarker(block);
             if (m?.role === "spot") noteGymSite(m.trainer, block.dimension, block.location);
+            else if (m?.role === "entrance") restorePlate(m);
         }
     });
 });

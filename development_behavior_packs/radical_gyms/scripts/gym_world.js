@@ -4,7 +4,7 @@
 // boxes. The trainers are Radical Cobblemon Trainers' (another add-on, asked through `ask`); the Display Cases are
 // Cobblemon's (asked to fill one). main.js wires `ask` to the cobblemon-api.
 import { world, system, BlockVolume, EntityComponentTypes } from "@minecraft/server";
-import { GYM_CASES, GYM_LEAGUE, GYM_TRAINER_IDS, GYM_TRAINER_NAMES, GYM_GEMS } from "./gyms.js";
+import { GYM_CASES, GYM_LEAGUE, GYM_TRAINER_IDS, GYM_TRAINER_NAMES, GYM_GEMS, GYM_PLATES } from "./gyms.js";
 
 // ask(op, args, to): a request to Cobblemon (to none) or another add-on; main.js sets it
 let ask = () => Promise.reject(new Error("not connected"));
@@ -166,16 +166,50 @@ export function scanForGyms(player) {
         }
     } catch (e) { }
 }
-// the building's trainer, fresh: the one already there makes way, as a rematch calls the trainer back with no record
-// against anyone (RCT's trainer.spawn)
-function summonGymTrainer(marker) {
+// the building's trainer (RCT's trainer.spawn): a rematch calls it back fresh, the one already there making way (replace);
+// the door plate leaves one already out where it is (keep)
+function summonGymTrainer(marker, how = { replace: 48 }) {
     const id = GYM_TRAINER_IDS[marker.trainer], { dimension, location } = marker.block;
-    if (!id) return;
+    if (!id) return Promise.resolve(undefined);
     noteGymSite(marker.trainer, dimension, location);
-    ask("trainer.spawn", { dimension: dimension.id, location: { x: location.x + 0.5, y: location.y + marker.rise, z: location.z + 0.5 }, trainer: id, replace: 48 }, "rctmod")
-        .catch((e) => console.warn(`[radical_gyms] trainer ${id}: ${e?.message ?? e}`));
+    return ask("trainer.spawn", { dimension: dimension.id, location: { x: location.x + 0.5, y: location.y + marker.rise, z: location.z + 0.5 }, trainer: id, ...how }, "rctmod")
+        .catch((e) => { console.warn(`[radical_gyms] trainer ${id}: ${e?.message ?? e}`); return undefined; });
 }
-// a plate over a marker: a lift's carries the player up, the doorway's calls the building's trainer once (the plate goes)
+// The doorway plate calls the building's trainer for a player who has not beaten it, unless it is out already. Radical
+// Gyms' command block took the plate away once used (setblock ~ ~3 ~ air), and RCT despawns a trainer no player is near,
+// so a player who lost had no way to call the trainer again (issue #87). The plate stays; a player who has won calls the
+// trainer back with the rematch button and a gem, as in Radical Gyms.
+const doorTold = new Map();   // "player trainer" -> tick the player was last told to use the rematch button
+export async function callFromDoor(entrance, player) {
+    const spot = findMarker(entrance.block.dimension, entrance.block.location, "spot", entrance.trainer, 30, 3);
+    const id = spot && GYM_TRAINER_IDS[spot.trainer];
+    if (!id) return "no spot";
+    const beaten = await ask("defeats", { player: player.id }, "rctmod").catch(() => ({}));
+    if ((beaten?.[id] ?? 0) > 0) {
+        const key = `${player.id} ${id}`, gem = GYM_GEMS[spot.trainer];
+        if (gem && system.currentTick - (doorTold.get(key) ?? -Infinity) >= 600) {
+            doorTold.set(key, system.currentTick);
+            const gemName = gem.slice(gem.indexOf(":") + 1).split("_").map(cap).join(" ");
+            try { player.sendMessage(`§7You have beaten ${GYM_TRAINER_NAMES[spot.trainer]}. Press the button by the sign with a ${gemName} to call them back.`); } catch (e) { }
+        }
+        return "beaten";
+    }
+    const got = await summonGymTrainer(spot, { keep: 48 });
+    return got?.kept ? "out" : "called";
+}
+// a doorway plate taken by an earlier version (or by Radical Gyms' own command block) comes back on a random tick of its
+// marker: the plate three blocks over it, where the command block set air, on the floor it stood on
+export function restorePlate(entrance) {
+    const plate = GYM_PLATES[String(entrance.trainer)], { dimension, location: at } = entrance.block;
+    if (!plate) return false;
+    try {
+        const where = dimension.getBlock({ x: at.x, y: at.y + 3, z: at.z }), floor = dimension.getBlock({ x: at.x, y: at.y + 2, z: at.z });
+        if (where?.typeId !== "minecraft:air" || !floor || floor.typeId === "minecraft:air") return false;
+        where.setType(plate);
+        return true;
+    } catch (e) { return false; }
+}
+// a plate over a marker: a lift's carries the player up, the doorway's calls the building's trainer
 world.afterEvents.pressurePlatePush.subscribe(({ block, source }) => {
     const player = source?.typeId === "minecraft:player" ? source : undefined;
     for (const dy of [2, 3]) {
@@ -185,9 +219,8 @@ world.afterEvents.pressurePlatePush.subscribe(({ block, source }) => {
         if (m.role === "lift" && player) {
             const { x, y, z } = m.block.location;
             system.run(() => player.teleport({ x: x + 0.5, y: y + m.rise, z: z + 0.5 }));
-        } else if (m.role === "entrance") {
-            const spot = findMarker(block.dimension, m.block.location, "spot", m.trainer, 30, 3);
-            system.run(() => { try { block.setType("minecraft:air"); } catch (e) { } if (spot) summonGymTrainer(spot); });
+        } else if (m.role === "entrance" && player) {
+            callFromDoor(m, player).catch((e) => console.warn(`[radical_gyms] door plate: ${e?.message ?? e}`));
         }
         return;
     }

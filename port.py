@@ -9824,7 +9824,8 @@ def create_structures():
 # Nether, Blackthorn's and the Kanto League on the End islands. The buildings run on command blocks, which a
 # Bedrock structure cannot carry working, so each one becomes a cobblemon:gym_marker block naming its job, and
 # scripts/main.js does the job when the pressure plate or button above it is used:
-#   entrance      the plate in the doorway: the trainer appears on the spot marker, and the plate goes (setblock air)
+#   entrance      the plate in the doorway: the trainer appears on the spot marker. Radical Gyms takes the plate away
+#                 (setblock air); the port keeps it, so a player who lost can call the trainer again (issue #87)
 #   spot          where that trainer stands, `rise` blocks above the marker
 #   rematch       the button by the sign: takes one type gem from the player and calls the trainer back
 #   rematch_spot  where the called-back trainer stands
@@ -9859,8 +9860,9 @@ def rct_trainer_ids():
 
 
 def gym_commands(data, trainers):
-    """A building's command blocks as {position: (Bedrock name, states)}, and the gem each rematch takes."""
-    from nbt_to_mcstructure import Tag, INT, STRING
+    """A building's command blocks as {position: (Bedrock name, states)}, the gem each rematch takes, where each trainer
+    stands, and the plate each doorway had."""
+    from nbt_to_mcstructure import Tag, INT, STRING, bedrock_name
     palette, grid = data["palette"], {tuple(b["pos"]): b for b in data["blocks"]}
     name_of = lambda b: palette[b["state"]]["Name"]
     command = lambda b: ((b.get("nbt") or {}).get("Command") or "").lstrip("/")
@@ -9878,7 +9880,7 @@ def gym_commands(data, trainers):
     for b in data["blocks"]:
         m = re.match(r"fill .* (\S+) replace minecraft:chain_command_block", command(b))
         if m: filler = m.group(1).split(":")[-1]
-    overrides, gems, sites = {}, {}, {}
+    overrides, gems, sites, plates = {}, {}, {}, {}
     for b in data["blocks"]:
         if name_of(b) == "minecraft:chain_command_block": overrides[tuple(b["pos"])] = (filler, {})
     for b in data["blocks"]:
@@ -9891,6 +9893,9 @@ def gym_commands(data, trainers):
             p, trainer, rise = summons[0]
             overrides[pos] = marker("entrance", trainers.index(trainer))
             overrides[p] = marker("spot", trainers.index(trainer), rise)
+            # the plate the command block took away, which the script puts back where one was taken
+            above = grid.get((pos[0], pos[1] + 3, pos[2]))
+            if above and name_of(above).endswith("_pressure_plate"): plates[trainers.index(trainer)] = "minecraft:" + bedrock_name(name_of(above))
             # where the building's door plate and trainer spot are in the template, which the script turns the
             # building's display cases by (GYM_CASES)
             sites[trainers.index(trainer)] = {"entrance": list(pos), "spot": list(p)}
@@ -9903,7 +9908,7 @@ def gym_commands(data, trainers):
             overrides[pos] = marker("lift", 0, int(lift.group(1)))
         else:
             overrides[pos] = (filler, {})
-    return overrides, gems, sites
+    return overrides, gems, sites, plates
 
 
 def gym_cases(data):
@@ -14430,7 +14435,7 @@ def create_gyms():
     trainers = rct_trainer_ids()   # the 14 the buildings summon, the markers' index
     names = [rct_json(f"{rctTrainers}/{t}.json").get("name") or t for t in trainers]   # for the rematch button's message
     every = rct_all_ids()          # all of RCT's, the entity's skin index
-    invalid, unmapped, gems, placed, cases = load_invalid(), {}, {}, [], {}
+    invalid, unmapped, gems, placed, cases, plates = load_invalid(), {}, {}, [], {}, {}
     bp, rp = addon_packs("radical_gyms")
     for generated in (f"{bp}/structures", f"{bp}/features", f"{bp}/feature_rules", f"{bp}/blocks", f"{rp}/textures", f"{rp}/texts"):
         if os.path.isdir(generated): shutil.rmtree(generated)
@@ -14453,8 +14458,8 @@ def create_gyms():
             with open(f"{gymsData}/rgs/tags/worldgen/biome/{data['biomes'].split(':')[-1]}.json", encoding="utf-8") as file: biome_ids = json.load(file)["values"]
             source = f"{gymsData}/rgs/structure/{pool['elements'][0]['element']['location'].split(':')[-1]}.nbt"
             with open(source, "rb") as file: template = read_nbt(gzip.decompress(file.read()))
-            overrides, its_gems, its_sites = gym_commands(template, trainers)
-            gems.update(its_gems)
+            overrides, its_gems, its_sites, its_plates = gym_commands(template, trainers)
+            gems.update(its_gems); plates.update(its_plates)
             # a gym's display cases, found by its door plate and trainer spot (the building faces any way); the League's
             # lie at fixed offsets from its origin, which the script knows
             for trainer, site in its_sites.items():
@@ -14518,6 +14523,8 @@ def create_gyms():
             file.write("export const GYM_GEMS = " + json.dumps({str(k): v for k, v in sorted(gems.items())}) + ";\n")
             file.write("// each gym's door plate, trainer spot and size in its template, and its display cases' items, by its trainer's marker index\n")
             file.write("export const GYM_CASES = " + json.dumps(cases) + ";\n")
+            file.write("// each doorway's pressure plate by its trainer's marker index, put back where one was taken\n")
+            file.write("export const GYM_PLATES = " + json.dumps({str(k): v for k, v in sorted(plates.items())}) + ";\n")
             file.write("// the League's other tiles by their offset from the first, and the first tile's anchors with the block each stands for\n")
             file.write("export const GYM_LEAGUE = " + json.dumps(league) + ";\n")
         with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file:
