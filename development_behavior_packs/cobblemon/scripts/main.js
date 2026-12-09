@@ -13,9 +13,7 @@ import { ActionFormData, FormCancelationReason, MessageFormData, ModalFormData, 
 import { SPAWN_MULTIPLIERS } from "./spawn_multipliers.js";
 import { registerDecorComponents, tangleInBush, TERRAIN_PLANTS, litEnough } from "./decor_blocks.js";
 import { POT_SHAPED, POT_SHAPELESS, SEASONINGS, SEASONING_FILTERS, APRIJUICES, ITEM_ICONS, BROTH_INDEX, DYE_COLOURS, SNACK_PALETTE } from "./pot.js";
-
 import { POT_LAYOUT } from "./pot_layout.js";
-
 import { POKEMON, MOVES, METRONOME_POOL, TYPES, BALLS, ABILITY_NAMES, ABILITY_DESC, MOVE_DESC, NATURES, TIME_RANGES } from "./data.js";
 import { SUMMARY_LAYOUT } from "./summary_layout.js";
 import { NPC_SCENES, NPC_BATTLER } from "./npc_dialogue.js";
@@ -36,7 +34,6 @@ import { FEATURE_BARS } from "./features.js";
 import { RIDES } from "./rides.js";
 import * as riding from "./riding.js";
 import { DEFENDERS, PREDATORS } from "./defenders.js";
-
 
 
 
@@ -83,9 +80,8 @@ import { installWorld, adjustSendOut, sendOutRaft, babyScale, airAbove } from ".
 // the world behaviours (scripts/world.js) run on this file's helpers, wrapped since the consts they read come later
 installWorld({ prop: (e, k) => prop(e, k), setProp: (e, k, v) => setProp(e, k, v), isAlpha: (e) => isAlpha(e), battling: (e) => battling(e),
                natureOf: (e) => natureOf(e), ivsOf: (e) => ivsOf(e), variantOf: (e) => variantOf(e) });
-import { registerItemBehaviours, handBack, regionalFoodInteract } from "./item_behaviours.js";
+import { registerItemBehaviours, handBack, regionalFoodInteract, COMPOSTABLES } from "./item_behaviours.js";
 import { startApiHost, apiEmit, apiWants, apiRule, apiError, apiRequest, apiAnswering, spawnExcluded } from "./api_host.js";
-
 import { initBlockLogic, machineSignals, fossilBroken, recallPartyToHealer, healerParticles, REVIVED_LEVEL } from "./block_logic.js";
 import { ruleOn, registerRuleCommands, registerExtraCommands, battleGuard, watchNaturalSpawns, healPcBoxes, PROP_KEYS, PROP_FLAGS, parseExtraProp, parseExtraFlag, extraRecord, extraEntity, pcMatches, canLearn, tmStacks, dexCommand, fillPokecenterChest } from "./rules.js";
 
@@ -3616,14 +3612,15 @@ function seasonResult(recipe, ids) {
     if (recipe.proc.includes("ingredient")) meta.ing = ids.filter((id) => SEASONINGS[id]);
     // BaitSeasoningProcessor: a Poke Bait carries the bait effects of its seasonings
     if (recipe.proc.includes("spawn_bait")) { const bait = ids.filter((id) => BAITS[id]?.length); if (bait.length) meta.bait = bait; }
-    // CobbleCuisine's MealSeasoningProcessor: the meal powers and potency the seasonings give (cobblecuisine.js)
-
     return Object.keys(meta).length ? meta : undefined;
 }
+// an add-on's seasoning processors (content.register: CobbleCuisine's cobblecuisine:meal_effects): { consumes: the
+// seasonings it uses up }; the lines it writes on what it makes are its own, kept on the stack (stackSlot's meta.lore)
+const POT_PROCESSORS = {};
 function consumesSeasoning(recipe, id) {
     const s = SEASONINGS[id];
-
-
+    // an add-on's processor (content.register's POT_PROCESSORS: CobbleCuisine's meal_effects) uses up the seasonings it names
+    if (recipe.proc.some((p) => POT_PROCESSORS[p]?.consumes?.includes(id))) return true;
     if (!s) return false;
     return recipe.proc.some((p) => (p === "ride_boosts" || p === "flavour" ? Object.keys(s.flavours ?? {}).length : p === "mob_effects" ? !!s.mobEffects : p === "food" ? !!s.food
         : p === "spawn_bait" ? !!s.baitEffects?.length || !!BAITS[id]?.length : p === "ingredient" || p === "food_colour"));
@@ -3652,8 +3649,7 @@ function slotStack(s) {
         if (meta.food) lore.push("§7Nutrition:", `§a+${meta.food[0]} Hunger, +${meta.food[1]} Saturation`);
         if (meta.ing?.length) lore.push(`§8Seasonings: ${meta.ing.map((id) => itemName(id)).join(", ")}`);
         if (meta.bait?.length) lore.push(`§8Bait: ${meta.bait.map((id) => itemName(id)).join(", ")}`);
-
-
+        if (meta.lore?.length) lore.push(...meta.lore);   // lines the core does not write (an add-on's), kept as they were
         if (meta.ing?.includes("minecraft:sweet_berries") && s[0] === "cobblemon:ponigiri") stack.nameTag = "§rJelly Donut";
         if (lore.length) stack.setLore(lore);
     }
@@ -3671,10 +3667,12 @@ function stackSlot(item) {
         out.push({ boosts });
         return out;
     }
-    const lore = item.getLore?.() ?? [], meta = {};
+    const lore = item.getLore?.() ?? [], meta = {}, others = [];
     for (const raw of lore) {
         const line = raw.replace(/§./g, "");
+        if (line === "Effect:" || line === "Nutrition:") continue;
         const effect = line.match(/^(.+?)( II| III| IV| V| VI)? \((\d+):(\d\d)\)$/);
+        if (!effect && !/^\+(\d+) Hunger, \+([\d.]+) Saturation$/.test(line) && !/^(Seasonings|Bait): /.test(line)) { others.push(raw); continue; }
         if (effect) {
             const id = Object.values(SEASONINGS).flatMap((s) => s.mobEffects ?? []).map((e) => e.effect).find((e) => effectName(e) === effect[1]) ?? `minecraft:${effect[1].toLowerCase().replace(/ /g, "_")}`;
             (meta.effects ??= []).push({ e: id, a: ROMAN.indexOf(effect[2] ?? ""), d: Number(effect[3]) * 1200 + Number(effect[4]) * 20 });
@@ -3686,12 +3684,7 @@ function stackSlot(item) {
         const bait = line.match(/^Bait: (.+)$/);
         if (bait) meta.bait = bait[1].split(", ").map((name) => Object.keys(BAITS).find((id) => itemName(id) === name)).filter(Boolean);
     }
-
-
-
-
-
-
+    if (others.length) meta.lore = others;
     if (Object.keys(meta).length) out.push(meta);
     return out;
 }
@@ -4035,241 +4028,6 @@ system.runInterval(() => {
         if (changed) { savePot(block, data); showPotContents(block, data); }
     }
 }, 8);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 const potProgress = new Map();   // pot key -> progress
 system.runInterval(() => {
     for (const [id, st] of potOpen) {
@@ -5322,12 +5080,27 @@ function levelCapOf(player) {
         return Number.isInteger(score) && score >= 1 && score < 100 ? score : 100;
     } catch (e) { return 100; }
 }
+// rule.boosts: a player's multipliers an add-on gives ({ players: { id: { exp, catch, expMessage } } }), the product of
+// every add-on's; 1 with none
+function playerBoost(player, kind) {
+    let m = 1;
+    for (const [, rule] of apiRule("rule.boosts")) { const v = rule?.players?.[player?.id]?.[kind]; if (typeof v === "number" && v >= 0) m *= v; }
+    return m;
+}
+function boostedExperience(player, exp, name) {
+    const m = playerBoost(player, "exp");
+    if (m === 1) return exp;
+    const out = Math.round(exp * m);
+    if (out > exp) for (const [, rule] of apiRule("rule.boosts")) {
+        const text = rule?.players?.[player.id]?.expMessage;
+        if (typeof text === "string") try { player.sendMessage(text.replace("%1$s", name).replace("%2$s", String(out - exp))); } catch (e) { }
+    }
+    return out;
+}
 function gainExperience(battle, f, foe, amount) {
     let gain = amount ?? battleExperience(battle, f, foe);
-
-
-
-
+    // an add-on's boost for the owner (rule.boosts: CobbleCuisine's EXP meal, its ExpGainPreEvent) multiplies it, and says by how much
+    if (gain > 0 && battle?.player) gain = boostedExperience(battle.player, gain, nicknameOf(f.entity) || f.info.name);
     if (foe) {
         // the foe's EV yield (Generation8EvCalculator); a power item adds 8 to its own stat
         for (const [stat, n] of Object.entries(foe.info.evYield ?? {})) addEvs(f.entity, stat, n, true);
@@ -7206,21 +6979,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         try { for (const id of source.getDynamicPropertyIds()) props[id] = source.getDynamicProperty(id); } catch (e) { }
         let shown; try { shown = source.getProperty("cobblemon:intrinsic"); } catch (e) { }
         console.warn(`[cobblemon] ${source.typeId} variant ${variantOf(source)} intrinsic ${shown} ${JSON.stringify(props).slice(0, 600)}`);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -10306,6 +10064,14 @@ function herdMemberLevel(m, level) {
     return Math.min(100, Math.max(1, l));
 }
 const herdFirsts = (h) => h.members.filter((m) => (h.members.some((x) => x.leader) ? m.leader : m.follower));
+// a herd's member told to the add-ons, with its herd ({ id: the first member's entity, leader, alpha: an alpha herd's })
+function herdSpawned(e, herd) {
+    try {
+        if (!e?.isValid) return;
+        const player = e.dimension.getPlayers({ location: e.location, maxDistance: 128, closest: 1 })[0];
+        apiEmit("pokemon.spawned", { entity: e.id, species: e.typeId, ...apiLook(e.typeId, variantOf(e)), cause: "herd", player: player?.id ?? null, bucket: null, spawn: null, herd });
+    } catch (err) { }
+}
 function fillHerd(seed, eventId) {
     if (!seed?.isValid) return;
     const dim = seed.dimension, at = seed.location;
@@ -10319,12 +10085,6 @@ function fillHerd(seed, eventId) {
         if (near.filter((e) => e.id !== seed.id).length >= POKEMON_PER_AREA) return;
     } catch (e) { return; }
     const { alpha, form } = herdSeedOf(eventId);
-
-
-
-
-
-
     let tags = [];
     try { tags = BIOME_TAGS[dim.getBiome(at).id] ?? []; } catch (e) { }
     const fits = (h) => herdFirsts(h).filter((m) => m.entity === seed.typeId && (m.event ?? null) === form);
@@ -10350,7 +10110,8 @@ function fillHerd(seed, eventId) {
     // the seed leads its herd (the herd's leader when it has one) and the rest follow it (port.py's herd_role events),
     // rather than each taking a role at even odds
     try { seed.triggerEvent("cobblemon:herd_lead"); } catch (e) { }
-
+    const herdOf = (leader) => ({ id: seed.id, leader, alpha });
+    system.run(() => herdSpawned(seed, herdOf(true)));
     const centre = { x: Math.floor(at.x), y: Math.floor(at.y) - 1, z: Math.floor(at.z) };
     // each member's spot is one the herd could spawn on there (the selection keeps only this detail, so its conditions
     // are tested at every position) and a block of its own (minDistanceBetweenSpawns, 1)
@@ -10379,7 +10140,7 @@ function fillHerd(seed, eventId) {
         system.run(() => {
             try { if (m.event) e.triggerEvent(m.event); setProp(e, LEVEL, lv); dressHerdMember(e, m); } catch (err) { }
             try { e.triggerEvent("cobblemon:herd_follow"); } catch (err) { }
-
+            herdSpawned(e, herdOf(false));
         });
     }
 }
@@ -11636,18 +11397,20 @@ function heartyGrainsSurvive(inWater, floor) { return (inWater ? GRAINS_WATER_FL
 // in 7 on hydrated)
 const CROP_GROWTH = { "cobblemon:medicinal_leek_block": [3 / 4, false], "cobblemon:hearty_grains_block": [3 / 16, true],
                       "cobblemon:vivichoke_seeds_block": [null, true], "cobblemon:revival_herb": [null, true] };
-
 const MINT_CROP = /^cobblemon:(red|blue|cyan|pink|green|white)_mint$/;
 const CROP_MAX_AGE = { "cobblemon:medicinal_leek_block": 3, "cobblemon:hearty_grains_block": 6, "cobblemon:revival_herb": 8 };   // the mints and Vivichoke 7
-
 // the stages bone meal grows a crop (BoneMealItem.growCrop): Hearty Grains one to three, the rest one
 const BONE_MEAL_STAGES = { "cobblemon:hearty_grains_block": () => ri(1, 3) };
-
 // an add-on's crop on Cobblemon's cobblemon:grows component (rule.crops: Mega Showdown's Max Mushroom): its chance a
 // random tick (none for a CropBlock's own), whether it needs light, and its last age
 function addonCrop(id) {
     for (const [, rule] of apiRule("rule.crops")) { const c = rule.blocks?.[id]; if (c && typeof c === "object") return c; }
     return undefined;
+}
+// the stages bone meal grows an add-on's crop: rule.crops' boneMeal [least, most], one with none
+function addonBoneMeal(id) {
+    const b = addonCrop(id)?.boneMeal;
+    return Array.isArray(b) && Number.isInteger(b[0]) && Number.isInteger(b[1]) && b[0] >= 1 && b[1] >= b[0] ? ri(b[0], b[1]) : 1;
 }
 const cropGrowth = (id) => CROP_GROWTH[id] ?? (addonCrop(id) && [addonCrop(id).chance ?? null, addonCrop(id).light !== false]);
 const cropMaxAge = (id) => CROP_MAX_AGE[id] ?? addonCrop(id)?.maxAge ?? 7;
@@ -12293,7 +12056,7 @@ world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
         if (crop?.typeId !== block.typeId || crop.permutation.getState("cobblemon:age") >= cropMaxAge(block.typeId)) return;
         event.cancel = true;
         system.run(() => {
-            if (!crop.isValid || !growCrop(crop, BONE_MEAL_STAGES[block.typeId]?.() ?? 1)) return;
+            if (!crop.isValid || !growCrop(crop, BONE_MEAL_STAGES[block.typeId]?.() ?? addonBoneMeal(block.typeId))) return;
             useBoneMeal(player);
             try { block.dimension.spawnParticle("minecraft:crop_growth_emitter", crop.center()); } catch (e) { }
         });
@@ -12609,7 +12372,6 @@ const FRESH_START = "cobblemon:fresh_start_mochi";
 // an add-on's item a Pokemon takes out of battle (useItemOn): "party" for one the party screen offers too, "hand" for
 // one used on the Pokemon itself only, null for none
 function addonItemFor(id) {
-
     return null;
 }
 function useItemOn(player, target, id, itemStack) {
@@ -12618,13 +12380,6 @@ function useItemOn(player, target, id, itemStack) {
     const changer = id === "cobblemon:ability_capsule" || id === "cobblemon:ability_patch";
     const evItem = EV_ITEMS[id], mint = MINTS[id], evBerry = EV_BERRIES[id], mochi = MOCHIS[id], hyper = HYPER_CANDIES[id];
     const name = nicknameOf(target) || POKEMON[target.typeId].name;
-
-
-
-
-
-
-
     if (POKE_FOOD.includes(id) && fullnessOf(target) >= maxFullness(target.typeId)) { player.sendMessage("§7It won't have any effect."); return; }
     // the foods' feedPokemon: five for the portion berries, one for the other berries and Berry Juice
     const feeds = id === "cobblemon:berry_juice" || id.endsWith("_berry") ? (PORTION_BERRIES.has(id) ? 5 : 1) : 0;
@@ -15152,12 +14907,6 @@ world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
 
 
 
-
-
-
-
-
-
         } catch (e) { }
     }, 3);
 });
@@ -15206,96 +14955,6 @@ function naturalSpawnOf(entity) {
     for (const sp of fits) { roll -= sp.weight; if (roll <= 0) return sp; }
     return fits[fits.length - 1];
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 // Sleep (DrowsySensor, RestBehaviour): once a second a Pokemon that can sleep, in one of its sleeping hours, not hurt
@@ -15640,7 +15299,7 @@ function captureRoll(player, pokemon, ballId, battle) {
     try { owned = dexStatus(player, pokemon.typeId) >= 2; } catch (e) { }
     if (mult === Infinity) return owned ? { shakes: 1, caught: true, critical: true } : { shakes: 3, caught: true };
     let catchRateOf = f.info.catchRate;
-
+    catchRateOf *= playerBoost(player, "catch");   // an add-on's boost (rule.boosts: CobbleCuisine's catch meal, PkmCatchRateEvent)
     const rate = modifiedCatchRate({ maxHp: f.stats.hp, hp: f.hp, catchRate: catchRateOf, inBattle: !!battle, mult, level: f.level, status: f.status });
     const chance = shakeProbability(rate);
     // CriticalCaptureProvider: more likely the more the player has caught; a critical capture is one check, one shake
@@ -15702,7 +15361,7 @@ function apiCatchChance({ player, entity, ball: ballId }) {
     if (!f) return { battle: !!battle };
     const mult = battle ? ballMultiplier(battle, ballId) : worldBallMultiplier(p, f, ballId);
     let catchRateOf = f.info.catchRate;
-
+    catchRateOf *= playerBoost(p, "catch");   // an add-on's boost (rule.boosts: CobbleCuisine's catch meal, PkmCatchRateEvent)
     const rate = mult === Infinity ? Infinity : modifiedCatchRate({ maxHp: f.stats.hp, hp: f.hp, catchRate: catchRateOf, inBattle: !!battle, mult, level: f.level, status: f.status });
     const chance = rate === Infinity ? 65537 : shakeProbability(rate), guaranteed = chance >= 65537;
     let caught = 0, encountered = true, light, moonPhase, love;
@@ -17321,7 +16980,19 @@ function apiPokemonState(e) {
         fainted: !!prop(e, FAINTED), entity: e.isProxy ? null : e.id,
         teraType: TERA_TYPES.includes(prop(e, TERA_TYPE)) ? prop(e, TERA_TYPE) : e.isProxy ? null : teraTypeOf(e), dmaxLevel: dmaxLevelOf(e), gmaxFactor: !!prop(e, GMAX_FACTOR),
         inBattle: !e.isProxy && battling(e), pastured: !!prop(e, PASTURE_AT), pasture: apiPasture(e), ball: prop(e, "cobblemon:caught_ball") ?? "cobblemon:poke_ball",
-        alpha: !!isAlpha(e), regionBias: prop(e, REGION_BIAS) ?? null, tradeable: prop(e, "cobblemon:tradeable") !== false, size: scaleOf(e) };
+        alpha: !!isAlpha(e), regionBias: prop(e, REGION_BIAS) ?? null, tradeable: prop(e, "cobblemon:tradeable") !== false, size: scaleOf(e),
+        ...apiCondition(e) };
+}
+// a Pokemon's health in battle HP (its entity's share of its HP stat, 0 when fainted), its fullness, and each move's PP
+// (left, the most, PP Ups used): pokemon.get's hp, maxHp, fullness, maxFullness and pp
+function apiCondition(e) {
+    const f = fighter(e), maxHp = f?.stats.hp ?? 0;
+    let hp = maxHp;
+    try { const h = e.getComponent(EntityComponentTypes.Health); if (h) hp = Math.round((maxHp * h.currentValue) / h.effectiveMax); } catch (err) { }
+    if (prop(e, FAINTED)) hp = 0;
+    const ups = storedObject(e, PP_UPS, () => ({}));
+    return { hp, maxHp, fullness: fullnessOf(e), maxFullness: maxFullness(e.typeId),
+        pp: Object.fromEntries((f?.moves ?? []).map((m) => [m.id, { left: m.left, max: m.pp, ups: ups[m.id] ?? 0 }])) };
 }
 // a battle's outcome for battle.ended, read before the experience is paid (which empties the foes knocked out)
 function apiBattleResult(battle) {
@@ -17435,8 +17106,8 @@ function apiSpawn({ dimension, location, properties }) {
 // the add-on's run placed them. Only what is named here can be extended; for the same key a later add-on wins
 const CONTENT_TABLES = { POKEMON, MOVES, VARIANT_LOOKS, VARIANT_FORMS, SHINY_VARIANTS, DEX_INFO, DEX_VARIATIONS, DEX_EVO_TREES, DEX_EVO_OF,
     ABILITY_NAMES, ABILITY_DESC, MOVE_DESC, HELD_INDEX, DISPLAY_INDEX, ITEM_ICONS, TOOLTIPS, MEDICINE, COSMETICS, TM_SPECIES, RIDES,
-    FX_ANIMS, FX_BONES, FX_PRIMARY, SENDOUT_WATER, MARKS, EV_BOOSTS };
-const CONTENT_LISTS = { HELD_ITEMS, POT_SHAPED, CHEST_LOOT, DEFENDERS };
+    FX_ANIMS, FX_BONES, FX_PRIMARY, SENDOUT_WATER, MARKS, EV_BOOSTS , SEASONINGS, SEASONING_FILTERS, POT_PROCESSORS, COMPOSTABLES };
+const CONTENT_LISTS = { HELD_ITEMS, POT_SHAPED, POT_SHAPELESS, CHEST_LOOT, DEFENDERS };
 function addToDex(regions) {
     const lists = REGIONS.map((r) => r.entries.map((n) => NATIONAL[n]));
     for (const id of new Set(Object.values(regions).flat())) if (POKEMON[id] && !DEX_INDEX.has(id)) NATIONAL.push(id);
@@ -17486,9 +17157,31 @@ function lookShiny(typeId, variant, shiny) {
     const looks = VARIANT_LOOKS[typeId], [form, female] = looks?.[variant] ?? [null, 0];
     return (looks ?? []).findIndex(([f, g, sh]) => (f ?? null) === (form ?? null) && g === female && !!sh === shiny);
 }
-const EDITABLE = ["moves", "benchedMoves", "teraType", "dmaxLevel", "gmaxFactor", "form", "heldItem", "tradeable", "ability", "ivs", "shiny", "marks", "activeMark", "size", "alpha"];   // what pokemon.edit sets so far
+const EDITABLE = ["moves", "benchedMoves", "teraType", "dmaxLevel", "gmaxFactor", "form", "heldItem", "tradeable", "ability", "ivs", "shiny", "marks", "activeMark", "size", "alpha",
+    "friendship", "evs", "nature", "hp", "feed", "pp", "ppUps"];   // what pokemon.edit sets so far
 startApiHost({ version: CORE_VERSION, ops: {
     "item.name": ({ item }) => itemName(String(item)),
+    // a result seasoned as the campfire pot seasons it (its processors: ride_boosts, mob_effects, food, flavour, ingredient,
+    // spawn_bait, and an add-on's registered in POT_PROCESSORS): { out, count, proc, seasonings } -> { item, count, name,
+    // lore, consumes (the seasonings its processors use up) } (CobbleCuisine's Mixer)
+    "pot.season": ({ out, count = 1, proc = [], seasonings = [] }) => {
+        if (typeof out !== "string" || !Array.isArray(proc) || !Array.isArray(seasonings) || !Number.isInteger(count) || count < 1) throw apiError("bad_args", "out, count, proc and seasonings");
+        const recipe = { out, proc: proc.map(String) }, ids = seasonings.map(String);
+        const meta = recipe.proc.includes("ride_boosts") && aprijuiceColour(out) ? { boosts: aprijuiceBoosts(aprijuiceColour(out), ids) } : seasonResult(recipe, ids);
+        let stack;
+        try { stack = slotStack(meta ? [out, count, meta] : [out, count]); } catch (e) { throw apiError("not_found", `no item ${out}`); }
+        return { item: stack.typeId, count: stack.amount, name: stack.nameTag || null, lore: stack.getLore(), consumes: ids.filter((id) => consumesSeasoning(recipe, id)) };
+    },
+    // the campfire pot's seasonings (every item a seasoning slot takes) and its recipes' seasoning filters, an add-on's
+    // registered ones with them: { items, filters: tag -> items, flavours: item -> its flavours } (CobbleCuisine's Mixer)
+    "pot.seasonings": () => ({ items: Object.keys(SEASONINGS), filters: SEASONING_FILTERS,
+        flavours: Object.fromEntries(Object.entries(SEASONINGS).filter(([, s]) => Object.keys(s.flavours ?? {}).length).map(([id, s]) => [id, s.flavours])) }),
+    // items' icons as the campfire pot's screen draws them (a texture path; the pot's "unknown" for an item with none):
+    // { items } -> { icons: id -> path } (CobbleCuisine's Mixer screen)
+    "item.icons": ({ items }) => {
+        if (!Array.isArray(items)) throw apiError("bad_args", "items: a list of item ids");
+        return { icons: Object.fromEntries(items.map((id) => [String(id), potIcon(String(id))])) };
+    },
     // a Display Case's item, as a player puts one in: { dimension, location, item (an id, or none to empty it) } ->
     // { loaded, set }: loaded false when its chunk is not, set false when the block there is no Display Case
     "display_case.set": ({ dimension, location, item }) => {
@@ -17507,7 +17200,8 @@ startApiHost({ version: CORE_VERSION, ops: {
     "pokedex.get": apiPokedex,
     // every species, light: its id, name, national dex number and party icon (Research Tasks' book lists them)
     "species.list": () => Object.keys(POKEMON).map((t) => ({ species: t, name: POKEMON[t].name, dex: Number(t.slice("cobblemon:p".length, "cobblemon:p".length + 4)) || 0,
-        icon: `${PC_UI}/icons/${iconOf(t)}`, types: POKEMON[t].types ?? [], labels: POKEMON[t].labels ?? [], evYield: POKEMON[t].evYield ?? {} })),
+        icon: `${PC_UI}/icons/${iconOf(t)}`, types: POKEMON[t].types ?? [], labels: POKEMON[t].labels ?? [], evYield: POKEMON[t].evYield ?? {},
+        eggGroups: formInfo(t, 0)?.eggGroups ?? [] })),
     "pokemon.get": (args) => apiPokemonState(apiPokemon(args)),
     "pokemon.drops": apiDrops,
     // a Pokemon's moves: its moveset, its benched moves and every move it knows or can relearn (Pokemon.allAccessibleMoves)
@@ -17563,6 +17257,18 @@ startApiHost({ version: CORE_VERSION, ops: {
         if ("shiny" in edits && typeof edits.shiny !== "boolean") throw apiError("bad_args", "shiny: true or false");
         if ("size" in edits && !(typeof edits.size === "number" && edits.size >= 0.05 && edits.size <= 10)) throw apiError("bad_args", "size: 0.05 to 10");
         if ("alpha" in edits && typeof edits.alpha !== "boolean") throw apiError("bad_args", "alpha: true or false");
+        if ("friendship" in edits && !(Number.isInteger(edits.friendship) && edits.friendship >= 0 && edits.friendship <= 255)) throw apiError("bad_args", "friendship: 0 to 255");
+        const evsAfter = "evs" in edits && edits.evs && typeof edits.evs === "object" ? { ...evsOf(e), ...edits.evs } : null;
+        if ("evs" in edits && !(evsAfter && Object.entries(edits.evs).every(([k, v]) => STAT_KEYS.includes(k) && Number.isInteger(v) && v >= 0 && v <= 252)
+            && Object.values(evsAfter).reduce((a, b) => a + b, 0) <= 510)) throw apiError("bad_args", `evs: any of ${STAT_KEYS.join(", ")}, each 0 to 252, 510 in all`);
+        if ("nature" in edits && !NATURES[edits.nature]) throw apiError("bad_args", "nature: one of Cobblemon's natures");
+        const cond = "hp" in edits || "pp" in edits || "ppUps" in edits ? apiCondition(e) : null;
+        if ("hp" in edits && !(Number.isInteger(edits.hp) && edits.hp >= 1 && edits.hp <= cond.maxHp)) throw apiError("bad_args", `hp: 1 to its ${cond.maxHp}`);
+        if ("hp" in edits && prop(e, FAINTED)) throw apiError("denied", "that Pokemon has fainted");
+        if ("feed" in edits && !(Number.isInteger(edits.feed) && edits.feed >= 1)) throw apiError("bad_args", "feed: a whole number, 1 or more");
+        if ("ppUps" in edits && !(edits.ppUps && typeof edits.ppUps === "object" && Object.entries(edits.ppUps).every(([m, n]) => cond.pp[m] && Number.isInteger(n) && n >= 0 && n <= 3))) throw apiError("bad_args", "ppUps: its moves, each 0 to 3");
+        const mostPp = (m) => maxPp(m, "ppUps" in edits && m in edits.ppUps ? edits.ppUps[m] : cond.pp[m].ups);
+        if ("pp" in edits && !(edits.pp && typeof edits.pp === "object" && Object.entries(edits.pp).every(([m, n]) => cond.pp[m] && Number.isInteger(n) && n >= 0 && n <= mostPp(m)))) throw apiError("bad_args", "pp: its moves, each 0 to its most");
         // marks: the ones it gains must be known (Cobblemon's, or an add-on's from content.register); one it has kept stays
         if ("marks" in edits && !(Array.isArray(edits.marks) && new Set(edits.marks).size === edits.marks.length && edits.marks.every((id) => typeof id === "string" && (MARKS[id] || marksOf(e).includes(id))))) throw apiError("bad_args", "marks: mark ids, none twice");
         const marksAfter = "marks" in edits ? edits.marks.map(String) : marksOf(e);
@@ -17588,6 +17294,13 @@ startApiHost({ version: CORE_VERSION, ops: {
         if ("alpha" in edits && edits.alpha && !isAlpha(e)) { if (e.isProxy) setProp(e, ALPHA, true); else makeAlpha(e, true); }
         if ("alpha" in edits && !edits.alpha && isAlpha(e)) { setProp(e, ALPHA, undefined); if (!e.isProxy) showScale(e); }
         if ("marks" in edits) setProp(e, MARK_LIST, JSON.stringify(marksAfter));
+        if ("friendship" in edits) setProp(e, "cobblemon:friendship", edits.friendship);
+        if ("evs" in edits) { setProp(e, "cobblemon:evs", JSON.stringify(evsAfter)); refreshHealth(e); }
+        if ("nature" in edits) setProp(e, "cobblemon:nature", edits.nature);
+        if ("hp" in edits) try { const h = e.getComponent(EntityComponentTypes.Health); if (h) h.setCurrentValue(Math.max(1, Math.round((edits.hp * h.effectiveMax) / cond.maxHp))); } catch (err) { }
+        if ("feed" in edits) feedPokemon(e, edits.feed);   // as a berry feeds it: the sound, then up to its most
+        if ("ppUps" in edits) setProp(e, PP_UPS, JSON.stringify({ ...storedObject(e, PP_UPS, () => ({})), ...edits.ppUps }));
+        if ("pp" in edits) setProp(e, PP_LEFT, JSON.stringify({ ...Object.fromEntries(Object.entries(cond.pp).map(([m, v]) => [m, v.left])), ...edits.pp }));
         if ("marks" in edits || "activeMark" in edits) {
             const active = "activeMark" in edits ? edits.activeMark : prop(e, ACTIVE_MARK), kept = active && marksAfter.includes(active) ? active : undefined;   // a mark taken away is no longer active
             if (kept !== prop(e, ACTIVE_MARK)) { setProp(e, ACTIVE_MARK, kept); try { showScale(e); } catch (err) { } }   // the alpha eyes follow the active mark
@@ -17626,7 +17339,7 @@ startApiHost({ version: CORE_VERSION, ops: {
     // that faced the foe and 0.5 for an Exp. Share's; scale multiplies the result); evs: true adds the defeated one's EV
     // yield (and a power item's 8), or a yield of its own ({ hp: 1 }). The levels, moves and evolutions follow, said to
     // the owner; answered { gained, level }
-    "pokemon.experience": ({ amount, defeated, share = 1, scale = 1, evs, ...ref }) => {
+    "pokemon.experience": ({ amount, levels, defeated, share = 1, scale = 1, evs, ...ref }) => {
         const e = apiPokemon(ref), owner = prop(e, OWNER) ?? ref.owner, player = world.getPlayers().find((p) => p.id === String(owner));
         if (!player) throw apiError("not_found", "its owner is not online");
         const f = fighter(e);
@@ -17639,7 +17352,10 @@ startApiHost({ version: CORE_VERSION, ops: {
         }
         for (const [k, v] of [["share", share], ["scale", scale]]) if (typeof v !== "number" || !(v >= 0)) throw apiError("bad_args", `${k} is a number, 0 or more`);
         if (amount !== undefined && (!Number.isInteger(amount) || amount < 0)) throw apiError("bad_args", "amount is a whole number, 0 or more");
-        if (amount === undefined && !foe) throw apiError("bad_args", "amount or defeated");
+        if (levels !== undefined && (!Number.isInteger(levels) || levels < 1)) throw apiError("bad_args", "levels is a whole number, 1 or more");
+        // levels: the experience to that many levels on (to 100 at most), from where it stands, as candy pays it
+        if (levels !== undefined) amount = Math.max(0, expFor(f.info.expGroup, Math.min(100, f.level + levels)) - Math.max(prop(e, EXP) ?? 0, expFor(f.info.expGroup, f.level)));
+        if (amount === undefined && !foe) throw apiError("bad_args", "amount, levels or defeated");
         const view = { player, log: [] }, yields = evs === true ? foe?.info.evYield ?? {} : evs && typeof evs === "object" ? evs : {};
         for (const [stat, n] of Object.entries(yields)) {
             if (!STAT_KEYS.includes(stat) || !Number.isInteger(n) || n < 0) throw apiError("bad_args", `evs: ${stat} ${n}`);
@@ -17678,24 +17394,6 @@ function abilityRolled(typeId, variant, current) {
     const list = info.abilities?.length ? info.abilities : [info.ability];
     return list[Math.floor(Math.random() * list.length)];
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 // The spawn requests (spawn.nearby, spawn.fishing, spawn.ids): what may spawn about a player, as the spawner weighs it
 const spawnCast0 = () => ({ effects: [], luck: 0, lure: 0 });

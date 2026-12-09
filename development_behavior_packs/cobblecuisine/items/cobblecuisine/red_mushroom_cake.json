@@ -1,0 +1,33 @@
+{
+ "format_version": "1.21.90",
+ "minecraft:item": {
+  "description": {
+   "identifier": "cobblecuisine:red_mushroom_cake",
+   "menu_category": {
+    "category": "items"
+   }
+  },
+  "components": {
+   "minecraft:icon": "cobblecuisine_red_mushroom_cake",
+   "minecraft:display_name": {
+    "value": "item.cobblecuisine:red_mushroom_cake.name"
+   },
+   "minecraft:max_stack_size": 64,
+   "minecraft:food": {
+    "nutrition": 6,
+    "saturation_modifier": 0.4,
+    "can_always_eat": true
+   },
+   "minecraft:use_modifiers": {
+    "use_duration": 1.6,
+    "movement_modifier": 0.35
+   },
+   "minecraft:use_animation": "eat",
+   "minecraft:tags": {
+    "tags": [
+     "cobblecuisine:cakes"
+    ]
+   }
+  }
+ }
+}

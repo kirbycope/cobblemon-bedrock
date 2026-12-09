@@ -98,4 +98,46 @@ const only = (...entities) => { world.getEntity = (x) => entities.find((e) => e.
     check("on Ogerpon it strengthens its moves", maskBoost(o));
 }
 
+// pokemon.get's condition (hp, fullness, PP) and what pokemon.edit changes of it: friendship, EVs, nature, hp, PP and PP Ups;
+// pokemon.experience's levels
+{
+    const eevee = mon("Eevee", { level: 20, moves: ["tackle", "growl"] });
+    let health = { currentValue: 20, effectiveMax: 20, setCurrentValue(v) { this.currentValue = v; } };
+    eevee.entity.getComponent = (t) => (/health$/i.test(t) ? health : undefined);
+    only(eevee.entity);
+    const get = () => ask("pokemon.get", { entity: eevee.entity.id });
+    const edit = (set) => ask("pokemon.edit", { entity: eevee.entity.id, set });
+    const before = await get();
+    check("pokemon.get answers its HP, fullness and each move's PP", before.hp === before.maxHp && before.maxHp > 0 && Number.isInteger(before.fullness)
+        && before.maxFullness > 0 && before.pp.tackle?.left === before.pp.tackle?.max && before.pp.tackle.ups === 0, JSON.stringify(before));
+    await edit({ friendship: 200, nature: "modest", evs: { spa: 252 } });
+    check("pokemon.edit sets friendship, nature and EVs", eevee.entity.getDynamicProperty("cobblemon:friendship") === 200
+        && eevee.entity.getDynamicProperty("cobblemon:nature") === "modest" && JSON.parse(eevee.entity.getDynamicProperty("cobblemon:evs")).spa === 252);
+    check("EVs past 252 or 510 in all, an unknown nature and friendship past 255 are refused",
+        await refused("pokemon.edit", { entity: eevee.entity.id, set: { evs: { atk: 253 } } }) === "bad_args"
+        && await refused("pokemon.edit", { entity: eevee.entity.id, set: { evs: { atk: 252, def: 252 } } }) === "bad_args"
+        && await refused("pokemon.edit", { entity: eevee.entity.id, set: { nature: "grumpy" } }) === "bad_args"
+        && await refused("pokemon.edit", { entity: eevee.entity.id, set: { friendship: 256 } }) === "bad_args");
+    const full = (await get()).maxHp;
+    await edit({ hp: Math.max(1, Math.floor(full / 2)) });
+    check("pokemon.edit's hp sets its health on its own scale", Math.abs((await get()).hp - Math.floor(full / 2)) <= 1 && health.currentValue < 20, JSON.stringify([health.currentValue, full]));
+    check("hp of 0 or past its most is refused", await refused("pokemon.edit", { entity: eevee.entity.id, set: { hp: 0 } }) === "bad_args"
+        && await refused("pokemon.edit", { entity: eevee.entity.id, set: { hp: full + 1 } }) === "bad_args");
+    await edit({ ppUps: { tackle: 3 }, pp: { growl: 1 } });
+    const pp = (await get()).pp;
+    check("pokemon.edit's ppUps raise a move's most and pp sets what is left", pp.tackle.ups === 3 && pp.tackle.max > before.pp.tackle.max && pp.growl.left === 1, JSON.stringify(pp));
+    check("PP past its most, or a move it does not know, is refused", await refused("pokemon.edit", { entity: eevee.entity.id, set: { pp: { growl: 99 } } }) === "bad_args"
+        && await refused("pokemon.edit", { entity: eevee.entity.id, set: { ppUps: { surf: 1 } } }) === "bad_args");
+    eevee.entity.setDynamicProperty("cobblemon:fainted", true);
+    check("a fainted Pokemon's hp is not set", (await get()).hp === 0 && await refused("pokemon.edit", { entity: eevee.entity.id, set: { hp: 1 } }) === "denied");
+    eevee.entity.setDynamicProperty("cobblemon:fainted", undefined);
+    const p = { id: "api-owner", name: "Owner", sendMessage() { }, playSound() { }, onScreenDisplay: { setActionBar() { } }, location: { x: 0, y: 0, z: 0 }, dimension: eevee.entity.dimension };
+    eevee.entity.setDynamicProperty("cobblemon:owner", p.id);
+    world.getPlayers = () => [p];
+    await ask("pokemon.experience", { entity: eevee.entity.id, levels: 2 });
+    check("pokemon.experience's levels raise it that many levels", eevee.entity.getDynamicProperty("cobblemon:level") === 22, String(eevee.entity.getDynamicProperty("cobblemon:level")));
+    check("levels of 0 are refused", await refused("pokemon.experience", { entity: eevee.entity.id, levels: 0 }) === "bad_args");
+    world.getPlayers = getPlayers;
+}
+
 world.getEntity = getEntity;

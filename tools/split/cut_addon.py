@@ -66,6 +66,27 @@ def json_delta(a, b):
     return b
 
 
+def ui_delta(van, run):
+    """A JSON UI file of Cobblemon's the run changes (ui/server_form.json, where the Mixer's screen joins the forms), as the
+    add-on's own copy of it: Bedrock merges a UI file across packs element by element, so a copy at the same path would put
+    back every element it carries. Only the elements the run adds go in, and an element whose controls only gained some
+    is given them by modifications (insert_back), as Cobblemon's own copy gives the game's long_form its bindings. Raises
+    when an element of Cobblemon's changes any other way, which needs an extension point in the core first."""
+    a, b = refs.load(van), refs.load(run)
+    out = {"namespace": b["namespace"]} if "namespace" in b else {}
+    for name, el in b.items():
+        if name == "namespace" or a.get(name) == el: continue
+        if name not in a: out[name] = el; continue
+        old = a[name]
+        if isinstance(old, dict) and isinstance(el, dict) and {k: v for k, v in old.items() if k != "controls"} == {k: v for k, v in el.items() if k != "controls"}:
+            before, after = old.get("controls", []), el.get("controls", [])
+            if [c for c in after if c in before] == before:
+                out[name] = {"modifications": [{"array_name": "controls", "operation": "insert_back", "value": [c for c in after if c not in before]}]}
+                continue
+        raise SystemExit(f"{name}: an element of Cobblemon's the run changes, which a pack's copy cannot carry")
+    return json.dumps(out, indent=4) + "\n" if len(out) > ("namespace" in out) else None
+
+
 def shared_delta(van, run, rel):
     """The run's share of one shared list, as text, or None when it adds nothing."""
     if rel.endswith(".lang"):
@@ -119,7 +140,12 @@ def main():
                     counts["shared"] += 1
                     written.append(rel)
                     continue
-            if rel in vf and is_shared(rel):
+            if rel in vf and kind == "resource" and top == "ui" and rel != "ui/_ui_defs.json":
+                text = ui_delta(os.path.join(van, rel), src)
+                if text is None: continue
+                with open(target, "w", encoding="utf-8", newline="\n") as f: f.write(text)
+                counts["shared"] += 1
+            elif rel in vf and is_shared(rel):
                 text = shared_delta(os.path.join(van, rel), src, rel)
                 if text is None: continue
                 with open(target, "w", encoding="utf-8", newline="\n") as f: f.write(text)

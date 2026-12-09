@@ -42,8 +42,8 @@ const load = async (root, name) => {
 // what content.register takes (src/scripts/main.js CONTENT_TABLES and CONTENT_LISTS)
 const TABLES = new Set(["POKEMON", "MOVES", "VARIANT_LOOKS", "VARIANT_FORMS", "SHINY_VARIANTS", "DEX_INFO", "DEX_VARIATIONS", "DEX_EVO_TREES", "DEX_EVO_OF",
     "ABILITY_NAMES", "ABILITY_DESC", "MOVE_DESC", "HELD_INDEX", "DISPLAY_INDEX", "ITEM_ICONS", "TOOLTIPS", "MEDICINE", "COSMETICS", "TM_SPECIES", "RIDES",
-    "FX_ANIMS", "FX_BONES", "FX_PRIMARY", "SENDOUT_WATER"]);
-const LISTS = new Set(["HELD_ITEMS", "POT_SHAPED", "CHEST_LOOT", "DEFENDERS"]);
+    "FX_ANIMS", "FX_BONES", "FX_PRIMARY", "SENDOUT_WATER", "SEASONINGS", "SEASONING_FILTERS", "POT_PROCESSORS", "COMPOSTABLES"]);
+const LISTS = new Set(["HELD_ITEMS", "POT_SHAPED", "POT_SHAPELESS", "CHEST_LOOT", "DEFENDERS"]);
 
 const tables = {}, lists = {}, notes = [];
 let dex = null;

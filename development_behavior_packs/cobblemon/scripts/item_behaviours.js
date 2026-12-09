@@ -9,10 +9,8 @@ import { ActionFormData } from "@minecraft/server-ui";
 import { POKEMON } from "./data.js";
 import * as ITEMS from "./items.js";
 
-
-// item id -> chance of raising the composter a level (written by port.py)
-const COMPOSTABLES = { ...(ITEMS.COMPOSTABLES ?? {}) };
-
+// item id -> chance of raising the composter a level (written by port.py; an add-on's through content.register)
+export const COMPOSTABLES = { ...(ITEMS.COMPOSTABLES ?? {}) };
 let api = {};
 export function registerItemBehaviours(given) { api = given; }
 const creative = (player) => player.getGameMode?.() === "Creative";

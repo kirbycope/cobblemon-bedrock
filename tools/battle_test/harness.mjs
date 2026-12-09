@@ -57,7 +57,7 @@ export async function startAddon(id) {
 // an add-on a test file started answers and listens during that file only: run.mjs quiets every one after each file (its
 // answers, listeners and rules taken back from the core, as if it had left), and a later file's startAddon wakes it again
 // (they come back, and its onReady runs again, registering its rules)
-const RULES = ["rule.spawn_exclusion", "rule.item_lore", "rule.item_use", "rule.shop", "rule.held_locked", "rule.wheel", "rule.battle_items", "rule.crops", "rule.size_limits", "rule.size_labels"];
+const RULES = ["rule.spawn_exclusion", "rule.item_lore", "rule.item_use", "rule.shop", "rule.held_locked", "rule.wheel", "rule.battle_items", "rule.crops", "rule.size_limits", "rule.size_labels", "rule.boosts"];
 const quiet = new Map();
 export async function quietAddons() {
     for (const [id, api] of started) {

@@ -1,0 +1,41 @@
+{
+ "format_version": "1.21.90",
+ "minecraft:item": {
+  "description": {
+   "identifier": "cobblecuisine:roasted_cheri_berry",
+   "menu_category": {
+    "category": "items"
+   }
+  },
+  "components": {
+   "minecraft:icon": "cobblecuisine_roasted_cheri_berry",
+   "minecraft:display_name": {
+    "value": "item.cobblecuisine:roasted_cheri_berry.name"
+   },
+   "minecraft:max_stack_size": 64,
+   "minecraft:food": {
+    "nutrition": 5,
+    "saturation_modifier": 1.0,
+    "can_always_eat": true
+   },
+   "minecraft:use_modifiers": {
+    "use_duration": 1.6,
+    "movement_modifier": 0.35
+   },
+   "minecraft:use_animation": "eat",
+   "minecraft:tags": {
+    "tags": [
+     "cobblecuisine:recipe_filters/golden_candy_seasoning",
+     "cobblecuisine:recipe_filters/meal_seasoning",
+     "cobblecuisine:recipe_filters/meal_seasoning_alpha_decrease",
+     "cobblecuisine:recipe_filters/meal_seasoning_alpha_increase",
+     "cobblecuisine:recipe_filters/meal_seasoning_giant",
+     "cobblecuisine:recipe_filters/meal_seasoning_tiny",
+     "cobblecuisine:recipe_filters/meal_seasoning_without_type_gems",
+     "cobblecuisine:recipe_filters/type_seasoning",
+     "cobblecuisine:roasted_berries"
+    ]
+   }
+  }
+ }
+}

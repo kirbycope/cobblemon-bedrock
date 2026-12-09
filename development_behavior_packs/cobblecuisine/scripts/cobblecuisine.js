@@ -16,7 +16,8 @@
  *   Type, nature, hidden ability, size, IVs, shininess or alpha status; the meal's catch and EXP powers raise the catch
  *   rate and the experience the player's Pokemon gain. Bedrock spawns by its spawn rules, so a meal's leaning is a
  *   share of the spawns kept, as the port's other weight multipliers are.
- * - The settings (CobbleCuisineConfigData) are a world setting: "/scriptevent cobblemon:cc_config".
+ * - The settings (CobbleCuisineConfigData) are a world setting: "/scriptevent <namespace>:cc_config".
+ * The rules here read and change Pokemon through views main.js makes over the cobblemon-api (D, init).
  */
 import { world, system, ItemStack } from "@minecraft/server";
 import { CC_ITEMS, CC_BEAN_SEEDS_DROP_RATE, CC_POTENCY, CC_TEXT, CC_TAGS } from "./cobblecuisine_data.js";
@@ -400,9 +401,10 @@ export function addMeal(player, loadout, primaryType, duration) {
     const max = stacking ? Math.max(1, cfg().globalSettings.maxActiveMeals) : 1;
     while (meals.length > max) meals.shift();
     try { player.setDynamicProperty(ACTIVE, JSON.stringify(meals)); } catch (e) { }
+    D.mealsChanged?.(player);
     return meals;
 }
-export function clearMeals(player) { try { player.setDynamicProperty(ACTIVE, undefined); } catch (e) { } }
+export function clearMeals(player) { try { player.setDynamicProperty(ACTIVE, undefined); } catch (e) { } D.mealsChanged?.(player); }
 const loadoutOf = (m) => ({ effects: m.e, potency: m.p ?? {} });
 // getActive: every active meal's effects together, the newest's potency
 export function currentLoadout(player) {
@@ -572,18 +574,13 @@ export function suppressesAlpha(player, rand = Math.random) {
     const chance = strengthOf(currentLoadout(player), "alpha_suppress");
     return chance > 0 && rand() < chance;
 }
-// PkmCatchRateEvent: the catch rate the thrower's catch meal gives
-export function catchRateFor(player, rate) {
-    const m = player && currentWith(player, "catch");
-    return m ? rate * catchMultiplier(m.potency.gold_nuggets ?? 0) : rate;
-}
-// ExpGainPreEvent: the experience the owner's EXP meal gives, and the message
-export function expFor(player, exp, name) {
-    const m = player && currentWith(player, "exp");
-    if (!m) return exp;
-    const out = Math.round(exp * expMultiplier(m.potency.gold_nuggets ?? 0));
-    try { player.sendMessage(String(CC_TEXT["message.cobblecuisine.expboost"] ?? "%1$s gained %2$s extra EXP!").replace("%1$s", name).replace("%2$s", String(out - exp))); } catch (e) { }
-    return out;
+// PkmCatchRateEvent and ExpGainPreEvent: the multipliers the player's catch and EXP meals give the catch rate of the balls
+// they throw and the experience their Pokemon gain, and the message the EXP one says, or null for none
+export function boostsFor(player) {
+    const c = player && currentWith(player, "catch"), x = player && currentWith(player, "exp");
+    if (!c && !x) return null;
+    return { catch: c ? catchMultiplier(c.potency.gold_nuggets ?? 0) : 1, exp: x ? expMultiplier(x.potency.gold_nuggets ?? 0) : 1,
+        expMessage: String(CC_TEXT["message.cobblecuisine.expboost"] ?? "%1$s gained %2$s extra EXP!") };
 }
 
 // --- feeding (the PokemonSelectingItems: BeanItem, PokePuffItem, MalasadaItem, ShakeItem, FancyShakeItem) -------------
@@ -676,8 +673,9 @@ export function shakeSeasoned(proc, ids, seasonings) {
 }
 const say = (key, ...args) => { let t = String(CC_TEXT[key] ?? key), i = 0; return t.replace(/%(\d)\$s|%s/g, (m, n) => String(args[n ? Number(n) - 1 : i++] ?? "")); };
 // one feeding, as applyToPokemon: what it changed, said to the player; false when it could not (canUseOnPokemon) or
-// changed nothing, and the item is kept. f is main.js's view of the Pokemon (D.feeding(entity)), rand a 0 to 1 roll
-export function feed(player, f, id, lore, rand = Math.random) {
+// changed nothing, and the item is kept. f is main.js's view of the Pokemon (D.feeding), which gathers the changes and
+// sends them on commit; rand a 0 to 1 roll
+export async function feed(player, f, id, lore, rand = Math.random) {
     const kind = feedKind(id);
     if (!kind || !f) return false;
     if (fillsWhenFed(id) && f.isFull()) return false;
@@ -748,6 +746,7 @@ export function feed(player, f, id, lore, rand = Math.random) {
     }
     if (!applied) return false;
     if (fillsWhenFed(id)) f.feed(FOOD_FULLNESS);
+    if (f.commit && !(await f.commit())) return false;
     f.eatSound(kind === "shake" || kind === "deluxe_shake");
     try { player.sendMessage(plainText(message) === message ? `§a${message}` : message); } catch (e) { }
     D.consume?.(player, bottle);
@@ -761,8 +760,8 @@ world.beforeEvents.itemUse.subscribe((event) => {
 });
 // the party picker for a treat: every member is listed (keep), and only the one picked is fed (apply)
 export function pickAndFeed(player, id) {
-    D.partySelect?.(player, id, plainText(CC_TEXT[`item.${id.replace(":", ".")}`] ?? id), () => true, (member, held) => {
-        if (!feed(player, D.feeding(member, player), id, held?.getLore?.() ?? [])) try { player.sendMessage("§7It won't have any effect."); } catch (e) { }
+    D.partySelect?.(player, id, plainText(CC_TEXT[`item.${id.replace(":", ".")}`] ?? id), async (member, held) => {
+        if (!(await feed(player, await D.feeding(member, player), id, held?.getLore?.() ?? []))) try { player.sendMessage("§7It won't have any effect."); } catch (e) { }
     });
 }
 
@@ -775,6 +774,9 @@ world.afterEvents.playerBreakBlock.subscribe(({ player, brokenBlockPermutation, 
     const at = { x: block.x + 0.5, y: block.y + 0.25, z: block.z + 0.5 };
     system.run(() => { try { block.dimension.spawnItem(new ItemStack("cobblecuisine:bean_seeds", 1), at); } catch (e) { } });
 });
+// a meal's seasonings read from its lore: its powers' lines, or main.js's reading of the pot's seasoning names (setMealReader)
+let mealReader = mealFromLore;
+export function setMealReader(f) { mealReader = f; }
 // the food's own effect when it is one Bedrock has: [effect, ticks] or undefined
 const VANILLA_EFFECTS = new Set(["regeneration"]);
 export function vanillaEffect(id) {
@@ -788,7 +790,7 @@ world.afterEvents.itemCompleteUse.subscribe(({ itemStack, source }) => {
     if (id === "minecraft:milk_bucket") { clearMeals(source); return; }
     const effect = vanillaEffect(id);
     if (effect) try { source.addEffect(effect[0], effect[1], { amplifier: 0, showParticles: true }); } catch (e) { }
-    if (activatesMeal(id)) eatMeal(source, id, mealFromLore(itemStack.getLore?.() ?? []));
+    if (activatesMeal(id)) eatMeal(source, id, mealReader(itemStack.getLore?.() ?? []));
 });
 world.afterEvents.entityDie.subscribe(({ deadEntity }) => { if (deadEntity?.typeId === "minecraft:player") clearMeals(deadEntity); });
 system.run(() => { try { loadSettings(); } catch (e) { } });
