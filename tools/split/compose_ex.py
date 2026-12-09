@@ -14,7 +14,9 @@ The sources, merged in this order:
 - every add-on parts.json marks "extracted", from development_*_packs/<id>, its scripts under scripts/addons/<id>/.
 
 A file at a path only one source has is copied. The same path in two sources must hold the same bytes, except the
-shared lists (SHARED), which merge by key, the same key with another value being an error. The manifests get the
+shared lists (SHARED), which merge by key, the same key with another value being an error, and a cut
+add-on's file (parts.json "cut": its packs were cut from a traced run of port.py) at a path the legacy run also has,
+where the legacy run's copy stands, since it merges every add-on. The manifests get the
 "ex" entry of parts.json: today's UUIDs, the name Cobblemon EX and its version, the patch raised by one more on every
 compose (build/ex_build.txt) so the client never keeps an older compose it cached. The entry becomes scripts/ex.js, which
 imports main.js and then each extracted add-on's entry. It fails on a conflict, and when refs.py finds something the
@@ -40,6 +42,9 @@ SHARED = {  # pack-relative paths Bedrock merges across packs by key, so EX merg
     "texts/languages.json", "item_catalog/crafting_item_catalog.json",
 }
 LIST_KEYS = ("flipbook_texture", "category", "name")   # what names an object in a shared list, first found wins
+
+
+CUT = set()   # the extracted add-ons whose packs were cut from a traced run (parts.json "cut"): compose() fills it
 
 
 class Conflict(Exception):
@@ -135,6 +140,10 @@ def lay(target, source_file, pack_relative, origin, owners):
         return
     with open(target, "rb") as f1, open(source_file, "rb") as f2:
         if f1.read() != f2.read():
+            if origin in CUT and owners.get(target) == "the legacy run":
+                # a cut add-on (parts.json "cut") carries whole species files its own run wrote; the legacy run's copy
+                # of the same file merges every add-on's changes to it, so that one stands
+                return
             raise Conflict(f"{pack_relative}: {owners.get(target)} and {origin} both have it, differently")
 
 
@@ -191,6 +200,8 @@ def compose(legacy, out, root=ROOT):
         print("compose_ex: parts.json has no \"ex\" entry (today's UUIDs and the version).")
         return False
     extracted = sorted((pid for pid, part in data["parts"].items() if part.get("extracted")), key=lambda pid: data["parts"][pid]["order"])
+    CUT.clear()
+    CUT.update(pid for pid in extracted if data["parts"][pid].get("cut"))
     if os.path.isdir(out):
         shutil.rmtree(out)
     owners, count = {}, 0

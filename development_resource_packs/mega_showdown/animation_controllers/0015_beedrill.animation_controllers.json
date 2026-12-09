@@ -1,0 +1,226 @@
+{
+    "format_version": "1.10.0",
+    "animation_controllers": {
+        "controller.animation.beedrill.pose": {
+            "initial_state": "spawn",
+            "states": {
+                "sleep": {
+                    "animations": [
+                        {
+                            "sleep": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walk": "v.pose == 2"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "air_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "sleep": "v.pose == 0"
+                        },
+                        {
+                            "walk": "v.pose == 2"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walk": {
+                    "animations": [
+                        {
+                            "air_fly": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_walk": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "sleep": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "sleep": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walk": "v.pose == 2"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.beedrill.pose_mega": {
+            "initial_state": "spawn",
+            "states": {
+                "standing": {
+                    "animations": [
+                        {
+                            "beedrill_mega__air_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "flying": "v.pose_mega == 2"
+                        },
+                        {
+                            "walking": "v.pose_mega == 3"
+                        },
+                        {
+                            "sleeping": "v.pose_mega == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "beedrill_mega__battle_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "flying": "v.pose_mega == 2"
+                        },
+                        {
+                            "walking": "v.pose_mega == 3"
+                        },
+                        {
+                            "sleeping": "v.pose_mega == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "flying": {
+                    "animations": [
+                        {
+                            "beedrill_mega__air_fly": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_flying": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 3"
+                        },
+                        {
+                            "sleeping": "v.pose_mega == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "beedrill_mega__air_fly": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_walking": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "flying": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleeping": "v.pose_mega == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "sleeping": {
+                    "animations": [
+                        {
+                            "beedrill_mega__sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "flying": "v.pose_mega == 2"
+                        },
+                        {
+                            "walking": "v.pose_mega == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "flying": "v.pose_mega == 2"
+                        },
+                        {
+                            "walking": "v.pose_mega == 3"
+                        },
+                        {
+                            "sleeping": "v.pose_mega == 4"
+                        }
+                    ]
+                }
+            }
+        }
+    }
+}

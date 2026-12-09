@@ -1,0 +1,41 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "cobblemon:mega_showdown_scizorite"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "pattern": [
+      " c ",
+      "gmh",
+      " u "
+    ],
+    "key": {
+      "c": {
+        "item": "cobblemon:metal_coat"
+      },
+      "m": {
+        "item": "mega_showdown:mega_stone"
+      },
+      "u": {
+        "item": "minecraft:diamond"
+      },
+      "g": {
+        "item": "cobblemon:bug_gem"
+      },
+      "h": {
+        "item": "cobblemon:steel_gem"
+      }
+    },
+    "result": {
+      "item": "mega_showdown:scizorite"
+    },
+    "unlock": [
+      {
+        "item": "cobblemon:metal_coat"
+      }
+    ]
+  }
+}

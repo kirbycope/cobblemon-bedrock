@@ -1,0 +1,431 @@
+{
+    "format_version": "1.10.0",
+    "animation_controllers": {
+        "controller.animation.lucario.pose": {
+            "initial_state": "spawn",
+            "states": {
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "battle_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "battle_idle_aura_left": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "battle_idle_aura_right": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "running": "v.pose == 3"
+                        },
+                        {
+                            "sleep": "v.pose == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "running": "v.pose == 3"
+                        },
+                        {
+                            "sleep": "v.pose == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_walking": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "running": "v.pose == 3"
+                        },
+                        {
+                            "sleep": "v.pose == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "running": {
+                    "animations": [
+                        {
+                            "ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_running": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "sleep": "v.pose == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "sleep": {
+                    "animations": [
+                        {
+                            "sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "running": "v.pose == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "running": "v.pose == 3"
+                        },
+                        {
+                            "sleep": "v.pose == 4"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.lucario.pose_mega": {
+            "initial_state": "spawn",
+            "states": {
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "lucario_mega__battle_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "lucario_mega__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "lucario_mega__item_hold": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "mega_pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "lucario_mega__ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "lucario_mega__item_hold": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "mega_pose_walking": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "sleep": {
+                    "animations": [
+                        {
+                            "lucario_mega__sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.lucario.pose_mega_z": {
+            "initial_state": "spawn",
+            "states": {
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "lucario_mega_z__battle_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_z_pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega_z == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega_z == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega_z == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "lucario_mega_z__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_z_pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega_z == 0"
+                        },
+                        {
+                            "walking": "v.pose_mega_z == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega_z == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "lucario_mega_z__ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_z_pose_walking": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega_z == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega_z == 1"
+                        },
+                        {
+                            "sleep": "v.pose_mega_z == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "sleep": {
+                    "animations": [
+                        {
+                            "lucario_mega_z__sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega_z == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega_z == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega_z == 2"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega_z == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega_z == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega_z == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega_z == 3"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.lucario.quirk": {
+            "initial_state": "wait",
+            "states": {
+                "wait": {
+                    "transitions": [
+                        {
+                            "play": "!q.is_sleeping && !q.property('cobblemon:battle') && q.modified_move_speed < 0.1 && math.random(0, 900) < 1"
+                        }
+                    ]
+                },
+                "play": {
+                    "animations": [
+                        {
+                            "quirk_0": "v.quirk == 0 && (1)"
+                        },
+                        {
+                            "quirk_1": "v.quirk == 1 && (1)"
+                        }
+                    ],
+                    "on_entry": [
+                        "v.quirk = math.floor(math.random(0, 2));",
+                        "v.quirking = 1;"
+                    ],
+                    "on_exit": [
+                        "v.quirking = 0;"
+                    ],
+                    "transitions": [
+                        {
+                            "wait": "q.all_animations_finished || q.is_sleeping"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.lucario.blink": {
+            "initial_state": "open",
+            "states": {
+                "open": {
+                    "transitions": [
+                        {
+                            "blink": "!q.is_sleeping && !(v.quirking ?? 0) && math.random(0, 200) < 1"
+                        }
+                    ]
+                },
+                "blink": {
+                    "animations": [
+                        "blink"
+                    ],
+                    "transitions": [
+                        {
+                            "open": "q.all_animations_finished || q.is_sleeping"
+                        }
+                    ]
+                }
+            }
+        }
+    }
+}

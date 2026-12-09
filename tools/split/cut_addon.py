@@ -1,0 +1,142 @@
+"""Cuts an extracted add-on's packs from a traced port run (docs/split_ex.md, "Cutting an add-on's pack"): what the run
+with the add-on writes that a Vanilla run of the same port.py does not.
+
+    python tools/split/cut_addon.py --part mega_showdown --run C:\\GitHub\\cobblemon-trace --vanilla C:\\GitHub\\cobblemon-vanilla-run
+
+Into development_*_packs/<part>, at the same paths:
+- every file only the run has, and every file of Cobblemon's the run changes (a species the add-on remodels, a slot's
+  icon): the add-on's resource pack is above Cobblemon's, so its copy is the one the game uses, and the same for a
+  behavior pack's entity;
+- of the shared lists Bedrock merges across packs by key (compose_ex.SHARED, the .lang files), only the keys the run
+  adds or changes;
+- of a definition file of Cobblemon's that holds many species' definitions (animations/look.animation.json, the
+  evolution animations), only the definitions the run adds or changes, at <dir>/<part>/<the rest of its path>: a file at the same path
+  would replace Cobblemon's whole, and a definition is found by its name whichever file holds it;
+- of the scripts, the modules only the run has (the add-on's generated data); what the run changes in Cobblemon's
+  generated modules goes to scripts/content.js instead (content_diff.mjs), which the add-on hands content.register.
+The pack's manifest, scripts/main.js and the add-on's other hand-written scripts are left as they are; everything else
+the cut wrote last time and does not write now is removed (listed in build/cut/<part>_<pack>.json, kept for that).
+"""
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+from compose_ex import is_shared  # noqa: E402
+from cut_diff import same, files  # noqa: E402
+import refs  # noqa: E402
+
+PACKS = {"behavior": "development_behavior_packs", "resource": "development_resource_packs"}
+SKIP = {"manifest.json", "models/entity/layered.txt"}   # layered.txt is port.py's own record of what it has done
+DEFINITIONS = ("animations", "animation_controllers", "render_controllers")
+SPECIES_FILE = re.compile(r"^\d{4}_")
+
+
+def definitions_delta(van, run):
+    """A definition file's added and changed definitions, or None when the run changes all of it (a placeholder the add-on
+    replaces whole) or none of it."""
+    a, b = refs.load(van), refs.load(run)
+    key = next((k for k in b if isinstance(b[k], dict)), None)
+    if key is None or not isinstance(a.get(key), dict): return None
+    mine = {name: d for name, d in b[key].items() if a[key].get(name) != d}
+    if not mine or len(mine) == len(b[key]) and not set(a[key]) - set(b[key]): return None
+    return json.dumps({**{k: v for k, v in b.items() if k != key}, key: mine}, indent=4) + "\n"
+
+
+def json_delta(a, b):
+    """What b adds to or changes in a, by key, for a shared list: objects by key, lists by the items a lacks."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        out = {}
+        for key, value in b.items():
+            if key not in a: out[key] = value
+            elif a[key] != value:
+                if isinstance(value, (dict, list)) and isinstance(a[key], type(value)):
+                    d = json_delta(a[key], value)
+                    if d not in ({}, []): out[key] = d
+                else: out[key] = value
+        return out
+    if isinstance(a, list) and isinstance(b, list):
+        return [item for item in b if item not in a]
+    return b
+
+
+def shared_delta(van, run, rel):
+    """The run's share of one shared list, as text, or None when it adds nothing."""
+    if rel.endswith(".lang"):
+        with open(van, encoding="utf-8-sig") as f: known = dict(l.split("=", 1) for l in f.read().splitlines() if "=" in l and not l.startswith("#"))
+        with open(run, encoding="utf-8-sig") as f: lines = [l for l in f.read().splitlines() if "=" in l and not l.startswith("#")]
+        mine = [l for l in lines if known.get(l.split("=", 1)[0]) != l.split("=", 1)[1]]
+        return "\n".join(mine) + "\n" if mine else None
+    a, b = refs.load(van), refs.load(run)
+    delta = json_delta(a, b)
+    if not delta: return None
+    # the file's own header (format_version, resource_pack_name, texture_name...) comes with it, as each pack's copy needs it
+    if isinstance(b, dict):
+        delta = {**{k: v for k, v in b.items() if not isinstance(v, (dict, list))}, **delta}
+    return json.dumps(delta, indent=4) + "\n"
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--part", required=True)
+    ap.add_argument("--run", required=True, help="the traced run's tree (PORT_PARTS=<part>)")
+    ap.add_argument("--vanilla", required=True, help="a Vanilla run's tree of the same port.py")
+    ap.add_argument("--keep-scripts", default="", help="the add-on's hand-written scripts, besides main.js, kept as they are (comma list)")
+    a = ap.parse_args()
+    changed_modules = []
+    for kind, base in PACKS.items():
+        run, van = os.path.join(a.run, base, "cobblemon"), os.path.join(a.vanilla, base, "cobblemon")
+        out = os.path.join(ROOT, base, a.part)
+        record = os.path.join(ROOT, "build", "cut", f"{a.part}_{kind}.json")
+        os.makedirs(os.path.dirname(record), exist_ok=True)
+        before = json.load(open(record, encoding="utf-8")) if os.path.exists(record) else []
+        rf, vf = files(run), files(van)
+        written, counts = [], {"new": 0, "changed": 0, "shared": 0}
+        for rel in sorted(rf):
+            if rel in SKIP: continue
+            src = os.path.join(run, rel)
+            if kind == "behavior" and rel.startswith("scripts/"):
+                if rel not in vf: pass   # the add-on's own generated module
+                elif not same(src, os.path.join(van, rel)): changed_modules.append(rel[len("scripts/"):]); continue
+                else: continue
+            if rel in vf and same(src, os.path.join(van, rel)): continue
+            target = os.path.join(out, rel)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            top, name = rel.split("/")[0], os.path.basename(rel)
+            if rel in vf and top in DEFINITIONS and not SPECIES_FILE.match(name):
+                text = definitions_delta(os.path.join(van, rel), src)
+                if text is not None:
+                    rel = f"{top}/{a.part}/{rel[len(top) + 1:]}"   # the species folder stays: 62 poses.animation.json once shared one path
+                    target = os.path.join(out, rel)
+                    os.makedirs(os.path.dirname(target), exist_ok=True)
+                    with open(target, "w", encoding="utf-8", newline="\n") as f: f.write(text)
+                    counts["shared"] += 1
+                    written.append(rel)
+                    continue
+            if rel in vf and is_shared(rel):
+                text = shared_delta(os.path.join(van, rel), src, rel)
+                if text is None: continue
+                with open(target, "w", encoding="utf-8", newline="\n") as f: f.write(text)
+                counts["shared"] += 1
+            else:
+                shutil.copyfile(src, target)
+                counts["new" if rel not in vf else "changed"] += 1
+            written.append(rel)
+        gone = [rel for rel in dict.fromkeys(before) if rel not in written and os.path.exists(os.path.join(out, rel))]
+        for rel in gone: os.remove(os.path.join(out, rel))
+        with open(record, "w", encoding="utf-8", newline="\n") as f: json.dump(written, f, indent=0)
+        print(f"{base}/{a.part}: {counts['new']} new, {counts['changed']} of Cobblemon's changed, {counts['shared']} shared lists, {len(gone)} removed")
+    if changed_modules:
+        target = os.path.join(ROOT, PACKS["behavior"], a.part, "scripts", "content.js")
+        subprocess.run(["node", os.path.join(HERE, "content_diff.mjs"), "--run", a.run, "--vanilla", a.vanilla,
+                        "--modules", ",".join(changed_modules), "--out", target], check=True)
+
+
+if __name__ == "__main__":
+    main()

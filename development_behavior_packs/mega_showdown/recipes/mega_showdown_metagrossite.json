@@ -1,0 +1,41 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "cobblemon:mega_showdown_metagrossite"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "pattern": [
+      " c ",
+      "gmh",
+      " u "
+    ],
+    "key": {
+      "c": {
+        "item": "cobblemon:upgrade"
+      },
+      "m": {
+        "item": "mega_showdown:mega_stone"
+      },
+      "u": {
+        "item": "minecraft:diamond"
+      },
+      "g": {
+        "item": "cobblemon:steel_gem"
+      },
+      "h": {
+        "item": "cobblemon:psychic_gem"
+      }
+    },
+    "result": {
+      "item": "mega_showdown:metagrossite"
+    },
+    "unlock": [
+      {
+        "item": "cobblemon:upgrade"
+      }
+    ]
+  }
+}

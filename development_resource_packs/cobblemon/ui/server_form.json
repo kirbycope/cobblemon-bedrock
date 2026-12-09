@@ -41696,6 +41696,33 @@
         }
       },
       {
+        "tera": {
+          "type": "image",
+          "offset": [
+            58,
+            84
+          ],
+          "size": [
+            16,
+            15
+          ],
+          "layer": 5,
+          "keep_ratio": false,
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "bindings": [
+            {
+              "binding_name": "#form_text"
+            },
+            {
+              "binding_type": "view",
+              "source_property_name": "('textures/ui/cobblemon/summary/tera_' + (('%.1520s' * #form_text) - ('%.1517s' * #form_text)))",
+              "target_property_name": "#texture"
+            }
+          ]
+        }
+      },
+      {
         "types_bg": {
           "type": "image",
           "texture": "textures/ui/cobblemon/summary/type_spacer_double",
@@ -79983,6 +80010,33 @@
             {
               "binding_type": "view",
               "source_property_name": "('textures/ui/cobblemon/summary/st' + (('%.597s' * #form_text) - ('%.594s' * #form_text)))",
+              "target_property_name": "#texture"
+            }
+          ]
+        }
+      },
+      {
+        "tera": {
+          "type": "image",
+          "offset": [
+            57.5,
+            79
+          ],
+          "size": [
+            16,
+            15
+          ],
+          "layer": 5,
+          "keep_ratio": false,
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "bindings": [
+            {
+              "binding_name": "#form_text"
+            },
+            {
+              "binding_type": "view",
+              "source_property_name": "('textures/ui/cobblemon/summary/tera_' + (('%.600s' * #form_text) - ('%.597s' * #form_text)))",
               "target_property_name": "#texture"
             }
           ]
@@ -171278,6 +171332,33 @@
             {
               "binding_type": "view",
               "source_property_name": "('textures/ui/cobblemon/summary/st' + (('%.597s' * #form_text) - ('%.594s' * #form_text)))",
+              "target_property_name": "#texture"
+            }
+          ]
+        }
+      },
+      {
+        "tera": {
+          "type": "image",
+          "offset": [
+            57.5,
+            79
+          ],
+          "size": [
+            16,
+            15
+          ],
+          "layer": 5,
+          "keep_ratio": false,
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "bindings": [
+            {
+              "binding_name": "#form_text"
+            },
+            {
+              "binding_type": "view",
+              "source_property_name": "('textures/ui/cobblemon/summary/tera_' + (('%.600s' * #form_text) - ('%.597s' * #form_text)))",
               "target_property_name": "#texture"
             }
           ]

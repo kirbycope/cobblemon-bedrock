@@ -4,8 +4,10 @@
 import { check } from "../harness.mjs";
 import { existsSync, readFileSync } from "node:fs";
 
-const bp = (rel) => new URL(`../../../development_behavior_packs/cobblemon/${rel}`, import.meta.url);
-const rp = (rel) => new URL(`../../../development_resource_packs/cobblemon/${rel}`, import.meta.url);
+// in the add-on's own packs, or in Cobblemon's when its pack has none there (Cobblemon EX composes them into one)
+const inPack = (kind) => (rel) => ["mega_showdown", "cobblemon"].map((p) => new URL(`../../../development_${kind}_packs/${p}/${rel}`, import.meta.url)).find(existsSync)
+    ?? new URL(`../../../development_${kind}_packs/mega_showdown/${rel}`, import.meta.url);
+const bp = inPack("behavior"), rp = inPack("resource");
 const json = (url) => JSON.parse(readFileSync(url, "utf-8"));
 const drops = (name) => json(bp(`loot_tables/mega_showdown/blocks/${name}.json`)).pools.flatMap((p) => p.entries).map((e) => e.name);
 

@@ -1,0 +1,209 @@
+{
+    "format_version": "1.10.0",
+    "animation_controllers": {
+        "controller.animation.gengar.pose": {
+            "initial_state": "spawn",
+            "states": {
+                "standing": {
+                    "animations": [
+                        {
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "walk": "v.pose == 1"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walk": {
+                    "animations": [
+                        {
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_walk": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose == 0"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "standing": "v.pose == 0"
+                        },
+                        {
+                            "walk": "v.pose == 1"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.gengar.pose_mega": {
+            "initial_state": "spawn",
+            "states": {
+                "standing": {
+                    "animations": [
+                        {
+                            "gengar_mega__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "gengar_mega__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "gengar_mega__ground_walk": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "sleep": {
+                    "animations": [
+                        {
+                            "gengar_mega__sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.gengar.pose_gmax": {
+            "initial_state": "spawn",
+            "states": {
+                "standing": {
+                    "animations": [
+                        {
+                            "gengar_gmax__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_gmax == 1"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "gengar_gmax__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_gmax == 0"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "standing": "v.pose_gmax == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_gmax == 1"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.gengar.blink": {
+            "initial_state": "open",
+            "states": {
+                "open": {
+                    "transitions": [
+                        {
+                            "blink": "!q.is_sleeping && !(v.quirking ?? 0) && math.random(0, 200) < 1"
+                        }
+                    ]
+                },
+                "blink": {
+                    "animations": [
+                        "blink"
+                    ],
+                    "transitions": [
+                        {
+                            "open": "q.all_animations_finished || q.is_sleeping"
+                        }
+                    ]
+                }
+            }
+        }
+    }
+}

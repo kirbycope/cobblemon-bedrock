@@ -242,7 +242,7 @@ export function tmStacks(quantity) {
 // or one form of it, and printcalculations (SeenCount, CaughtCount, SeenPercent and CaughtPercent for a dex, or
 // every dex). Returns the message for the caller, or null when the words name nothing
 export function dexCommand(action, player, word, form, api) {
-    const { NATIONAL, REGIONS, POKEMON, DEX, DEX_VARIANTS, DEX_CAUGHT, dexString, register, jsonProp, speciesNamed, variantFor, VARIANT_LOOKS } = api;
+    const { NATIONAL, REGIONS, POKEMON, writeDex, DEX_VARIANTS, DEX_CAUGHT, dexString, register, jsonProp, speciesNamed, variantFor, VARIANT_LOOKS } = api;
     const regionNamed = (name) => REGIONS.find((r) => flat(r.name) === flat((name ?? "national").replace(/^cobblemon:/, "")));
     const counts = (region) => {
         const s = dexString(player), ids = region.entries.map((i) => NATIONAL[i]).filter((id) => POKEMON[id]);
@@ -258,7 +258,7 @@ export function dexCommand(action, player, word, form, api) {
     const revokeSpecies = (ids, s) => {
         const seen = jsonProp(player, DEX_VARIANTS, {}), caught = jsonProp(player, DEX_CAUGHT, {});
         for (const id of ids) { const n = NATIONAL.indexOf(id); if (n >= 0) s = s.slice(0, n) + "0" + s.slice(n + 1); delete seen[id]; delete caught[id]; }
-        player.setDynamicProperty(DEX, s);
+        writeDex(player, s);
         player.setDynamicProperty(DEX_VARIANTS, JSON.stringify(seen)); player.setDynamicProperty(DEX_CAUGHT, JSON.stringify(caught));
     };
     if (word === "all" || word === undefined) {

@@ -1,0 +1,1873 @@
+{
+    "format_version": "1.10.0",
+    "animation_controllers": {
+        "controller.animation.necrozma.pose": {
+            "initial_state": "spawn",
+            "states": {
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "hover": "v.pose == 3"
+                        },
+                        {
+                            "fly": "v.pose == 4"
+                        },
+                        {
+                            "float": "v.pose == 5"
+                        },
+                        {
+                            "swim": "v.pose == 6"
+                        },
+                        {
+                            "run": "v.pose == 7"
+                        },
+                        {
+                            "ride_run": "v.pose == 8"
+                        },
+                        {
+                            "ride_walking": "v.pose == 9"
+                        },
+                        {
+                            "ride_standing": "v.pose == 10"
+                        },
+                        {
+                            "ride_air_idle": "v.pose == 11"
+                        },
+                        {
+                            "in_air": "v.pose == 12"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "hover": "v.pose == 3"
+                        },
+                        {
+                            "fly": "v.pose == 4"
+                        },
+                        {
+                            "float": "v.pose == 5"
+                        },
+                        {
+                            "swim": "v.pose == 6"
+                        },
+                        {
+                            "run": "v.pose == 7"
+                        },
+                        {
+                            "ride_run": "v.pose == 8"
+                        },
+                        {
+                            "ride_walking": "v.pose == 9"
+                        },
+                        {
+                            "ride_standing": "v.pose == 10"
+                        },
+                        {
+                            "ride_air_idle": "v.pose == 11"
+                        },
+                        {
+                            "in_air": "v.pose == 12"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "ground_walk": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "hover": "v.pose == 3"
+                        },
+                        {
+                            "fly": "v.pose == 4"
+                        },
+                        {
+                            "float": "v.pose == 5"
+                        },
+                        {
+                            "swim": "v.pose == 6"
+                        },
+                        {
+                            "run": "v.pose == 7"
+                        },
+                        {
+                            "ride_run": "v.pose == 8"
+                        },
+                        {
+                            "ride_walking": "v.pose == 9"
+                        },
+                        {
+                            "ride_standing": "v.pose == 10"
+                        },
+                        {
+                            "ride_air_idle": "v.pose == 11"
+                        },
+                        {
+                            "in_air": "v.pose == 12"
+                        }
+                    ],
+                    "blend_transition": 0.4
+                },
+                "hover": {
+                    "animations": [
+                        {
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "fly": "v.pose == 4"
+                        },
+                        {
+                            "float": "v.pose == 5"
+                        },
+                        {
+                            "swim": "v.pose == 6"
+                        },
+                        {
+                            "run": "v.pose == 7"
+                        },
+                        {
+                            "ride_run": "v.pose == 8"
+                        },
+                        {
+                            "ride_walking": "v.pose == 9"
+                        },
+                        {
+                            "ride_standing": "v.pose == 10"
+                        },
+                        {
+                            "ride_air_idle": "v.pose == 11"
+                        },
+                        {
+                            "in_air": "v.pose == 12"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "fly": {
+                    "animations": [
+                        {
+                            "air_fly": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "hover": "v.pose == 3"
+                        },
+                        {
+                            "float": "v.pose == 5"
+                        },
+                        {
+                            "swim": "v.pose == 6"
+                        },
+                        {
+                            "run": "v.pose == 7"
+                        },
+                        {
+                            "ride_run": "v.pose == 8"
+                        },
+                        {
+                            "ride_walking": "v.pose == 9"
+                        },
+                        {
+                            "ride_standing": "v.pose == 10"
+                        },
+                        {
+                            "ride_air_idle": "v.pose == 11"
+                        },
+                        {
+                            "in_air": "v.pose == 12"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "float": {
+                    "animations": [
+                        {
+                            "ground_walk": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "hover": "v.pose == 3"
+                        },
+                        {
+                            "fly": "v.pose == 4"
+                        },
+                        {
+                            "swim": "v.pose == 6"
+                        },
+                        {
+                            "run": "v.pose == 7"
+                        },
+                        {
+                            "ride_run": "v.pose == 8"
+                        },
+                        {
+                            "ride_walking": "v.pose == 9"
+                        },
+                        {
+                            "ride_standing": "v.pose == 10"
+                        },
+                        {
+                            "ride_air_idle": "v.pose == 11"
+                        },
+                        {
+                            "in_air": "v.pose == 12"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "swim": {
+                    "animations": [
+                        {
+                            "ground_walk": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "hover": "v.pose == 3"
+                        },
+                        {
+                            "fly": "v.pose == 4"
+                        },
+                        {
+                            "float": "v.pose == 5"
+                        },
+                        {
+                            "run": "v.pose == 7"
+                        },
+                        {
+                            "ride_run": "v.pose == 8"
+                        },
+                        {
+                            "ride_walking": "v.pose == 9"
+                        },
+                        {
+                            "ride_standing": "v.pose == 10"
+                        },
+                        {
+                            "ride_air_idle": "v.pose == 11"
+                        },
+                        {
+                            "in_air": "v.pose == 12"
+                        }
+                    ],
+                    "blend_transition": 0.4
+                },
+                "run": {
+                    "animations": [
+                        {
+                            "air_fly": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "hover": "v.pose == 3"
+                        },
+                        {
+                            "fly": "v.pose == 4"
+                        },
+                        {
+                            "float": "v.pose == 5"
+                        },
+                        {
+                            "swim": "v.pose == 6"
+                        },
+                        {
+                            "ride_run": "v.pose == 8"
+                        },
+                        {
+                            "ride_walking": "v.pose == 9"
+                        },
+                        {
+                            "ride_standing": "v.pose == 10"
+                        },
+                        {
+                            "ride_air_idle": "v.pose == 11"
+                        },
+                        {
+                            "in_air": "v.pose == 12"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "ride_run": {
+                    "animations": [
+                        {
+                            "ride_air_fly": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "hover": "v.pose == 3"
+                        },
+                        {
+                            "fly": "v.pose == 4"
+                        },
+                        {
+                            "float": "v.pose == 5"
+                        },
+                        {
+                            "swim": "v.pose == 6"
+                        },
+                        {
+                            "run": "v.pose == 7"
+                        },
+                        {
+                            "ride_walking": "v.pose == 9"
+                        },
+                        {
+                            "ride_standing": "v.pose == 10"
+                        },
+                        {
+                            "ride_air_idle": "v.pose == 11"
+                        },
+                        {
+                            "in_air": "v.pose == 12"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "ride_walking": {
+                    "animations": [
+                        {
+                            "ride_ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "ride_air_fly_control": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "hover": "v.pose == 3"
+                        },
+                        {
+                            "fly": "v.pose == 4"
+                        },
+                        {
+                            "float": "v.pose == 5"
+                        },
+                        {
+                            "swim": "v.pose == 6"
+                        },
+                        {
+                            "run": "v.pose == 7"
+                        },
+                        {
+                            "ride_run": "v.pose == 8"
+                        },
+                        {
+                            "ride_standing": "v.pose == 10"
+                        },
+                        {
+                            "ride_air_idle": "v.pose == 11"
+                        },
+                        {
+                            "in_air": "v.pose == 12"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "ride_standing": {
+                    "animations": [
+                        {
+                            "ride_ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "hover": "v.pose == 3"
+                        },
+                        {
+                            "fly": "v.pose == 4"
+                        },
+                        {
+                            "float": "v.pose == 5"
+                        },
+                        {
+                            "swim": "v.pose == 6"
+                        },
+                        {
+                            "run": "v.pose == 7"
+                        },
+                        {
+                            "ride_run": "v.pose == 8"
+                        },
+                        {
+                            "ride_walking": "v.pose == 9"
+                        },
+                        {
+                            "ride_air_idle": "v.pose == 11"
+                        },
+                        {
+                            "in_air": "v.pose == 12"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "ride_air_idle": {
+                    "animations": [
+                        {
+                            "ride_ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "hover": "v.pose == 3"
+                        },
+                        {
+                            "fly": "v.pose == 4"
+                        },
+                        {
+                            "float": "v.pose == 5"
+                        },
+                        {
+                            "swim": "v.pose == 6"
+                        },
+                        {
+                            "run": "v.pose == 7"
+                        },
+                        {
+                            "ride_run": "v.pose == 8"
+                        },
+                        {
+                            "ride_walking": "v.pose == 9"
+                        },
+                        {
+                            "ride_standing": "v.pose == 10"
+                        },
+                        {
+                            "in_air": "v.pose == 12"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "in_air": {
+                    "animations": [
+                        {
+                            "ride_ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "hover": "v.pose == 3"
+                        },
+                        {
+                            "fly": "v.pose == 4"
+                        },
+                        {
+                            "float": "v.pose == 5"
+                        },
+                        {
+                            "swim": "v.pose == 6"
+                        },
+                        {
+                            "run": "v.pose == 7"
+                        },
+                        {
+                            "ride_run": "v.pose == 8"
+                        },
+                        {
+                            "ride_walking": "v.pose == 9"
+                        },
+                        {
+                            "ride_standing": "v.pose == 10"
+                        },
+                        {
+                            "ride_air_idle": "v.pose == 11"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "hover": "v.pose == 3"
+                        },
+                        {
+                            "fly": "v.pose == 4"
+                        },
+                        {
+                            "float": "v.pose == 5"
+                        },
+                        {
+                            "swim": "v.pose == 6"
+                        },
+                        {
+                            "run": "v.pose == 7"
+                        },
+                        {
+                            "ride_run": "v.pose == 8"
+                        },
+                        {
+                            "ride_walking": "v.pose == 9"
+                        },
+                        {
+                            "ride_standing": "v.pose == 10"
+                        },
+                        {
+                            "ride_air_idle": "v.pose == 11"
+                        },
+                        {
+                            "in_air": "v.pose == 12"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.necrozma.pose_dusk_fusion": {
+            "initial_state": "spawn",
+            "states": {
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "necrozma_duskmane__battle_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "dusk_fusion_pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_dusk_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_dusk_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_dusk_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_dusk_fusion == 4"
+                        },
+                        {
+                            "swim": "v.pose_dusk_fusion == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "necrozma_duskmane__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "dusk_fusion_pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_dusk_fusion == 0"
+                        },
+                        {
+                            "walking": "v.pose_dusk_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_dusk_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_dusk_fusion == 4"
+                        },
+                        {
+                            "swim": "v.pose_dusk_fusion == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "necrozma_duskmane__ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "dusk_fusion_pose_walking": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_dusk_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_dusk_fusion == 1"
+                        },
+                        {
+                            "hover": "v.pose_dusk_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_dusk_fusion == 4"
+                        },
+                        {
+                            "swim": "v.pose_dusk_fusion == 5"
+                        }
+                    ],
+                    "blend_transition": 0.4
+                },
+                "hover": {
+                    "animations": [
+                        {
+                            "necrozma_duskmane__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "dusk_fusion_pose_hover": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_dusk_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_dusk_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_dusk_fusion == 2"
+                        },
+                        {
+                            "fly": "v.pose_dusk_fusion == 4"
+                        },
+                        {
+                            "swim": "v.pose_dusk_fusion == 5"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "fly": {
+                    "animations": [
+                        {
+                            "necrozma_duskmane__ground_run": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "dusk_fusion_pose_fly": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_dusk_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_dusk_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_dusk_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_dusk_fusion == 3"
+                        },
+                        {
+                            "swim": "v.pose_dusk_fusion == 5"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "swim": {
+                    "animations": [
+                        {
+                            "necrozma_duskmane__ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "dusk_fusion_pose_swim": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_dusk_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_dusk_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_dusk_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_dusk_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_dusk_fusion == 4"
+                        }
+                    ],
+                    "blend_transition": 0.4
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_dusk_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_dusk_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_dusk_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_dusk_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_dusk_fusion == 4"
+                        },
+                        {
+                            "swim": "v.pose_dusk_fusion == 5"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.necrozma.pose_dawn_fusion": {
+            "initial_state": "spawn",
+            "states": {
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "necrozma_dawnwings__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "dawn_fusion_pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_dawn_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_dawn_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_dawn_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_dawn_fusion == 4"
+                        },
+                        {
+                            "float": "v.pose_dawn_fusion == 5"
+                        },
+                        {
+                            "swim": "v.pose_dawn_fusion == 6"
+                        },
+                        {
+                            "run": "v.pose_dawn_fusion == 7"
+                        },
+                        {
+                            "glide": "v.pose_dawn_fusion == 8"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "necrozma_dawnwings__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "dawn_fusion_pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_dawn_fusion == 0"
+                        },
+                        {
+                            "walking": "v.pose_dawn_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_dawn_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_dawn_fusion == 4"
+                        },
+                        {
+                            "float": "v.pose_dawn_fusion == 5"
+                        },
+                        {
+                            "swim": "v.pose_dawn_fusion == 6"
+                        },
+                        {
+                            "run": "v.pose_dawn_fusion == 7"
+                        },
+                        {
+                            "glide": "v.pose_dawn_fusion == 8"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "necrozma_dawnwings__ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "dawn_fusion_pose_walking": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_dawn_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_dawn_fusion == 1"
+                        },
+                        {
+                            "hover": "v.pose_dawn_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_dawn_fusion == 4"
+                        },
+                        {
+                            "float": "v.pose_dawn_fusion == 5"
+                        },
+                        {
+                            "swim": "v.pose_dawn_fusion == 6"
+                        },
+                        {
+                            "run": "v.pose_dawn_fusion == 7"
+                        },
+                        {
+                            "glide": "v.pose_dawn_fusion == 8"
+                        }
+                    ],
+                    "blend_transition": 0.4
+                },
+                "hover": {
+                    "animations": [
+                        {
+                            "necrozma_dawnwings__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "dawn_fusion_pose_hover": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_dawn_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_dawn_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_dawn_fusion == 2"
+                        },
+                        {
+                            "fly": "v.pose_dawn_fusion == 4"
+                        },
+                        {
+                            "float": "v.pose_dawn_fusion == 5"
+                        },
+                        {
+                            "swim": "v.pose_dawn_fusion == 6"
+                        },
+                        {
+                            "run": "v.pose_dawn_fusion == 7"
+                        },
+                        {
+                            "glide": "v.pose_dawn_fusion == 8"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "fly": {
+                    "animations": [
+                        {
+                            "necrozma_dawnwings__air_fly": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "dawn_fusion_pose_fly": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_dawn_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_dawn_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_dawn_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_dawn_fusion == 3"
+                        },
+                        {
+                            "float": "v.pose_dawn_fusion == 5"
+                        },
+                        {
+                            "swim": "v.pose_dawn_fusion == 6"
+                        },
+                        {
+                            "run": "v.pose_dawn_fusion == 7"
+                        },
+                        {
+                            "glide": "v.pose_dawn_fusion == 8"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "float": {
+                    "animations": [
+                        {
+                            "necrozma_dawnwings__ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "dawn_fusion_pose_float": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_dawn_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_dawn_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_dawn_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_dawn_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_dawn_fusion == 4"
+                        },
+                        {
+                            "swim": "v.pose_dawn_fusion == 6"
+                        },
+                        {
+                            "run": "v.pose_dawn_fusion == 7"
+                        },
+                        {
+                            "glide": "v.pose_dawn_fusion == 8"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "swim": {
+                    "animations": [
+                        {
+                            "necrozma_dawnwings__ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "dawn_fusion_pose_swim": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_dawn_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_dawn_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_dawn_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_dawn_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_dawn_fusion == 4"
+                        },
+                        {
+                            "float": "v.pose_dawn_fusion == 5"
+                        },
+                        {
+                            "run": "v.pose_dawn_fusion == 7"
+                        },
+                        {
+                            "glide": "v.pose_dawn_fusion == 8"
+                        }
+                    ],
+                    "blend_transition": 0.4
+                },
+                "run": {
+                    "animations": [
+                        {
+                            "necrozma_dawnwings__ground_run": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "necrozma_dawnwings__ride_ground_run": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "dawn_fusion_pose_run": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_dawn_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_dawn_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_dawn_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_dawn_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_dawn_fusion == 4"
+                        },
+                        {
+                            "float": "v.pose_dawn_fusion == 5"
+                        },
+                        {
+                            "swim": "v.pose_dawn_fusion == 6"
+                        },
+                        {
+                            "glide": "v.pose_dawn_fusion == 8"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "glide": {
+                    "animations": [
+                        {
+                            "necrozma_dawnwings__air_glide": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "necrozma_dawnwings__ride_ground_run": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "dawn_fusion_pose_glide": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_dawn_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_dawn_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_dawn_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_dawn_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_dawn_fusion == 4"
+                        },
+                        {
+                            "float": "v.pose_dawn_fusion == 5"
+                        },
+                        {
+                            "swim": "v.pose_dawn_fusion == 6"
+                        },
+                        {
+                            "run": "v.pose_dawn_fusion == 7"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_dawn_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_dawn_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_dawn_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_dawn_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_dawn_fusion == 4"
+                        },
+                        {
+                            "float": "v.pose_dawn_fusion == 5"
+                        },
+                        {
+                            "swim": "v.pose_dawn_fusion == 6"
+                        },
+                        {
+                            "run": "v.pose_dawn_fusion == 7"
+                        },
+                        {
+                            "glide": "v.pose_dawn_fusion == 8"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.necrozma.pose_ultra_fusion": {
+            "initial_state": "spawn",
+            "states": {
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "necrozma_ultra__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_ultra_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_ultra_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_ultra_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_ultra_fusion == 4"
+                        },
+                        {
+                            "float": "v.pose_ultra_fusion == 5"
+                        },
+                        {
+                            "run": "v.pose_ultra_fusion == 6"
+                        },
+                        {
+                            "ride_run": "v.pose_ultra_fusion == 7"
+                        },
+                        {
+                            "ride_walking": "v.pose_ultra_fusion == 8"
+                        },
+                        {
+                            "ride_standing": "v.pose_ultra_fusion == 9"
+                        },
+                        {
+                            "ride_air_idle": "v.pose_ultra_fusion == 10"
+                        },
+                        {
+                            "in_air": "v.pose_ultra_fusion == 11"
+                        },
+                        {
+                            "sleep": "v.pose_ultra_fusion == 12"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "necrozma_ultra__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_ultra_fusion == 0"
+                        },
+                        {
+                            "walking": "v.pose_ultra_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_ultra_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_ultra_fusion == 4"
+                        },
+                        {
+                            "float": "v.pose_ultra_fusion == 5"
+                        },
+                        {
+                            "run": "v.pose_ultra_fusion == 6"
+                        },
+                        {
+                            "ride_run": "v.pose_ultra_fusion == 7"
+                        },
+                        {
+                            "ride_walking": "v.pose_ultra_fusion == 8"
+                        },
+                        {
+                            "ride_standing": "v.pose_ultra_fusion == 9"
+                        },
+                        {
+                            "ride_air_idle": "v.pose_ultra_fusion == 10"
+                        },
+                        {
+                            "in_air": "v.pose_ultra_fusion == 11"
+                        },
+                        {
+                            "sleep": "v.pose_ultra_fusion == 12"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "necrozma_ultra__air_fly": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_ultra_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_ultra_fusion == 1"
+                        },
+                        {
+                            "hover": "v.pose_ultra_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_ultra_fusion == 4"
+                        },
+                        {
+                            "float": "v.pose_ultra_fusion == 5"
+                        },
+                        {
+                            "run": "v.pose_ultra_fusion == 6"
+                        },
+                        {
+                            "ride_run": "v.pose_ultra_fusion == 7"
+                        },
+                        {
+                            "ride_walking": "v.pose_ultra_fusion == 8"
+                        },
+                        {
+                            "ride_standing": "v.pose_ultra_fusion == 9"
+                        },
+                        {
+                            "ride_air_idle": "v.pose_ultra_fusion == 10"
+                        },
+                        {
+                            "in_air": "v.pose_ultra_fusion == 11"
+                        },
+                        {
+                            "sleep": "v.pose_ultra_fusion == 12"
+                        }
+                    ],
+                    "blend_transition": 0.4
+                },
+                "hover": {
+                    "animations": [
+                        {
+                            "necrozma_ultra__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_ultra_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_ultra_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_ultra_fusion == 2"
+                        },
+                        {
+                            "fly": "v.pose_ultra_fusion == 4"
+                        },
+                        {
+                            "float": "v.pose_ultra_fusion == 5"
+                        },
+                        {
+                            "run": "v.pose_ultra_fusion == 6"
+                        },
+                        {
+                            "ride_run": "v.pose_ultra_fusion == 7"
+                        },
+                        {
+                            "ride_walking": "v.pose_ultra_fusion == 8"
+                        },
+                        {
+                            "ride_standing": "v.pose_ultra_fusion == 9"
+                        },
+                        {
+                            "ride_air_idle": "v.pose_ultra_fusion == 10"
+                        },
+                        {
+                            "in_air": "v.pose_ultra_fusion == 11"
+                        },
+                        {
+                            "sleep": "v.pose_ultra_fusion == 12"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "fly": {
+                    "animations": [
+                        {
+                            "necrozma_ultra__air_fly": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_ultra_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_ultra_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_ultra_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_ultra_fusion == 3"
+                        },
+                        {
+                            "float": "v.pose_ultra_fusion == 5"
+                        },
+                        {
+                            "run": "v.pose_ultra_fusion == 6"
+                        },
+                        {
+                            "ride_run": "v.pose_ultra_fusion == 7"
+                        },
+                        {
+                            "ride_walking": "v.pose_ultra_fusion == 8"
+                        },
+                        {
+                            "ride_standing": "v.pose_ultra_fusion == 9"
+                        },
+                        {
+                            "ride_air_idle": "v.pose_ultra_fusion == 10"
+                        },
+                        {
+                            "in_air": "v.pose_ultra_fusion == 11"
+                        },
+                        {
+                            "sleep": "v.pose_ultra_fusion == 12"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "float": {
+                    "animations": [
+                        {
+                            "necrozma_ultra__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_ultra_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_ultra_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_ultra_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_ultra_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_ultra_fusion == 4"
+                        },
+                        {
+                            "run": "v.pose_ultra_fusion == 6"
+                        },
+                        {
+                            "ride_run": "v.pose_ultra_fusion == 7"
+                        },
+                        {
+                            "ride_walking": "v.pose_ultra_fusion == 8"
+                        },
+                        {
+                            "ride_standing": "v.pose_ultra_fusion == 9"
+                        },
+                        {
+                            "ride_air_idle": "v.pose_ultra_fusion == 10"
+                        },
+                        {
+                            "in_air": "v.pose_ultra_fusion == 11"
+                        },
+                        {
+                            "sleep": "v.pose_ultra_fusion == 12"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "run": {
+                    "animations": [
+                        {
+                            "necrozma_ultra__air_fly": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_ultra_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_ultra_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_ultra_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_ultra_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_ultra_fusion == 4"
+                        },
+                        {
+                            "float": "v.pose_ultra_fusion == 5"
+                        },
+                        {
+                            "ride_run": "v.pose_ultra_fusion == 7"
+                        },
+                        {
+                            "ride_walking": "v.pose_ultra_fusion == 8"
+                        },
+                        {
+                            "ride_standing": "v.pose_ultra_fusion == 9"
+                        },
+                        {
+                            "ride_air_idle": "v.pose_ultra_fusion == 10"
+                        },
+                        {
+                            "in_air": "v.pose_ultra_fusion == 11"
+                        },
+                        {
+                            "sleep": "v.pose_ultra_fusion == 12"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "ride_run": {
+                    "animations": [
+                        {
+                            "necrozma_ultra__air_fly": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_ultra_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_ultra_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_ultra_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_ultra_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_ultra_fusion == 4"
+                        },
+                        {
+                            "float": "v.pose_ultra_fusion == 5"
+                        },
+                        {
+                            "run": "v.pose_ultra_fusion == 6"
+                        },
+                        {
+                            "ride_walking": "v.pose_ultra_fusion == 8"
+                        },
+                        {
+                            "ride_standing": "v.pose_ultra_fusion == 9"
+                        },
+                        {
+                            "ride_air_idle": "v.pose_ultra_fusion == 10"
+                        },
+                        {
+                            "in_air": "v.pose_ultra_fusion == 11"
+                        },
+                        {
+                            "sleep": "v.pose_ultra_fusion == 12"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "ride_walking": {
+                    "animations": [
+                        {
+                            "necrozma_ultra__air_fly": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "ride_air_fly": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_ultra_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_ultra_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_ultra_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_ultra_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_ultra_fusion == 4"
+                        },
+                        {
+                            "float": "v.pose_ultra_fusion == 5"
+                        },
+                        {
+                            "run": "v.pose_ultra_fusion == 6"
+                        },
+                        {
+                            "ride_run": "v.pose_ultra_fusion == 7"
+                        },
+                        {
+                            "ride_standing": "v.pose_ultra_fusion == 9"
+                        },
+                        {
+                            "ride_air_idle": "v.pose_ultra_fusion == 10"
+                        },
+                        {
+                            "in_air": "v.pose_ultra_fusion == 11"
+                        },
+                        {
+                            "sleep": "v.pose_ultra_fusion == 12"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "ride_standing": {
+                    "animations": [
+                        {
+                            "necrozma_ultra__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_ultra_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_ultra_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_ultra_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_ultra_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_ultra_fusion == 4"
+                        },
+                        {
+                            "float": "v.pose_ultra_fusion == 5"
+                        },
+                        {
+                            "run": "v.pose_ultra_fusion == 6"
+                        },
+                        {
+                            "ride_run": "v.pose_ultra_fusion == 7"
+                        },
+                        {
+                            "ride_walking": "v.pose_ultra_fusion == 8"
+                        },
+                        {
+                            "ride_air_idle": "v.pose_ultra_fusion == 10"
+                        },
+                        {
+                            "in_air": "v.pose_ultra_fusion == 11"
+                        },
+                        {
+                            "sleep": "v.pose_ultra_fusion == 12"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "ride_air_idle": {
+                    "animations": [
+                        {
+                            "necrozma_ultra__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_ultra_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_ultra_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_ultra_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_ultra_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_ultra_fusion == 4"
+                        },
+                        {
+                            "float": "v.pose_ultra_fusion == 5"
+                        },
+                        {
+                            "run": "v.pose_ultra_fusion == 6"
+                        },
+                        {
+                            "ride_run": "v.pose_ultra_fusion == 7"
+                        },
+                        {
+                            "ride_walking": "v.pose_ultra_fusion == 8"
+                        },
+                        {
+                            "ride_standing": "v.pose_ultra_fusion == 9"
+                        },
+                        {
+                            "in_air": "v.pose_ultra_fusion == 11"
+                        },
+                        {
+                            "sleep": "v.pose_ultra_fusion == 12"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "in_air": {
+                    "animations": [
+                        {
+                            "necrozma_ultra__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_ultra_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_ultra_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_ultra_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_ultra_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_ultra_fusion == 4"
+                        },
+                        {
+                            "float": "v.pose_ultra_fusion == 5"
+                        },
+                        {
+                            "run": "v.pose_ultra_fusion == 6"
+                        },
+                        {
+                            "ride_run": "v.pose_ultra_fusion == 7"
+                        },
+                        {
+                            "ride_walking": "v.pose_ultra_fusion == 8"
+                        },
+                        {
+                            "ride_standing": "v.pose_ultra_fusion == 9"
+                        },
+                        {
+                            "ride_air_idle": "v.pose_ultra_fusion == 10"
+                        },
+                        {
+                            "sleep": "v.pose_ultra_fusion == 12"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "sleep": {
+                    "animations": [
+                        {
+                            "necrozma_ultra__sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_ultra_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_ultra_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_ultra_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_ultra_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_ultra_fusion == 4"
+                        },
+                        {
+                            "float": "v.pose_ultra_fusion == 5"
+                        },
+                        {
+                            "run": "v.pose_ultra_fusion == 6"
+                        },
+                        {
+                            "ride_run": "v.pose_ultra_fusion == 7"
+                        },
+                        {
+                            "ride_walking": "v.pose_ultra_fusion == 8"
+                        },
+                        {
+                            "ride_standing": "v.pose_ultra_fusion == 9"
+                        },
+                        {
+                            "ride_air_idle": "v.pose_ultra_fusion == 10"
+                        },
+                        {
+                            "in_air": "v.pose_ultra_fusion == 11"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_ultra_fusion == 0"
+                        },
+                        {
+                            "standing": "v.pose_ultra_fusion == 1"
+                        },
+                        {
+                            "walking": "v.pose_ultra_fusion == 2"
+                        },
+                        {
+                            "hover": "v.pose_ultra_fusion == 3"
+                        },
+                        {
+                            "fly": "v.pose_ultra_fusion == 4"
+                        },
+                        {
+                            "float": "v.pose_ultra_fusion == 5"
+                        },
+                        {
+                            "run": "v.pose_ultra_fusion == 6"
+                        },
+                        {
+                            "ride_run": "v.pose_ultra_fusion == 7"
+                        },
+                        {
+                            "ride_walking": "v.pose_ultra_fusion == 8"
+                        },
+                        {
+                            "ride_standing": "v.pose_ultra_fusion == 9"
+                        },
+                        {
+                            "ride_air_idle": "v.pose_ultra_fusion == 10"
+                        },
+                        {
+                            "in_air": "v.pose_ultra_fusion == 11"
+                        },
+                        {
+                            "sleep": "v.pose_ultra_fusion == 12"
+                        }
+                    ]
+                }
+            }
+        }
+    }
+}

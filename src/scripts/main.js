@@ -24,17 +24,7 @@ import { parsePastureKey } from "./storage_npc.js";   // #part pastureloot
 import { initPastureLoot, tickPastureLoot, rollPastureLootNear } from "./pasture_loot.js";   // #part pastureloot
 // Tera, Dynamax and Z-Moves in battle, keyed by a fighter's state, which Mega Showdown sets (gimmicks.js)
 import { initGimmicks, applyTera, startDynamax, zMoveFrom, keepTera, typeLocked, stabOf, teraPower, teraBlast, teraEffectiveness, endDynamax, clearDynamaxLook, maxMoveFor, maxMoveEffect,
-    dynamaxEndOfTurn, zStatusEffect, zHealOnEntry, zMoveEffect, ivyCudgelType, starstorm, embody, teraShell, shellGleam } from "./gimmicks.js";
-// #part mega_showdown
-import { initMega, canMega, megaEvolve, restoreMega } from "./mega.js";
-import { initZMoves, canZMove, zMoveFor, zPower, isZCrystal, hasZRing } from "./zmoves.js";
-import * as fusion from "./fusion.js";
-import { PEDESTAL_STOCK } from "./zmove_data.js";
-import { initTera, canTera, terastallize, restoreTera, clearTeraLook,
-    teraCode, rechargeTeraOrb, teraShardDrops, isTeraShard, useTeraShard, isTeraPouch, openTeraPouch, teraLook } from "./tera.js";
-import { initDynamax, canDynamax, dynamax, useDynamaxItem, DYNAMAX_ITEMS,
-    canGigantamax, gmaxMoveOf } from "./dynamax.js";
-// #end
+    dynamaxEndOfTurn, zStatusEffect, zHealOnEntry, zMoveEffect, ivyCudgelType, starstorm, embody, teraShell, shellGleam, maskBoost, clearTeraLook } from "./gimmicks.js";
 // #part rct_badges
 // RCT's defeats and wins, and the gyms' badges, which Cobblemon EX carries in scripts/addons: a Kanto leader's badge on the first win
 import { rctDefeats, onWon } from "./addons/rctmod/rct.js";
@@ -98,7 +88,9 @@ import { SILK_SELF, FORTUNE } from "./silk.js";
 import { POTTED } from "./potted.js";
 import { SACCHARINE_TREES } from "./saccharine.js";
 import { NATIONAL, REGIONS, DEX_INFO } from "./dex.js";
+import { DEX_V1 } from "./dex_v1.js";
 import { DEX_EVO_TREES, DEX_EVO_OF } from "./dex_evolution.js";
+import { SENDOUT_WATER } from "./world_rules.js";
 import { HELD_ITEMS, MEDICINE, CANDIES, EV_ITEMS, MINTS, EV_BERRIES, HOLD_BLACKLIST, TOOLTIPS, POKE_FOOD, HYPER_CANDIES, MOCHIS } from "./items.js";
 import { HELD_INDEX, HELD_ICONS } from "./held_display.js";
 import { DISPLAY_INDEX, DISPLAY_BLOCK } from "./display_case.js";
@@ -122,6 +114,9 @@ const LEVEL = "cobblemon:level", EXP = "cobblemon:exp", MOVESET = "cobblemon:mov
 const TERA_TYPE = "cobblemon:tera_type", DMAX_LEVEL = "cobblemon:dmax_level", GMAX_FACTOR = "cobblemon:gmax_factor";
 const TERA_TYPES = ["normal", "fire", "water", "electric", "grass", "ice", "fighting", "poison", "ground", "flying", "psychic", "bug", "rock",
     "ghost", "dragon", "dark", "steel", "fairy", "stellar"];
+// the Summary's and the PC's three-byte "tera" field: the type's place in TERA_TYPES, its icon tera_x<NN> (Mega Showdown's
+// resource pack draws it)
+function teraCode(type) { const n = TERA_TYPES.indexOf(type); return n < 0 ? "x--" : `x${String(n).padStart(2, "0")}`; }
 const TERA_TYPE_RATE = 20;   // CobblemonConfig.teraTypeRate: one in this many Pokemon has a Tera Type other than its own types
 const MAX_DYNAMAX_LEVEL = 10;   // Pokemon.dmaxLevel's cap (DynamaxLevelHandler)
 // PokemonProperties.roll: one in teraTypeRate Pokemon gets a Tera Type at random from the eighteen (never Stellar, which
@@ -137,7 +132,6 @@ function rollTeraType(types, random = Math.random) {
 // Pokemon.teraType: rolled once, when the Pokemon is first seen, and kept from then on, through evolution too
 function teraTypeOf(entity, types) {
     let fixed = null;
-    fixed = fusion.fixedTera(entity);   // Ogerpon's its mask's, Terapagos's Stellar (fusion.js)   // #part mega_showdown
     if (fixed) { if (prop(entity, TERA_TYPE) !== fixed) setProp(entity, TERA_TYPE, fixed); return fixed; }
     const kept = prop(entity, TERA_TYPE);
     if (TERA_TYPES.includes(kept)) return kept;
@@ -179,8 +173,9 @@ function typesLocked(f) {
 }
 // whether a Pokemon's held item may not be taken, swapped, given or knocked off by a move: never, in Cobblemon itself
 function heldLocked(f) {
-    let locked = false;
-    if (isZCrystal(f?.held) || fusion.heldFixed(f)) locked = true;   // #part mega_showdown
+    // an add-on's (rule.held_locked): an item any holder keeps (a Z-Crystal), or one only its species keeps (Ogerpon's masks)
+    let locked = !!f?.held && apiRule("rule.held_locked").some(([, r]) => (Array.isArray(r.items) && r.items.includes(f.held))
+        || (Array.isArray(r.species?.[f.held]) && r.species[f.held].includes(f.entity?.typeId)));
     return locked;
 }
 // modifySTAB: 1.5 for a move of one of the user's types, 2 with Adaptability; count marks the hit that spends a
@@ -453,7 +448,7 @@ const TERRAIN_SEEDS = { electric: { def: 1 }, grassy: { def: 1 }, misty: { spd: 
 const TERRAIN_PULSE = { electric: "electric", grassy: "grass", misty: "fairy", psychic: "psychic" };
 function terrainOf(battle) { return realBattle(battle)?.terrain?.kind ?? null; }
 // Teraform Zero (onAfterTerastallization): Terapagos-Stellar ends the weather and the terrain, as clearWeather and
-// clearTerrain do (fusion.js calls it)
+// clearTerrain do (after a battle.before_moves effect Terastallizes it)
 function teraformZero(battle, f) {
     const w = battle.weather?.kind, t = terrainOf(battle);
     if (!w && !t) return;
@@ -1484,7 +1479,7 @@ const FIELD_TEXT = { gravity: ["Gravity intensified!", "Gravity returned to norm
 // what a damaging move does to items once it has hit (Showdown's onAfterHit and onHit): Knock Off removes the target's,
 // Thief and Covet take it, Incinerate burns a berry, Bug Bite and Pluck eat it; Clear Smog clears the target's stages
 function itemMove(battle, a, d, move) {
-    const name = a.info.name, sticky = (d.ability === "stickyhold" && d.hp > 0) || heldLocked(d);   // a Z-Crystal stays put (zmoves.js), and Ogerpon's mask (fusion.js)
+    const name = a.info.name, sticky = (d.ability === "stickyhold" && d.hp > 0) || heldLocked(d);   // a Z-Crystal stays put, and Ogerpon's mask (rule.held_locked)
     if (move.id === "knockoff" && d.held && !sticky) {
         say(battle, `§7${name} knocked off ${d.info.name}'s ${itemName(d.held)}!`); d.held = null;
         if (d.ability === "unburden") d.unburden = true;
@@ -2255,7 +2250,7 @@ function runMove(battle, attacker, defender, move, called = false) {
             const item = held(attacker);
             if (TYPE_ITEMS[item] === move.type) dmg = Math.floor(dmg * 1.2);
             if (item === "life_orb") dmg = Math.floor(dmg * 1.3);
-            if (item && fusion.maskBoost(attacker)) dmg = Math.floor(dmg * 4915 / 4096);   // Ogerpon's own mask (fusion.js)   // #part mega_showdown
+            if (item && maskBoost(attacker)) dmg = Math.floor(dmg * 4915 / 4096);   // Ogerpon's mask (gimmicks.js)
             if (item === "expert_belt" && eff > 1) dmg = Math.floor(dmg * 1.2);
             if ((item === "muscle_band" && physical) || (item === "wise_glasses" && !physical)) dmg = Math.floor(dmg * 1.1);
             if (battle.spread) dmg = Math.floor(dmg * 0.75);   // a move hitting more than one Pokemon (Showdown's spread modifier)
@@ -2584,9 +2579,7 @@ const RESIST_BERRIES = { occa_berry: "fire", passho_berry: "water", wacan_berry:
 function freeze(entity, on) {
     if (!on) {
         clearDynamaxLook(entity);
-        // #part mega_showdown
         clearTeraLook(entity);
-        // #end
         const base = prop(entity, BATTLE_FORM);
         if (base !== undefined) {
             setProp(entity, BATTLE_FORM, undefined);
@@ -2741,9 +2734,6 @@ function paradoxStat(battle, f) {
 const NO_TRACE = new Set([...NO_SWAP, "flowergift", "forecast", "zenmode", "neutralizinggas"]);
 function enter(battle, f, other) {
     f.enteredTurn = battle.turn;
-    restoreMega(battle, f);   // one that Mega Evolved earlier in the battle comes back Mega (mega.js)   // #part mega_showdown
-    restoreTera(battle, f);   // and one that Terastallized, Terastallized (tera.js)   // #part mega_showdown
-    fusion.restoreUltra(battle, f);   // and one that Ultra Burst, Ultra (fusion.js)   // #part mega_showdown
     restoreKept(battle, f);   // a form or Tera Type an add-on gave it for the battle (battle.before_moves' keep)
     apiSwitchIn(battle, f);   // and the add-ons' battle.switch_in
     alphaBoost(battle, f);
@@ -2854,7 +2844,6 @@ function burmyCloaks(battle) {
 }
 // what an ability does as its holder comes in (Showdown's onStart and onSwitchIn)
 function entryAbility(battle, f, other) {
-    if (fusion.teraShift(battle, f)) return;   // Terapagos turns Terastal before anything (onSwitchInPriority 2, fusion.js)   // #part mega_showdown
     embody(battle, f);   // and a Terastallized Ogerpon's Embody Aspect raises its stat
     const name = f.info.name, says = (t) => say(battle, `§7${t}`);
     if (f.ability === "trace" && other.ability && !NO_TRACE.has(other.ability)) {
@@ -4432,6 +4421,7 @@ function offerCosmetic(player, target) {
     try { player.dimension.playSound("random.pop", target.location, { volume: 0.6, pitch: 1.4 }); } catch (e) { }
 }
 const WHEEL_ORDER = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
+const WHEEL_FREE = ["southeast", "southwest"];   // the places Cobblemon leaves for add-ons (rule.wheel)
 function openWheel(player, target) {
     if (!target?.isValid) return;
     const rideable = target.hasComponent("minecraft:rideable") && !prop(target, PASTURE_AT);   // isRideableFor: not while tethered to a pasture
@@ -4453,9 +4443,16 @@ function openWheel(player, target) {
         } },
         west: { icon: "ride", tip: "Ride", on: rideable && riding.canMount(player, target), act: () => { if (riding.sizeRefused(player, target)) return; try { target.getComponent("minecraft:rideable").addRider(player); } catch (e) { } } },
         northwest: { icon: "shoulder", tip: "Shoulder", on: canShoulder(target, player), act: () => mountShoulder(target, player) },
-        southeast: fusion.wheelOption(player, target),   // Mega Showdown's Ultra Burst, on a Necrozma (fusion.js)   // #part mega_showdown
         southwest: mal.wheelOption(player, target),   // Myths and Legends' Fuse / Unfuse and Change Form, by the item in hand   // #part mythsandlegends
     };
+    // an add-on's option (rule.wheel) in a place still free: shown on its species, offered while the Pokemon holds one of
+    // its items (any, when it names none), and used by the add-on (wheel.use)
+    for (const [addon, rule] of apiRule("rule.wheel")) for (const o of Array.isArray(rule.options) ? rule.options : []) {
+        if (!WHEEL_FREE.includes(o?.place) || options[o.place] || !(o.species ?? []).includes(target.typeId)) continue;
+        const id = String(o.id ?? o.icon);
+        options[o.place] = { icon: String(o.icon), tip: String(o.tip ?? ""), on: !o.held?.length || o.held.includes(heldItem(target)),
+            act: () => apiRequest(addon, "wheel.use", { player: player.id, entity: target.id, option: id }).catch((e) => console.warn(`[cobblemon] ${addon} wheel.use: ${e?.message ?? e}`)) };
+    }
     // each button's texture is its place, its icon and whether it is offered (the layout adds "_hover")
     const form = new ActionFormData().title("cbm:interact").body("");
     for (const o of WHEEL_ORDER) {
@@ -4870,18 +4867,6 @@ function turn(battle) {
         }
         function runMoves() {
         if (!battles.has(battle.player.id)) return;
-        // #part mega_showdown
-        // Terastallization comes first of all (tera.js), then Mega Evolution
-        if (battle.teraArmed) { battle.teraArmed = false; if (canTera(battle, ally)) terastallize(battle, ally); }
-        // Mega Evolution comes before any move, and the new Speed counts this turn (Showdown, Gen 7 on)
-        if (battle.megaArmed) { battle.megaArmed = false; if (canMega(battle, ally)) megaEvolve(battle, ally, foe); }
-        // and Ultra Burst the same (fusion.js)
-        if (battle.ultraArmed) { battle.ultraArmed = false; if (fusion.canUltra(battle, ally)) fusion.ultraBurst(battle, ally, foe); }
-        // and Dynamax the same (dynamax.js), whose moves are then Max Moves
-        if (battle.dmaxArmed) { battle.dmaxArmed = false; if (canDynamax(battle, ally, canMega(battle, ally))) dynamax(battle, ally); }
-        const useZ = battle.zArmed;   // the Z-Power button (zmoves.js), which turns the move when it comes
-        battle.zArmed = false;
-        // #end
         ally.chosenMove = move; foe.chosenMove = foeMove;
         const allyFirst = allyGoesFirst(battle, ally, foe, move, foeMove);
         battle.movedFirst = allyFirst ? ally : foe;
@@ -4899,7 +4884,6 @@ function turn(battle) {
             m = maxMoveFor(a, m);   // a Dynamaxed Pokemon's move becomes its Max Move
             const zNext = battle.zNext?.get(a);   // and the move an add-on turned into another (battle.before_moves: a Z-Move)
             if (zNext) { battle.zNext.delete(a); m = zMoveFrom(m, zNext.move, zNext.signature) ?? m; }
-            if (mine && useZ && a === ally && canZMove(battle, a)) { const z = zMoveFor(a, m); if (z) { zPower(battle, a); m = z; } }   // and a Z-Move (zmoves.js)   // #part mega_showdown
             useMove(battle, a, d, m);
             if (mine && battle.raid) raid.raidSupport(battle, m.id);   // a support move reaches every raider (raid/support)   // #part cobblemonraiddens
             const swap = battle.swap;
@@ -5025,13 +5009,6 @@ function pickAction(battle, options) {
             mega = !!offer.mega && !taken("mega"); ultra = !!offer.ultra && !taken("ultra"); zmove = !!offer.zmove && !taken("zmove");
             dmax = !!offer.max && !mega && !taken("max"); tera = !!offer.terastal && !taken("terastal");
         }
-        // #part mega_showdown
-        mega = !battle.pvp && !!cur && canMega(battle, cur) && !(battle.picks ?? []).some((p) => p.mega);
-        zmove = !battle.pvp && !!cur && canZMove(battle, cur) && !(battle.picks ?? []).some((p) => p.z);
-        dmax = !battle.pvp && !mega && !!cur && canDynamax(battle, cur, !!cur && canMega(battle, cur)) && !(battle.picks ?? []).some((p) => p.dmax);
-        tera = !battle.pvp && !!cur && canTera(battle, cur) && !(battle.picks ?? []).some((p) => p.tera);
-        ultra = !battle.pvp && !!cur && fusion.canUltra(battle, cur) && !(battle.picks ?? []).some((p) => p.ultra);
-        // #end
         // in ShowdownMoveset.getGimmicks' order, as many as the screen has places for
         const gimmicks = [mega && "mega", ultra && "ultra", zmove && "zmove", dmax && "max", tera && "terastal"].filter(Boolean).slice(0, GIMMICK_PLACES.length);
         if (!tera) battle.teraArmed = false;
@@ -5042,11 +5019,9 @@ function pickAction(battle, options) {
         // with the Z-Power button on, each tile shows the Z-Move its move becomes, and one with none is off (ZPowerTile)
         const zShown = zmove && battle.zArmed;
         // while Dynamaxed, or with the button on, each tile shows the Max Move its move becomes
-        let preview = cur?.dmax ? cur : dmax && battle.dmaxArmed ? { ...cur, dmax: { gmax: !!offer.max?.gmax, gmaxMove: offer.max?.gmaxMove ?? null } } : null;
-        preview = cur?.dmax ? cur : dmax && battle.dmaxArmed ? { ...cur, dmax: { gmax: canGigantamax(cur.entity.typeId) && !!prop(cur.entity, GMAX_FACTOR), gmaxMove: prop(cur.entity, GMAX_FACTOR) ? gmaxMoveOf(cur.entity.typeId) : null } } : null;   // #part mega_showdown
+        let preview = cur?.dmax ? cur : dmax && battle.dmaxArmed ? { ...cur, dmax: { gmax: !!offer.max?.gmax, gmaxMove: offer.max?.gmaxMove ?? (offer.max?.gmax ? gmaxMoveOf(cur.entity.typeId) : null) } } : null;
         // the Z-Move a move becomes: the offer's
         let zOf = (b) => offeredZ(offer, b);
-        zOf = (b) => zMoveFor(cur, b);   // #part mega_showdown
         for (const o of moves) {
             const base = o.move;
             const z = zShown && base !== STRUGGLE ? zOf(base) : null;
@@ -5083,13 +5058,6 @@ function pickAction(battle, options) {
             if (picked.locked || blocked || (picked.move !== STRUGGLE && picked.move.left <= 0)) return showMoves();
             if (zShown && !zOf(picked.move)) return showMoves();
             picked.gimmick = gimmicks.find((g) => battle[GIMMICK_ARMED[g]]) ?? null;   // battle.before_moves is told it
-            // #part mega_showdown
-            picked.mega = mega && battle.megaArmed;   // a double battle's pick carries it (resolveMoves), a single battle's turn reads megaArmed
-            picked.z = zmove && battle.zArmed;   // and zArmed the same
-            picked.dmax = dmax && battle.dmaxArmed;   // and dmaxArmed
-            picked.tera = tera && battle.teraArmed;   // and teraArmed
-            picked.ultra = ultra && battle.ultraArmed;   // and ultraArmed
-            // #end
             if (battle.doubles) { battle.megaArmed = false; battle.dmaxArmed = false; battle.zArmed = false; battle.teraArmed = false; battle.ultraArmed = false; }
             return picked;
         });
@@ -5544,7 +5512,7 @@ function payBattleExperience(battle) {
 }
 
 function faint(battle, fainted) {
-    clearTeraLook(fainted?.entity);   // the msd:tera aspect goes at a faint (CobbleEvents)   // #part mega_showdown
+    clearTeraLook(fainted?.entity);   // the Tera look goes at a faint (Mega Showdown's CobbleEvents)
     if (fainted === battle.foe && raid.raidFoeFainted(battle)) return;   // a raid is won for every raider at once (raid_dens.js)   // #part cobblemonraiddens
     if (fainted === battle.foe) {
         say(battle, `§a${battle.foe.info.name} fainted! ${battle.ally.info.name} wins!`);
@@ -5822,7 +5790,10 @@ function apiFighterView(battle, f, opponents = []) {
         ability: f.ability ?? null, heldItem: f.held ?? null, lastItem: f.lastItem ?? null, hp: Math.max(0, f.hp), maxHp: f.stats.hp, status: f.status ?? null,
         stats: Object.fromEntries(API_STATS.map((k) => [k, f.stats[k]])), stages: { ...f.stages },
         volatiles: Object.entries(API_VOLATILES).filter(([k]) => f[k]).map(([, name]) => name), protectChain: f.protectChain ?? 0,
-        grounded: onGround(battle, f), trapped: f.hp > 0 && trappedIn(battle, f), moves: f.moves.map((m) => apiMoveView(battle, f, m, opponents)) };
+        grounded: onGround(battle, f), trapped: f.hp > 0 && trappedIn(battle, f), moves: f.moves.map((m) => apiMoveView(battle, f, m, opponents)),
+        // Cobblemon's own gimmick data (Mega Showdown decides with it), and the battle state an add-on gave it
+        teraType: e?.isValid ? teraTypeOf(e, f.info.types) : null, dmaxLevel: e?.isValid ? dmaxLevelOf(e) : 0, gmaxFactor: !!(e?.isValid && prop(e, GMAX_FACTOR)),
+        tera: f.tera ?? null, dynamaxed: !!f.dmax, transformed: !!f.transformed };
 }
 // a trainer's party member that is not out: its spec, at its level, with what it kept from its last time out
 function apiBenchView(member, index) {
@@ -5873,6 +5844,12 @@ function askHooks(battle, op, args) {
     })));
 }
 const GIMMICKS = ["mega", "ultra", "zmove", "max", "terastal"];
+// a species' G-Max Move, Showdown's (a move whose isMax names the species), for a Gigantamax an add-on gives with none
+let gmaxMoves = null;
+function gmaxMoveOf(typeId) {
+    if (!gmaxMoves) { gmaxMoves = {}; for (const [id, m] of Object.entries(MOVES)) if (typeof m.isMax === "string") gmaxMoves[m.isMax] = id; }
+    return gmaxMoves[POKEMON[typeId]?.name] ?? null;
+}
 // battle.gimmicks: the gimmick buttons the add-ons offer the player's Pokemon choosing, asked once a turn for each and
 // merged: mega, ultra and terastal as true, zmove as { moves: { move id: Z-Move id }, signature }, max as { gmax, gmaxMove }
 function apiGimmicks(battle, f) {
@@ -5921,7 +5898,7 @@ function restoreKept(battle, f) {
 // move it uses this turn becomes another: a Z-Move), each naming its Pokemon by entity id; anything else is passed over
 function applyHookEffects(battle, effects, from) {
     if (!Array.isArray(effects)) return;
-    const actives = allActives(battle);
+    const actives = allActives(battle), terastallized = new Set();
     for (const fx of effects) {
         if (!fx || typeof fx !== "object") continue;
         if (typeof fx.say === "string") { say(battle, fx.say); continue; }
@@ -5938,11 +5915,14 @@ function applyHookEffects(battle, effects, from) {
                 if (alive(other)) entryAbility(battle, f, other);
             }
         } else if (fx.state) {
-            if (TERA_TYPES.includes(spec.tera) && !f.tera) { applyTera(f, spec.tera); if (spec.keep) keptOf(battle, f).tera = spec.tera; }
+            if (TERA_TYPES.includes(spec.tera) && !f.tera) { applyTera(f, spec.tera); terastallized.add(f); if (spec.keep) keptOf(battle, f).tera = spec.tera; }
             const d = spec.dynamax;
-            if (d && typeof d === "object" && !f.dmax) startDynamax(battle, f, { level: Number.isInteger(d.level) ? d.level : 0, gmax: !!d.gmax, gmaxMove: MOVES[d.gmaxMove] ? d.gmaxMove : null });
+            if (d && typeof d === "object" && !f.dmax) startDynamax(battle, f, { level: Number.isInteger(d.level) ? d.level : 0, gmax: !!d.gmax,
+                gmaxMove: MOVES[d.gmaxMove] ? d.gmaxMove : d.gmax ? gmaxMoveOf(f.entity?.typeId) : null });
         } else if (fx.move && MOVES[spec.move]) (battle.zNext ??= new Map()).set(f, { move: spec.move, signature: !!spec.signature });
     }
+    // onAfterTerastallization, once the add-on's forms are on: Terapagos-Stellar's Teraform Zero
+    for (const f of terastallized) if (alive(f) && f.ability === "teraformzero") teraformZero(battle, f);
 }
 function actorFailed(g, e) {
     if (g.actorWarned) return;
@@ -6487,19 +6467,6 @@ function resolveMoves(battle) {
 }
 function runPicks(battle) {
     if (!battles.has(battle.player.id)) return;
-    // #part mega_showdown
-    for (const p of battle.picks.filter((p) => p.tera && alive(p.f))) if (canTera(battle, p.f)) terastallize(battle, p.f);   // first of all (tera.js)
-    // a Pokemon picked to Mega Evolve does so before any move, and its new Speed counts in this turn's order (mega.js)
-    for (const p of battle.picks.filter((p) => p.mega && alive(p.f))) {
-        const other = battle.slots[otherSide(p.f.sideKey)]?.find(alive);
-        if (canMega(battle, p.f)) megaEvolve(battle, p.f, other);
-    }
-    for (const p of battle.picks.filter((p) => p.ultra && alive(p.f))) {   // and Ultra Burst (fusion.js)
-        const other = battle.slots[otherSide(p.f.sideKey)]?.find(alive);
-        if (fusion.canUltra(battle, p.f)) fusion.ultraBurst(battle, p.f, other);
-    }
-    for (const p of battle.picks.filter((p) => p.dmax && alive(p.f))) if (canDynamax(battle, p.f, canMega(battle, p.f))) dynamax(battle, p.f);
-    // #end
     const moves = actionOrder(battle, battle.picks.filter((p) => p.move || p.kind === "shift"));
     for (const p of moves) p.f.chosenMove = p.move;
     battle.movedFirst = moves[0]?.f ?? null;
@@ -6515,7 +6482,6 @@ function runPicks(battle) {
         m = maxMoveFor(a, m);   // a Dynamaxed Pokemon's move becomes its Max Move
         const zNext = battle.zNext?.get(a);   // and the move an add-on turned into another (battle.before_moves: a Z-Move)
         if (zNext) { battle.zNext.delete(a); m = zMoveFrom(m, zNext.move, zNext.signature) ?? m; }
-        if (moves[i].z && canZMove(battle, a)) { const z = zMoveFor(a, m); if (z) { zPower(battle, a); m = z; } }   // and a Z-Move (zmoves.js)   // #part mega_showdown
         const targets = moveTargets(battle, a, m, target, ally);
         if (!targets.length) { focus(battle, a); say(battle, `§e${a.info.name} used ${m.name}!§r §7But there was no target...`); step(i + 1); return; }
         battle.spread = SPREAD_TARGETS.has(m.target) && targets.length > 1;
@@ -7076,7 +7042,7 @@ world.afterEvents.playerLeave.subscribe(({ playerId }) => {
 // Heal a player's Pokemon: full health, and fit to battle again
 function healAround(dimension, location, player) {
     let healed = 0;
-    rechargeTeraOrb(player);   // healedPokemons: a full heal charges the Tera Orb (tera.js)   // #part mega_showdown
+    apiEmit("party.healed", { player: player.id });   // CobbleEvents.healedPokemons: Mega Showdown charges its Tera Orb
     for (const e of summaryParty(player)) {
         try { e.getComponent(EntityComponentTypes.Health)?.resetToMaxValue(); } catch (err) { }
         setProp(e, FAINTED, undefined); setProp(e, PP_LEFT, undefined);
@@ -7283,13 +7249,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
     } else if (event.id === "cobblemon:battle_pose") {
         // testing: "/execute as <pokemon> run scriptevent cobblemon:battle_pose [off]" freezes it in its battle poses
         freeze(source, event.message.trim() !== "off");
-    // #part mega_showdown
-    } else if (event.id === "cobblemon:tera_look") {
-        // testing: "/execute as <pokemon> run scriptevent cobblemon:tera_look <type>" plays Terastallization's look in that
-        // Tera Type (the crystals, then the hat and tint), outside a battle; with no type it takes the look off
-        const type = event.message.trim().toLowerCase();
-        if (type) teraLook(source, type, true); else clearTeraLook(source);
-    // #end
     } else if (event.id === "cobblemon:move_fx") {
         // testing: "/execute as <pokemon> run scriptevent cobblemon:move_fx <move>" plays that move's effect (its clips,
         // particles and sounds) from the Pokemon at the nearest other Pokemon within 16 blocks, as a hit in battle would
@@ -8736,7 +8695,7 @@ function pcInfo(v, rec, entity) {
         gender: { male: "m", female: "f" }[kept("cobblemon:gender")] ?? "o", ball: `b${String(Math.max(0, ball)).padStart(2, "0")}`,
         type1: typeCode(form.types[0]), type2: typeCode(form.types[1]),
         nature: natureName(kept("cobblemon:mint") ?? kept("cobblemon:nature")), ability: abilityName(kept("cobblemon:ability") ?? form.ability),
-        tera: teraCode(kept(TERA_TYPE) ?? form.types[0]),   // Mega Showdown's PCGUIMixin; one never seen yet shows its first type   // #part mega_showdown
+        tera: teraCode(kept(TERA_TYPE) ?? form.types[0]),   // Mega Showdown's PCGUIMixin draws it; one never seen yet shows its first type
     });
     moves.slice(0, 4).forEach((id, n) => { v[`move${n}`] = MOVES[id]?.name ?? ""; });
     v.held = kept(HELD) ?? null; v.cosmetic = kept(COSMETIC) ?? null;   // the item slot's, set by itemSlot
@@ -9372,7 +9331,7 @@ function sortBox(player, n, mode, reverse) {
             case "name": return rec.n || info?.name || "";
             case "level": return rec.lv ?? 0;
             case "type": return info?.types?.[0] ?? "";
-            case "pokedex_number": return info?.dex ?? DEX_INDEX.get(rec.t) ?? 0;
+            case "pokedex_number": return info?.dex ?? DEX_NUMBERS[DEX_INDEX.get(rec.t)] ?? 0;
             default: return ["male", "female"].indexOf(rec.k?.["cobblemon:gender"]) + 1 || 3;
         }
     };
@@ -10223,11 +10182,9 @@ function wildDrops(e, battle) {
         const table = entryDrops(e) ?? formInfo(e.typeId, variantOf(e))?.drops, at = { ...e.location, y: e.location.y + 0.5 };
         const held = prop(e, "cobblemon:held");
         if (held) e.dimension.spawnItem(new ItemStack(held, 1), at);
-        // #part mega_showdown
-        // Mega Showdown's dropShardPokemon: a Tera Shard of its primary type now and then (tera.js)
-        const shard = teraShardDrops(formInfo(e.typeId, variantOf(e))?.types?.[0] ?? "normal");
-        if (shard) try { e.dimension.spawnItem(new ItemStack(shard, 1), at); } catch (err) { }
-        // #end
+        // CobblemonEvents.LOOT_DROPPED, which Mega Showdown's dropShardPokemon adds a Tera Shard to now and then
+        if (apiWants("pokemon.loot_dropped")) apiEmit("pokemon.loot_dropped", { entity: e.id, species: e.typeId, ...apiLook(e.typeId, variantOf(e)),
+            types: [...(formInfo(e.typeId, variantOf(e))?.types ?? [])], dimension: e.dimension.id, location: at });
         if (!table) return;
         for (let n = prop(e, DROPS_REROLL) ? 2 : 1; n > 0; n--) {
             for (const [item, , qlo, qhi] of getDrops(table)) {
@@ -11237,15 +11194,43 @@ system.runInterval(() => {
     }
 }, 1);
 
-// The Pokedex. Each player's register is one dynamic property, a character per National dex entry: 0 unknown,
+// The Pokedex. Each player's register is one dynamic property, a character per national dex number: 0 unknown,
 // 1 seen, 2 caught. A Pokemon is seen when the player battles it, scans it with a Pokedex or fishes it up, and
 // caught when it becomes theirs (a claim, a capture, a revival, an evolution) or they hold it in a filled ball.
 // Using a Pokedex while looking at a Pokemon within 12 blocks scans it; otherwise it opens the register.
-const DEX = "cobblemon:dex", DEX_INDEX = new Map(NATIONAL.map((id, n) => [id, n]));
+// Kept by number, not by place in NATIONAL, so an add-on's species (content.register) shift no one's record, and a
+// world that loses an add-on keeps what its species had. 1.x kept a character per entry of its National list
+// (cobblemon:dex), moved over once (dex_v1.js).
+const DEX = "cobblemon:dex_n", DEX_V1_KEY = "cobblemon:dex", DEX_INDEX = new Map(), DEX_NUMBERS = [];
+function indexDex() {
+    DEX_INDEX.clear(); DEX_NUMBERS.length = 0;
+    NATIONAL.forEach((id, n) => { DEX_INDEX.set(id, n); DEX_NUMBERS.push(DEX_INFO[id]?.n ?? Number(/:p(\d+)_/.exec(id)?.[1] ?? 0)); });
+}
+indexDex();
 
+// the register by number, a 1.x one moved over the first time it is read
+function dexByNumber(player) {
+    let s = player.getDynamicProperty(DEX);
+    if (s === undefined) {
+        const old = String(player.getDynamicProperty(DEX_V1_KEY) ?? ""), by = [];
+        DEX_V1.forEach((number, n) => { if (old[n] && old[n] !== "0") by[number - 1] = old[n]; });
+        s = Array.from({ length: by.length }, (_, n) => by[n] ?? "0").join("");
+        if (old) player.setDynamicProperty(DEX, s);
+    }
+    return String(s);
+}
+
+// the register as a character per entry of NATIONAL, which the Pokedex's screens read
 function dexString(player) {
-    const s = String(player.getDynamicProperty(DEX) ?? "");
-    return s.length >= NATIONAL.length ? s : s.padEnd(NATIONAL.length, "0");
+    const s = dexByNumber(player);
+    return DEX_NUMBERS.map((number) => s[number - 1] ?? "0").join("");
+}
+
+// a register in NATIONAL's order written back by number; the numbers of species not loaded now are kept as they are
+function writeDex(player, view) {
+    const by = dexByNumber(player).split("");
+    DEX_NUMBERS.forEach((number, n) => { if (number > 0) by[number - 1] = view[n] ?? "0"; });
+    player.setDynamicProperty(DEX, Array.from({ length: by.length }, (_, n) => by[n] ?? "0").join(""));
 }
 
 function dexStatus(player, typeId) {
@@ -11286,7 +11271,7 @@ function register(player, typeId, status, variant) {
     if (n === undefined || !player?.isValid) return;
     const s = dexString(player);
     if (Number(s[n]) >= status) return;
-    player.setDynamicProperty(DEX, s.slice(0, n) + status + s.slice(n + 1));
+    writeDex(player, s.slice(0, n) + status + s.slice(n + 1));
     const name = POKEMON[typeId]?.name ?? typeId;
     if (status === 2) player.sendMessage(`§b${name}'s data was added to the Pokedex.`);
 }
@@ -11824,17 +11809,23 @@ function heartyGrainsSurvive(inWater, floor) { return (inWater ? GRAINS_WATER_FL
 // in 7 on hydrated)
 const CROP_GROWTH = { "cobblemon:medicinal_leek_block": [3 / 4, false], "cobblemon:hearty_grains_block": [3 / 16, true],
                       "cobblemon:vivichoke_seeds_block": [null, true], "cobblemon:revival_herb": [null, true] };
-CROP_GROWTH["mega_showdown:max_mushroom"] = [1 / 5, false];   // MaxMushroomBlock.randomTick: one in 5, any light   // #part mega_showdown
 CROP_GROWTH["cobblecuisine:bean_crop"] = [null, true];   // CobbleCuisine's BeanCropBlock, a CropBlock   // #part cobblecuisine
 const MINT_CROP = /^cobblemon:(red|blue|cyan|pink|green|white)_mint$/;
 const CROP_MAX_AGE = { "cobblemon:medicinal_leek_block": 3, "cobblemon:hearty_grains_block": 6, "cobblemon:revival_herb": 8 };   // the mints and Vivichoke 7
-CROP_MAX_AGE["mega_showdown:max_mushroom"] = 3;   // #part mega_showdown
 CROP_MAX_AGE["cobblecuisine:bean_crop"] = 6;   // #part cobblecuisine
 // the stages bone meal grows a crop (BoneMealItem.growCrop): Hearty Grains one to three, the rest one
 const BONE_MEAL_STAGES = { "cobblemon:hearty_grains_block": () => ri(1, 3) };
 BONE_MEAL_STAGES["cobblecuisine:bean_crop"] = () => ri(2, 5);   // a CropBlock's two to five   // #part cobblecuisine
+// an add-on's crop on Cobblemon's cobblemon:grows component (rule.crops: Mega Showdown's Max Mushroom): its chance a
+// random tick (none for a CropBlock's own), whether it needs light, and its last age
+function addonCrop(id) {
+    for (const [, rule] of apiRule("rule.crops")) { const c = rule.blocks?.[id]; if (c && typeof c === "object") return c; }
+    return undefined;
+}
+const cropGrowth = (id) => CROP_GROWTH[id] ?? (addonCrop(id) && [addonCrop(id).chance ?? null, addonCrop(id).light !== false]);
+const cropMaxAge = (id) => CROP_MAX_AGE[id] ?? addonCrop(id)?.maxAge ?? 7;
 function cropGrowthChance(block) {
-    const [chance, lit] = CROP_GROWTH[block.typeId] ?? [3 / 8, true];
+    const [chance, lit] = cropGrowth(block.typeId) || [3 / 8, true];
     if (lit && !litEnough(block)) return 0;
     return chance ?? 3 / (Math.floor(25 / cropMoisture(block)) + 1);
 }
@@ -11862,7 +11853,7 @@ function cropMoisture(block) {
 function growCrop(block, steps) {
     let half;
     try { half = block.permutation.getState("cobblemon:half"); } catch (e) { }
-    const age = block.permutation.getState("cobblemon:age"), next = Math.min(age + steps, CROP_MAX_AGE[block.typeId] ?? 7);
+    const age = block.permutation.getState("cobblemon:age"), next = Math.min(age + steps, cropMaxAge(block.typeId));
     if (next <= age) return false;
     const above = half === "lower" ? block.above() : undefined, room = !!above && (above.isAir || above.typeId === block.typeId);
     if (half === "lower" && !room && age >= 3) return false;
@@ -12201,10 +12192,11 @@ system.runInterval(() => {
             // a loot ball's rising item (cobbleloots.js) is the same entity, in no case; that script removes its own
             try { if (holder.hasTag("cobbleloots_display")) continue; } catch (e) { continue; }
             // #end
+            // one an add-on keeps on a block of its own (Mega Showdown's Pedestal), which that add-on clears away itself
+            try { if (holder.hasTag("cobblemon:display_kept")) continue; } catch (e) { continue; }
             let block;
             try { block = holder.dimension.getBlock(holder.location); } catch (e) { continue; }
             if (!block || block.typeId === "cobblemon:display_case") continue;
-            if (block.typeId === PEDESTAL) continue;   // Mega Showdown's Pedestal holds its item the same way   // #part mega_showdown
             const kept = holder.getComponent(EntityComponentTypes.Inventory)?.container?.getItem(0);
             if (kept) try { holder.dimension.spawnItem(kept, holder.location); } catch (e) { }
             holder.remove();
@@ -12212,62 +12204,6 @@ system.runInterval(() => {
     }
 }, 10);
 
-// #part mega_showdown
-// Mega Showdown's Pedestal (PedestalBlock.useItemOn): one item set on top, which an empty hand takes back off; with an
-// item there, or none and nothing in hand, a click does nothing. PedestalBlockEntityRenderer draws it half size 1.15
-// blocks up, turned to the pedestal's facing, so it lives in the display case's holder entity that high (0.9 for the
-// bottom of its half-block icon). A pedestal a structure placed with an item (the observatory's Blank Z) has it as its
-// mega_showdown:stock state, which its first tick, or random tick, or click sets on top
-const PEDESTAL = "mega_showdown:pedestal", PEDESTAL_Y = 0.9;
-function pedestalHolder(block) {
-    const at = { x: block.location.x + 0.5, y: block.location.y + PEDESTAL_Y, z: block.location.z + 0.5 };
-    try { return block.dimension.getEntities({ type: DISPLAY_ITEM, location: at, maxDistance: 0.3 })[0]; } catch (e) { return undefined; }
-}
-function setPedestalItem(block, item) {
-    let dir = "north";
-    try { dir = block.permutation.getState("minecraft:cardinal_direction"); } catch (e) { }
-    const holder = block.dimension.spawnEntity(DISPLAY_ITEM, { x: block.location.x + 0.5, y: block.location.y + PEDESTAL_Y, z: block.location.z + 0.5 });
-    const one = item.clone(); one.amount = 1;
-    holder.getComponent(EntityComponentTypes.Inventory)?.container?.setItem(0, one);
-    const cube = DISPLAY_BLOCK[item.typeId] ?? 0;
-    try { holder.setProperty("cobblemon:display_block", cube); holder.setProperty("cobblemon:display_index", cube ? 0 : DISPLAY_INDEX[item.typeId] ?? 0); } catch (e) { }
-    holder.setRotation({ x: 0, y: PLACED_YAW[dir] ?? 0 });
-}
-function stockPedestal(block) {
-    let n = 0;
-    try { n = block.permutation.getState("mega_showdown:stock"); } catch (e) { return; }
-    if (!n) return;
-    block.setPermutation(block.permutation.withState("mega_showdown:stock", 0));
-    if (!pedestalHolder(block) && PEDESTAL_STOCK[n - 1]) try { setPedestalItem(block, new ItemStack(PEDESTAL_STOCK[n - 1], 1)); } catch (e) { }
-}
-function usePedestal(block, player) {
-    stockPedestal(block);
-    const inv = player.getComponent(EntityComponentTypes.Inventory)?.container, slot = player.selectedSlotIndex;
-    const hand = inv?.getItem(slot), holder = pedestalHolder(block), kept = holder?.getComponent(EntityComponentTypes.Inventory)?.container?.getItem(0);
-    if (!hand && kept) {
-        inv.setItem(slot, kept); holder.remove();
-        try { block.dimension.playSound("random.pop", block.location, { pitch: 1 }); } catch (e) { }
-    } else if (hand && !kept) {
-        setPedestalItem(block, hand);
-        if (hand.amount > 1) { hand.amount--; inv.setItem(slot, hand); } else inv.setItem(slot, undefined);
-        try { block.dimension.playSound("random.pop", block.location, { pitch: 2 }); } catch (e) { }
-    }
-}
-function registerPedestal(registry) {
-    registry.registerCustomComponent(PEDESTAL, {
-        onPlayerInteract({ block, player }) { if (player) usePedestal(block, player); },
-        onTick({ block }) { stockPedestal(block); },
-        onRandomTick({ block }) { stockPedestal(block); },
-        // PedestalBlockEntity.drops: a stocked pedestal broken before its item was set drops it (a set one's holder drops
-        // its own when the block is gone)
-        onBreak({ block, brokenBlockPermutation }) {
-            let n = 0;
-            try { n = brokenBlockPermutation.getState("mega_showdown:stock"); } catch (e) { }
-            if (n && PEDESTAL_STOCK[n - 1]) try { block.dimension.spawnItem(new ItemStack(PEDESTAL_STOCK[n - 1], 1), { x: block.location.x + 0.5, y: block.location.y + 0.5, z: block.location.z + 0.5 }); } catch (e) { }
-        }
-    });
-}
-// #end
 
 // Model blocks: a stack of placed items grows when the same item is used on it (up to the blockstate's amounts),
 // a crop grows a stage on random ticks as Cobblemon's mints and grains do, and an open state toggles on a click
@@ -12524,10 +12460,10 @@ world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
     // a mint, Vivichoke or Medicinal Leek (getBonemealAgeIncrease 1) or Hearty Grains (one to three ages, on its lower
     // half: HeartyGrainsBlock.performBonemeal): bone meal grows the crop where it can grow, and is used only then
     // (BoneMealItem.growCrop, isValidBonemealTarget)
-    if (block.typeId in CROP_GROWTH || MINT_CROP.test(block.typeId)) {
+    if (cropGrowth(block.typeId) || MINT_CROP.test(block.typeId)) {
         let crop = block;
         try { if (block.permutation.getState("cobblemon:half") === "upper") crop = block.below(); } catch (e) { }
-        if (crop?.typeId !== block.typeId || crop.permutation.getState("cobblemon:age") >= (CROP_MAX_AGE[block.typeId] ?? 7)) return;
+        if (crop?.typeId !== block.typeId || crop.permutation.getState("cobblemon:age") >= cropMaxAge(block.typeId)) return;
         event.cancel = true;
         system.run(() => {
             if (!crop.isValid || !growCrop(crop, BONE_MEAL_STAGES[block.typeId]?.() ?? 1)) return;
@@ -12775,7 +12711,6 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
     if (regionalFoodInteract(event)) return;   // RegionalFoodItem: a regional dish cures an owned Pokemon's status (item_behaviours.js)
     if (!id || !POKEMON[target.typeId] || player.isSneaking) return;   // sneaking opens the wheel instead
     if (itemUseAddon(id, false)) return;   // an add-on's item (rule.item_use)
-    if (fusion.isFusionItem(id)) return;   // a fusion item is used, not given (fusion.js)   // #part mega_showdown
     if (id === "minecraft:shears" || /_dye$/.test(id) || id === "minecraft:water_bucket") {
         if ((id === "minecraft:shears" && (SHEARABLE.has(target.typeId) || target.typeId === SLOWPOKE)) || COLOURABLE.has(target.typeId)) {
             event.cancel = true;
@@ -12795,7 +12730,7 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
             return;
         }
     }
-    const battleItem = BATTLE_ITEMS[id], trains = MOCHIS[id] || HYPER_CANDIES[id] || id === FRESH_START || PP_RAISE[id];
+    const battleItem = battleItemOf(id), trains = MOCHIS[id] || HYPER_CANDIES[id] || id === FRESH_START || PP_RAISE[id];
     if (!medicine && !battleItem && candy === undefined && !held && !changer && !evItem && !mint && !evBerry && !stash && !trains && !addonItemFor(id)) return;
     if (prop(target, OWNER) !== player.id) return;   // on a wild Pokemon the item does nothing, and its panel opens
     event.cancel = true;
@@ -12847,7 +12782,6 @@ const FRESH_START = "cobblemon:fresh_start_mochi";
 // an add-on's item a Pokemon takes out of battle (useItemOn): "party" for one the party screen offers too, "hand" for
 // one used on the Pokemon itself only, null for none
 function addonItemFor(id) {
-    if (DYNAMAX_ITEMS.has(id) || isTeraShard(id)) return "party";   // Mega Showdown's Max Soup, Dynamax Candy and Tera Shards   // #part mega_showdown
     if (cc.feedKind(id)) return "hand";   // CobbleCuisine's beans, Poke Puffs, malasadas and shakes   // #part cobblecuisine
     return null;
 }
@@ -12861,24 +12795,6 @@ function useItemOn(player, target, id, itemStack) {
     // CobbleCuisine's beans, Poke Puffs, malasadas and shakes (cobblecuisine.js)
     if (cc.feedKind(id)) {
         if (!cc.feed(player, ccFeeding(target, player), id, itemStack?.getLore?.() ?? [])) player.sendMessage("§7It won't have any effect.");
-        return;
-    }
-    // #end
-    // #part mega_showdown
-    // Mega Showdown's Tera Shards (tera.js): fifty of a type's change the Pokemon's Tera Type to it
-    if (isTeraShard(id)) {
-        const r = useTeraShard(player, target, id, itemStack);
-        if (r.text) player.sendMessage(r.text);
-        return;
-    }
-    // Mega Showdown's Max Soup and Dynamax Candy (dynamax.js): the Gigantamax Factor on or off, the Dynamax Level up one
-    if (DYNAMAX_ITEMS.has(id)) {
-        const r = useDynamaxItem(target, id);
-        if (!r) { player.sendMessage("§7It won't have any effect."); return; }
-        player.sendMessage(r.text.startsWith("§") ? r.text : `§a${r.text}`);
-        if (r.keep) return;
-        consumeHand(player);
-        if (r.bowl && player.getGameMode?.() !== "Creative") try { player.getComponent(EntityComponentTypes.Inventory)?.container?.addItem(new ItemStack("minecraft:bowl")); } catch (e) { }
         return;
     }
     // #end
@@ -14145,13 +14061,13 @@ function showSummary(source, tab = "i", viewer, selected = 0, side = "p") {
         level: num(f.level), name: tagged || info.name, gender: { male: "m", female: "f" }[genderOf(source)] ?? "o",
         ball: `b${String(Math.max(0, Object.keys(BALLS).indexOf(prop(source, "cobblemon:caught_ball") ?? "cobblemon:poke_ball"))).padStart(2, "0")}`,
         type1: typeCode(info.types[0]), type2: typeCode(info.types[1]), status: prop(source, FAINTED) ? "fnt" : statusOf(source) ?? "non",
-        dex: num(String(info.dex ?? DEX_INDEX.get(source.typeId) + 1 ?? 0).padStart(4, "0")), species: info.name,
+        dex: num(String(info.dex ?? DEX_NUMBERS[DEX_INDEX.get(source.typeId)] ?? 0).padStart(4, "0")), species: info.name,
         types: info.types.map(cap).join(" / "),
         // the original trainer, kept through trades, else the one who has it
         ot: prop(source, "cobblemon:ot") ?? (mine ? player.name : (world.getPlayers().find((p) => p.id === prop(source, OWNER))?.name ?? prop(source, OWNER_NAME) ?? "-")),
         nature: mine ? natureName(effectiveNature(source)) : "-", ability: abilityName(f.ability), desc: ABILITY_DESC[f.ability] ?? "",
         friendship: num(friendshipOf(source)),
-        tera: teraCode(teraTypeOf(source, info.types)),   // Mega Showdown's SummaryMixin   // #part mega_showdown
+        tera: teraCode(teraTypeOf(source, info.types)),   // Mega Showdown's SummaryMixin draws it
     });
     // the Other page's bars (BarSummarySpeciesFeatureRenderer): friendship and fullness, then the species' own (the
     // blocks travelled only while one of its evolutions asks for them), four at most as on StatWidget's first page
@@ -14482,18 +14398,6 @@ function showSummary(source, tab = "i", viewer, selected = 0, side = "p") {
     }).catch(() => { });
 }
 
-// #part mega_showdown
-// a wild Pokemon of a species at a spot, as PokemonProperties.createEntity makes one (Liko's Pendant's Terapagos): level 1,
-// its shininess its own spawn roll's, kept when doPokemonSpawning is off as a command's is
-function spawnWild(dim, typeId, at) {
-    try {
-        const e = dim.spawnEntity(typeId, at);
-        e.addTag("cobblemon:commanded");
-        system.run(() => { try { applyProps(e, { level: 1 }); } catch (err) { } });
-        return e;
-    } catch (err) { return null; }
-}
-// #end
 
 // the summary's Give button: whatever the player holds, bar containers, as PokemonEntity.offerHeldItem allows
 function giveHeld(player, target) {
@@ -14502,9 +14406,8 @@ function giveHeld(player, target) {
     const old = heldItem(target);
     setProp(target, HELD, id); consumeHand(player);
     if (old) giveOrDrop(player, old);
-    if (old) fusion.heldTaken(player, target, old);   // an Ultra Necrozma without its Ultranecrozium Z turns back (fusion.js)   // #part mega_showdown
-    fusion.heldChanged(player, target, old, id);   // and Ogerpon takes its mask's look, or gives it back   // #part mega_showdown
     mal.heldChanged(player, target, old, id);   // Myths and Legends' held item forms   // #part mythsandlegends
+    apiEmit("pokemon.held_item_changed", { player: player.id, entity: target.isProxy ? null : target.id, owner: prop(target, OWNER) ?? null, pid: prop(target, PID) ?? null, old: old ?? null, new: id });
     showHeld(target);
     player.sendMessage(`§a${POKEMON[target.typeId].name} is now holding the ${itemName(id)}.`);
 }
@@ -14517,9 +14420,8 @@ function takeHeld(source) {
     if (!held) { player.sendMessage("§7It isn't holding anything."); return; }
     if (owner?.id !== player.id) { player.sendMessage("§7That isn't your Pokemon."); return; }
     setProp(source, HELD, undefined); giveOrDrop(player, held);
-    fusion.heldTaken(player, source, held);   // the same (fusion.js)   // #part mega_showdown
-    fusion.heldChanged(player, source, held, undefined);   // #part mega_showdown
     mal.heldChanged(player, source, held, undefined);   // #part mythsandlegends
+    apiEmit("pokemon.held_item_changed", { player: player.id, entity: source.isProxy ? null : source.id, owner: prop(source, OWNER) ?? null, pid: prop(source, PID) ?? null, old: held, new: null });
     player.sendMessage(`§aYou took the ${itemName(held)} from ${POKEMON[source.typeId].name}.`);
 }
 
@@ -14532,14 +14434,20 @@ const BATTLE_ITEMS = { "cobblemon:x_attack": { boost: "atk" }, "cobblemon:x_defe
     "cobblemon:dire_hit": { focus: true }, "cobblemon:guard_spec": { mist: true },
     // MoomooMilk's bag item (clear_boost.js) and StatusCuringBerryItem's cure_status for the volatiles: Persim confusion, Eggant infatuation
     "cobblemon:moomoo_milk": { clearBoost: true }, "cobblemon:persim_berry": { confusion: true }, "cobblemon:eggant_berry": { attract: true } };
-// #part mega_showdown
-// Mega Showdown's Max Mushroom (MaxMushroom's bag item): Attack, Defense, Sp. Atk, Sp. Def and Speed up a stage each
-BATTLE_ITEMS["mega_showdown:max_mushroom"] = { boostAll: true };
-// #end
+// an add-on's (rule.battle_items: Mega Showdown's Max Mushroom), with an effect of the core's own kinds
+const BATTLE_ITEM_KINDS = ["boost", "focus", "mist", "clearBoost", "confusion", "attract", "boostAll"];
+function battleItemOf(id) {
+    if (BATTLE_ITEMS[id]) return BATTLE_ITEMS[id];
+    for (const [, rule] of apiRule("rule.battle_items")) {
+        const effect = rule.items?.[id];
+        if (effect && typeof effect === "object" && Object.keys(effect).every((k) => BATTLE_ITEM_KINDS.includes(k))) return effect;
+    }
+    return undefined;
+}
 // PortionHealingBerryItem: the stat whose nature dislikes each berry's flavour (Berry.dislikedBy), Showdown's onEat confusion
 const PORTION_DISLIKE = { "cobblemon:figy_berry": "atk", "cobblemon:wiki_berry": "spa", "cobblemon:mago_berry": "spe", "cobblemon:aguav_berry": "spd", "cobblemon:iapapa_berry": "def" };
 function useBagItem(battle, id) {
-    const f = battle.ally, effect = MEDICINE[id] ?? {}, item = BATTLE_ITEMS[id];
+    const f = battle.ally, effect = MEDICINE[id] ?? {}, item = battleItemOf(id);
     let used = false;
     if (item?.boost && f.hp > 0 && f.stages[item.boost] < 6) {
         boost(battle, f, { [item.boost]: 2 }, f); gainFriendship(f.entity, 1); used = true;
@@ -14849,7 +14757,7 @@ function registerCommands(registry) {
         later(() => {
             for (const m of summaryParty(player)) { setProp(m, FAINTED, undefined); setProp(m, STATUS, undefined); try { m.getComponent(EntityComponentTypes.Health)?.resetToMaxValue(); } catch (e) { } if (m.isProxy) { m.slot.rec.f = false; m.slot.rec.hp = 1; } }
             saveParty(player.id);
-            rechargeTeraOrb(player);   // healedPokemons: a full heal charges the Tera Orb (tera.js)   // #part mega_showdown
+            apiEmit("party.healed", { player: player.id });
             player.sendMessage("§aYour Pokemon were healed.");
         });
         return ok("Healed");
@@ -14981,7 +14889,7 @@ function registerCommands(registry) {
         [{ type: P.String, name: "species" }, { type: P.String, name: "form" }], (origin, action, players, species, form) => {
             const player = commandPlayer(origin, players);
             if (!player) return bad("No such player");
-            const api = { NATIONAL, REGIONS, POKEMON, DEX, DEX_VARIANTS, DEX_CAUGHT, dexString, register, jsonProp, speciesNamed, variantFor, VARIANT_LOOKS };
+            const api = { NATIONAL, REGIONS, POKEMON, writeDex, DEX_VARIANTS, DEX_CAUGHT, dexString, register, jsonProp, speciesNamed, variantFor, VARIANT_LOOKS };
             if (action === "printcalculations") { const text = dexCommand(action, player, species ?? "national", form, api); return text ? ok(text) : bad("No such dex"); }
             let text;
             later(() => { text = dexCommand(action, player, species ?? "all", form, api); if (text) player.sendMessage(`§7${text}`); else player.sendMessage("§cNo such species, form or dex"); });
@@ -15273,7 +15181,6 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRe
     blockComponentRegistry.registerCustomComponent("cobblemon:alpha_spawner", { onTick({ block }) { apSpawnerTick(block); } });   // Alpha Project   // #part cobblemonalphas
     blockComponentRegistry.registerCustomComponent("cobblemon:jigsaw_start", { onTick({ block }) { growJigsaw(block); }, onRandomTick({ block }) { growJigsaw(block); } });
     blockComponentRegistry.registerCustomComponent("cobblemon:display_case", { onPlayerInteract({ block, player, face }) { if (player) useDisplayCase(block, player, face); } });
-    registerPedestal(blockComponentRegistry);   // Mega Showdown's Pedestal   // #part mega_showdown
     // SaccharineSaplingBlock, a SaplingBlock: two steps to the tree, each one random tick in seven (three in seven
     // here) where the light above is 9 or more, or 45 times in 100 from bone meal (advanceSapling)
     blockComponentRegistry.registerCustomComponent("cobblemon:saccharine_sapling", {
@@ -17614,10 +17521,6 @@ system.runInterval(tickStorageNpc, 20);
 initPastureLoot({ prop, friendshipOf, formInfo, variantOf, getDrops, filterPasses, parsePastureKey, PASTURE_AT, FAINTED });
 system.runInterval(tickPastureLoot, 20);
 // #end
-// #part mega_showdown
-// scripts/mega.js: Mega Showdown's Mega Evolution in battle
-initMega({ say, itemName, changeForm, realBattle, memberKey, entryAbility, POKEMON });
-// #end
 // #part fightorflight
 fof.initFightOrFlight({ POKEMON, MOVES, TYPES, prop, LEVEL, OWNER, FAINTED, MOVESET, statsOf, formInfo, movesAt, effectiveNature, isAlpha, isShiny, sizeCategory,
     aspectsOf: (e) => { const form = VARIANT_FORMS[e.typeId]?.[e.getComponent?.("minecraft:variant")?.value ?? 0]; return form ? [form] : []; },
@@ -17871,43 +17774,6 @@ cl.start();
 initGimmicks({ MOVES, stage, syncHealth, changeForm, say, opponentsOf, livingIn, setWeather, setTerrain, boost, sideOf, inflict, confuse, held, attract, setProp,
     itemName, HAZARDS, realBattle, trap, hurt, terrainOf, lookFormOf: (e) => VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null,
     clearTerrain: (battle) => { say(battle, `§7${TERRAIN_TEXT[terrainOf(battle)][1]}`); realBattle(battle).terrain = null; } });
-// #part mega_showdown
-initDynamax({ say, itemName, changeForm, realBattle, POKEMON, MOVES, syncHealth, prop, setProp, dmaxLevelOf, DMAX_LEVEL, GMAX_FACTOR, MAX_DYNAMAX_LEVEL, boost, inflict, confuse, attract, setWeather, setTerrain,
-    sideOf, hurt, opponentsOf, livingIn, trap, held, HAZARDS, nicknameOf });
-initTera({ say, prop, setProp, realBattle, memberKey, isZCrystal, canMega, MOVES, stage, teraTypeOf, TERA_TYPE,
-    // Ogerpon and Terapagos (fusion.js): their fixed Tera Types, their forms on Terastallizing, Terapagos keeping the Orb
-    // charged (PlayerUtils.hasPokemon: in the party) and wearing no Tera hat
-    fixedTera: (e) => fusion.fixedTera(e), teraForm: (battle, f) => fusion.teraForm(battle, f), teraLookless: (e) => fusion.teraLookless(e),
-    hasTerapagos: (player) => partyOf(player.id).some((s) => s.rec?.t === "cobblemon:p1024_terapagos") });
-// the Tera Pouch (tera.js): using it opens it
-world.afterEvents.itemUse.subscribe(({ source, itemStack }) => { if (source?.typeId === "minecraft:player" && isTeraPouch(itemStack?.typeId)) openTeraPouch(source); });
-// Mega Showdown's fusions and Ultra Burst (fusion.js): a fusion item used on a Pokemon, and in the air
-fusion.initFusion({ VARIANT_LOOKS, variantOf, formInfo, prop, setProp, PID, OWNER, PASTURE_AT, POKEMON, slotOf, partyOf, partySnapshot, saveParty,
-    addRecord, removeMember, heldItem, hasZRing, changeForm, realBattle, memberKey, say, entryAbility, inBattle: battling,
-    TERA_TYPE, boost, stage, teraformZero, spawnWild });
-// Liko's Pendant (fusion.js): each second, every pendant carried counts down, and at nought gives a Terapagos
-system.runInterval(() => {
-    for (const player of world.getAllPlayers()) {
-        const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
-        for (let i = 0; inv && i < inv.size; i++) {
-            const it = inv.getItem(i);
-            if (it?.typeId !== "mega_showdown:likos_pendant") continue;
-            try { inv.setItem(i, fusion.pendantTick(player, i, it)); } catch (e) { }
-        }
-    }
-}, 20);
-world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
-    const { player, target, itemStack } = event;
-    if (!fusion.isFusionItem(itemStack?.typeId) || !POKEMON[target?.typeId] || player.isSneaking) return;
-    event.cancel = true;
-    fusion.noteEntityUse(player);
-    const id = itemStack.typeId;
-    system.run(() => fusion.useOn(player, target, id));
-});
-world.afterEvents.itemUse.subscribe(({ source, itemStack }) => { if (source?.typeId === "minecraft:player" && fusion.isFusionItem(itemStack?.typeId)) fusion.useInAir(source, itemStack.typeId); });
-initZMoves({ say, MOVES, syncHealth, sideOf, boost, setTerrain, terrainOf,
-    clearTerrain: (battle) => { say(battle, `§7${TERRAIN_TEXT[terrainOf(battle)][1]}`); realBattle(battle).terrain = null; } });
-// #end
 // the item behaviours module's hold on this file's helpers (item_behaviours.js: regional foods, Aprijuice party select)
 registerItemBehaviours({ consumeHand, giveOrDrop, prop, setProp, statusOf, STATUS, OWNER, FAINTED, nicknameOf, partyOf, partyMember, stackSlot, useAprijuiceOn, RIDES,
     inBattle: (playerId) => battles.has(playerId) });
@@ -18020,7 +17886,8 @@ function apiPokemonState(e) {
         heldItem: heldItem(e), moves, benchedMoves: benchedOf(e), friendship: friendshipOf(e), nickname: nicknameOf(e) || null,
         originalTrainer: prop(e, OT) ?? null, owner: prop(e, OWNER) ?? null, pid: prop(e, PID) ?? null, marks: marksOf(e), status: statusOf(e) ?? null,
         fainted: !!prop(e, FAINTED), entity: e.isProxy ? null : e.id,
-        teraType: TERA_TYPES.includes(prop(e, TERA_TYPE)) ? prop(e, TERA_TYPE) : e.isProxy ? null : teraTypeOf(e), dmaxLevel: dmaxLevelOf(e), gmaxFactor: !!prop(e, GMAX_FACTOR) };
+        teraType: TERA_TYPES.includes(prop(e, TERA_TYPE)) ? prop(e, TERA_TYPE) : e.isProxy ? null : teraTypeOf(e), dmaxLevel: dmaxLevelOf(e), gmaxFactor: !!prop(e, GMAX_FACTOR),
+        inBattle: !e.isProxy && battling(e), pastured: !!prop(e, PASTURE_AT), tradeable: prop(e, "cobblemon:tradeable") !== false };
 }
 // a battle's outcome for battle.ended, read before the experience is paid (which empties the foes knocked out)
 function apiBattleResult(battle) {
@@ -18032,7 +17899,138 @@ function apiBattleResult(battle) {
         defeated: (real.pendingExp ?? []).filter((p) => p.loser === "foe").map((p) => p.foe?.level ?? 0), captured: !!real.captured,
         capturedLevel: real.captured && !pvp && !(real.trainer || g) ? real.foe?.level ?? 0 : null, wiped, trainer: g ? { name: g.name ?? null, entity: g.npc?.isValid ? g.npc.id : null, actor: g.actor ?? null, data: g.data ?? null } : null };
 }
-const EDITABLE = ["moves", "benchedMoves", "teraType", "dmaxLevel", "gmaxFactor"];   // what pokemon.edit sets so far
+// --- a Pokemon changed out of battle by an add-on (pokemon.edit's form, held item and trade lock; pokemon.data; party.take
+// and party.give; pokemon.spawn): Mega Showdown's fusions, Ogerpon's masks and Liko's Pendant, Myths and Legends' forms
+// the look of that form (null for the species' own) with the same gender and shininess, or -1
+function lookWith(typeId, variant, form) {
+    const looks = VARIANT_LOOKS[typeId], [, female, shiny] = looks?.[variant] ?? [null, 0, 0];
+    return looks?.findIndex((l) => (l[0] ?? null) === form && l[1] === female && l[2] === shiny) ?? -1;
+}
+// Pokemon.attemptAbilityUpdate: the ability keeps its slot in the new form, hidden or not
+function abilityAfterForm(typeId, from, to, ability) {
+    const before = formInfo(typeId, from), after = formInfo(typeId, to);
+    if (!before || !after || !ability) return undefined;
+    const hidden = (before.hidden ?? []).indexOf(ability), slot = (before.abilities ?? []).indexOf(ability);
+    return hidden >= 0 ? (after.hidden ?? [])[hidden] ?? (after.hidden ?? [])[0] : (after.abilities ?? [])[Math.max(0, slot)] ?? (after.abilities ?? [])[0];
+}
+// the form itself, on the entity or on the party record of one in its ball; false when the species has no such look
+function setFormOutOfBattle(e, form) {
+    const from = e.isProxy ? e.slot.rec.v ?? 0 : variantOf(e), n = lookWith(e.typeId, from, form ?? null);
+    if (n < 0) return false;
+    const ability = abilityAfterForm(e.typeId, from, n, prop(e, "cobblemon:ability"));
+    if (n !== from) {
+        try { e.triggerEvent(`cobblemon:set_variant_${n}`); } catch (err) { }
+        if (!e.isProxy) { pendingVariant.set(e.id, n); system.run(() => pendingVariant.delete(e.id)); }
+    }
+    if (ability) setProp(e, "cobblemon:ability", ability);
+    if (!e.isProxy) {
+        const owner = world.getPlayers().find((p) => p.id === prop(e, OWNER)), slot = slotOf(owner, e);
+        if (slot) { slot.rec = partySnapshot(e); slot.rec.v = n; saveParty(owner.id); }
+    }
+    return true;
+}
+// pokemon.data: an add-on's own values on a Pokemon, kept with it through its ball, the PC and trades
+const dataKey = (addon, key) => `cobblemon_api:${addon}:${key}`;
+function apiPlayer(id) {
+    const player = world.getPlayers().find((p) => p.id === String(id));
+    if (!player) throw apiError("not_found", `${id} is not online`);
+    return player;
+}
+// party.take: a party member out of the party, as the record party.give takes back
+function apiTake({ player, ...ref }) {
+    const p = apiPlayer(player), e = apiPokemon({ ...ref, owner: ref.owner ?? player });
+    if (prop(e, OWNER) !== p.id) throw apiError("denied", "that Pokemon is not the player's");
+    if (battling(e)) throw apiError("denied", "that Pokemon is in a battle");
+    if (prop(e, PASTURE_AT)) throw apiError("denied", "that Pokemon is in a pasture");
+    const slot = e.isProxy ? e.slot : slotOf(p, e);
+    if (!slot) throw apiError("not_found", "that Pokemon is not in the party");
+    const record = e.isProxy ? JSON.parse(JSON.stringify(slot.rec)) : partySnapshot(e);
+    removeMember(p, slot);
+    return { record };
+}
+// party.give: a record from party.take, or properties as /givepokemon takes them, into the party, else the PC
+function apiGive({ player, record, properties }) {
+    const p = apiPlayer(player);
+    let rec;
+    if (record !== undefined) {
+        if (!record || typeof record !== "object" || !POKEMON[record.t]) throw apiError("bad_args", "record: one party.take gave");
+        rec = JSON.parse(JSON.stringify(record));
+    } else {
+        const props = parseProps(Array.isArray(properties) ? properties.map(String) : String(properties ?? "").split(" ").filter(Boolean)), typeId = speciesNamed(props.species);
+        if (!typeId) throw apiError("bad_args", `no species ${props.species ?? ""}`);
+        rec = recordFor(typeId, props);
+    }
+    const where = addRecord(p, rec);
+    if (!where) throw apiError("denied", "the party and the PC are full");
+    if (record === undefined) register(p, rec.t, 2, rec.v);
+    return where.slot ? { pid: where.slot.pid, where: "party" } : { pid: null, where: "pc", box: where.box };
+}
+// pokemon.spawn: a wild Pokemon as /spawnpokemon makes one (level 1 unless the properties give one), kept with
+// doPokemonSpawning off as a command's is
+function apiSpawn({ dimension, location, properties }) {
+    let dim;
+    try { dim = world.getDimension(String(dimension ?? "overworld")); } catch (e) { throw apiError("bad_args", `no dimension ${dimension}`); }
+    const props = parseProps(Array.isArray(properties) ? properties.map(String) : String(properties ?? "").split(" ").filter(Boolean)), typeId = speciesNamed(props.species);
+    if (!typeId) throw apiError("bad_args", `no species ${props.species ?? ""}`);
+    if (!location || ![location.x, location.y, location.z].every(Number.isFinite)) throw apiError("bad_args", "location: { x, y, z }");
+    let e;
+    try { e = dim.spawnEntity(typeId, location); e.addTag("cobblemon:commanded"); } catch (err) { throw apiError("denied", `cannot spawn there: ${err?.message ?? err}`); }
+    system.run(() => { try { if (e.isValid) applyProps(e, { ...props, level: props.level ?? 1 }); } catch (err) { } });
+    return { entity: e.id };
+}
+// content.register: an add-on's species, looks, items and moves, laid into the core's tables (docs/split_ex.md). An entry
+// replaces the core's under the same key (an add-on that changes a species, a Mega look on Venusaur, sends the species'
+// whole entry); a list gains the items it lacks; the Pokedex gains the add-on's species, each region taking them where
+// the add-on's run placed them. Only what is named here can be extended; for the same key a later add-on wins
+const CONTENT_TABLES = { POKEMON, MOVES, VARIANT_LOOKS, VARIANT_FORMS, SHINY_VARIANTS, DEX_INFO, DEX_VARIATIONS, DEX_EVO_TREES, DEX_EVO_OF,
+    ABILITY_NAMES, ABILITY_DESC, MOVE_DESC, HELD_INDEX, DISPLAY_INDEX, ITEM_ICONS, TOOLTIPS, MEDICINE, COSMETICS, TM_SPECIES, RIDES,
+    FX_ANIMS, FX_BONES, FX_PRIMARY, SENDOUT_WATER };
+const CONTENT_LISTS = { HELD_ITEMS, POT_SHAPED, CHEST_LOOT, DEFENDERS };
+function addToDex(regions) {
+    const lists = REGIONS.map((r) => r.entries.map((n) => NATIONAL[n]));
+    for (const id of new Set(Object.values(regions).flat())) if (POKEMON[id] && !DEX_INDEX.has(id)) NATIONAL.push(id);
+    const number = (id) => DEX_INFO[id]?.n ?? Number(/:p(\d+)_/.exec(id)?.[1] ?? 0);
+    NATIONAL.sort((a, b) => number(a) - number(b));
+    REGIONS.forEach((region, k) => {
+        const list = lists[k], theirs = Array.isArray(regions[region.name]) ? regions[region.name] : [];
+        theirs.forEach((id, n) => {
+            if (list.includes(id) || !POKEMON[id]) return;
+            const before = theirs.slice(0, n).reverse().find((other) => list.includes(other));
+            list.splice(before === undefined ? 0 : list.indexOf(before) + 1, 0, id);
+        });
+        region.entries = list.map((id) => NATIONAL.indexOf(id)).filter((n) => n >= 0);
+    });
+    indexDex();
+}
+function apiContent({ tables, lists, dex }) {
+    const named = (given, known, what) => {
+        if (given !== undefined && (!given || typeof given !== "object")) throw apiError("bad_args", `${what}: { NAME: ... }`);
+        for (const name of Object.keys(given ?? {})) if (!known[name]) throw apiError("bad_args", `content.register cannot extend ${name}; it extends ${Object.keys(known).join(", ")}`);
+    };
+    named(tables, CONTENT_TABLES, "tables"); named(lists, CONTENT_LISTS, "lists");
+    if (dex !== undefined && (!dex?.regions || typeof dex.regions !== "object")) throw apiError("bad_args", "dex: { regions: { name: [species ids] } }");
+    const counts = {};
+    for (const [name, entries] of Object.entries(tables ?? {})) {
+        if (!entries || typeof entries !== "object") continue;
+        Object.assign(CONTENT_TABLES[name], entries);
+        counts[name] = Object.keys(entries).length;
+    }
+    for (const [name, items] of Object.entries(lists ?? {})) {
+        const list = CONTENT_LISTS[name], have = new Set(list.map((x) => JSON.stringify(x)));
+        const added = (Array.isArray(items) ? items : []).filter((x) => !have.has(JSON.stringify(x)));
+        list.push(...added);
+        counts[name] = added.length;
+    }
+    if (dex) addToDex(dex.regions);
+    // what the core works out from those tables when it loads
+    Object.assign(PRE_EVOLUTIONS, preEvolutionsOf(POKEMON)); Object.assign(EVOLUTION_MOVES, evolutionMovesOf(POKEMON));
+    for (const r of [...POT_SHAPED, ...POT_SHAPELESS]) if (!RB_ALL.includes(r)) RB_ALL.push(r);
+    RB_ALL.sort((a, b) => (a.id < b.id ? -1 : 1));
+    for (const id of DEFENDERS) DEFENDERS_SET.add(id);
+    for (const id of HELD_ITEMS) HELD_SET.add(id);
+    return { registered: counts, species: NATIONAL.length };
+}
+const EDITABLE = ["moves", "benchedMoves", "teraType", "dmaxLevel", "gmaxFactor", "form", "heldItem", "tradeable"];   // what pokemon.edit sets so far
 startApiHost({ version: CORE_VERSION, ops: {
     "item.name": ({ item }) => itemName(String(item)),
     // a Display Case's item, as a player puts one in: { dimension, location, item (an id, or none to empty it) } ->
@@ -18071,13 +18069,38 @@ startApiHost({ version: CORE_VERSION, ops: {
         if ("gmaxFactor" in edits && typeof edits.gmaxFactor !== "boolean") throw apiError("bad_args", "gmaxFactor: true or false");
         if ("moves" in edits && !known(edits.moves, 4)) throw apiError("bad_args", "moves: up to four of Cobblemon's move ids, none twice");
         if ("benchedMoves" in edits && !known(edits.benchedMoves, 1000)) throw apiError("bad_args", "benchedMoves: Cobblemon's move ids, none twice");
+        if ("form" in edits && !(edits.form === null || typeof edits.form === "string")) throw apiError("bad_args", "form: a look's aspect, or null for the species' own");
+        if ("form" in edits && lookWith(e.typeId, e.isProxy ? e.slot.rec.v ?? 0 : variantOf(e), edits.form ?? null) < 0) throw apiError("bad_args", `${e.typeId} has no form ${edits.form}`);
+        if ("form" in edits && battling(e)) throw apiError("denied", "that Pokemon is in a battle");
+        if ("heldItem" in edits && !(edits.heldItem === null || typeof edits.heldItem === "string")) throw apiError("bad_args", "heldItem: an item id, or null for none");
+        if ("tradeable" in edits && typeof edits.tradeable !== "boolean") throw apiError("bad_args", "tradeable: true or false");
+        if ("form" in edits) setFormOutOfBattle(e, edits.form ?? null);
         if ("moves" in edits) setProp(e, MOVESET, JSON.stringify(edits.moves.map(String)));
         if ("benchedMoves" in edits) setProp(e, BENCHED, JSON.stringify(edits.benchedMoves.map(String)));
         if ("teraType" in edits) setProp(e, TERA_TYPE, edits.teraType);
         if ("dmaxLevel" in edits) setProp(e, DMAX_LEVEL, edits.dmaxLevel);
         if ("gmaxFactor" in edits) setProp(e, GMAX_FACTOR, edits.gmaxFactor || undefined);
+        if ("heldItem" in edits) { setProp(e, HELD, edits.heldItem ? String(edits.heldItem) : undefined); if (!e.isProxy) showHeld(e); }
+        if ("tradeable" in edits) setProp(e, "cobblemon:tradeable", edits.tradeable === false ? false : undefined);
         return apiPokemonState(e);
     },
+    "pokemon.data.get": ({ key, ...ref }, from) => {
+        const raw = prop(apiPokemon(ref), dataKey(from, String(key)));
+        try { return raw === undefined ? null : JSON.parse(raw); } catch (err) { return null; }
+    },
+    "pokemon.data.set": ({ key, value, ...ref }, from) => {
+        const e = apiPokemon(ref);
+        if (!e.isValid) throw apiError("denied", "that Pokemon is no longer in the world");
+        setProp(e, dataKey(from, String(key)), value === undefined || value === null ? undefined : JSON.stringify(value));
+        return true;
+    },
+    "party.take": apiTake,
+    "party.give": apiGive,
+    "pokemon.spawn": apiSpawn,
+    "content.register": apiContent,
+    // the icon a display case's holder (cobblemon:display_case_item) shows for an item: index for its flat icon, block for
+    // its cube, 0 for none; an add-on's own stand (Mega Showdown's Pedestal) sets the holder's two properties from it
+    "display.icon": ({ item }) => { const id = String(item ?? ""), block = DISPLAY_BLOCK[id] ?? 0; return { index: block ? 0 : DISPLAY_INDEX[id] ?? 0, block }; },
     "type.chart": () => ({ types: Object.keys(TYPES), chart: Object.fromEntries(Object.keys(TYPES).map((at) => [at, Object.fromEntries(Object.keys(TYPES).map((dt) => [dt, effectiveness(at, [dt])]))])) }),
     "party.get": ({ player }) => partyOf(String(player)).map((s) => ({ pid: s.pid, species: s.rec?.t ?? null, level: s.rec?.lv ?? null, fainted: !!s.rec?.f, entity: s.out ?? null })),
 } });
@@ -18748,7 +18771,7 @@ system.runInterval(() => pokenav.tickOverlays(), 5);
 mal.initMal({ POKEMON, VARIANT_LOOKS, PARTY_SIZE, OWNER, LEVEL, NICK, prop, setProp, variantOf, partyOf, saveParty, slotOf, memberEntity, partySnapshot,
     labelsOf: (typeId, variant) => formInfo(typeId, variant)?.labels ?? [],
     addRecord, removeMember, itemName, weatherIn, spawnerSpot, spawnsAt, spawnDrawn, markSpawn: (e, d, p) => pokenav.markSpawn(e, d, p),
-    inBattle: battling, formOf: fusion.formOf, setForm: fusion.setForm, speciesName: (id) => id.slice(id.indexOf("_") + 1).replace(/_/g, "") });
+    inBattle: battling, formOf: (e) => VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null, setForm: (player, e, form) => setFormOutOfBattle(e, form), speciesName: (id) => id.slice(id.indexOf("_") + 1).replace(/_/g, "") });
 system.run(() => { try { mal.loadSettings(); } catch (e) { } });
 world.afterEvents.itemUse.subscribe(({ source, itemStack }) => {
     const id = itemStack?.typeId;

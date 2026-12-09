@@ -56,6 +56,45 @@ after each step that touched them. An add-on's pack is cut from a full traced ru
 
 The generator code stays in `port.py` behind `part_on`; moving it to `addons/<id>/port.py` is optional and later.
 
+## Cutting an add-on that changes Cobblemon's data
+
+Mega Showdown (8 Dec 2026) adds species, looks, moves and items to tables the core reads, so its pack cannot be its own
+files alone. It is cut by comparing two runs of the same `port.py`, one with the add-on (`PORT_PARTS=<id>`, traced) and
+one without (Vanilla), each in a worktree:
+
+    python tools/split/cut_diff.py --run C:/GitHub/cobblemon-trace --vanilla C:/GitHub/cobblemon-vanilla-run
+    python tools/split/cut_addon.py --part mega_showdown --run C:/GitHub/cobblemon-trace --vanilla C:/GitHub/cobblemon-vanilla-run
+
+`cut_diff.py` reports what differs; `cut_addon.py` writes the add-on's packs from it. A file new in the run, or changed
+from Vanilla's, goes to the add-on's pack whole (a species it changes ships its whole entity, client entity and
+animations, and the add-on's pack stands above Cobblemon's). A shared list gets only the keys the add-on added, and the
+language file only its lines. A definition file that holds many species' definitions (`look.animation.json`, a
+species folder's `poses.animation.json`) gets only the definitions the add-on adds or changes, under
+`animations/<id>/` with the rest of its path kept (Bedrock finds an animation by its name, whichever file holds it).
+A script module new in the run is copied. A generated module that differs (the species,
+looks, moves, items tables) goes through `content_diff.mjs`, which loads both copies and writes the add-on's
+`scripts/content.js`: the entries it adds or changes, by table, for `content.register`. The manifest and the add-on's
+hand-written scripts are left alone, and `build/cut/<id>_<kind>.json` records what was written so a later cut removes
+what is gone. `parts.json` marks such an add-on `"cut": true`, and `compose_ex.py` lets its whole species files stand
+over the legacy run's copies.
+
+Three things had to change in `port.py` and the core first, or every index after the add-on's entries would shift:
+
+- **Icon slots.** The held item and Display Case icons are index-based texture lists. Each list ends in a reserved
+  block (`SLOT_COUNT`: 160 held, 320 display), and each add-on has a fixed range of it (`ADDON_SLOTS`). Vanilla writes
+  blank placeholder PNGs at `textures/items/cobblemon_slots/{held,display}_N`; the add-on's run writes its icons there,
+  and its resource pack overrides the placeholders by path. The core learns the index from `HELD_INDEX` and
+  `DISPLAY_INDEX` in `content.register`, and a block of the add-on's own that draws an item asks `display.icon`.
+- **Pokedex evolution trees** are keyed by a hash of their contents, not by their order.
+- **The Pokedex register** is kept by national number (`cobblemon:dex_n`), not by position in the National dex, so a
+  species an add-on adds keeps its entry while the add-on is away and the numbers after it do not move. A 1.x register
+  (`cobblemon:dex`, one character per entry of 1.x's National dex, kept as `src/scripts/dex_v1.js`) is read into it the
+  first time a player is seen, and saved.
+
+One caveat stays: the gilded chest's loot table states are indexes too. The add-on's tables sort after Cobblemon's and
+the block keeps headroom for four, but two add-ons that both add gilded chest tables would claim the same indexes.
+None does yet; the second one will need a reserved range like the icons'.
+
 ## What each add-on changes in Cobblemon's own files
 
 From the full trace (`trace_full/steps.jsonl`, files written by Cobblemon's own steps or by no step):

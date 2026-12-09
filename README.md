@@ -179,7 +179,13 @@ species'.
 ## Mega Evolution
 From [Cobblemon: Mega Showdown](https://modrinth.com/mod/cobblemon-mega-showdown) by Yajat Kaul, its Mega Evolution
 (`scripts/mega.js`; the licence ships as `MEGA_SHOWDOWN_LICENSE.txt` in both packs, and Mega Showdown's own models,
-animations and textures are CC BY-NC-SA 4.0).
+animations and textures are CC BY-NC-SA 4.0). Mega Showdown is the eleventh add-on out of Cobblemon's packs, with its
+Z-Moves, Dynamax, Terastallization and fusions below: `development_behavior_packs/mega_showdown` and
+`development_resource_packs/mega_showdown`, cut from a run of `port.py` with it against one without
+(`docs/split_ex.md`). Its `scripts/main.js` lays its species, looks, moves and items into Cobblemon with
+`content.register` and answers Cobblemon's battle hooks for its gimmicks. Cobblemon keeps what every Pokemon is drawn
+with (the Dynamax and Tera properties and empty draw layers, which this pack fills), so a world without Mega Showdown
+loads its Pokemon unchanged. Its pack goes above Cobblemon's in a world's resource pack list.
 
 - **78 species Mega Evolve**, with 83 Mega Stones: the classic Megas (Charizard X and Y, Mewtwo X and Y, Gengar,
   Gardevoir...) and Legends Z-A's (Raichu X and Y, Clefable, Victreebel, Starmie, Dragonite...). Each Mega look is Mega
@@ -1418,6 +1424,8 @@ python tools/check_block_permutations.py            # the total and the heaviest
     - Cobblemon Pokemon Badges by Jamesssssssssssssss, designs by SireSolo: the eight badge icons and names (All Rights Reserved), read from the mod's jar in the git-ignored `java_badges/`. They are their own add-on's packs (`cobblemonpokemonbadges`), credited in its behavior pack's `BADGES_CREDITS.txt`. Which leader gives which badge follows RCT's badge datapack by hd42.
 - https://modrinth.com/mod/cobbledollars
     - CobbleDollars by Harmex, version 2.0.0 Beta-6.1 (All Rights Reserved): the money, the Cobble Merchant, its shop, bank and commands, re-implemented in its own packs (`development_*_packs/cobbledollars`, `scripts/cobbledollars.js`) from the mod's decompiled source; its default shop and bank, the merchant's profession texture and the money box texture are read from its jar in the git-ignored `java_cobbledollars/`. Credited in the behavior pack's `COBBLEDOLLARS_CREDITS.txt`.
+- https://modrinth.com/mod/cobblemon-mega-showdown
+    - Cobblemon: Mega Showdown by Yajat Kaul: Mega Evolution, Z-Moves, Dynamax and Gigantamax, Terastallization, the fusions and Ultra Burst, Ogerpon's masks and Terapagos, with their items, blocks, structures, particles, sounds, models, animations and textures (CC BY-NC-SA 4.0), ported in its own packs (`development_*_packs/mega_showdown`) from the source in the git-ignored `java_megashowdown/`. Its licence ships as `MEGA_SHOWDOWN_LICENSE.txt` in both packs.
 - https://modrinth.com/mod/cobblemonraiddens
     - Cobblemon Raid Dens by necro50n3, MIT: raid dens, raids, their items, loot, den structure and particles, ported in `scripts/raid_dens.js` from the source in the git-ignored `java_raiddens/` (github.com/necro50n3/cobblemon-raiddens), with its textures. Its MIT notice ships as the behavior pack's `RAID_DENS_LICENSE.txt`.
 - https://modrinth.com/mod/cobblemon-capture-xp

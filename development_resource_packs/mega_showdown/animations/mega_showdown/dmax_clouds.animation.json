@@ -1,0 +1,17 @@
+{
+    "format_version": "1.8.0",
+    "animations": {
+        "animation.cobblemon.dmax_clouds.idle": {
+            "loop": true,
+            "bones": {
+                "main_cloud_groups": {
+                    "rotation": [
+                        0,
+                        "math.sin(query.anim_time*90*0.0001)*90000",
+                        0
+                    ]
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,500 @@
+{
+    "format_version": "1.10.0",
+    "animation_controllers": {
+        "controller.animation.golisopod.pose": {
+            "initial_state": "spawn",
+            "states": {
+                "sleeping": {
+                    "animations": [
+                        {
+                            "sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walk": "v.pose == 2"
+                        },
+                        {
+                            "floating": "v.pose == 3"
+                        },
+                        {
+                            "swimming": "v.pose == 4"
+                        },
+                        {
+                            "battle_idle": "v.pose == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "sleeping": "v.pose == 0"
+                        },
+                        {
+                            "walk": "v.pose == 2"
+                        },
+                        {
+                            "floating": "v.pose == 3"
+                        },
+                        {
+                            "swimming": "v.pose == 4"
+                        },
+                        {
+                            "battle_idle": "v.pose == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walk": {
+                    "animations": [
+                        {
+                            "ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_walk": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "sleeping": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "floating": "v.pose == 3"
+                        },
+                        {
+                            "swimming": "v.pose == 4"
+                        },
+                        {
+                            "battle_idle": "v.pose == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "floating": {
+                    "animations": [
+                        {
+                            "water_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_floating": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "sleeping": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walk": "v.pose == 2"
+                        },
+                        {
+                            "swimming": "v.pose == 4"
+                        },
+                        {
+                            "battle_idle": "v.pose == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "swimming": {
+                    "animations": [
+                        {
+                            "water_swim": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_swimming": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "sleeping": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walk": "v.pose == 2"
+                        },
+                        {
+                            "floating": "v.pose == 3"
+                        },
+                        {
+                            "battle_idle": "v.pose == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "battle_idle": {
+                    "animations": [
+                        {
+                            "battle_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_battle_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "sleeping": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walk": "v.pose == 2"
+                        },
+                        {
+                            "floating": "v.pose == 3"
+                        },
+                        {
+                            "swimming": "v.pose == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "sleeping": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walk": "v.pose == 2"
+                        },
+                        {
+                            "floating": "v.pose == 3"
+                        },
+                        {
+                            "swimming": "v.pose == 4"
+                        },
+                        {
+                            "battle_idle": "v.pose == 5"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.golisopod.pose_mega": {
+            "initial_state": "spawn",
+            "states": {
+                "standing": {
+                    "animations": [
+                        {
+                            "golisopod_mega__ground_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "sleep": "v.pose_mega == 1"
+                        },
+                        {
+                            "walk": "v.pose_mega == 2"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 3"
+                        },
+                        {
+                            "float": "v.pose_mega == 4"
+                        },
+                        {
+                            "swim": "v.pose_mega == 5"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega == 6"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 7"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "sleep": {
+                    "animations": [
+                        {
+                            "golisopod_mega__sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "walk": "v.pose_mega == 2"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 3"
+                        },
+                        {
+                            "float": "v.pose_mega == 4"
+                        },
+                        {
+                            "swim": "v.pose_mega == 5"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega == 6"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 7"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walk": {
+                    "animations": [
+                        {
+                            "golisopod_mega__ground_walk": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 1"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 3"
+                        },
+                        {
+                            "float": "v.pose_mega == 4"
+                        },
+                        {
+                            "swim": "v.pose_mega == 5"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega == 6"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 7"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "golisopod_mega__battle_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 1"
+                        },
+                        {
+                            "walk": "v.pose_mega == 2"
+                        },
+                        {
+                            "float": "v.pose_mega == 4"
+                        },
+                        {
+                            "swim": "v.pose_mega == 5"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega == 6"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 7"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "float": {
+                    "animations": [
+                        {
+                            "golisopod_mega__water_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 1"
+                        },
+                        {
+                            "walk": "v.pose_mega == 2"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 3"
+                        },
+                        {
+                            "swim": "v.pose_mega == 5"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega == 6"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 7"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "swim": {
+                    "animations": [
+                        {
+                            "golisopod_mega__water_swim": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 1"
+                        },
+                        {
+                            "walk": "v.pose_mega == 2"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 3"
+                        },
+                        {
+                            "float": "v.pose_mega == 4"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega == 6"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 7"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "surface_idle": {
+                    "animations": [
+                        {
+                            "golisopod_mega__water_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 1"
+                        },
+                        {
+                            "walk": "v.pose_mega == 2"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 3"
+                        },
+                        {
+                            "float": "v.pose_mega == 4"
+                        },
+                        {
+                            "swim": "v.pose_mega == 5"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 7"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "surface_swim": {
+                    "animations": [
+                        {
+                            "golisopod_mega__water_swim": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 1"
+                        },
+                        {
+                            "walk": "v.pose_mega == 2"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 3"
+                        },
+                        {
+                            "float": "v.pose_mega == 4"
+                        },
+                        {
+                            "swim": "v.pose_mega == 5"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega == 6"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 1"
+                        },
+                        {
+                            "walk": "v.pose_mega == 2"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega == 3"
+                        },
+                        {
+                            "float": "v.pose_mega == 4"
+                        },
+                        {
+                            "swim": "v.pose_mega == 5"
+                        },
+                        {
+                            "surface_idle": "v.pose_mega == 6"
+                        },
+                        {
+                            "surface_swim": "v.pose_mega == 7"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.golisopod.blink": {
+            "initial_state": "open",
+            "states": {
+                "open": {
+                    "transitions": [
+                        {
+                            "blink": "!q.is_sleeping && !(v.quirking ?? 0) && math.random(0, 200) < 1"
+                        }
+                    ]
+                },
+                "blink": {
+                    "animations": [
+                        "blink"
+                    ],
+                    "transitions": [
+                        {
+                            "open": "q.all_animations_finished || q.is_sleeping"
+                        }
+                    ]
+                }
+            }
+        }
+    }
+}

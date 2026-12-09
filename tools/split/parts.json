@@ -73,9 +73,12 @@
       "order": 6, "name": "Mega Showdown", "author": "Yajat Kaul", "license": "see MEGA_SHOWDOWN_LICENSE.txt; assets CC BY-NC-SA 4.0",
       "source": "https://modrinth.com/mod/cobblemon-mega-showdown",
       "requires": [], "suggests": [],
-      "modules": ["mega.js", "mega_data.js", "zmoves.js", "zmove_data.js", "tera.js", "tera_data.js", "dynamax.js", "dynamax_data.js", "fusion.js", "fusion_data.js"],
+      "modules": [],
       "tests": ["mega.mjs", "mega_world.mjs", "zmoves.mjs", "tera.mjs", "dynamax.mjs", "fusion.mjs", "ogerpon_terapagos.mjs"],
-      "namespaces": ["mega_showdown"], "java": ["java_megashowdown"], "data": []
+      "namespaces": ["mega_showdown"], "java": ["java_megashowdown"], "data": [],
+      "extracted": true, "cut": true, "pack_name": "Cobblemon Mega Showdown",
+      "uuids": { "behavior_header": "3af5c933-aa51-4050-b401-14358998e9f3", "behavior_data": "9cc70997-3aa4-40a8-8aa5-e51314736476", "behavior_script": "ff10a507-81e7-499d-aeb4-f27bfd9d92dc",
+                 "resource_header": "24a25b10-ac63-4a12-8fd8-15f79724ed0e", "resource_module": "5038c5fa-0486-4545-990e-97dc2fc3953b" }
     },
     "spawn_notification": {
       "order": 7, "name": "Spawn Notification", "author": "timinc (Timothy Metcalfe)", "license": "MIT",

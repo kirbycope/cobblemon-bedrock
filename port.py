@@ -104,6 +104,55 @@ def _extracted_parts():
 EXTRACTED = _extracted_parts()
 
 
+def _namespace_parts():
+    """{item namespace: the part whose items carry it}, from parts.json's "namespaces"."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "split", "parts.json"), encoding="utf-8") as file:
+        parts = json.load(file)["parts"]
+    return {ns: pid for pid, part in parts.items() for ns in part.get("namespaces", [])}
+
+
+NAMESPACE_PARTS = _namespace_parts()
+
+
+def item_part(item):
+    """The add-on an item belongs to by its namespace, or None for Cobblemon's and Minecraft's own."""
+    return NAMESPACE_PARTS.get(item.split(":", 1)[0])
+
+
+# Icon slots an add-on fills (docs/split_ex.md, "Icon slots"). A held item drawn on a Pokemon and an item in a display case
+# are picked by an index into a texture list every species' client entity (and the display case's) carries, so an add-on's
+# items numbered among Cobblemon's would shift every index after them and change every one of those files. Instead each
+# list ends in a reserved block of slots, each a texture of its own under SLOT_DIR: a blank in Cobblemon's packs, the
+# item's icon in the add-on's, whose resource pack overrides that file. Each add-on has its own range of the block, the
+# same in every run; the items of an add-on without one follow the block (only the legacy run, all in one pack, has them).
+SLOT_DIR = "textures/items/cobblemon_slots"
+SLOT_COUNT = {"held": 160, "display": 320}
+ADDON_SLOTS = {"held": {"mega_showdown": (0, 128)}, "display": {"mega_showdown": (0, 256)}}
+
+
+def slot_block(kind, items):
+    """The reserved block of slots for one list, then the add-on items no range takes: [(item or None, texture path)],
+    with each slot's texture written (the item's icon copied, else a blank)."""
+    block, rest = [None] * SLOT_COUNT[kind], []
+    by_part = {}
+    for item in items: by_part.setdefault(item_part(item), []).append(item)
+    for pid, members in by_part.items():
+        first, count = ADDON_SLOTS[kind].get(pid, (0, 0))
+        for n, item in enumerate(members):
+            if n < count: block[first + n] = item
+            else: rest.append(item)
+    os.makedirs(f"{resourcePack}/{SLOT_DIR}", exist_ok=True)
+    out = []
+    for n, item in enumerate(block):
+        path, icon = f"{SLOT_DIR}/{kind}_{n}", item and item_icon_path(item)
+        source = icon and next((f"{resourcePack}/{icon}{ext}" for ext in (".png", ".tga") if os.path.exists(f"{resourcePack}/{icon}{ext}")), None)
+        if source and source.endswith(".png"): shutil.copyfile(source, f"{resourcePack}/{path}.png")
+        elif source: Image.open(source).save(f"{resourcePack}/{path}.png")
+        else: Image.new("RGBA", (1, 1), (0, 0, 0, 0)).save(f"{resourcePack}/{path}.png")
+        out.append((item if source else None, path))
+    return out + [(item, item_icon_path(item)) for item in rest]
+
+
 def addon_packs(pid):
     """An extracted add-on's behavior and resource pack folders."""
     return f"{pwd}/development_behavior_packs/{pid}", f"{pwd}/development_resource_packs/{pid}"
@@ -1601,11 +1650,13 @@ def species_folder(kind, pokemon):
     mm = f"{mmPokemon}/{kind}/{pokemon}"
     if not mm_has(pokemon, kind): return base
     merged = f"{MM_MERGED}/{kind}/{pokemon}"
-    if merged not in _mm_merged:
+    # the main process builds it; the portrait workers re-import this module and only read it (a worker that rebuilt it
+    # raced the others: FileExistsError on 1017_ogerpon, 8 Dec 2026)
+    if merged not in _mm_merged and __name__ != "__mp_main__":
         shutil.rmtree(merged, ignore_errors=True)
         if os.path.isdir(base): shutil.copytree(base, merged)
         shutil.copytree(mm, merged, dirs_exist_ok=True)
-        _mm_merged.add(merged)
+    _mm_merged.add(merged)
     return merged
 
 
@@ -2879,6 +2930,11 @@ def create_gimmick_placeholders():
     os.makedirs(f"{texturesEntityBedrock}/tera", exist_ok=True)
     for name in ("dmax/dmax_clouds", "dmax/dmax_clouds_blue", "tera/terastal_crystals", *(f"tera/{t}_tera_hat" for t in TERA_TYPES)):
         clear.save(f"{texturesEntityBedrock}/{name}.png")
+    # the Summary's, PC's and Pasture's Tera Type icon, which the screens always lay out (the "tera" field) and Mega
+    # Showdown's pack draws: clear here, one a type and the unknown one, as create_mega_items names them
+    summary = f"{resourcePack}/textures/ui/cobblemon/summary"
+    os.makedirs(summary, exist_ok=True)
+    for code in [f"x{n:02d}" for n in range(len(TERA_TYPES))] + ["x--"]: Image.new("RGBA", (1, 1), (0, 0, 0, 0)).save(f"{summary}/tera_{code}.png")
     write(f"{animationsBedrock}/dmax_clouds.animation.json", {"format_version": "1.8.0", "animations": {
         "animation.cobblemon.dmax_clouds.idle": {"loop": True, "bones": {"dmax_clouds": {"rotation": [0, 0, 0]}}},   # a clip needs a bone
         "animation.cobblemon.dmax_clouds.place": {"loop": True, "bones": {"dmax_clouds": {"position": [0, "v.dmax_head", 0]}}}}})
@@ -18198,12 +18254,15 @@ def create_display_case():
     state, 0 empty, 3 a Poke Ball, 2 a block, 1 anything else."""
     defined = defined_items()
     order = [i for i in sorted(defined) if item_icon_path(i)]
+    addon = [i for i in order if item_part(i)]
+    order = [i for i in order if not item_part(i)]
     vanilla = [v for v in vanilla_held_icons() if v[0] not in defined]
-    paths = [item_icon_path(i) for i in order] + [t for _, t in vanilla]
-    order += [i for i, _ in vanilla]
+    slots = slot_block("display", addon)   # the add-ons' items in their slots, after Cobblemon's and the vanilla ones
+    paths = [item_icon_path(i) for i in order] + [t for _, t in vanilla] + [t for _, t in slots]
+    order += [i for i, _ in vanilla] + [i for i, _ in slots]
     with open(f"{scriptsBedrock}/display_case.js", "w", encoding="utf-8") as file:
         file.write("// generated by port.py: the index of each item's icon in a display case (0 shows nothing)" + chr(10))
-        file.write("export const DISPLAY_INDEX = " + json.dumps({i: n + 1 for n, i in enumerate(order)}) + ";" + chr(10))
+        file.write("export const DISPLAY_INDEX = " + json.dumps({i: n + 1 for n, i in enumerate(order) if i}) + ";" + chr(10))
     os.makedirs(f"{modelsBedrock}/display_case_item", exist_ok=True)
     face = {"uv": [0, 0], "uv_size": [16, 16]}
     with open(f"{modelsBedrock}/display_case_item/display_case_item.geo.json", "w", encoding="utf-8") as file:
@@ -18271,16 +18330,19 @@ def create_held_display():
     held = held_item_ids(defined)
     order = [i for i in held if i not in tags["face"] and i not in tags["hat"]] + [i for i in held if i in tags["face"]] + [i for i in held if i in tags["hat"]]
     order = [i for i in order if i not in tags["hidden"] and item_icon_path(i)]
+    addon = [i for i in order if item_part(i)]
+    order = [i for i in order if not item_part(i)]
     vanilla = vanilla_held_icons()
     face_from = 1 + sum(1 for i in order if i not in tags["face"] and i not in tags["hat"])
     hat_from = face_from + sum(1 for i in order if i in tags["face"])
-    # the vanilla items go after the hat items, so they are held in the hand
+    # the vanilla items go after the hat items, so they are held in the hand, and the add-ons' slots after them (slot_block)
     vanilla_from = 1 + len(order)
-    paths = [item_icon_path(i) for i in order] + [t for _, t in vanilla]
-    order = order + [i for i, _ in vanilla]
+    slots = slot_block("held", addon)
+    paths = [item_icon_path(i) for i in order] + [t for _, t in vanilla] + [t for _, t in slots]
+    order = order + [i for i, _ in vanilla] + [i for i, _ in slots]
     with open(f"{scriptsBedrock}/held_display.js", "w", encoding="utf-8") as file:
         file.write("// generated by port.py: the index of each held item's icon on the model (0 shows nothing)" + chr(10))
-        file.write("export const HELD_INDEX = " + json.dumps({i: n + 1 for n, i in enumerate(order)}) + ";" + chr(10))
+        file.write("export const HELD_INDEX = " + json.dumps({i: n + 1 for n, i in enumerate(order) if i}) + ";" + chr(10))
         file.write("export const HELD_ICONS = " + json.dumps(paths) + ";" + chr(10))
     made = 0
     for path in glob.glob(f"{entityBedrock}/*.entity.json"):
@@ -18792,7 +18854,8 @@ def gilded_chest_loot_tables():
         for block in java.get("blocks", []):
             loot = (block.get("nbt") or {}).get("LootTable")
             if loot and "gilded_chest" in palette[block["state"]]["Name"]: tables.add(loot)
-    return sorted(tables)
+    # Cobblemon's first, then each add-on's, so an add-on's tables take numbers after Cobblemon's in every run
+    return sorted(tables, key=lambda t: (item_part(t) is not None, t))
 
 
 def add_chest_loot_states():
@@ -18804,7 +18867,8 @@ def add_chest_loot_states():
         if not name.endswith(("gilded_chest", "gimmighoul_chest")): continue
         with open(path, encoding="utf-8") as file: block = json.load(file)
         states = block["minecraft:block"]["description"].setdefault("states", {})
-        states["cobblemon:loot_set"] = list(range((len(tables) + 1 + 15) // 16)); states["cobblemon:loot"] = list(range(16))
+        # room for 64 tables whatever this run has, so an add-on's chests (numbered after Cobblemon's) need no other block
+        states["cobblemon:loot_set"] = list(range(max(4, (len(tables) + 1 + 15) // 16))); states["cobblemon:loot"] = list(range(16))
         with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(block, indent=4))
     with open(f"{scriptsBedrock}/chest_loot.js", "w", encoding="utf-8") as file:
         file.write("// generated by port.py (add_chest_loot_states): the loot tables a structure's gilded and Gimmighoul chests name, by number" + chr(10))
@@ -19832,7 +19896,7 @@ def create_summary_ui():
             picture("shiny", field("shiny"), (62.5, 33.5), (8, 8), 5, prefix="shiny_"),   # Summary's shiny icon
             # Mega Showdown's SummaryMixin: the Tera Type's icon, 32 by 30 at half scale at 58, 84 (its textures are Mega
             # Showdown's, so without it the field stays and the picture goes, or it shows a missing texture)
-            *([picture("tera", field("tera"), (58, 84), (16, 15), 5, prefix="tera_")] if part_on("mega_showdown") else []),
+            picture("tera", field("tera"), (58, 84), (16, 15), 5, prefix="tera_"),   # clear unless Mega Showdown's pack draws its icons
             image("types_bg", "type_spacer_double", (5.5, 126), (67, 12)),
             picture("type1", field("type1"), (21, 123), (18, 18), 5), picture("type2", field("type2"), (39, 123), (18, 18), 5),
             {"item_icon": {"type": "image", "offset": [3, 104], "size": [16, 16], "layer": 4, "anchor_from": "top_left", "anchor_to": "top_left",
@@ -20030,7 +20094,7 @@ def create_pc_ui():
                 picture("shiny", "summary/shiny_", field("shiny"), (62.5, 28.5), (8, 8), 5),
                 picture("status", "summary/st", field("status"), (34, 1), (39, 7), 5),
                 # Mega Showdown's PCGUIMixin: the Tera Type's icon at 48.5, 57 from a Summary-sized box centred where the PC is
-                *([picture("tera", "summary/tera_", field("tera"), (57.5, 79), (16, 15), 5)] if part_on("mega_showdown") else []),
+                picture("tera", "summary/tera_", field("tera"), (57.5, 79), (16, 15), 5),   # clear unless Mega Showdown's pack draws its icons
                 image("types_bg", "pc/type_spacer_double", (9, 118.5), (63, 6)),
                 picture("type1", "summary/", field("type1"), (22.5, 112), (18, 18), 5), picture("type2", "summary/", field("type2"), (40.5, 112), (18, 18), 5),
                 {"item_icon": {"type": "image", "offset": [3, 98], "size": [16, 16], "layer": 4, "anchor_from": "top_left", "anchor_to": "top_left",
@@ -20575,7 +20639,7 @@ def create_dex_evolution():
             node["x"] += total
             for c in node["children"]: mods(c, total + node["offset"])
         mods(setup(tree, 0), 0)
-    trees, tree_of, index = [], {}, {}
+    trees, tree_of, index = {}, {}, {}
     for key, sp in by_key.items():
         if number_of.get(key) not in folder_of or not sp.get("implemented", True): continue
         for form in [{"name": "Normal", "aspects": []}] + [f for f in sp.get("forms", []) if f.get("aspects")]:
@@ -20606,7 +20670,8 @@ def create_dex_evolution():
             # rows from the tree's middle (getDrawingCoordinates' xCenter), counted in half rows
             for nd in nodes: nd[3] = int(round((nd[3] - centre) * 2))
             body = json.dumps([max(nd[2] for nd in nodes) + 1, nodes, edges], separators=(",", ":"), ensure_ascii=False)
-            if body not in index: index[body] = len(trees); trees.append(json.loads(body))
+            # keyed by the tree's own content, not its place in a list, so an add-on's trees (Kyurem's fusions) shift no other
+            if body not in index: index[body] = hashlib.sha1(body.encode("utf-8")).hexdigest()[:10]; trees[index[body]] = json.loads(body)
             aspect = form["aspects"][0] if form["aspects"] else ""
             tree_of[f"cobblemon:p{folder_of[number_of[key]]}" + (f"|{aspect}" if aspect else "")] = index[body]
     with open(f"{scriptsBedrock}/dex_evolution.js", "w", encoding="utf-8") as file:

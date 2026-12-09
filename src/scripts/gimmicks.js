@@ -289,6 +289,9 @@ const formIn = (f) => f?.form ?? (f?.entity ? D.lookFormOf(f.entity) : null) ?? 
 // Ivy Cudgel's onPrepareHit: the type of the mask Ogerpon wears, or its own (Grass) with none
 const CUDGEL = { "wellspring-mask": "water", "hearthflame-mask": "fire", "cornerstone-mask": "rock" };
 export const ivyCudgelType = (f) => (f?.entity?.typeId === OGERPON && CUDGEL[formIn(f).match(/[a-z]+-mask/)?.[0]]) || null;
+// the masks' onBasePower: Ogerpon holding one of its masks hits 1.2 times as hard (whichever pack's item it is)
+const MASKS = new Set(["cornerstone_mask", "hearthflame_mask", "wellspring_mask"]);
+export const maskBoost = (f) => f?.entity?.typeId === OGERPON && MASKS.has(String(f.held ?? "").split(":").pop());
 // Tera Starstorm (onModifyType, onModifyMove): Stellar-type from Terapagos-Stellar, Physical when Terastallized with the
 // higher Attack, and striking every foe beside it
 export function starstorm(a, move) {
@@ -311,3 +314,10 @@ export function teraShell(battle, d, move, ability, eff) {
 }
 // Tera Shell's -activate line, which Showdown sends after the move's: said once the move's first line is out
 export function shellGleam(battle, d) { if (d?.gleam) { D.say(battle, d.gleam); d.gleam = null; } }
+
+// --- the Tera look ------------------------------------------------------------------------------------------------------
+// the entity properties every Pokemon carries for it (the Tera hat and crystal, which Mega Showdown's resource pack draws):
+// taken off at a faint and at the battle's end, whichever pack put them on
+export function clearTeraLook(entity) {
+    try { if (entity?.isValid) { entity.setProperty("cobblemon:tera", 0); entity.setProperty("cobblemon:tera_play", false); } } catch (e) { }
+}

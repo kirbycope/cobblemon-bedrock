@@ -1,0 +1,691 @@
+{
+    "format_version": "1.10.0",
+    "animation_controllers": {
+        "controller.animation.raichu.pose": {
+            "initial_state": "spawn",
+            "states": {
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "battle_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "sleep": "v.pose == 3"
+                        },
+                        {
+                            "surface_float": "v.pose == 4"
+                        },
+                        {
+                            "surface_swim": "v.pose == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "sleep": "v.pose == 3"
+                        },
+                        {
+                            "surface_float": "v.pose == 4"
+                        },
+                        {
+                            "surface_swim": "v.pose == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_walking": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "sleep": "v.pose == 3"
+                        },
+                        {
+                            "surface_float": "v.pose == 4"
+                        },
+                        {
+                            "surface_swim": "v.pose == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "sleep": {
+                    "animations": [
+                        {
+                            "sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "surface_float": "v.pose == 4"
+                        },
+                        {
+                            "surface_swim": "v.pose == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "surface_float": {
+                    "animations": [
+                        {
+                            "water_surface_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_surface_float": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "sleep": "v.pose == 3"
+                        },
+                        {
+                            "surface_swim": "v.pose == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "surface_swim": {
+                    "animations": [
+                        {
+                            "water_surface_swim": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "pose_surface_swim": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "sleep": "v.pose == 3"
+                        },
+                        {
+                            "surface_float": "v.pose == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 2"
+                        },
+                        {
+                            "sleep": "v.pose == 3"
+                        },
+                        {
+                            "surface_float": "v.pose == 4"
+                        },
+                        {
+                            "surface_swim": "v.pose == 5"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.raichu.pose_mega_x": {
+            "initial_state": "spawn",
+            "states": {
+                "standing": {
+                    "animations": [
+                        {
+                            "raichu_mega_x__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_x_pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega_x == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega_x == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega_x == 3"
+                        },
+                        {
+                            "fly": "v.pose_mega_x == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "raichu_mega_x__battle_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_x_pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega_x == 0"
+                        },
+                        {
+                            "walking": "v.pose_mega_x == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega_x == 3"
+                        },
+                        {
+                            "fly": "v.pose_mega_x == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "raichu_mega_x__ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_x_pose_walking": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega_x == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega_x == 1"
+                        },
+                        {
+                            "sleep": "v.pose_mega_x == 3"
+                        },
+                        {
+                            "fly": "v.pose_mega_x == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "sleep": {
+                    "animations": [
+                        {
+                            "raichu_mega_x__sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega_x == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega_x == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega_x == 2"
+                        },
+                        {
+                            "fly": "v.pose_mega_x == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "fly": {
+                    "animations": [
+                        {
+                            "raichu_mega_x__battle_idle": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega_x == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega_x == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega_x == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega_x == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "standing": "v.pose_mega_x == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega_x == 1"
+                        },
+                        {
+                            "walking": "v.pose_mega_x == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega_x == 3"
+                        },
+                        {
+                            "fly": "v.pose_mega_x == 4"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.raichu.pose_mega_y": {
+            "initial_state": "spawn",
+            "states": {
+                "walking": {
+                    "animations": [
+                        {
+                            "raichu_mega_y__ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_y_pose_walking": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega_y == 1"
+                        },
+                        {
+                            "standing": "v.pose_mega_y == 2"
+                        },
+                        {
+                            "sleeping": "v.pose_mega_y == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "raichu_mega_y__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_y_pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "walking": "v.pose_mega_y == 0"
+                        },
+                        {
+                            "standing": "v.pose_mega_y == 2"
+                        },
+                        {
+                            "sleeping": "v.pose_mega_y == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "raichu_mega_y__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "mega_y_pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "walking": "v.pose_mega_y == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega_y == 1"
+                        },
+                        {
+                            "sleeping": "v.pose_mega_y == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "sleeping": {
+                    "animations": [
+                        {
+                            "raichu_mega_y__sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "walking": "v.pose_mega_y == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega_y == 1"
+                        },
+                        {
+                            "standing": "v.pose_mega_y == 2"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "walking": "v.pose_mega_y == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose_mega_y == 1"
+                        },
+                        {
+                            "standing": "v.pose_mega_y == 2"
+                        },
+                        {
+                            "sleeping": "v.pose_mega_y == 3"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.raichu.quirk": {
+            "initial_state": "wait",
+            "states": {
+                "wait": {
+                    "transitions": [
+                        {
+                            "play": "!q.is_sleeping && !q.property('cobblemon:battle') && q.modified_move_speed < 0.1 && math.random(0, 900) < 1"
+                        }
+                    ]
+                },
+                "play": {
+                    "animations": [
+                        {
+                            "quirk_0": "v.quirk == 0 && (1)"
+                        },
+                        {
+                            "quirk_1": "v.quirk == 1 && (1)"
+                        }
+                    ],
+                    "on_entry": [
+                        "v.quirk = math.floor(math.random(0, 2));",
+                        "v.quirking = 1;"
+                    ],
+                    "on_exit": [
+                        "v.quirking = 0;"
+                    ],
+                    "transitions": [
+                        {
+                            "wait": "q.all_animations_finished || q.is_sleeping"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.raichu.blink": {
+            "initial_state": "open",
+            "states": {
+                "open": {
+                    "transitions": [
+                        {
+                            "blink": "!q.is_sleeping && !(v.quirking ?? 0) && math.random(0, 200) < 1"
+                        }
+                    ]
+                },
+                "blink": {
+                    "animations": [
+                        "blink"
+                    ],
+                    "transitions": [
+                        {
+                            "open": "q.all_animations_finished || q.is_sleeping"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.raichu.primary": {
+            "initial_state": "off",
+            "states": {
+                "off": {
+                    "transitions": [
+                        {
+                            "clip_1": "v.primary && q.property('cobblemon:primary') == 1"
+                        },
+                        {
+                            "clip_2": "v.primary && q.property('cobblemon:primary') == 2"
+                        },
+                        {
+                            "clip_3": "v.primary && q.property('cobblemon:primary') == 3"
+                        },
+                        {
+                            "clip_4": "v.primary && q.property('cobblemon:primary') == 4"
+                        },
+                        {
+                            "clip_5": "v.primary && q.property('cobblemon:primary') == 5"
+                        },
+                        {
+                            "clip_6": "v.primary && q.property('cobblemon:primary') == 6"
+                        }
+                    ]
+                },
+                "clip_1": {
+                    "animations": [
+                        {
+                            "primary_1": "v.primary_w"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "clip_2": "v.primary && q.property('cobblemon:primary') == 2"
+                        },
+                        {
+                            "clip_3": "v.primary && q.property('cobblemon:primary') == 3"
+                        },
+                        {
+                            "clip_4": "v.primary && q.property('cobblemon:primary') == 4"
+                        },
+                        {
+                            "clip_5": "v.primary && q.property('cobblemon:primary') == 5"
+                        },
+                        {
+                            "clip_6": "v.primary && q.property('cobblemon:primary') == 6"
+                        },
+                        {
+                            "off": "!v.primary"
+                        }
+                    ]
+                },
+                "clip_2": {
+                    "animations": [
+                        {
+                            "primary_2": "v.primary_w"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "clip_1": "v.primary && q.property('cobblemon:primary') == 1"
+                        },
+                        {
+                            "clip_3": "v.primary && q.property('cobblemon:primary') == 3"
+                        },
+                        {
+                            "clip_4": "v.primary && q.property('cobblemon:primary') == 4"
+                        },
+                        {
+                            "clip_5": "v.primary && q.property('cobblemon:primary') == 5"
+                        },
+                        {
+                            "clip_6": "v.primary && q.property('cobblemon:primary') == 6"
+                        },
+                        {
+                            "off": "!v.primary"
+                        }
+                    ]
+                },
+                "clip_3": {
+                    "animations": [
+                        {
+                            "primary_3": "v.primary_w"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "clip_1": "v.primary && q.property('cobblemon:primary') == 1"
+                        },
+                        {
+                            "clip_2": "v.primary && q.property('cobblemon:primary') == 2"
+                        },
+                        {
+                            "clip_4": "v.primary && q.property('cobblemon:primary') == 4"
+                        },
+                        {
+                            "clip_5": "v.primary && q.property('cobblemon:primary') == 5"
+                        },
+                        {
+                            "clip_6": "v.primary && q.property('cobblemon:primary') == 6"
+                        },
+                        {
+                            "off": "!v.primary"
+                        }
+                    ]
+                },
+                "clip_4": {
+                    "animations": [
+                        {
+                            "primary_4": "v.primary_w"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "clip_1": "v.primary && q.property('cobblemon:primary') == 1"
+                        },
+                        {
+                            "clip_2": "v.primary && q.property('cobblemon:primary') == 2"
+                        },
+                        {
+                            "clip_3": "v.primary && q.property('cobblemon:primary') == 3"
+                        },
+                        {
+                            "clip_5": "v.primary && q.property('cobblemon:primary') == 5"
+                        },
+                        {
+                            "clip_6": "v.primary && q.property('cobblemon:primary') == 6"
+                        },
+                        {
+                            "off": "!v.primary"
+                        }
+                    ]
+                },
+                "clip_5": {
+                    "animations": [
+                        {
+                            "primary_5": "v.primary_w"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "clip_1": "v.primary && q.property('cobblemon:primary') == 1"
+                        },
+                        {
+                            "clip_2": "v.primary && q.property('cobblemon:primary') == 2"
+                        },
+                        {
+                            "clip_3": "v.primary && q.property('cobblemon:primary') == 3"
+                        },
+                        {
+                            "clip_4": "v.primary && q.property('cobblemon:primary') == 4"
+                        },
+                        {
+                            "clip_6": "v.primary && q.property('cobblemon:primary') == 6"
+                        },
+                        {
+                            "off": "!v.primary"
+                        }
+                    ]
+                },
+                "clip_6": {
+                    "animations": [
+                        {
+                            "primary_6": "v.primary_w"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "clip_1": "v.primary && q.property('cobblemon:primary') == 1"
+                        },
+                        {
+                            "clip_2": "v.primary && q.property('cobblemon:primary') == 2"
+                        },
+                        {
+                            "clip_3": "v.primary && q.property('cobblemon:primary') == 3"
+                        },
+                        {
+                            "clip_4": "v.primary && q.property('cobblemon:primary') == 4"
+                        },
+                        {
+                            "clip_5": "v.primary && q.property('cobblemon:primary') == 5"
+                        },
+                        {
+                            "off": "!v.primary"
+                        }
+                    ]
+                }
+            }
+        }
+    }
+}

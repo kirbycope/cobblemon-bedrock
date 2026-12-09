@@ -18,7 +18,7 @@ const ex = args.includes("--ex");
 const filter = args.find((a) => !a.startsWith("--")) ?? "";
 if (ex) process.env.COBBLEMON_EX = "1";   // a test of the committed packs' own layout checks EX's instead
 if (ex && !process.env.COBBLEMON_SCRIPTS) process.env.COBBLEMON_SCRIPTS = join(here, "..", "..", "build", "ex", "development_behavior_packs", "cobblemon", "scripts");
-const { results } = await import("./harness.mjs");   // after COBBLEMON_SCRIPTS is settled: it copies those scripts
+const { results, quietAddons } = await import("./harness.mjs");   // after COBBLEMON_SCRIPTS is settled: it copies those scripts
 // a test of an add-on that is not extracted yet needs its scripts, which only EX carries
 const exOnly = new Set();
 if (!ex) {
@@ -45,6 +45,7 @@ if (process.env.COBBLEMON_SCRIPTS) {
 for (const file of readdirSync(join(here, "tests")).filter((f) => f.endsWith(".mjs") && f.includes(filter) && !exOnly.has(f)).sort()) {
     try { await import(pathToFileURL(join(here, "tests", file)).href); }
     catch (e) { results.push({ name: `${file} failed to run`, ok: false, detail: e.stack?.split("\n").slice(0, 3).join(" | ") }); }
+    await quietAddons();   // an add-on the file started answers no hooks in the files after it
 }
 const failed = results.filter((r) => !r.ok);
 for (const r of results) console.log(`${r.ok ? "pass" : "FAIL"}  ${r.name}${r.ok || !r.detail ? "" : `  -- ${r.detail}`}`);

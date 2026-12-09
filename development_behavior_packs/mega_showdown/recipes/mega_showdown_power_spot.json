@@ -1,0 +1,38 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "cobblemon:mega_showdown_power_spot"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "pattern": [
+      "RMR",
+      "RWR",
+      "SSS"
+    ],
+    "key": {
+      "M": {
+        "item": "mega_showdown:max_mushroom"
+      },
+      "R": {
+        "item": "minecraft:redstone"
+      },
+      "S": {
+        "item": "minecraft:stone"
+      },
+      "W": {
+        "item": "mega_showdown:wishing_star"
+      }
+    },
+    "result": {
+      "item": "mega_showdown:power_spot"
+    },
+    "unlock": [
+      {
+        "item": "mega_showdown:max_mushroom"
+      }
+    ]
+  }
+}

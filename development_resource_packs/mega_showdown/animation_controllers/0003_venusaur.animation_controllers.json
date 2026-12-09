@@ -1,0 +1,626 @@
+{
+    "format_version": "1.10.0",
+    "animation_controllers": {
+        "controller.animation.venusaur.pose": {
+            "initial_state": "spawn",
+            "states": {
+                "ride_jump": {
+                    "animations": [
+                        {
+                            "ride_jump": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "ride_ground_run": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "rider_overlay": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "pose_ride_jump": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose == 1"
+                        },
+                        {
+                            "standing": "v.pose == 2"
+                        },
+                        {
+                            "walking": "v.pose == 3"
+                        },
+                        {
+                            "run": "v.pose == 4"
+                        },
+                        {
+                            "sleep": "v.pose == 5"
+                        }
+                    ],
+                    "blend_transition": 0.2
+                },
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "battle_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "ride_jump": "v.pose == 0"
+                        },
+                        {
+                            "standing": "v.pose == 2"
+                        },
+                        {
+                            "walking": "v.pose == 3"
+                        },
+                        {
+                            "run": "v.pose == 4"
+                        },
+                        {
+                            "sleep": "v.pose == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "rider_overlay": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "ride_jump": "v.pose == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose == 1"
+                        },
+                        {
+                            "walking": "v.pose == 3"
+                        },
+                        {
+                            "run": "v.pose == 4"
+                        },
+                        {
+                            "sleep": "v.pose == 5"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "ride_ground_walk": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "rider_overlay": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "pose_walking": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "ride_jump": "v.pose == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose == 1"
+                        },
+                        {
+                            "standing": "v.pose == 2"
+                        },
+                        {
+                            "run": "v.pose == 4"
+                        },
+                        {
+                            "sleep": "v.pose == 5"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "run": {
+                    "animations": [
+                        {
+                            "ground_run": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "ride_ground_run": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "rider_overlay": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "pose_run": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "ride_jump": "v.pose == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose == 1"
+                        },
+                        {
+                            "standing": "v.pose == 2"
+                        },
+                        {
+                            "walking": "v.pose == 3"
+                        },
+                        {
+                            "sleep": "v.pose == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "sleep": {
+                    "animations": [
+                        {
+                            "sleep": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "ride_jump": "v.pose == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose == 1"
+                        },
+                        {
+                            "standing": "v.pose == 2"
+                        },
+                        {
+                            "walking": "v.pose == 3"
+                        },
+                        {
+                            "run": "v.pose == 4"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "ride_jump": "v.pose == 0"
+                        },
+                        {
+                            "battle_standing": "v.pose == 1"
+                        },
+                        {
+                            "standing": "v.pose == 2"
+                        },
+                        {
+                            "walking": "v.pose == 3"
+                        },
+                        {
+                            "run": "v.pose == 4"
+                        },
+                        {
+                            "sleep": "v.pose == 5"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.venusaur.pose_mega": {
+            "initial_state": "spawn",
+            "states": {
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "venusaur_mega__battle_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "venusaur_mega__hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "mega_pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "ride_jump": "v.pose_mega == 1"
+                        },
+                        {
+                            "run": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        },
+                        {
+                            "standing": "v.pose_mega == 4"
+                        },
+                        {
+                            "walking": "v.pose_mega == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "ride_jump": {
+                    "animations": [
+                        {
+                            "venusaur_mega__ride_jump": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "venusaur_mega__hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "venusaur_mega__ride_ground_run": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "venusaur_mega__rider_overlay": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "mega_pose_ride_jump": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "run": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        },
+                        {
+                            "standing": "v.pose_mega == 4"
+                        },
+                        {
+                            "walking": "v.pose_mega == 5"
+                        }
+                    ],
+                    "blend_transition": 0.2
+                },
+                "run": {
+                    "animations": [
+                        {
+                            "venusaur_mega__ground_run": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "venusaur_mega__hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "venusaur_mega__ride_ground_run": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "venusaur_mega__rider_overlay": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "mega_pose_run": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "ride_jump": "v.pose_mega == 1"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        },
+                        {
+                            "standing": "v.pose_mega == 4"
+                        },
+                        {
+                            "walking": "v.pose_mega == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "sleep": {
+                    "animations": [
+                        {
+                            "venusaur_mega__sleep": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "venusaur_mega__hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "ride_jump": "v.pose_mega == 1"
+                        },
+                        {
+                            "run": "v.pose_mega == 2"
+                        },
+                        {
+                            "standing": "v.pose_mega == 4"
+                        },
+                        {
+                            "walking": "v.pose_mega == 5"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "venusaur_mega__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "venusaur_mega__hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "venusaur_mega__rider_overlay": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "mega_pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "ride_jump": "v.pose_mega == 1"
+                        },
+                        {
+                            "run": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        },
+                        {
+                            "walking": "v.pose_mega == 5"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "venusaur_mega__ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "venusaur_mega__hold_item": "(q.property('cobblemon:holding')) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "venusaur_mega__ride_ground_walk": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "venusaur_mega__rider_overlay": "(q.has_rider) * (1 - (v.primary_w ?? 0))"
+                        },
+                        {
+                            "mega_pose_walking": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "ride_jump": "v.pose_mega == 1"
+                        },
+                        {
+                            "run": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        },
+                        {
+                            "standing": "v.pose_mega == 4"
+                        }
+                    ],
+                    "blend_transition": 0.25
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_mega == 0"
+                        },
+                        {
+                            "ride_jump": "v.pose_mega == 1"
+                        },
+                        {
+                            "run": "v.pose_mega == 2"
+                        },
+                        {
+                            "sleep": "v.pose_mega == 3"
+                        },
+                        {
+                            "standing": "v.pose_mega == 4"
+                        },
+                        {
+                            "walking": "v.pose_mega == 5"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.venusaur.pose_gmax": {
+            "initial_state": "spawn",
+            "states": {
+                "battle_standing": {
+                    "animations": [
+                        {
+                            "venusaur_gmax__battle_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "gmax_pose_battle_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "standing": "v.pose_gmax == 1"
+                        },
+                        {
+                            "walking": "v.pose_gmax == 2"
+                        },
+                        {
+                            "sleep": "v.pose_gmax == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "standing": {
+                    "animations": [
+                        {
+                            "venusaur_gmax__ground_idle": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "gmax_pose_standing": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_gmax == 0"
+                        },
+                        {
+                            "walking": "v.pose_gmax == 2"
+                        },
+                        {
+                            "sleep": "v.pose_gmax == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "walking": {
+                    "animations": [
+                        {
+                            "venusaur_gmax__ground_walk": "1 - (v.primary_w ?? 0)"
+                        },
+                        {
+                            "gmax_pose_walking": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_gmax == 0"
+                        },
+                        {
+                            "standing": "v.pose_gmax == 1"
+                        },
+                        {
+                            "sleep": "v.pose_gmax == 3"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "sleep": {
+                    "animations": [
+                        {
+                            "venusaur_gmax__sleep": "1 - (v.primary_w ?? 0)"
+                        }
+                    ],
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_gmax == 0"
+                        },
+                        {
+                            "standing": "v.pose_gmax == 1"
+                        },
+                        {
+                            "walking": "v.pose_gmax == 2"
+                        }
+                    ],
+                    "blend_transition": 0.5
+                },
+                "spawn": {
+                    "transitions": [
+                        {
+                            "battle_standing": "v.pose_gmax == 0"
+                        },
+                        {
+                            "standing": "v.pose_gmax == 1"
+                        },
+                        {
+                            "walking": "v.pose_gmax == 2"
+                        },
+                        {
+                            "sleep": "v.pose_gmax == 3"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.venusaur.quirk": {
+            "initial_state": "wait",
+            "states": {
+                "wait": {
+                    "transitions": [
+                        {
+                            "play": "!q.is_sleeping && !q.property('cobblemon:battle') && q.modified_move_speed < 0.1 && math.random(0, 900) < 1"
+                        }
+                    ]
+                },
+                "play": {
+                    "animations": [
+                        {
+                            "quirk_0": "v.quirk == 0 && (1)"
+                        }
+                    ],
+                    "on_entry": [
+                        "v.quirk = math.floor(math.random(0, 1));",
+                        "v.quirking = 1;"
+                    ],
+                    "on_exit": [
+                        "v.quirking = 0;"
+                    ],
+                    "transitions": [
+                        {
+                            "wait": "q.all_animations_finished || q.is_sleeping"
+                        }
+                    ]
+                }
+            }
+        },
+        "controller.animation.venusaur.blink": {
+            "initial_state": "open",
+            "states": {
+                "open": {
+                    "transitions": [
+                        {
+                            "blink": "!q.is_sleeping && !(v.quirking ?? 0) && math.random(0, 200) < 1"
+                        }
+                    ]
+                },
+                "blink": {
+                    "animations": [
+                        "blink"
+                    ],
+                    "transitions": [
+                        {
+                            "open": "q.all_animations_finished || q.is_sleeping"
+                        }
+                    ]
+                }
+            }
+        }
+    }
+}

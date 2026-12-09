@@ -38,6 +38,44 @@ export function addonMod(id, name) {
     }
     return import(pathToFileURL(join(addonCopies.get(id), name)).href);
 }
+// an extracted add-on's main.js started as a world starts it: imported, then its worldLoad listeners run, so it says hello
+// to the core's host in this process (as in Cobblemon EX) and makes its onReady requests (content.register, its rules);
+// the add-on's api object, connected
+const started = new Map();
+export async function startAddon(id) {
+    if (started.has(id)) { wake(id); return started.get(id); }
+    const { world } = await import("@minecraft/server");
+    const loads = [], saved = world.afterEvents;
+    world.afterEvents = new Proxy(saved, { get: (t, k) => (k === "worldLoad" ? { subscribe: (fn) => loads.push(fn) } : t[k]) });
+    let main;
+    try { main = await addonMod(id, "main.js"); } finally { world.afterEvents = saved; }
+    for (const fn of loads) fn({});
+    for (let n = 0; n < 10; n++) await new Promise((r) => setImmediate(r));
+    started.set(id, main.api);
+    return main.api;
+}
+// an add-on a test file started answers and listens during that file only: run.mjs quiets every one after each file (its
+// answers, listeners and rules taken back from the core, as if it had left), and a later file's startAddon wakes it again
+// (they come back, and its onReady runs again, registering its rules)
+const RULES = ["rule.spawn_exclusion", "rule.item_lore", "rule.item_use", "rule.shop", "rule.held_locked", "rule.wheel", "rule.battle_items", "rule.crops"];
+const quiet = new Map();
+export async function quietAddons() {
+    for (const [id, api] of started) {
+        if (quiet.has(id)) continue;
+        quiet.set(id, { answers: new Map(api.answers), handlers: new Map(api.handlers) });
+        for (const rule of RULES) await api.request(rule, { clear: true }).catch(() => { });
+        api.answers.clear(); api.handlers.clear(); api.hello();
+    }
+}
+function wake(id) {
+    const api = started.get(id), saved = quiet.get(id);
+    if (!saved) return;
+    quiet.delete(id);
+    for (const [op, fn] of saved.answers) api.answers.set(op, fn);
+    for (const [event, list] of saved.handlers) api.handlers.set(event, list);
+    api.hello();
+    for (const fn of api.readyFns) api.run(fn, api.core);
+}
 queue.length = 0;   // what loading queued (world setup) is not the battle's
 
 // runs what system.run and runTimeout queued, the battle's delayed lines among them
