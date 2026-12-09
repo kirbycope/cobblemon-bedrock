@@ -68,12 +68,16 @@ modelsMain = f"{cobblemon}/bedrock/pokemon/models"
 texturesMain = f"{cobblemon}/textures/pokemon"
 
 # java_cobblefurnies/ (a clone of https://github.com/gifluana/CobbleFurnies, see get_cobblefurnies; git-ignored, its art
-# is All Rights Reserved) and the two datapacks the gyms come from, kept in the repository with their licences
+# is All Rights Reserved), and Radical Gyms & Structures' jar, fetched from Modrinth into the git-ignored java_radical_gyms/
+# (get_rgs)
 furniRepo = f"{pwd}/java_cobblefurnies"
 FURNI_COMMIT = "bd398fa"   # CobbleFurnies 1.2
 cobblefurnies = f"{furniRepo}/common/src/main/resources/assets/cobblefurnies"
-gymsData = f"{pwd}/radical_gyms/data"
-rctTrainers = f"{pwd}/rct_trainers/trainers"
+RGS_JAR = "https://cdn.modrinth.com/data/3sLJoaQH/versions/TWiuaa3o/Radical%20Gyms%20%20Structures%20-%20RGS.jar"   # 0.7, 6 Sep 2026
+RGS_SHA1 = "67b4f2175aa45e2e2d96987db7541a97413f861a"
+rgsRoot = f"{pwd}/java_radical_gyms"
+gymsData = f"{rgsRoot}/data"   # the jar's data/, unchanged
+rctTrainers = f"{pwd}/java_rct/common/src/main/resources/data/rctmod/trainers"   # RCT's trainers, from its clone (get_rct)
 # the mods whose Java block models and textures the port reads, by namespace
 ASSET_ROOTS = {"cobblemon": cobblemon, "cobblefurnies": cobblefurnies}
 
@@ -9864,8 +9868,8 @@ def create_structures():
 
 
 # ---------------------------------------------------------------------------
-# Gyms: Radical Gyms & Structures by JayOnline (radical_gyms/, MIT) with its key trainers from Radical Cobblemon
-# Trainers by HDainester (rct_trainers/, MCOML). Each of RGS's nine buildings is converted whole, its CobbleFurnies
+# Gyms: Radical Gyms & Structures by JayOnline (java_radical_gyms/, MIT; docs/gyms.md) with its key trainers from Radical Cobblemon
+# Trainers by HDainester (RCT, from java_rct/, MCOML). Each of RGS's nine buildings is converted whole, its CobbleFurnies
 # furniture included, and placed where its worldgen places it: the Kanto gyms in their biomes, Cinnabar's in the
 # Nether, Blackthorn's and the Kanto League on the End islands. The buildings run on command blocks, which a
 # Bedrock structure cannot carry working, so each one becomes a cobblemon:gym_marker block naming its job, and
@@ -9878,7 +9882,7 @@ def create_structures():
 #   lift          a League plate that lifts the player `rise` blocks to the next floor (tp @p ~ ~20 ~)
 # The chain command blocks become what each building's own fill command turns them into (dirt in the gyms, air in
 # the League). The trainers' teams, bags and order are written to scripts/rct_trainers.js, which stays under the
-# MCOML (rct_trainers/README.md); the trainers wear their RCT skins on the player model, as RCT draws them.
+# MCOML (docs/gyms.md); the trainers wear their RCT skins on the player model, as RCT draws them.
 # ---------------------------------------------------------------------------
 
 GYM_ROLES = ["entrance", "spot", "rematch", "rematch_spot", "lift"]
@@ -9901,8 +9905,18 @@ LGPL_TEXT = ("https://raw.githubusercontent.com/spdx/license-list-data/main/text
 STEP_OF = {"north": (0, 0, -1), "south": (0, 0, 1), "east": (1, 0, 0), "west": (-1, 0, 0), "up": (0, 1, 0), "down": (0, -1, 0)}
 
 
+# the 14 RCT trainers the Radical Gyms & Structures buildings summon: the eight gym leaders, the Elite Four (Agatha twice:
+# the League summons elite_four_agatha_0053 and its rematch button _0054, two teams RCT counts as one member) and Champion
+# Terry
+RCT_GYM_TRAINERS = ["champion_terry_01b8", "elite_four_agatha_0053", "elite_four_agatha_0054", "elite_four_bruno_0051",
+                    "elite_four_lance_0057", "elite_four_lorelei_004e", "leader_blaine_01a3", "leader_brock_019e",
+                    "leader_clair_004a", "leader_erika_01a1", "leader_koga_01a2", "leader_lt_surge_01a0", "leader_misty_019f",
+                    "leader_sabrina_01a4"]
+
+
 def rct_trainer_ids():
-    return sorted(os.path.basename(f)[:-len(".json")] for f in glob.glob(f"{rctTrainers}/*.json"))
+    get_rct()
+    return sorted(RCT_GYM_TRAINERS)
 
 
 def gym_commands(data, trainers):
@@ -10047,13 +10061,14 @@ def rct_trainer_data(items):
 
 
 def rct_loot(trainers, items):
-    """RCT's battle loot (rct_trainers/loot_table, TrainerMob.dropBattleLoot): each trainer's table, its own
+    """RCT's battle loot (data/rctmod/loot_table, TrainerMob.dropBattleLoot): each trainer's table, its own
     trainers/single/<id> or else the longest trainers/groups/<name> its id starts with, and every table those reach,
     as the script rolls them: a pool's rolls (a number, a uniform range or a binomial), each entry's weight and quality
     (luck adds quality times luck to the weight), its count range, and rctmod:level_range's levels, tested against the
     trainer team's highest level. Items the pack does not define are left out; a TM is cobblemon:tm_<move>."""
     # RCT's own loot tables (every group's and single's) when the clone is there, else the 14 trainers' copies
-    root = f"{rctData}/data/rctmod/loot_table" if os.path.isdir(f"{rctData}/data/rctmod/loot_table") else f"{pwd}/rct_trainers/loot_table"
+    get_rct()
+    root = f"{rctData}/data/rctmod/loot_table"
     tables, picks = {}, {}
     def load(name):
         if name in tables: return
@@ -10170,13 +10185,14 @@ def create_trainer_entity(trainers):
 
 def create_trainer_association():
     """cobblemon:trainer_association, RCT's Trainer Association (TrainerAssociation.java, a WanderingTrader drawn by
-    WanderingTraderRenderer in RCT's own texture): the villager model in rct_trainers/trainer_association.png, 0.6 by
+    WanderingTraderRenderer in RCT's own texture): the villager model in RCT's trainer_association.png, 0.6 by
     1.95, 20 health, walking about at 0.5. It follows the player it was sent to (RCT's player target), here by being
     tamed to them; scripts/main.js spawns it, says what it offers and takes it away again. It is sent from up to 70
     blocks off on each axis, so follow_owner's max_distance and the follow range reach 128: on their defaults (60
     and 16) one spawned 70 blocks away stood there for minutes and never came."""
     os.makedirs(f"{texturesEntityBedrock}/rct", exist_ok=True)
-    shutil.copyfile(f"{pwd}/rct_trainers/trainer_association.png", f"{texturesEntityBedrock}/rct/trainer_association.png")
+    get_rct()
+    shutil.copyfile(f"{rctData}/assets/rctmod/textures/entity/trainer_association.png", f"{texturesEntityBedrock}/rct/trainer_association.png")
     behavior = {"format_version": "1.21.0", "minecraft:entity": {
         "description": {"identifier": "cobblemon:trainer_association", "is_spawnable": False, "is_summonable": True, "is_experimental": False},
         "component_groups": {"cobblemon:following": {
@@ -14054,6 +14070,22 @@ def create_cobbledollars():
           f"{len(balls)} balls tempt the merchant, in {os.path.relpath(bp, pwd)}")
 
 
+def get_rgs():
+    """Radical Gyms & Structures 0.7 from Modrinth: the jar's data/ (the nine buildings as .nbt, their worldgen and tags, and
+    its changes to RCT's gym leaders) extracted into java_radical_gyms/. Its MIT licence, which the jar does not carry, is
+    src/licenses/RADICAL_GYMS_LICENSE.txt, the licence its Modrinth page declares."""
+    import hashlib, urllib.request, zipfile
+    if os.path.isdir(gymsData): return
+    print("Fetching Radical Gyms & Structures...")
+    os.makedirs(rgsRoot, exist_ok=True)
+    jar = f"{rgsRoot}/rgs.jar"
+    urllib.request.urlretrieve(RGS_JAR, jar)
+    with open(jar, "rb") as file: digest = hashlib.sha1(file.read()).hexdigest()
+    if digest != RGS_SHA1: raise RuntimeError(f"Radical Gyms jar sha1 {digest}, expected {RGS_SHA1}")
+    with zipfile.ZipFile(jar) as archive:
+        archive.extractall(rgsRoot, [n for n in archive.namelist() if n.startswith("data/")])
+
+
 def cobbledollars_packs(items, icons, balls):
     """What create_cobbledollars writes, into the add-on's packs (the paths into_addon points there)."""
     import zipfile
@@ -14070,7 +14102,8 @@ def cobbledollars_packs(items, icons, balls):
         os.makedirs(f"{uiTextures}/cobbledollars", exist_ok=True)
         with open(f"{uiTextures}/cobbledollars/background.png", "wb") as file: file.write(jar.read("assets/cobbledollars/textures/gui/cobbledollars_background.png"))
     # the hub clerk's list, priced from the League Shopkeeper's categories
-    with open(f"{pwd}/radical_gyms/data/rgs/structure/kanto_league.nbt", "rb") as file: raw = file.read()
+    get_rgs()
+    with open(f"{gymsData}/rgs/structure/kanto_league.nbt", "rb") as file: raw = file.read()
     try: raw = gzip.decompress(raw)
     except OSError: pass
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools"))
@@ -14209,11 +14242,12 @@ def tile_probe(template, tile, overrides):
 
 def create_trainer_card():
     """RCT's Trainer Card (TrainerCard.java): one to a stack, made from paper round a name tag, a glass pane and redstone
-    (data/rctmod/recipe/trainer_card.json), on RCT's icon (rct_trainers/trainer_card.png, MCOML)."""
+    (data/rctmod/recipe/trainer_card.json), on RCT's icon (textures/item/trainer_card.png, MCOML)."""
     itemTexturePath = f"{resourcePack}/textures/item_texture.json"
     with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
     os.makedirs(f"{texturesItemsBedrock}/rct", exist_ok=True)
-    shutil.copyfile(f"{pwd}/rct_trainers/trainer_card.png", f"{texturesItemsBedrock}/rct/trainer_card.png")
+    get_rct()
+    shutil.copyfile(f"{rctData}/assets/rctmod/textures/item/trainer_card.png", f"{texturesItemsBedrock}/rct/trainer_card.png")
     itemTextureData["texture_data"]["rct_trainer_card"] = {"textures": ["textures/items/rct/trainer_card"]}
     with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
     item = {"format_version": "1.21.90", "minecraft:item": {
@@ -14244,11 +14278,11 @@ def write_terrain_textures():
 # ---------------------------------------------------------------------------
 # Radical Cobblemon Trainers' own data, from a git-ignored clone of the mod (java_rct, the 1.21.1 branch): every one of
 # its 1559 trainers' teams and mob files (type, series, required defeats, spawning), the trainers' dialogue, the series,
-# the trainer types and its two blocks. The 14 gym and League trainers in rct_trainers/ stay the gym markers' list.
+# the trainer types and its two blocks. The 14 gym and League trainers (RCT_GYM_TRAINERS) stay the gym markers' list.
 # ---------------------------------------------------------------------------
 
 rctRepo = f"{pwd}/java_rct"
-RCT_COMMIT = "80260c6"   # RCT 0.19.2-beta, the 1.21.1 branch (rct_trainers/README.md)
+RCT_COMMIT = "80260c6"   # RCT 0.19.2-beta, the 1.21.1 branch (docs/gyms.md)
 rctData = f"{rctRepo}/common/src/main/resources"
 # TrainerSpawner's and TrainerMob's numbers, RCT's defaults (IServerConfig, TrainerSpawner.java, ForceIntoBattleGoal)
 RCT_SPAWN = {"interval": 180, "intervalMax": 2400, "chance": 0.85, "chanceMin": 0.1, "minDistance": 25, "maxDistance": 70, "vertical": 30,
@@ -14307,6 +14341,7 @@ def rct_mob_files():
     base = f"{rctData}/data/rctmod/mobs/trainers"
     default = rct_json(f"{base}/default.json")
     singles = {os.path.basename(f)[:-5]: rct_json(f) for f in glob.glob(f"{base}/single/*.json")}
+    get_rgs()
     for f in glob.glob(f"{gymsData}/rctmod/mobs/trainers/single/*.json"): singles[os.path.basename(f)[:-5]] = rct_json(f)
     groups = {os.path.basename(f)[:-5]: rct_json(f) for f in glob.glob(f"{base}/groups/*.json")}
     def of(tid):
@@ -14377,8 +14412,8 @@ def rct_all_ids():
 
 
 def rct_skin(tid):
-    """A trainer's skin: RCT's own (textures/trainers/single/<id>.png), else the copy in rct_trainers/, else RCT's default."""
-    for path in (f"{rctData}/assets/rctmod/textures/trainers/single/{tid}.png", f"{pwd}/rct_trainers/skins/{tid}.png"):
+    """A trainer's skin: RCT's own (textures/trainers/single/<id>.png), else RCT's default."""
+    for path in (f"{rctData}/assets/rctmod/textures/trainers/single/{tid}.png",):
         if os.path.exists(path): return path
     return f"{rctData}/assets/rctmod/textures/trainers/default.png"
 
@@ -14448,6 +14483,7 @@ def create_gyms():
     extracted): the buildings and their worldgen, the marker and League anchor blocks, scripts/gyms.js (the markers'
     trainers, rematch gems, badges, display cases and the League's tiles) and the licence. Its other scripts
     (scripts/main.js, gym_world.js and the cobblemon-api library) are written by hand and kept."""
+    get_rgs()
     print("Creating gyms...")
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools"))
     import nbt_to_mcstructure
@@ -14553,7 +14589,7 @@ def create_gyms():
             file.write("export const GYM_LEAGUE = " + json.dumps(league) + ";\n")
         with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file:
             file.write("tile.cobblemon:gym_marker.name=Gym Marker\ntile.cobblemon:league_anchor.name=League Anchor\n")
-        shutil.copyfile(f"{pwd}/radical_gyms/LICENSE", f"{behaviorPack}/RADICAL_GYMS_LICENSE.txt")
+        shutil.copyfile(f"{pwd}/src/licenses/RADICAL_GYMS_LICENSE.txt", f"{behaviorPack}/RADICAL_GYMS_LICENSE.txt")
     with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
     write_addon_manifests("radical_gyms", version)
     print(f"Create gyms complete: {len(placed)} buildings ({', '.join(placed)}), {len(trainers)} gym trainers of RCT's {len(every)}, rematch gems {len(gems)}.")
@@ -14589,7 +14625,7 @@ def create_rct():
             file.write("// Generated by port.py from Radical Cobblemon Trainers by HDainester (https://gitlab.com/srcmc/rct/mod): every trainer's team\n"
                        "// and mob data, the series, the trainer types, the dialogue and the English text, read from a clone of the mod (java_rct).\n"
                        "// This file is licensed under the Mod Community License (MCOML) v1, the licence of the work it derives from; the\n"
-                       "// licence text ships as RCT_LICENSE.txt in this behavior pack. Changes: see rct_trainers/README.md.\n")
+                       "// licence text ships as RCT_LICENSE.txt in this behavior pack. Changes: see docs/gyms.md in https://github.com/kirbycope/cobblemon-bedrock.\n")
             file.write("export const RCT_TRAINER_IDS = " + json.dumps(every) + ";\n")
             file.write(RCT_DECODER)
             file.write("export const RCT_TRAINERS = decodeTrainers(" + json.dumps(data, separators=(",", ":")) + ");\n")
@@ -14606,7 +14642,7 @@ def create_rct():
         create_trainer_entity(every)
         create_trainer_card()
         create_trainer_association()
-    shutil.copyfile(f"{pwd}/rct_trainers/LICENSE.txt", f"{bp}/RCT_LICENSE.txt")
+    shutil.copyfile(f"{rctRepo}/LICENSE.txt", f"{bp}/RCT_LICENSE.txt")
     with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
     write_addon_manifests("rctmod", version)
     for tid in gym:
@@ -24109,6 +24145,7 @@ def get_cobblefurnies():
 
 def gym_block_names(namespace):
     """Every block of a namespace the Radical Gyms structures use."""
+    get_rgs()
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools"))
     from nbt_to_mcstructure import read_nbt
     names = set()
