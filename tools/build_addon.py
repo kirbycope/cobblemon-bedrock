@@ -9,7 +9,7 @@ else ignored; sound_definitions.json loses the sounds left out with them (presen
     python tools/build_addon.py                    # writes cobblemon-bedrock.mcaddon: Cobblemon (Vanilla)
     python tools/build_addon.py --part ex          # cobblemon-ex.mcaddon: Cobblemon EX, composed afresh into build/ex
     python tools/build_addon.py --part repel       # cobblemon-repel.mcaddon: one add-on, by its id or its file's name
-    python tools/build_addon.py --all              # every one of them: Vanilla, EX and the 33 add-ons
+    python tools/build_addon.py --all              # every one of them: Vanilla, EX and the 32 add-ons
     python tools/build_addon.py --all --check      # exits 1 if an archive on disk differs from what a build would produce
 
 An add-on's archive is cobblemon-<slug>.mcaddon, the slug its parts.json name in lower case with a leading

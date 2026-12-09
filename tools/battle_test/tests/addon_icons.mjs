@@ -9,7 +9,7 @@ if (!process.env.COBBLEMON_EX) {
     const ROOT = new URL("../../../", import.meta.url);
     const read = (rel) => readFileSync(new URL(rel, ROOT), "utf8");
     const pot = read("development_behavior_packs/cobblemon/scripts/pot.js");
-    const core = JSON.parse(pot.match(/export const ITEM_ICONS = (\{.*?\});\n/s)[1]);
+    const core = JSON.parse(pot.match(/export const ITEM_ICONS = (\{.*?\});\r?\n/s)[1]);
     const items = (dir) => readdirSync(new URL(dir, ROOT)).flatMap((f) => statSync(new URL(`${dir}/${f}`, ROOT)).isDirectory()
         ? items(`${dir}/${f}`) : f.endsWith(".json") ? [JSON.parse(read(`${dir}/${f}`))["minecraft:item"].description.identifier] : []);
     const unregistered = [], untextured = [], silent = [];

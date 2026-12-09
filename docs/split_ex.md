@@ -1,7 +1,7 @@
 # Building Cobblemon EX while the add-ons move out
 
 7 Dec 2026. How Cobblemon alone ("Vanilla"), each add-on's own pack and Cobblemon EX are built from one repository while
-the 33 add-ons are extracted one at a time, so that every build works after each extraction.
+the add-ons are extracted one at a time, so that every build works after each extraction.
 
 Decided 7 Dec 2026: the committed packs become Vanilla at the first extraction. Until then nothing in the repository
 moves, and EX is today's single pack under its new name.
@@ -118,7 +118,6 @@ From the full trace (`trace_full/steps.jsonl`, files written by Cobblemon's own 
 | CobbleFurnies, RCT with Radical Gyms, CobbleDollars, Raid Dens, Size Variations, Trainer Battle, Counter with Unchained, Research Tasks, Spawn Notification, Pasture Loot, Capture XP, PlayerXP, Catch Rate Display, Pokerus | all | none | nothing in the JSON |
 | TMCraft, Cobbleloots | all | one entity each (the villager; the display case) | an entity extension point |
 | PokeNav | all | a trade table, the fishing treasure table | loot and trade slots |
-| Cobbreeding | all | 4 pasture UI textures | the pasture screen slot |
 | Myths and Legends, SimpleTMs | all | 20 and 26 chest loot tables | chest loot slots |
 | Repel | all | Cobblemon's item tags on 135 of its items | the tags written by the core (they are Cobblemon's) |
 | MissingMons | all | 58 animations, 43 models, 35 textures of the Pokemon it remodels | resource overrides (a higher pack's file wins) |
@@ -144,7 +143,7 @@ and `src/ex_overlay/` (with `--legacy <dir>`, from that run in place of Vanilla,
   the clash is settled on purpose. Scripts are never in the overlay. The run's side takes the run's own add-on packs,
   each written with every other part present, so a file one add-on makes only beside another (Legendary Encounters'
   spawn rules for Mega Showdown's Reshiram, Zekrom, Kyurem, Solgaleo and Lunala) reaches EX this way. An add-on's data
-  module that names other add-ons' species (Cobbreeding's, RCT's, SimpleTMs', TMCraft's and Legendary Encounters') is
+  module that names other add-ons' species (RCT's, SimpleTMs', TMCraft's and Legendary Encounters') is
   committed as the run writes it, since an add-on leaves out (or never meets) a species the world lacks.
 - A behavior entity is not merged across packs: an add-on's copy of one of Cobblemon's species replaces Cobblemon's
   whole, in a separate install as in EX. So when a step of `port.py` changes every Pokemon entity, the add-ons' copies

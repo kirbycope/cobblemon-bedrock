@@ -11,7 +11,7 @@
 //   but for the counter types in noBroadcastFor and while the streak is under minimumStreakForBroadcast.
 // - What is recorded (store.js, told by main.js or by Cobblemon EX in place): a wild Pokemon fainting in a player's
 //   battle (BattleFaintedHandler, a wild one in a player-versus-wild battle), a capture, a revived fossil handed over, a
-//   Pokemon fished up, one drawn by a Poke Snack, and an egg hatching (in Cobblemon EX, whose Cobbreeding has eggs).
+//   Pokemon fished up, one drawn by a Poke Snack, and an egg hatching (pokemon.hatched, from an add-on that hatches eggs).
 // - The Counter (CounterItem, crafted from a stone button, four stone and a redstone) shows its owner's streaks in its
 //   lore, as the item's tooltip does in Java; used on a Pokemon it shows that species and form's counts instead (Count
 //   Mode), and used in the air it goes back to the streaks (Streak Mode).

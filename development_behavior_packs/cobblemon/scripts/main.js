@@ -7837,7 +7837,7 @@ world.afterEvents.playerBreakBlock.subscribe(({ block, brokenBlockPermutation })
     if (type === "cobblemon:pasture") {
         const bottom = brokenBlockPermutation.getState("cobblemon:part") === "bottom" ? block : block.below();
         emptyPasture(block.dimension, keyOf(block.dimension, bottom.location), bottom.location);
-        apiEmit("pasture.broken", { dimension: block.dimension.id, location: { ...bottom.location } });   // Cobbreeding's eggs go with it
+        apiEmit("pasture.broken", { dimension: block.dimension.id, location: { ...bottom.location } });   // an add-on's things in it go with it
     }
     if (type !== "cobblemon:restoration_tank") return;
     loadMachines();
@@ -9634,7 +9634,7 @@ function openPastureNow(block, player, state, slot) {
         const e = shown[n], can = e && prop(e, OWNER) === player.id && DEFENDERS_SET.has(e.typeId);
         form.button(e ? "defend" : "", can ? `${PC_UI}/pc/def_${prop(e, CONFLICT) ? "y" : "n"}` : `${PC_UI}/pc/none`);   // empty text: no row
     }
-    // an add-on's button (pasture.buttons: Cobbreeding's PastureBreedingButton), or none
+    // an add-on's button (pasture.buttons), or none
     form.button(slot ? String(slot.label ?? "") : "", slot?.icon ? String(slot.icon) : `${PC_UI}/pc/none`);
     form.show(player).then((r) => {
         if (r.canceled || r.selection === 32) { pastureViewers.delete(player.id); setPastureLamp(block, false); return; }
@@ -14085,7 +14085,7 @@ function showSummaryNow(source, tab = "i", viewer, selected = 0, side = "p", slo
     const hideable = mine && !!held && !showCosmetic.has(player.id);
     form.button("item visibility", `${SUMMARY_UI}/${hideable ? `itv_${prop(source, ITEM_HIDDEN) ? "h" : "v"}` : "none"}`);
     form.button("portrait", `${SUMMARY_UI}/none`);
-    // an add-on's button (summary.buttons: Cobbreeding's ToggleNeuterButton on your own Pokemon), or none
+    // an add-on's button (summary.buttons), or none
     form.button(slot ? String(slot.label ?? "") : "", slot?.icon ? String(slot.icon) : `${SUMMARY_UI}/none`);
     form.show(player).then((r) => {
         if (r.canceled || r.selection === 10) return;
@@ -14936,7 +14936,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRe
     blockComponentRegistry.registerCustomComponent("cobblemon:pasture", {
         onPlayerInteract({ block, player }) {
             if (!player) return;
-            // an add-on may take the use instead (pasture.use: Cobbreeding's bottom with eggs in it gives one)
+            // an add-on may take the use instead (pasture.use)
             if (!apiAnswering("pasture.use").length) { openPasture(block, player); return; }
             askFirst("pasture.use", { player: player.id, pasture: pastureRef(pastureKey(block)), part: block.permutation.getState("cobblemon:part") })
                 .then((taken) => { if (!taken?.handled) openPasture(block, player); });
@@ -17207,7 +17207,7 @@ function apiGive({ player, record, properties, hatched, sheared, regionBias }) {
     const where = addRecord(p, rec);
     if (!where) throw apiError("denied", "the party and the PC are full");
     if (record === undefined) register(p, rec.t, 2, rec.v);
-    // an egg hatched (Cobbreeding's HATCH_EGG_POST): pokemon.hatched for the add-ons, the new Pokemon answering by an id
+    // an egg hatched (an add-on's party.give with hatched): pokemon.hatched for the add-ons, the new Pokemon answering by an id
     // of its own a while (rememberGone)
     if (hatched && apiWants("pokemon.hatched")) {
         const id = `hatched:${system.currentTick}:${++hatchedCount}`;
@@ -17293,7 +17293,7 @@ function apiContent({ tables, lists, dex }) {
     for (const id of BED_SLEEPERS) BED_SLEEPER_SET.add(id);
     for (const sp of WORLD_SPAWNS) OWN_NATURAL.add(sp.entity);
     spawnsById = spawnsByEntity = null;   // the spawn lists may have grown
-    // told to every add-on, so one whose data names another's species (RCT's teams, Cobbreeding's eggs) looks again
+    // told to every add-on, so one whose data names another's species (RCT's teams) looks again
     apiEmit("content.registered", { registered: counts, species: Object.keys(tables?.POKEMON ?? {}) });
     return { registered: counts, species: NATIONAL.length };
 }

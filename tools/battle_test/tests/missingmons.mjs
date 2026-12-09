@@ -1,7 +1,7 @@
 // MissingMons (RedRibbon), its own add-on since 2.0: what its packs carry and what it hands the core. Its entities, models,
 // textures and spawn rules replace Cobblemon's where they share a path, its species, looks, spawn details and Klefki's
 // keys reach the core's tables through content.register (content.js), its five cosmetics are items, and the licence
-// travels with the pack. The add-ons whose data names its species (Cobbreeding, RCT) leave them out when it is absent.
+// travels with the pack. The add-ons whose data names its species (RCT) leave them out when it is absent.
 import { check, M, mod, addonMod, startAddon, flush } from "../harness.mjs";
 import { readFileSync, existsSync } from "node:fs";
 
@@ -112,20 +112,7 @@ check("missingmons: without its species, an RCT trainer leaves them out and take
     && gian.team.every((m) => m.t !== "cobblemon:p0801_magearna"), JSON.stringify({ level: gian.level, team: gian.team.map((m) => m.t) }));
 rct.keepSpecies(new Set(Object.keys(POKEMON)));
 check("missingmons: once its species are registered, the trainer brings them again", gian.team.length === full.length && gian.level === 93);
-// MissingMons registering after Cobbreeding started: content.registered has it ask for the species again
-if (!EX) {
-    await startAddon("cobbreeding");
-    await globalThis[Symbol.for("cobblemon-api")].request("missingmons", "content.register", CONTENT);
-    for (let n = 0; n < 20; n++) { flush(); await new Promise((r) => setImmediate(r)); }
-}
-const { BREEDING } = await other("cobbreeding", "cobbreeding_data.js");
-const cb = await other("cobbreeding", "cobbreeding.js");
-check("missingmons: Cobbreeding's data names its species", !!BREEDING["cobblemon:p0921_pawmi"] && cb.typeOfKey("pawmi") === "cobblemon:p0921_pawmi");
-cb.keepSpecies(new Set(Object.keys(BREEDING).filter((t) => t !== "cobblemon:p0921_pawmi")));
-check("missingmons: without it, Cobbreeding breeds none of its species", !BREEDING["cobblemon:p0921_pawmi"] && cb.typeOfKey("pawmi") === undefined);
-cb.keepSpecies(new Set(Object.keys(POKEMON)));
-check("missingmons: once its species are registered, Cobbreeding breeds them again", !!BREEDING["cobblemon:p0921_pawmi"] && cb.typeOfKey("pawmi") === "cobblemon:p0921_pawmi");
 check("missingmons: the core tells every add-on when content is registered", read(`${CORE_BP}/scripts/main.js`).includes('apiEmit("content.registered"'));
-const LISTENERS = ["cobbreeding", "rctmod", "mythsandlegends", "cobblemonraiddens", "cobblemontrainerbattle", "fightorflight", "cobblenav", "cobblemonresearchtasks", "cobblecuisine"];
+const LISTENERS = ["rctmod", "mythsandlegends", "cobblemonraiddens", "cobblemontrainerbattle", "fightorflight", "cobblenav", "cobblemonresearchtasks", "cobblecuisine"];
 check("missingmons: every add-on that keeps the species list asks again on content.registered", LISTENERS.every((a) => read(`development_behavior_packs/${a}/scripts/main.js`).includes('api.on("content.registered"')),
     LISTENERS.filter((a) => !read(`development_behavior_packs/${a}/scripts/main.js`).includes('api.on("content.registered"')).join(", "));

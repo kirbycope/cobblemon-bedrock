@@ -210,7 +210,7 @@ world.getEntity = getEntity; world.getPlayers = getPlayers;
 {
     const core = read("development_behavior_packs/cobblemon/scripts/main.js"), main = read("development_behavior_packs/unchained/scripts/main.js");
     check("un: Cobblemon tells of a habitat's spawn with the player it came about, and of a capture or hatch in a PC box with its slot",
-        core.includes('cause: "habitat", player: player?.id ?? null') && /apiEmit\("pokemon\.captured", \{[^}]*slot: kept\?\.index/.test(core) && /apiEmit\("pokemon\.hatched", \{[^}]*slot: where\.index/.test(read("src/scripts/main.js")));   // hatching is Cobbreeding's, in EX only
+        core.includes('cause: "habitat", player: player?.id ?? null') && /apiEmit\("pokemon\.captured", \{[^}]*slot: kept\?\.index/.test(core) && /apiEmit\("pokemon\.hatched", \{[^}]*slot: where\.index/.test(read("src/scripts/main.js")));   // an add-on hatches eggs through party.give (hatched)
     check("un: main.js boosts each context it hears of: natural, habitat, fossil, fished and snack spawns, captures and hatches",
         main.includes('natural: "spawn", habitat: "spawn", fossil: "resurrection", fished: "fish", snack: "snack"') && main.includes('"pokemon.captured"') && main.includes('"pokemon.hatched"')
         && main.includes("boostActivatedHabitatSpawns") && main.includes("`${ns}:unchained_config`") && main.includes("un.loadSettings()"));

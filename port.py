@@ -10835,151 +10835,6 @@ def pokerus_marks():
     return out
 
 
-# Cobbreeding by Ludichat and Fuzuki (https://modrinth.com/mod/cobbreeding): two Pokemon of a shared egg group, a
-# female and a male (or one and a Ditto), in a pasture whose breeding is switched on lay eggs in it, which hatch in the
-# player's inventory. All script (scripts/cobbreeding.js and its hooks in main.js) but for the egg item, the pasture's
-# egg state, the breeding and neuter buttons, cobbreeding_data.js and the notice. Read from its source cloned into the
-# git-ignored java_cobbreeding/. Its licence is the authors' own MIT variant (MIT-no-AI-no-reupload), copied whole into
-# COBBREEDING_LICENSE.txt.
-COBBREEDING_REPO = "https://gitlab.com/ludichat/Cobbreeding"
-COBBREEDING_COMMIT = "0dbb654"   # 2.4.1, Cobblemon 1.8.2 on Minecraft 1.21.1
-cobbreedingSource = f"{pwd}/java_cobbreeding"
-CB_ASSETS = f"{cobbreedingSource}/common/src/main/resources/assets/cobbreeding"
-# Config.inheritedFeatures: the species features a mother passes to her eggs
-CB_INHERITED_FEATURES = ["bagworm_cloak", "color", "dance_style", "fish_stripes", "striped", "magikarp_jump", "mooshtank", "region_bias",
-                         "alolan", "galarian", "hisuian", "paldean", "bull_breed", "tatsugiri_texture", "whiscash_nero", "wooper_heart", "wolf_form"]
-
-
-def cobbreeding_source():
-    if not os.path.exists(f"{cobbreedingSource}/LICENSE"):
-        subprocess.run(["git", "clone", "-q", COBBREEDING_REPO, cobbreedingSource], check=True)
-        subprocess.run(["git", "-C", cobbreedingSource, "checkout", "-q", COBBREEDING_COMMIT], check=True)
-    ASSET_ROOTS["cobbreeding"] = CB_ASSETS   # the pasture's egg model and its texture
-    return CB_ASSETS
-
-
-def create_cobbreeding():
-    """Cobbreeding, in its own packs (development_*_packs/cobbreeding; tools/split/parts.json marks it extracted): the egg
-    (one item: with the mod's optional Colored Eggs pack off, as it is by default, all 326 of its egg items draw
-    default_pokemon_egg.png, and each stacks to 1), the egg a pasture shows while it holds any (the three cubes of
-    pasture_bottom_egg.json that draw pasture_egg.png, as an entity of the add-on's sitting in the pasture, since a pack
-    cannot add states to Cobblemon's block), the pasture's breeding toggle and the Summary's neuter toggle
-    (breeding_button and neuter_button with cross.png drawn 3 in when off, as PastureBreedingButton and
-    ToggleNeuterButton draw them, each with a framed hover), scripts/cobbreeding_data.js, COBBREEDING_LICENSE.txt and the
-    manifests. The scripts (main.js, cobbreeding.js) are written by hand and kept."""
-    print("Creating Cobbreeding...")
-    assets = cobbreeding_source()
-    bp, rp = addon_packs("cobbreeding")
-    for generated in (f"{bp}/items", f"{bp}/entities", f"{rp}/textures", f"{rp}/texts", f"{rp}/entity", f"{rp}/models"):
-        if os.path.isdir(generated): shutil.rmtree(generated)
-    with into_addon("cobbreeding"):
-        for folder in (itemsBedrock, entitiesBedrock, texturesItemsBedrock, textsBedrock, entityBedrock, f"{resourcePack}/models/entity",
-                       f"{texturesEntityBedrock}/cobbreeding", f"{resourcePack}/textures/ui/cobbreeding"):
-            os.makedirs(folder, exist_ok=True)
-        shutil.copyfile(f"{assets}/textures/item/default_pokemon_egg.png", f"{texturesItemsBedrock}/cobbreeding_pokemon_egg.png")
-        with open(f"{resourcePack}/textures/item_texture.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"resource_pack_name": "cobbreeding", "texture_name": "atlas.items",
-                                   "texture_data": {"cobbreeding_pokemon_egg": {"textures": ["textures/items/cobbreeding_pokemon_egg"]}}}, indent=4) + "\n")
-        with open(f"{itemsBedrock}/pokemon_egg.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
-                "description": {"identifier": "cobbreeding:pokemon_egg", "menu_category": {"category": "items"}},
-                "components": {"minecraft:icon": "cobbreeding_pokemon_egg", "minecraft:display_name": {"value": "item.cobbreeding:pokemon_egg.name"},
-                               "minecraft:max_stack_size": 1}}}, indent=2) + "\n")
-        with open(f"{assets}/lang/en_us.json", encoding="utf-8") as file: words = json.load(file)
-        with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file:
-            file.write(f"item.cobbreeding:pokemon_egg.name={words['item.cobbreeding.pokemon_egg']}\n"
-                       "entity.cobbreeding:pasture_egg.name=Pokemon Egg\n")
-        with open(f"{textsBedrock}/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(["en_US"]) + "\n")
-        # the egg on the pasture: pasture_bottom_egg's cubes that draw texture #2, about the block's centre and bottom (the
-        # entity stands there), with the egg texture alone
-        with open(f"{assets}/models/block/pasture_bottom_egg.json", encoding="utf-8") as file: model = json.load(file)
-        egg_elements = [e for e in model["elements"] if all(f.get("texture") == "#2" for f in e["faces"].values())]
-        cubes = java_cubes(egg_elements, {"2": "cobbreeding:block/pasture_egg"}, {"cobbreeding:block/pasture_egg": ("t0", None)})
-        for cube in cubes:
-            for face in cube["uv"].values(): face.pop("material_instance", None)
-        with open(f"{resourcePack}/models/entity/pasture_egg.geo.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"format_version": "1.21.0", "minecraft:geometry": [{
-                "description": {"identifier": "geometry.cobbreeding_pasture_egg", "texture_width": 16, "texture_height": 16,
-                                "visible_bounds_width": 1, "visible_bounds_height": 1, "visible_bounds_offset": [0, 0.5, 0]},
-                "bones": [{"name": "egg", "pivot": [0, 0, 0], "cubes": cubes}]}]}, indent=1) + "\n")
-        shutil.copyfile(f"{assets}/textures/block/pasture_egg.png", f"{texturesEntityBedrock}/cobbreeding/pasture_egg.png")
-        with open(f"{entityBedrock}/pasture_egg.entity.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"format_version": "1.10.0", "minecraft:client_entity": {"description": {
-                "identifier": "cobbreeding:pasture_egg", "materials": {"default": "entity_alphatest"},
-                "textures": {"default": "textures/entity/cobbreeding/pasture_egg"}, "geometry": {"default": "geometry.cobbreeding_pasture_egg"},
-                "render_controllers": ["controller.render.default"]}}}, indent=2) + "\n")
-        # purely a look: no gravity, collision, damage or pushing, kept with the world, and too small to take a use meant
-        # for the pasture (as the display case's item)
-        with open(f"{entitiesBedrock}/pasture_egg.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"format_version": "1.21.50", "minecraft:entity": {
-                "description": {"identifier": "cobbreeding:pasture_egg", "is_spawnable": False, "is_summonable": True, "is_experimental": False},
-                "components": {"minecraft:type_family": {"family": ["cobbreeding_egg", "inanimate"]},
-                               "minecraft:collision_box": {"width": 0.01, "height": 0.01},
-                               "minecraft:physics": {"has_gravity": False, "has_collision": False},
-                               "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": False},
-                               "minecraft:damage_sensor": {"triggers": [{"cause": "all", "deals_damage": "no"}]},
-                               "minecraft:health": {"value": 1, "max": 1}, "minecraft:persistent": {}}}}, indent=2) + "\n")
-        # the toggles: _y and _n by the state the script names, each with a hover that add_focus_frames frames
-        cross = Image.open(f"{assets}/textures/gui/cross.png").convert("RGBA")
-        ui = f"{resourcePack}/textures/ui/cobbreeding"
-        for name, source, crossed in (("breed", "breeding_button", "n"), ("neuter", "neuter_button", "y")):
-            plain = Image.open(f"{assets}/textures/gui/{source}.png").convert("RGBA")
-            marked = plain.copy(); marked.alpha_composite(cross, (3, 3))
-            for state in ("y", "n"):
-                for suffix in ("", "_hover"): (marked if state == crossed else plain).save(f"{ui}/{name}_{state}{suffix}.png")
-        global uiTextures
-        kept_ui, uiTextures = uiTextures, ui
-        try: add_focus_frames()
-        finally: uiTextures = kept_ui
-        # each species: its egg groups, egg cycles, the species at the root of its line (Species.preEvolution, species only),
-        # its forms in Cobblemon's order with the standard one first (the forms getBaby counts, by showdown id, aspects and
-        # their own egg groups), and whether it is a paradox Pokemon (randomEgg's isParadox)
-        by_key = {species_key(s): s for s in species_by_number.values()}
-        folder_of = {}
-        for pokemon in pokemons:
-            species = species_for(pokemon)
-            if species: folder_of[species_key(species)] = pokemon
-        def root_of(species):
-            seen = set()
-            while species.get("preEvolution") and species_key(species) not in seen:
-                seen.add(species_key(species))
-                parent = by_key.get(re.sub(r"[^a-z0-9]", "", species["preEvolution"].split(" ")[0].lower()))
-                if not parent: break
-                species = parent
-            return species
-        data = {}
-        for key, pokemon in sorted(folder_of.items()):
-            species = by_key[key]
-            root = root_of(species)
-            entry = {"g": species.get("eggGroups", []), "c": species.get("eggCycles", 20)}
-            if species_key(root) != key and species_key(root) in folder_of: entry["r"] = entity_id(folder_of[species_key(root)])
-            forms = species.get("forms", [])
-            if forms:
-                entry["f"] = [["Normal", [], None]] + [[f["name"], f.get("aspects", []), f.get("eggGroups")] for f in forms]
-            if "paradox" in species.get("labels", []): entry["p"] = 1
-            data[entity_id(pokemon)] = entry
-        inherited = sorted(a for a, f in feature_aspects.items() if f["feature"] in CB_INHERITED_FEATURES)
-        with open(f"{scriptsBedrock}/cobbreeding_data.js", "w", encoding="utf-8", newline="\n") as file:
-            file.write("// generated by port.py: Cobbreeding's breeding data from Cobblemon's species files, by entity id: egg groups (g),\n"
-                       "// egg cycles (c), the root of the line when it is another species (r), the forms [name, aspects, egg groups\n"
-                       "// or null for the species'] with the standard one first (f) and paradox (p)\n")
-            file.write("export const BREEDING = " + json.dumps(data, separators=(",", ":")) + ";\n")
-            file.write("// the aspects of the species features a mother passes on (Config.inheritedFeatures)\n")
-            file.write("export const INHERITED_ASPECTS = " + json.dumps(inherited) + ";\n")
-        with open(f"{cobbreedingSource}/LICENSE", encoding="utf-8") as file: licence = file.read().strip()
-        with open(f"{behaviorPack}/COBBREEDING_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
-            file.write("scripts/main.js, scripts/cobbreeding.js and scripts/cobbreeding_data.js in this behavior pack,\n"
-                       "and the Pokemon Egg, the pasture's egg and the breeding and neuter buttons in the resource pack are a\n"
-                       "modified version of Cobbreeding by Ludichat and Fuzuki, ported from Java to Bedrock's scripting API at the mod's\n"
-                       "default settings. Official source: https://modrinth.com/mod/cobbreeding (code at commit\n"
-                       f"{COBBREEDING_COMMIT} of {COBBREEDING_REPO}).\n"
-                       "It is not the official mod, and it changes how users interact with it (Bedrock's forms and blocks in place of\n"
-                       "the mod's screens and block entity, and Cobblemon's API between them). The mod's licence, as its repository gives it:\n\n" + licence + "\n")
-        print(f"  {len(data)} species, {len(inherited)} inherited aspects")
-    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
-    write_addon_manifests("cobbreeding", version)
-
-
 # Cobblemon Size Variations by Cudzer (https://modrinth.com/mod/cobblemon-size-variations): Pokemon spawn in sizes from
 # tiny to huge, with essences that change a Pokemon's size. Its own add-on (development_*_packs/cobblemonsizevariation),
 # all script (scripts/main.js and size_variations.js, kept) but for the essences, their sound and the notice. Read from its source cloned into the git-ignored
@@ -13148,6 +13003,7 @@ def create_cobbleloots():
 # scripts/myths_and_legends.js carries its behaviour.
 MAL_FOLDER = f"{pwd}/java_mythsandlegends"
 MAL_JAR = f"{MAL_FOLDER}/MythsAndLegends-mc1.21.1-fabric-2.0.0.jar"
+MAL_JAR_URL = "https://cdn.modrinth.com/data/CaOWby9K/versions/ITE5KLDq/MythsAndLegends-mc1.21.1-fabric-2.0.0.jar"
 MAL_RES = f"{MAL_FOLDER}/res"
 MAL_DATA = f"{MAL_RES}/data/mythsandlegends"
 MAL_ASSETS = f"{MAL_RES}/assets/mythsandlegends"
@@ -13184,7 +13040,9 @@ def mal_source():
     """The mod's resources: the jar unpacked into res/ once, and its licence text fetched from the author's gist."""
     if not os.path.exists(f"{MAL_RES}/fabric.mod.json"):
         if not os.path.exists(MAL_JAR):
-            raise FileNotFoundError(f"Myths and Legends: put MythsAndLegends-mc1.21.1-fabric-2.0.0.jar from Modrinth in {MAL_FOLDER}")
+            os.makedirs(MAL_FOLDER, exist_ok=True)
+            print("Downloading Myths and Legends from Modrinth...")
+            urllib.request.urlretrieve(MAL_JAR_URL, MAL_JAR)
         import zipfile
         with zipfile.ZipFile(MAL_JAR) as jar: jar.extractall(MAL_RES)
     if not os.path.exists(f"{MAL_FOLDER}/LICENSE_gist.md"):
@@ -15661,7 +15519,6 @@ def create_blocks():
                    ("q.block_state('cobblemon:part') == 'top' && !q.block_state('cobblemon:on')", ["pc_top"]),
                    ("q.block_state('cobblemon:part') == 'top' && q.block_state('cobblemon:on')", ["pc_top_on"])], component="cobblemon:pc")
     # the pasture, the same shape, its lamp lit while it has Pokemon out
-    # (Cobbreeding, an add-on, shows a pasture's egg as an entity of its own: the block has no states for it)
     pasture_states = {"cobblemon:part": ["bottom", "top"], "cobblemon:on": [False, True]}
     pasture_looks = [("q.block_state('cobblemon:part') == 'bottom'", ["pasture_bottom"])]
     machine_block("pasture", "Pasture", pasture_states,
@@ -20197,7 +20054,7 @@ def create_summary_ui():
     # click plays the cry
     stat_tab_buttons.append(button(85 + SWAP_SLOTS, (20, 104), (7, 7)))
     stat_tab_buttons.append(button(86 + SWAP_SLOTS, (6, 32), (66, 66)))
-    # Cobbreeding's ToggleNeuterButton, 19 square at -16, 31 from the base
+    # an add-on's button (summary.buttons), 19 square at -16, 31 from the base
     stat_tab_buttons.append(button(87 + SWAP_SLOTS, (-16, 31), (19, 19)))
     for b in buttons + stat_tab_buttons:
         name, body = next(iter(b.items()))
@@ -20751,7 +20608,7 @@ def create_pc_ui():
     twins = [twin(c, int(re.match(r"button_(\d+)", next(iter(c))).group(1))) for c in buttons + box_opts
              if int(re.match(r"button_(\d+)", next(iter(c))).group(1)) in PC_FOCUS_RETURN]
     pc = screen("cbm:pc", [while_("n", c) for c in party_controls] + [wall_panel], buttons + box_opts + info_arrow + twins)
-    # Cobbreeding's PastureBreedingButton, 20 by 18 at 270, -10 from the base, after the defend toggles
+    # an add-on's button (pasture.buttons), 20 by 18 at 270, -10 from the base, after the defend toggles
     pasture_buttons.append(button(66, (270, -10), (20, 18)))
     pasture = screen("cbm:pasture", pasture_controls + [fixed("recall_all_l", "Recall All", (273, 165), 1.0, size=(70, 10), align="center", layer=12)], pasture_buttons)
     with open(f"{scriptsBedrock}/pc_layout.js", "w", encoding="utf-8") as file:
@@ -24853,8 +24710,6 @@ def main():
         create_catch_rate_display()
     if "pokerus" in EXTRACTED:
         create_pokerus()
-    if "cobbreeding" in EXTRACTED:
-        create_cobbreeding()
     if "cobblemonalphas" in EXTRACTED:
         create_alpha_project()
     if "unchained" in EXTRACTED:
