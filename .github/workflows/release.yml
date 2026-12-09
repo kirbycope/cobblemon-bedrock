@@ -1,10 +1,12 @@
 name: Release
 
-# Publishes every .mcaddon as a GitHub Release asset: cobblemon-bedrock.mcaddon (Cobblemon), cobblemon-ex.mcaddon
-# (Cobblemon EX) and cobblemon-<add-on>.mcaddon for each add-on.
+# Runs port.py and publishes what it writes: cobblemon-bedrock.mcaddon (Cobblemon), cobblemon-ex.mcaddon
+# (Cobblemon EX) and cobblemon-<add-on>.mcaddon for each add-on. Nothing generated is committed; the packs exist only
+# in this run.
 # Trigger it by pushing a version tag, or manually from the Actions tab:
-#   git tag v1.0.337 && git push origin v1.0.337
-# They are built from the repo by tools/build_addon.py --all, never committed.
+#   git tag v2.0.0 && git push origin v2.0.0
+# A dry run of a branch, which publishes nothing:
+#   gh workflow run release.yml --ref split-2.0 -f tag=dry-run -f publish=false
 
 on:
   push:
@@ -13,15 +15,25 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag for the release (e.g. v1.0.337)"
+        description: "Tag for the release (e.g. v2.0.0)"
         required: true
+      publish:
+        description: "Publish the release (off: a dry run whose archives are kept as the run's artifact)"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
 
+env:
+  # The Cobblemon commit the release ports: the one the packs were tested against. Move it on purpose, after a test.
+  COBBLEMON_REF: 99e72339db8bbbabdcc5e19df5c470757c98cdeb
+  PYTHONUNBUFFERED: "1"
+
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 240
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -31,8 +43,23 @@ jobs:
         with:
           python-version: "3.x"
 
-      - name: Install Pillow
-        run: python3 -m pip install pillow
+      - name: Install Pillow, numpy and ffmpeg
+        run: |
+          python3 -m pip install pillow numpy
+          sudo apt-get update -q && sudo apt-get install -yq ffmpeg
+
+      # port.py reads the newest vanilla loot tables, item catalog and biomes from a Bedrock Dedicated Server's packs
+      - name: Download the Bedrock Dedicated Server's vanilla packs
+        run: |
+          url=$(curl -sf https://net-secondary.web.minecraft-services.net/api/v1.0/download/links \
+            | python3 -c "import json,sys; print(next(l['downloadUrl'] for l in json.load(sys.stdin)['result']['links'] if l['downloadType'] == 'serverBedrockLinux'))")
+          echo "Server: $url"
+          curl -sfL -A "Mozilla/5.0" -o "$RUNNER_TEMP/bds.zip" "$url"
+          unzip -q "$RUNNER_TEMP/bds.zip" 'behavior_packs/*' 'resource_packs/*' -d "$RUNNER_TEMP/bds"
+          echo "BDS_DIR=$RUNNER_TEMP/bds" >> "$GITHUB_ENV"
+
+      - name: Port (port.py)
+        run: python3 port.py
 
       - name: Check block permutations
         run: python3 tools/check_block_permutations.py
@@ -40,7 +67,15 @@ jobs:
       - name: Build every .mcaddon (Cobblemon, Cobblemon EX and each add-on)
         run: python3 tools/build_addon.py --all
 
+      - name: Keep the archives (dry run)
+        if: github.event_name == 'workflow_dispatch' && !inputs.publish
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcaddons
+          path: cobblemon-*.mcaddon
+
       - name: Resolve tag
+        if: github.event_name != 'workflow_dispatch' || inputs.publish
         id: tag
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
@@ -50,6 +85,7 @@ jobs:
           fi
 
       - name: Publish release
+        if: github.event_name != 'workflow_dispatch' || inputs.publish
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.value }}

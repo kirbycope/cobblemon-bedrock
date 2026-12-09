@@ -272,6 +272,11 @@ def get_cobblemon():
         print("Cloning Cobblemon (sparse)...")
         os.system(f'git clone --depth 1 --filter=blob:none --sparse --branch main https://gitlab.com/cable-mc/cobblemon.git "{cobblemonRepo}"')
         os.system(f'git -C "{cobblemonRepo}" sparse-checkout set {" ".join(SPARSE_PATHS)}')
+    # COBBLEMON_REF pins the commit (release.yml sets it, so a release ports what was tested here)
+    ref = os.environ.get("COBBLEMON_REF")
+    if ref and not subprocess.run(["git", "-C", cobblemonRepo, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.startswith(ref):
+        subprocess.run(["git", "-C", cobblemonRepo, "fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", ref], check=True)
+        subprocess.run(["git", "-C", cobblemonRepo, "checkout", "-q", "FETCH_HEAD"], check=True)
     try:
         head = subprocess.run(["git", "-C", cobblemonRepo, "log", "-1", "--format=%h %cd %s", "--date=short"], capture_output=True, text=True).stdout.strip()
         with open(f"{cobblemonRepo}/gradle.properties", encoding="utf-8") as file:
@@ -285,6 +290,8 @@ BEDROCK_SAMPLES = {   # Mojang's bedrock-samples files the port reads, by their 
     "terrain_texture.json": "resource_pack/textures/terrain_texture.json",
     "blocks.json": "resource_pack/blocks.json",
     "mojang-items.json": "metadata/vanilladata_modules/mojang-items.json",
+    "villager_v2.entity.json": "resource_pack/entity/villager_v2.entity.json",   # TMCraft, with no client installed
+    "villager_v2.render_controllers.json": "resource_pack/render_controllers/villager_v2.render_controllers.json",
 }
 
 
@@ -9532,7 +9539,9 @@ def structure_spacing():
 # LootInjector: Cobblemon adds a pool from loot_table/injection to vanilla chest loot (village houses share
 # village_house) and to fishing treasure. A behavior pack's table at a vanilla path replaces the vanilla one, so each is
 # the newest vanilla table from the Bedrock Dedicated Server's versioned packs with the converted pool added.
-vanillaBehaviorPacks = "C:/GitHub/bedrock-server/behavior_packs"
+# BDS_DIR names another Bedrock Dedicated Server folder (CI unpacks the Linux server there)
+BDS_DIR = os.environ.get("BDS_DIR", "C:/GitHub/bedrock-server").replace("\\", "/")
+vanillaBehaviorPacks = f"{BDS_DIR}/behavior_packs"
 LOOT_INJECTIONS = {
     "chests/abandoned_mineshaft": ["chests/abandoned_mineshaft"], "chests/ancient_city": ["chests/ancient_city"],
     "chests/bastion_bridge": ["chests/bastion_bridge"], "chests/bastion_hoglin_stable": ["chests/bastion_hoglin_stable"],
@@ -11983,7 +11992,7 @@ TMC_TABLES = {"movetutor": "move_tutor_table", "pokemonbreeder": "pokemon_breede
 TMC_PROFESSIONS = {"movetutor": (15, "Move Tutor"), "pokemonbreeder": (16, "Pokémon Breeder")}
 TMC_LEVEL_XP = [0, 10, 70, 150, 250]   # VillagerData's xp to reach each level, Bedrock's tiers' total_exp_required alike
 # the client's vanilla resource pack, for villager_v2's client entity and render controller, which take the professions
-VANILLA_CLIENT_RP = "C:/XboxGames/Minecraft for Windows/Content/data/resource_packs/vanilla"
+VANILLA_CLIENT_RP = os.environ.get("BEDROCK_CLIENT_RP", "C:/XboxGames/Minecraft for Windows/Content/data/resource_packs/vanilla")
 
 
 def tmc_source():
@@ -11999,10 +12008,14 @@ def tmc_source():
 
 
 def tmc_vanilla_rp(archive, name):
-    """A file of the client's vanilla resource pack, kept in its __brarchive (entity/villager_v2.entity.json), as bytes."""
+    """A file of the client's vanilla resource pack, kept in its __brarchive (entity/villager_v2.entity.json), as bytes;
+    without the client, the same file from bedrock-samples."""
     path = f"{VANILLA_CLIENT_RP}/__brarchive/{archive}.brarchive"
-    if not os.path.exists(path): return None
-    return brarchive_entries(path).get(name)
+    if os.path.exists(path): return brarchive_entries(path).get(name)
+    loose = os.path.join(pwd, "java", "bedrock-samples", name)   # no client installed (CI): fetch_bedrock_samples' copy
+    if os.path.exists(loose):
+        with open(loose, "rb") as file: return file.read()
+    return None
 
 
 def create_tmcraft():
@@ -14737,11 +14750,18 @@ def corners_inside(origin, size, rotation, pivot):
     return overflow(origin, size, rotation, pivot) == [0, 0, 0]
 
 
+def launcher_or_fetched_jars():
+    """The launcher's Minecraft jars, oldest first, after the release java_client_jars fetched from Mojang: reversed, the
+    newest installed jar is tried first and the fetched one last, the only one on a machine with no launcher (CI)."""
+    installed = sorted(glob.glob(os.path.join(os.environ.get("APPDATA", ""), ".minecraft", "versions", "*", "*.jar")), key=os.path.getmtime)
+    return [j for j in java_client_jars() if j not in installed][:1] + installed
+
+
 def minecraft_model(name):
     """A model from the Java client's own assets (block/template_campfire), read from the newest Minecraft jar the
-    launcher has under .minecraft/versions; None when there is none."""
+    launcher has under .minecraft/versions, else the one java_client_jars fetched; None when there is none."""
     import zipfile
-    jars = sorted(glob.glob(os.path.join(os.environ.get("APPDATA", ""), ".minecraft", "versions", "*", "*.jar")), key=os.path.getmtime)
+    jars = launcher_or_fetched_jars()
     for jar in reversed(jars):
         try:
             with zipfile.ZipFile(jar) as z: return json.loads(z.read(f"assets/minecraft/models/{name}.json"))
@@ -14753,7 +14773,7 @@ def minecraft_texture(path, prefer=None):
     """A texture from the Java client's own assets (item/bowl), read from the newest Minecraft jar (or the newest whose
     version starts with prefer, "1.21" for the GUI sprites of Cobblemon's own Minecraft), as an image."""
     import zipfile, io
-    jars = sorted(glob.glob(os.path.join(os.environ.get("APPDATA", ""), ".minecraft", "versions", "*", "*.jar")), key=os.path.getmtime)
+    jars = launcher_or_fetched_jars()
     if prefer: jars = [j for j in jars if not os.path.basename(j).startswith(prefer)] + [j for j in jars if os.path.basename(j).startswith(prefer)]
     for jar in reversed(jars):
         try:
@@ -16094,7 +16114,7 @@ def create_fossil_formations(convert, parse_processors, invalid, unmapped):
 # ---------------------------------------------------------------------------
 
 rodsMain = f"{cobblemonData}/pokerods"
-vanillaBiomes = "C:/GitHub/bedrock-server/behavior_packs/vanilla/biomes"
+vanillaBiomes = f"{BDS_DIR}/behavior_packs/vanilla/biomes"
 
 
 def poke_rods():
