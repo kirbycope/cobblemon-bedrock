@@ -115,3 +115,65 @@ core.hello({ v: 1, from: "test_gimmicks", instance: "g1", name: "Test gimmicks",
     check("no add-on answering battle.before_moves: nothing waits", M.apiBeforeMoves(b, [{ f, move: f.moves[0] }]) === null);
     check("and nothing is offered", JSON.stringify(await M.apiGimmicks(b, f)) === "{}");
 }
+
+// --- battle.starting, the claimed hooks, their effects and battle.apply (what Raid Dens asks of the core) -----------------
+{
+    const raider = { starting: [], turn: [], after: [], faint: [], shown: [] };
+    const answerOf = { "battle.starting": () => raider.starting, "battle.turn_start": () => raider.turn, "battle.after_move": () => raider.after, "battle.faint": () => raider.faint };
+    const said = core.hello({ v: 1, from: "test_raider", instance: "r1", name: "Test raider", version: "1.0.0", api: "^1.0.0", events: [],
+        answers: ["battle.starting", "battle.turn_start", "battle.after_move", "battle.faint"] }, {
+        serve: async ({ op, args }) => { raider.shown.push([op, args]); return { ok: true, value: answerOf[op]?.() ?? [] }; },
+        deliver() { },
+    });
+    check("an add-on answering battle.starting and the claimed hooks connects", said.ok, JSON.stringify(said));
+
+    const boss = mon("Absol", { level: 40, moves: ["slash", "perishsong", "swordsdance"] });
+    const tags = new Set();
+    boss.entity.hasTag = (t) => tags.has(t);
+    check("battle.starting is asked only for a Pokemon tagged cobblemon:battle_hooks", !M.hooksAsked(boss.entity) && (tags.add("cobblemon:battle_hooks"), M.hooksAsked(boss.entity)));
+
+    const ally = mon("Charizard", { level: 50, moves: ["flamethrower"] }), b = battle(ally, boss, { apiId: "raid@1" });
+    M.applyStarting(b, { claims: new Set(["test_raider"]), say: ["§6The raid boss Absol stands before you!"], foe: { maxHp: 1000, hp: 700, ability: null, removeMoves: ["perishsong"] },
+        rules: { noSwitch: true, fleeAtOnce: "You fled from the raid battle." } });
+    check("battle.starting's answers: the foe's HP and most HP, its ability gone, a blacklisted move taken away",
+        boss.stats.hp === 1000 && boss.hp === 700 && boss.ability === null && !boss.moves.some((m) => m.id === "perishsong") && boss.moves.some((m) => m.id === "slash"));
+    check("and the battle's rules and claim", b.hookRules.noSwitch && b.hookRules.fleeAtOnce === "You fled from the raid battle." && b.claims.has("test_raider"));
+
+    raider.shown.length = 0;
+    const view = M.hookView(b, boss);
+    check("a hook's view carries the field", view.field && "weather" in view.field && "terrain" in view.field);
+    const asked = M.askClaimed(b, "battle.faint", view);
+    check("a claimed battle asks the add-on that claimed it", !!asked);
+    const answers = await asked;
+    check("with its answers", answers.length === 1 && answers[0][0] === "test_raider" && raider.shown[0]?.[0] === "battle.faint");
+    const other = battle(mon("Pikachu", { level: 20 }), mon("Rattata", { level: 5 }), { apiId: "plain@1" });
+    check("a battle nobody claimed asks nobody", M.askClaimed(other, "battle.faint", M.hookView(other, other.foe)) === null);
+
+    // the effects
+    M.applyHookEffects(b, [{ hp: { pokemon: "opponent", change: -200 } }], "test_raider");
+    check("hp change: by an amount", boss.hp === 500);
+    M.applyHookEffects(b, [{ hp: { pokemon: boss.entity.id, hp: 900 } }, { hp: { pokemon: "player", heal: 0.5 } }], "test_raider");
+    check("hp: set by its entity, and healed by a share of its most", boss.hp === 900 && ally.hp === ally.stats.hp);
+    ally.hp = 10;
+    M.applyHookEffects(b, [{ hp: { pokemon: "player", heal: 0.25 } }], "test_raider");
+    check("a heal by a quarter", ally.hp === 10 + Math.floor(ally.stats.hp / 4));
+    M.applyHookEffects(b, [{ status: { pokemon: "opponent", status: "par" } }, { stages: { pokemon: "opponent", stages: { atk: 2, spe: -9 } } }, { boost: { pokemon: "player", boosts: { atk: 1, spa: 7 } } }], "test_raider");
+    check("status, stages set (kept within 6) and boosts", boss.status === "par" && boss.stages.atk === 2 && boss.stages.spe === -6 && ally.stages.atk === 1 && ally.stages.spa === 6);
+    M.applyHookEffects(b, [{ status: { pokemon: "opponent", status: null } }], "test_raider");
+    check("a status null cures", boss.status === null);
+    M.applyHookEffects(b, [{ field: { weather: { kind: "rain", turns: 3 }, terrain: { kind: "psychic", turns: 2 } } }], "test_raider");
+    check("the field set quietly", b.weather?.kind === "rain" && b.weather.turns === 3 && M.terrainOf(b) === "psychic" && !b.log.some((l) => /rain/i.test(l)));
+    M.applyHookEffects(b, [{ field: { weather: null, terrain: { kind: "lava" } } }], "test_raider");
+    check("and cleared; an unknown terrain is none", b.weather === null && M.terrainOf(b) === null);
+    check("hold holds the battle", M.applyHookEffects(b, [{ hold: true }], "test_raider") === true && b.holding === true && M.askTurnStart(b) === true);
+    b.holding = false;
+
+    // battle.apply, tm.list, species.get's TM moves, party.heal, and the ball on cobblemon:no_catch
+    const refused = async (op, args, from = "test_raider") => { try { await core.request(from, op, args); return null; } catch (e) { return e.code; } };
+    check("battle.apply: an unknown battle is not found", await refused("battle.apply", { battle: "nobody@1", effects: [] }) === "not_found");
+    const { tms } = await core.request("test_raider", "tm.list", {});
+    check("tm.list: each TM's item, move and type", tms.length > 100 && tms.every((t) => t.item === `cobblemon:tm_${t.move}` && typeof t.type === "string") && tms.some((t) => t.move === "thunderbolt" && t.type === "electric"));
+    const pika = await core.request("test_raider", "species.get", { species: "cobblemon:pikachu" });
+    check("species.get: the moves it learns by TM", pika.tmMoves.includes("thunderbolt") && !pika.tmMoves.includes("hydropump"), pika.tmMoves.length);
+    check("a Pokemon tagged cobblemon:no_catch cannot be caught", M.noCatch({ hasTag: (t) => t === "cobblemon:no_catch" }) && !M.noCatch({ hasTag: () => false }) && !M.noCatch(undefined));
+}

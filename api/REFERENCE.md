@@ -46,7 +46,7 @@ about it; `entity` in `pokemon.get`'s answer is then none. A hatched Pokemon's i
 | --- | --- | --- | --- |
 | `core.info` | | `api`, `version`, `addons` | every add-on |
 | `species.list` | | every species: `species`, `name`, `dex` (its national number), `icon` (its party icon's texture), `types`, `labels`, `evYield`, `eggGroups` | Research Tasks, PokeNav, CobbleCuisine |
-| `species.get` | `species` (`cobblemon:pikachu` or a dex number), `form` (a look's aspect, `alolan`) | name, types, base stats, abilities, hidden ability, `eggGroups`, `labels` (`gen1`, `legendary`, `paradox`...), `formName` (Cobblemon's name for the form, `Alola`; `Normal` for the species itself), catch rate, experience group, forms; a form's own egg groups and labels where it has them; `dex`, `learnset` (`[level, move]` pairs), `eggMoves`, `evolutionMoves` | Tim Core, Spawn Notification, Counter, Trainer Battle, SimpleTMs, TMCraft, Size Variations, PokeNav, CobbleCuisine |
+| `species.get` | `species` (`cobblemon:pikachu` or a dex number), `form` (a look's aspect, `alolan`) | name, types, base stats, abilities, hidden ability, `eggGroups`, `labels` (`gen1`, `legendary`, `paradox`...), `formName` (Cobblemon's name for the form, `Alola`; `Normal` for the species itself), catch rate, experience group, forms; a form's own egg groups and labels where it has them; `dex`, `learnset` (`[level, move]` pairs), `eggMoves`, `evolutionMoves`, `tmMoves` (the moves it learns by TM) | Tim Core, Spawn Notification, Counter, Trainer Battle, SimpleTMs, TMCraft, Size Variations, PokeNav, CobbleCuisine |
 | `move.get` | `move`, or `moves` (a list) | `id`, `name`, `type`, `category` (`Physical`, `Special`, `Status`), `power`, `accuracy` (`true` for one that never misses), `pp`, `priority`, `flags`; for `moves`, `moves`: the ones it knows by id | SimpleTMs, TMCraft, Trainer Battle, PokeNav, CobbleCuisine |
 | `item.name` | `item` | its display name | CobbleDollars, CobbleCuisine |
 | `item.icons` | `items` (item ids) | `icons`: each item's icon as the campfire pot's screen draws it (a texture path; the pot's unknown icon for one with none) | CobbleCuisine (the Mixer's screen) |
@@ -72,9 +72,12 @@ about it; `entity` in `pokemon.get`'s answer is then none. A hatched Pokemon's i
 | `spawn.ids` | `species` (optional: its name as a spawn writes it, `pikachu`, or its identifier) | the spawn detail ids Cobblemon's spawn tables carry, every one or the species' | PokeNav |
 | `pokedex.get` | `player`, `species` (optional, a list) | each species the player has seen (1) or caught (2); with `species`, each of those, 0 for neither | PokeNav |
 | `spawn.natural` | `species`: species id to `levels` (`[low, high]`) and `conditions` (at most four, each `{ top, wm }`: the share a spawn is kept in, as Cobblemon's own natural spawns keep theirs) | `taken` and `refused` (a species Cobblemon spawns naturally itself, or one with more conditions than it keeps events for). The add-on's spawn rule for a taken species fires `cobblemon:spawn_mult_<n>`, which Cobblemon's entity holds empty for it, and Cobblemon keeps the spawn by condition n and rolls its level in `levels` | Legendary Encounters |
-| `battle.start` | `player`, and `foe` (a wild Pokemon's entity) or `team` and `trainer` (see [Battles](#battles)) | `battle`, once it has begun | RCT, Trainer Battle, Raid Dens |
+| `battle.start` | `player`, and `foe` (a wild Pokemon's entity) or `team` and `trainer` (see [Battles](#battles)) | `battle`, once it has begun (for a foe tagged `cobblemon:battle_hooks`, once `battle.starting` has let it; `refused` when it did not) | RCT, Trainer Battle, Raid Dens |
 | `battle.end` | `player` or `battle`, and `text` (a line for its players) | `ended`: the battle is over now, lost by the player; a trainer battle only by the add-on its `battle.start` named the actor (`denied` otherwise) | Trainer Battle (fleeing, a trainer killed) |
 | `hud.toast` | `player`, `icon` (a texture path), `title`, `description`, `ticks` (how long it shows; 100) | `shown`: the toast in the corner of the player's HUD, as Cobblemon's own TM and wallpaper toasts | Trainer Battle (its advancements) |
+| `battle.apply` | `battle` (its id), `effects` (as the turn hooks answer them), `useTurn` (true: it is the player's action for the turn, as an item used from the minimised battle is) | `applied`, `ended`; refused (`denied`) unless the add-on claimed the battle in `battle.starting`, and with `useTurn` (`busy`) while the player's battle screen is open | Raid Dens (the shared HP pool, support moves and Cheers in the other raiders' battles) |
+| `party.heal` | `player` | `healed`: the party healed fully and cured, as a healing machine does (`party.healed` is sent) | Raid Dens (an adventure's recover node) |
+| `tm.list` | | `tms`: each of Cobblemon's TMs, `item` (`cobblemon:tm_<move>`), `move` and `type` | Raid Dens (a pouch's TM of its type) |
 | `type.chart` | | `types`, and `chart`: attacking type to defending type to its multiplier | RCT, Trainer Battle |
 | `display.icon` | `item` | `index` (the item's slot in the Display Case's item icons, 0 for none) and `block` (its slot among block icons, 0 for none), for a block of the add-on's own that draws an item as the case does | Mega Showdown (the Pedestal) |
 | `content.register` | `tables` (table name to entries, laid in by key), `lists` (list name to items, the ones missing appended), `dex` (`regions`: region name to species ids in that region's order) | how many entries each table and list took. The tables it extends: `POKEMON`, `MOVES`, `VARIANT_LOOKS`, `VARIANT_FORMS`, `SHINY_VARIANTS`, `DEX_INFO`, `DEX_VARIATIONS`, `DEX_EVO_TREES`, `DEX_EVO_OF`, `ABILITY_NAMES`, `ABILITY_DESC`, `MOVE_DESC`, `HELD_INDEX`, `DISPLAY_INDEX`, `ITEM_ICONS`, `TOOLTIPS`, `MEDICINE`, `COSMETICS`, `TM_SPECIES`, `RIDES`, `FX_ANIMS`, `FX_BONES`, `FX_PRIMARY`, `SENDOUT_WATER`, `MARKS` (mark id to `[code, name, title, colour, description, group, chance, order]`, the code naming its picture, `textures/ui/cobblemon/summary/mk_<code>.png`, three characters starting with `k` and clear of Cobblemon's, which count up from `k00`), `EV_BOOSTS` (a name to `marks`, `multiplier` and `battleOnly`: every EV a Pokemon with any of those marks gains is multiplied, only from battle when `battleOnly` is true); `SEASONINGS` (an item to what it adds to a pot, in the shape of the core's own entries: `flavours`, `mobEffects` and the rest), `SEASONING_FILTERS` (a recipe to the seasonings it takes), `POT_PROCESSORS` (a processor named in a pot recipe's `proc` to `consumes`, the seasonings it uses up), `COMPOSTABLES` (an item to its chance of raising a composter); the lists: `HELD_ITEMS`, `POT_SHAPED`, `POT_SHAPELESS`, `CHEST_LOOT`, `DEFENDERS`; any other name is refused. The add-on's species join the National dex by number and each region after the species they follow there; the core then works out again what it derives from the tables (pre-evolutions, evolution moves, the recipe book). An add-on's `content.js` is made by `tools/split/cut_addon.py`, not by hand | Mega Showdown, Pokerus, CobbleCuisine |
@@ -105,11 +108,12 @@ Shared state the core reads synchronously. Any pack may set these.
 
 | Name | Kind | On | Meaning | Set by |
 | --- | --- | --- | --- | --- |
-| `cobblemon:no_catch` | tag | a Pokemon | a ball thrown at it drops without a capture | Fight or Flight, Raid Dens |
+| `cobblemon:no_catch` | tag | a Pokemon | a ball thrown at it drops without a capture, and `catch.chance` has none for it | Fight or Flight, Raid Dens |
+| `cobblemon:battle_hooks` | tag | a wild Pokemon | a battle against it is put to the add-ons answering `battle.starting` first, which may claim it for their turn hooks (see [Turn hooks](#turn-hooks)) | Raid Dens |
 | `cobblemon:reserved:<player id>` | tag | a wild Pokemon | only that player may catch or hurt it: another player's ball drops and their damage is undone, and the core sends `pokemon.reservation_refused` | Tim Core |
 | `cobblemon:pasture_safe` | tag | a pastured Pokemon | every hit on it is blocked by the damage sensor each species carries, and the blocked hit fires the entity event `cobblemon:pasture_safe` (on which the add-on clears its fire and effects); the tag goes with the entity when the Pokemon is recalled | SafePastures |
-| `cobblemon:keep_level` | tag | a wild Pokemon | the core does not roll its level, nor match a wild alpha's to the nearest player | Alpha Project |
-| `cobblemon:own_despawn` | tag | a wild Pokemon | the core's despawner leaves it: the add-on that tagged it takes it away itself (with `pokemon.despawn`) | Alpha Project |
+| `cobblemon:keep_level` | tag | a wild Pokemon | the core does not roll its level, nor match a wild alpha's to the nearest player | Alpha Project, Raid Dens |
+| `cobblemon:own_despawn` | tag | a wild Pokemon | the core's despawner leaves it: the add-on that tagged it takes it away itself (with `pokemon.despawn`) | Alpha Project, Raid Dens |
 | `cobblemon:api_leader` | tag | a wild Pokemon | a Pokemon given the `cobblemon:api_follow` entity event follows the nearest one with this tag (The core's blocks and entities) | Alpha Project |
 | `cobblemon:display_kept` | tag | an entity of the Display Case's item holder type | the core's sweep leaves it alone: an add-on that shows an item on a block of its own with the same holder keeps and clears it itself | Mega Showdown (the Pedestal), Cobbleloots |
 | `cobblemon:small` | entity event | the Display Case's item holder (`cobblemon:display_case_item`) | it draws its item at three quarters the size | Cobbleloots |
@@ -236,7 +240,7 @@ An action is one of:
 `battle.next` answers `{ switch: index }`, one of its `choices`. The actor hears the battle's end as `battle.ended`, whose
 `trainer` names it and whose `winners` say who won.
 
-### Turn hooks (2.0; built so far: `battle.gimmicks`, `battle.before_moves`, `battle.switch_in`)
+### Turn hooks (2.0; built so far: all but `battle.turn_end`)
 
 Requests the core sends, in every battle, to the add-ons that list them in their hello's `answers`, at the points where
 the engine already waits: each gets the battle's view and answers a list of effects, applied in the order the add-ons
@@ -244,13 +248,13 @@ connected. An add-on with nothing to do answers an empty list.
 
 | Hook | When | Effects it may answer | For |
 | --- | --- | --- | --- |
-| `battle.starting` | before a battle begins | `refuse` (with a message), `say` | Raid Dens (only its raiders battle a boss) |
+| `battle.starting` | before a wild battle against a Pokemon tagged `cobblemon:battle_hooks` begins | `refuse`, `claim`, `appeared`, `foe`, `rules`, `say` | Raid Dens (only its raiders battle a boss, whose HP is the raid's pool) |
 | `battle.gimmicks` | the move screen opens for the player's Pokemon, once a turn for each | the buttons it offers (below) | Mega Showdown |
-| `battle.turn_start` | before the choices are asked | `no_switch`, `no_run`, `end`, `say` | Raid Dens |
+| `battle.turn_start` | before the choices are asked, once a turn, in a battle the add-on claimed | `hp`, `status`, `stages`, `boost`, `field`, `hold`, `end`, `say` | Raid Dens (the shared pool and the boss's shared state) |
 | `battle.before_moves` | the choices made, before anyone moves | `form` (a Pokemon's form, with its stats, types and ability), `state`, `move`, `say` | Mega Showdown (Mega Evolution, Terastallization, Dynamax, Ultra Burst, Z-Moves) |
-| `battle.after_move` | after each move | `hp`, `status`, `boost`, `say`, `end` | Raid Dens (support moves, the shared HP pool) |
+| `battle.after_move` | after each move in a single battle the add-on claimed | `hp`, `status`, `stages`, `boost`, `field`, `say`, `end` | Raid Dens (support moves, the shared HP pool) |
 | `battle.switch_in` | a Pokemon comes in, after what it kept for the battle is back | `form`, `state`, `say` (`hp` planned) | Mega Showdown (Terapagos' Tera Shift) |
-| `battle.faint` | a Pokemon faints | `end` (the add-on settles the battle), `say` | Raid Dens (the raid won for every raider) |
+| `battle.faint` | a Pokemon faints, in a battle the add-on claimed | `hold`, `end` (the add-on settles the battle), `say` | Raid Dens (the raid won for every raider) |
 | `battle.turn_end` | after the turn's end effects | `hp`, `status`, `form`, `say`, `end` | none yet (Dynamax's three turns and G-Max effects are the core's) |
 
 `end` carries `text` and `winner` (`player`, `trainer` or `none`). The gimmicks' effects inside a move (Tera's STAB and
@@ -282,6 +286,34 @@ What the built hooks are shown and may answer:
     `gmax` one's moves of its type become `gmaxMove`); the form a Gigantamax takes is a `form` effect before it.
   - `{ move: { pokemon, move, signature } }` (`battle.before_moves` only): the move it uses this turn becomes that one,
     built as a Z-Move from it.
+- `battle.starting` is asked only for a wild Pokemon tagged `cobblemon:battle_hooks`, so no other battle waits on it.
+  It is shown `battle` (the id the battle will have), `player`, `kind` (`wild`) and `foe` (`entity`, `species`, `form`,
+  `formName`, `level`), and may answer:
+  - `{ refuse: "text" }`: the battle does not begin, and the text shows over the player's hotbar;
+  - `{ claim: true }`: the add-on gets `battle.turn_start`, `battle.after_move` and `battle.faint` for this battle, and may
+    send it `battle.apply`;
+  - `{ appeared: "text" }`: said in place of "A wild ... appeared!";
+  - `{ foe: { maxHp, hp, ability, removeMoves } }`: the foe's HP for this battle (a raid's pool), its ability (null:
+    none) and moves it may not use;
+  - `{ rules: { noSwitch, fleeAtOnce } }`: `noSwitch` takes Switch away, and a faint of the player's Pokemon ends their
+    battle; `fleeAtOnce` (a line) makes Run end the battle at once, with that line, instead of the 32 blocks a wild battle
+    asks.
+- `battle.turn_start`, `battle.after_move` and `battle.faint` go only to the add-ons that claimed the battle.
+  `battle.turn_start` is shown `battle`, `turn` (the one about to start), `format`, `player`, `sides` (`player` and
+  `opponent`: each a list of the Pokemon out, as an actor sees them) and `field` (`weather` and `terrain`, each
+  `{ kind, turns }` or null); it is asked once a turn, and the turn waits for it. `battle.after_move` is shown what
+  `battle.switch_in` is (the user as `pokemon`), `target` and `move`; it does not hold the battle. `battle.faint` is
+  shown the fainted Pokemon as `battle.switch_in` shows one; it holds the faint until it is answered.
+- The effects these answer, each naming its Pokemon by entity id in `pokemon` or by its side (`"player"` or
+  `"opponent"`: every Pokemon of that side still standing):
+  - `{ hp: { pokemon, hp, change, heal, maxHp } }`: its HP set (`hp`), moved by an amount (`change`) or by a share of its
+    most (`heal`: 0.5 is half), and its most HP for the battle (`maxHp`);
+  - `{ status: { pokemon, status } }`: `par`, `brn`, `frz`, `slp`, `psn` or `tox`; null cures it;
+  - `{ stages: { pokemon, stages } }` and `{ boost: { pokemon, boosts } }`: its stat stages (`atk`, `def`, `spa`, `spd`,
+    `spe`, `accuracy`, `evasion`) set, or raised and lowered, each kept between -6 and 6;
+  - `{ field: { weather, terrain } }`: each `{ kind, turns }` or null, set quietly;
+  - `{ hold: true }`: the battle waits for the add-on to end it (`battle.apply` with `end`);
+  - `{ end: { text, winner } }`: the battle is over, with that line; `winner: "opponent"` counts it lost.
 - Effects are applied in the order the add-ons connected. `battle.before_moves` holds the turn until every add-on has
   answered (or failed, or let a second pass); `battle.switch_in` does not hold the battle, and its effects come a moment
   after the Pokemon is out. An add-on that fails is passed over, with one warning a battle in the log.
@@ -468,5 +500,20 @@ player fled or whose trainer died. A trainer's hit sets a status with `pokemon.e
 (`<namespace>:trainerbattle_config`) are its own. Its settings, each player's battle history and advancements, and each
 trainer's preset are its own pack's properties now, so they start again: a trainer or mannequin already in a world keeps
 its skin but battles with a new random preset when next used.
+
+Raid Dens, the thirtieth, keeps its crystals, the raids in the reserved arena, its bosses, rewards, pouches, Cheers,
+shards, adventures and commands in its own pack, and it is the first add-on on the turn hooks. Its boss is made with
+`pokemon.spawn` (the species, moves and TM moves read with `species.get`'s new `tmMoves` and `move.get`) and tagged
+`cobblemon:battle_hooks`, `cobblemon:no_catch`, `cobblemon:own_despawn` and `cobblemon:keep_level`; each raider's battle
+against it is put to its `battle.starting`, which claims the battle and gives the boss the raid's pool as its HP, and
+`battle.turn_start`, `battle.after_move` and `battle.faint` keep the pool, the boss's shared stages, status, weather and
+terrain, the support moves and the win, carried to the other raiders' battles by `battle.apply`; `battle.ended` takes a
+raider's life. An adventure's recover node is `party.heal`, a pouch's TM of its type comes from `tm.list`, the reward
+Pokemon is `party.give` (with `pokemon.edit` for the Mightiest Mark), the boss's currency is CobbleDollars' `earn`, and
+`rule.spawn_exclusion` keeps the spawner out of the arena. The core's ball now drops off any Pokemon tagged
+`cobblemon:no_catch`, as this reference always said it did. Its command is `/<namespace>:crd` and its test event
+`<namespace>:raid`. Each crystal's record (its boss, clears and wishes), the arena's regions, a raider's way home, and
+a Raid Shard's charge and a Raid Pouch's contents are its own pack's properties now, so they start again: a crystal
+already in a world rolls a new boss on its next tick, an old shard has no charge and an old pouch opens as a tier one pouch.
 
 The rest of this reference is built as the add-ons that need it move onto the API, in the order of the split plan.

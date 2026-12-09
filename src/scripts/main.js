@@ -37,7 +37,6 @@ import { DEFENDERS, PREDATORS } from "./defenders.js";
 // #part fightorflight
 import * as fof from "./fight_or_flight.js";
 // #end
-import * as raid from "./raid_dens.js";   // #part cobblemonraiddens
 // Counter's own modules, which Cobblemon EX carries in its add-ons' folder: EX records in place   // #part cobbled_counter
 import * as counter from "./addons/cobbled_counter/counter.js";   // #part cobbled_counter
 import * as ctrStore from "./addons/cobbled_counter/store.js";   // #part cobbled_counter
@@ -1261,7 +1260,6 @@ function sayNow(battle, own, other) {
 }
 
 function syncHealth(f) {
-    if (f.raid) raid.raidHealth(f);   // a raid boss's loss comes off the shared pool, which every raider's battle shows   // #part cobblemonraiddens
     if (f.clone) return;   // a level rule's clone keeps its health in the battle only
     try {
         const health = f.entity.getComponent(EntityComponentTypes.Health);
@@ -2657,7 +2655,6 @@ function battleFailed(battle, e) { console.warn(`[cobblemon] battle error: ${e}
 ${e?.stack ?? ""}`); endBattle(battle); }
 function endBattle(battle, text) {
     if (battle.side === 1) battle = battle.mirror;   // a battle between players, ended from the second player's side
-    raid.raidBattleEnded(battle);   // a raider out of the battle loses a life (raid_dens.js)   // #part cobblemonraiddens
     if (apiWants("battle.ended")) apiEmit("battle.ended", apiBattleResult(battle));   // before the experience, which empties the list of foes knocked out
     payBattleExperience(battle);   // PokemonBattle.end: the experience and EVs for the foes knocked out, now that it is over
     battle.over = true;   // an add-on's answer coming after the end changes nothing (battle.switch_in)
@@ -2692,7 +2689,6 @@ function endBattle(battle, text) {
     if (battle.gym) gymEnded(battle);
     const foe = battle.foe?.entity;
     let healFoe = !battle.trainer && foe?.isValid && POKEMON[foe.typeId] && !prop(foe, OWNER);
-    if (healFoe && raid.isRaidBoss(foe)) healFoe = false;   // #part cobblemonraiddens
     if (healFoe) { healFully(foe); setProp(foe, STATUS, undefined); }
     if (text) say(battle, text);
 }
@@ -4321,23 +4317,72 @@ function sendOut(battle, entity, spot) {
     return f;
 }
 
+// A wild Pokemon an add-on tagged cobblemon:battle_hooks (a raid boss) is put to the add-ons answering battle.starting
+// first (api/REFERENCE.md, "Turn hooks"): they may refuse the battle, claim it for their turn hooks, change the foe and
+// set its rules, and startBattle answers a promise that settles once it has started or not. Any other battle starts at once
 function startBattle(player, foeEntity, trainer) {
+    if (battles.has(player.id)) return null;
+    if (!trainer && hooksAsked(foeEntity)) return askStarting(player, foeEntity);
+    startBattleNow(player, foeEntity, trainer);
+    return null;
+}
+const BATTLE_HOOKS = "cobblemon:battle_hooks";
+function hooksAsked(e) { try { return !!e?.hasTag(BATTLE_HOOKS) && apiAnswering("battle.starting").length > 0; } catch (err) { return false; } }
+const startingFor = new Set();   // players whose battle.starting is being asked
+function askStarting(player, foeEntity) {
+    if (startingFor.has(player.id)) return null;
+    startingFor.add(player.id);
+    const id = `${player.id}@${system.currentTick}`;
+    const args = { battle: id, player: player.id, kind: "wild", foe: { entity: foeEntity.id, species: foeEntity.typeId, ...apiLook(foeEntity.typeId, variantOf(foeEntity)), level: prop(foeEntity, LEVEL) ?? null } };
+    const asks = apiAnswering("battle.starting").map((aid) => apiRequest(aid, "battle.starting", args).then((v) => [aid, v], (e) => {
+        console.warn(`[cobblemon] ${aid} battle.starting: ${e?.message ?? e}`);
+        return [aid, null];
+    }));
+    return Promise.all(asks).then((answers) => {
+        startingFor.delete(player.id);
+        if (!player.isValid || !foeEntity.isValid || battles.has(player.id)) return;
+        const starting = { id, claims: new Set(), say: [], appeared: null, foe: {}, rules: {} };
+        for (const [aid, effects] of answers) {
+            for (const fx of Array.isArray(effects) ? effects : []) {
+                if (!fx || typeof fx !== "object") continue;
+                if ("refuse" in fx) { if (typeof fx.refuse === "string" && fx.refuse) { try { player.onScreenDisplay.setActionBar(fx.refuse); } catch (e) { } } return; }
+                if (fx.claim) starting.claims.add(aid);
+                if (typeof fx.say === "string") starting.say.push(fx.say);
+                if (typeof fx.appeared === "string") starting.appeared = fx.appeared;
+                if (fx.foe && typeof fx.foe === "object") Object.assign(starting.foe, fx.foe);
+                if (fx.rules && typeof fx.rules === "object") Object.assign(starting.rules, fx.rules);
+            }
+        }
+        startBattleNow(player, foeEntity, false, starting);
+    }, (e) => { startingFor.delete(player.id); console.warn(`[cobblemon] battle.starting: ${e}`); });
+}
+// what the battle.starting answers do: the add-ons claiming the battle, the foe's HP, ability and moves, and its rules
+function applyStarting(battle, starting) {
+    const real = realBattle(battle), f = battle.foe, o = starting.foe;
+    if (starting.claims.size) real.claims = new Set(starting.claims);
+    if (Number.isFinite(o.maxHp) && o.maxHp > 0) f.stats.hp = Math.round(o.maxHp);
+    if (Number.isFinite(o.hp)) f.hp = Math.max(1, Math.min(f.stats.hp, Math.round(o.hp)));
+    if ("ability" in o) f.ability = typeof o.ability === "string" ? o.ability : null;
+    if (Array.isArray(o.removeMoves)) { const gone = new Set(o.removeMoves.map(String)); f.moves = f.moves.filter((m) => !gone.has(m.id)); }
+    battle.hookRules = { noSwitch: !!starting.rules.noSwitch, fleeAtOnce: typeof starting.rules.fleeAtOnce === "string" ? starting.rules.fleeAtOnce : null };
+    for (const line of starting.say) say(battle, line);
+}
+function startBattleNow(player, foeEntity, trainer, starting = null) {
     if (battles.has(player.id)) return;
-    if (raid.isRaidBoss(foeEntity) && !raid.mayBattle(player, foeEntity)) return;   // only its raiders battle a raid boss (raid_dens.js)   // #part cobblemonraiddens
     const party = findParty(player);
     if (!party.length) { player.sendMessage("§cYou have no Pokemon that can fight. Claim one with a Poke Ball, or heal yours."); return; }
     // the selected Pokemon leads, as the send-out key throws it (BattleBuilder.pve's leading Pokemon), else the first able
     const chosen = selectedMember(player), lead = chosen && !prop(chosen, FAINTED) ? chosen : party[0];
     const foe = fighter(foeEntity);
     if (!foe) return;
-    const battle = { player, foe, trainer, turn: 0, spot: { x: foeEntity.location.x - 2, y: foeEntity.location.y, z: foeEntity.location.z }, apiId: `${player.id}@${system.currentTick}` };
+    const battle = { player, foe, trainer, turn: 0, spot: { x: foeEntity.location.x - 2, y: foeEntity.location.y, z: foeEntity.location.z }, apiId: starting?.id ?? `${player.id}@${system.currentTick}` };
     battles.set(player.id, battle); resetBattleCrits(player);
     apiEmit("battle.started", { battle: battle.apiId, kind: trainer ? "npc" : "wild", players: [player.id], foe: foeEntity.id });
-    raid.raidBattleStarted(battle);   // a raid boss's HP is the raid's shared pool   // #part cobblemonraiddens
+    if (starting) applyStarting(battle, starting);   // battle.starting's answers (a raid boss's HP is the raid's shared pool)
     battleMusic(player, trainer ? "pvn" : "pvw");
     freeze(foeEntity, true);
     let appeared = trainer ? `§6${typeof trainer === "string" ? trainer : "Trainer"} sent out ${foe.info.name}! §7(Lv ${foe.level})` : `§6A wild ${foe.info.name} appeared! §7(Lv ${foe.level})`;
-    if (!trainer && battle.raid) appeared = `§6The raid boss ${foe.info.name} stands before you! §7(Lv ${foe.level})`;   // #part cobblemonraiddens
+    if (starting?.appeared) appeared = starting.appeared;
     say(battle, appeared);
     if (!trainer) shinyRing(foe.entity);   // BattleSide.playCries: a wild shiny's ring as the battle starts
     register(player, foeEntity.typeId, 1, variantOf(foeEntity));
@@ -4503,7 +4548,7 @@ function turn(battle) {
     if (!battles.has(battle.player.id)) return;
     const { ally, foe } = battle;
     if (!ally.entity.isValid || !foe.entity.isValid) { endBattle(battle, "§7The battle ended."); return; }
-    if (raid.raidTurn(battle)) return;   // the raid is ending; its other battles share the boss's stages, status, weather and terrain   // #part cobblemonraiddens
+    if (askTurnStart(battle)) return;   // the add-ons that claimed the battle answer battle.turn_start first (a raid's shared boss)
     faceEachOther(battle);
     battle.turn++;
     battle.megaArmed = false; battle.dmaxArmed = false; battle.zArmed = false; battle.teraArmed = false; battle.ultraArmed = false;   // the gimmick buttons start each turn off
@@ -4511,7 +4556,7 @@ function turn(battle) {
     const usable = ally.moves.filter((m) => canPick(ally, m));
     const options = usable.length ? ally.moves.map((m) => ({ kind: "move", move: m, blocked: blockedWhy(ally, m) })) : [{ kind: "move", move: STRUGGLE }];
     let canSwitch = findParty(battle.player).some((e) => e.id !== ally.entity.id);
-    if (raid.raidNoSwitch(battle)) canSwitch = false;   // #part cobblemonraiddens
+    if (battle.hookRules?.noSwitch) canSwitch = false;   // battle.starting's rules: no switching (a raid's raid_party_size of one)
     const stuck = trappedIn(battle, ally);
     if (canSwitch) options.push({ kind: "switch", stuck });
     if (!stuck) options.push({ kind: "run" });   // BattleGeneralActionSelection leaves Run out while trapped
@@ -4536,7 +4581,7 @@ function turn(battle) {
         // FleeAttemptActionResponse: Run only says to get away; the battle ends once the player is 32 blocks from the
         // wild Pokemon (PokemonBattle.checkFlee, defaultFleeDistance)
         if (choice.stuck) { say(battle, `§7${ally.info.name} can't escape!`); battle.turn--; turn(battle); return; }
-        if (choice.kind === "run" && battle.raid) { endBattle(battle, "§7You fled from the raid battle."); return; }   // the den has no 32 blocks to run
+        if (choice.kind === "run" && battle.hookRules?.fleeAtOnce) { endBattle(battle, battle.hookRules.fleeAtOnce); return; }   // battle.starting's rules: Run ends it at once (a raid den has no 32 blocks to run)
         if (choice.kind === "run") { battle.fleeing = true; minimise(battle, "§7Run away from the opposing Pokemon to flee."); return; }
         if (choice.kind === "switch") {
             chooseSwitch(battle, false).then((entity) => {
@@ -4595,7 +4640,7 @@ function turn(battle) {
             const zNext = battle.zNext?.get(a);   // and the move an add-on turned into another (battle.before_moves: a Z-Move)
             if (zNext) { battle.zNext.delete(a); m = zMoveFrom(m, zNext.move, zNext.signature) ?? m; }
             useMove(battle, a, d, m);
-            if (mine && battle.raid) raid.raidSupport(battle, m.id);   // a support move reaches every raider (raid/support)   // #part cobblemonraiddens
+            apiAfterMove(battle, a, d, m);   // the add-ons that claimed the battle hear each move (battle.after_move: a raid's support moves)
             const swap = battle.swap;
             battle.swap = null;
             if (!swap || battle.ally.hp <= 0 || battle.foe.hp <= 0) { step(i + 1); return; }
@@ -5194,7 +5239,7 @@ function payBattleExperience(battle) {
 
 function faint(battle, fainted) {
     clearTeraLook(fainted?.entity);   // the Tera look goes at a faint (Mega Showdown's CobbleEvents)
-    if (fainted === battle.foe && raid.raidFoeFainted(battle)) return;   // a raid is won for every raider at once (raid_dens.js)   // #part cobblemonraiddens
+    if (askFaint(battle, fainted)) return;   // the add-ons that claimed the battle answer battle.faint first (a raid won for every raider at once)
     if (fainted === battle.foe) {
         say(battle, `§a${battle.foe.info.name} fainted! ${battle.ally.info.name} wins!`);
         try { battle.player.setDynamicProperty(BATTLE_WINS, (battle.player.getDynamicProperty(BATTLE_WINS) ?? 0) + 1); } catch (e) { }
@@ -5217,10 +5262,8 @@ function faint(battle, fainted) {
     countProgress(battle.ally, (p) => { p.damage = 0; p.recoil = 0; });   // the damage and recoil it lived through start again
     freeze(battle.ally.entity, false);
     try { battle.ally.entity.triggerEvent("cobblemon:stay"); } catch (e) { }
-    // #part cobblemonraiddens
-    // a raid's raid_party_size of one: the raider's one Pokemon is down, and so is their battle
-    if (raid.raidNoSwitch(battle)) { endBattle(battle, `§c${battle.ally.info.name} can't fight any more.`); return; }
-    // #end
+    // battle.starting's rules: with no switching (a raid's raid_party_size of one) the player's one Pokemon is down, and so is their battle
+    if (battle.hookRules?.noSwitch) { endBattle(battle, `§c${battle.ally.info.name} can't fight any more.`); return; }
     chooseSwitch(battle, true).then((entity) => {
         if (!battles.has(battle.player.id)) return;
         if (!entity) { realBattle(battle).playerWiped = true; endBattle(battle, "§cYou have no more Pokemon that can fight!"); return; }
@@ -5508,13 +5551,12 @@ function hookView(battle, f) {
         : [f === battle.ally ? battle.foe : battle.ally].filter((o) => o?.hp > 0);
     return { battle: real.apiId ?? null, turn: battle.turn, format: battle.triples ? "triples" : battle.doubles ? "doubles" : "singles",
         player: battle.player?.id ?? null, side: sideKeyOf(battle, f) === "a" ? "player" : "opponent", pokemon: apiFighterView(battle, f, opponents),
-        used: [...(real.gimmicksUsed?.[sideKeyOf(battle, f)] ?? [])] };
+        used: [...(real.gimmicksUsed?.[sideKeyOf(battle, f)] ?? [])], field: fieldView(battle) };
 }
 function sideKeyOf(battle, f) { return f?.sideKey ?? (f === battle.foe ? "b" : "a"); }
 // each add-on answering op, one after another in the order they connected, the answers in that order; one that fails or
 // takes over a second is passed over, with a warning once a battle
-function askHooks(battle, op, args) {
-    const ids = apiAnswering(op);
+function askHooks(battle, op, args, ids = apiAnswering(op)) {
     if (!ids.length) return null;
     const real = realBattle(battle);
     return Promise.all(ids.map((id) => apiRequest(id, op, args).then((v) => [id, v], (e) => {
@@ -5561,6 +5603,92 @@ function apiBeforeMoves(battle, picks) {
         picks: shown.map((p) => ({ ...hookView(battle, p.f), gimmick: p.gimmick ?? null, move: p.move?.id ?? null })) }) : null;
     return asked && asked.then((answers) => { for (const [id, effects] of answers) applyHookEffects(battle, effects, id); });
 }
+// battle.turn_start, battle.after_move and battle.faint go only to the add-ons that claimed the battle in their
+// battle.starting answer, so no other battle waits on them. turn_start is asked once a turn, before the player chooses:
+// the turn waits for the answers, and one that holds or ends the battle stops it there
+function askClaimed(battle, op, args) {
+    const claims = realBattle(battle).claims;
+    if (!claims?.size) return null;
+    const ids = apiAnswering(op).filter((id) => claims.has(id));
+    return ids.length ? askHooks(battle, op, args, ids) : null;
+}
+// the effects of claimed hooks' answers; true when one of them held or ended the battle
+function applyClaimed(battle, answers) {
+    let stop = false;
+    for (const [id, effects] of answers) if (applyHookEffects(battle, effects, id)) stop = true;
+    return stop || !!realBattle(battle).over || !battles.has(battle.player.id);
+}
+function fieldView(battle) {
+    const w = battle.weather, t = realBattle(battle).terrain;
+    return { weather: w?.kind ? { kind: w.kind, turns: w.turns ?? null } : null, terrain: t?.kind ? { kind: t.kind, turns: t.turns ?? null } : null };
+}
+function askTurnStart(battle) {
+    const real = realBattle(battle);
+    if (real.holding) return true;
+    if (!real.claims?.size || battle.hookTurn === battle.turn + 1) return false;
+    battle.hookTurn = battle.turn + 1;
+    const fighters = (side) => (battle.doubles ? battle.slots[side] : [side === "a" ? battle.ally : battle.foe]).filter(Boolean).map((f) => apiFighterView(battle, f));
+    const asked = askClaimed(battle, "battle.turn_start", { battle: real.apiId ?? null, turn: battle.turn + 1, format: battle.triples ? "triples" : battle.doubles ? "doubles" : "singles",
+        player: battle.player?.id ?? null, sides: { player: fighters("a"), opponent: fighters("b") }, field: fieldView(battle) });
+    if (!asked) return false;
+    asked.then((answers) => {
+        if (!battles.has(battle.player.id) || real.over) return;
+        if (applyClaimed(battle, answers)) return;
+        turn(battle);
+    }).catch((e) => battleFailed(battle, e));
+    return true;
+}
+// battle.after_move: each move used, the user's (pokemon), its target and the move's id; it does not hold the battle
+function apiAfterMove(battle, a, d, m) {
+    const asked = askClaimed(battle, "battle.after_move", { ...hookView(battle, a), target: apiFighterView(battle, d), move: m?.id ?? null });
+    if (asked) asked.then((answers) => { if (!realBattle(battle).over && battles.has(battle.player.id)) for (const [id, effects] of answers) applyHookEffects(battle, effects, id); })
+        .catch((e) => console.warn(`[cobblemon] battle.after_move: ${e}`));
+}
+// battle.faint: before the core settles a faint; an answer that holds or ends the battle settles it instead
+function askFaint(battle, f) {
+    if (f.faintAnswered) { delete f.faintAnswered; return false; }
+    const asked = askClaimed(battle, "battle.faint", hookView(battle, f));
+    if (!asked) return false;
+    asked.then((answers) => {
+        if (!battles.has(battle.player.id) || realBattle(battle).over) return;
+        if (applyClaimed(battle, answers)) return;
+        f.faintAnswered = true;
+        faint(battle, f);
+    }).catch((e) => battleFailed(battle, e));
+    return true;
+}
+// the Pokemon an effect names: an entity id, or "player" or "opponent" for every Pokemon of that side still in the battle
+function hookTargets(battle, ref) {
+    const actives = allActives(battle).filter((f) => f && f.hp > 0);
+    if (ref === "player" || ref === "opponent") return actives.filter((f) => (sideKeyOf(battle, f) === "a") === (ref === "player"));
+    return actives.filter((f) => f.entity?.id === ref);
+}
+const HOOK_STAGES = [...API_STATS, "accuracy", "evasion"];
+function applyFighterEffect(battle, f, fx) {
+    if (fx.hp) {
+        const h = fx.hp;
+        if (Number.isFinite(h.maxHp) && h.maxHp > 0) f.stats.hp = Math.round(h.maxHp);
+        let hp = Number.isFinite(h.hp) ? h.hp : f.hp;
+        if (Number.isFinite(h.change)) hp += h.change;
+        if (Number.isFinite(h.heal)) hp += Math.floor(f.stats.hp * h.heal);
+        f.hp = Math.max(0, Math.min(f.stats.hp, Math.round(hp)));
+        syncHealth(f);
+    }
+    if (fx.status && "status" in fx.status) {
+        const st = fx.status.status;
+        if (st === null) { f.status = null; f.sleep = 0; }
+        else if (STATUS_TAG[st]) { f.status = st; if (st === "slp" && !(f.sleep > 0)) f.sleep = 1 + Math.floor(Math.random() * 3); }
+    }
+    if (fx.stages) for (const k of HOOK_STAGES) if (Number.isFinite(fx.stages.stages?.[k])) f.stages[k] = Math.max(-6, Math.min(6, Math.round(fx.stages.stages[k])));
+    if (fx.boost) for (const [k, v] of Object.entries(fx.boost.boosts ?? {})) if (HOOK_STAGES.includes(k) && Number.isFinite(v)) f.stages[k] = Math.max(-6, Math.min(6, (f.stages[k] ?? 0) + Math.round(v)));
+}
+// the weather and terrain as given, quietly (a raid's battles share the boss's)
+function setFieldFrom(battle, spec) {
+    const of = (v, table) => (v && table[v.kind] ? { kind: v.kind, turns: Number.isFinite(v.turns) ? v.turns : 5 } : null);
+    if ("weather" in spec) battle.weather = of(spec.weather, WEATHER_TEXT);
+    if ("terrain" in spec) realBattle(battle).terrain = of(spec.terrain, TERRAIN_TEXT);
+    battleForms(battle);
+}
 // battle.switch_in: a Pokemon coming in, after what it kept for the battle is back on it; the answers come a moment later
 function apiSwitchIn(battle, f) {
     const asked = askHooks(battle, "battle.switch_in", hookView(battle, f));
@@ -5577,11 +5705,21 @@ function restoreKept(battle, f) {
 // a hook's effects: say, form (a form for the battle, its ability with it), state (a Tera Type, a Dynamax) and move (the
 // move it uses this turn becomes another: a Z-Move), each naming its Pokemon by entity id; anything else is passed over
 function applyHookEffects(battle, effects, from) {
-    if (!Array.isArray(effects)) return;
+    if (!Array.isArray(effects)) return false;
     const actives = allActives(battle), terastallized = new Set();
+    let held = false;
     for (const fx of effects) {
         if (!fx || typeof fx !== "object") continue;
         if (typeof fx.say === "string") { say(battle, fx.say); continue; }
+        if (fx.hold) { realBattle(battle).holding = true; held = true; continue; }
+        if (fx.end && typeof fx.end === "object") {
+            if (fx.end.winner === "opponent") realBattle(battle).playerWiped = true;
+            endBattle(battle, typeof fx.end.text === "string" ? fx.end.text : undefined);
+            return true;
+        }
+        if (fx.field && typeof fx.field === "object") { setFieldFrom(battle, fx.field); continue; }
+        const own = fx.hp ?? fx.status ?? fx.stages ?? fx.boost;
+        if (own && typeof own === "object") { for (const f of hookTargets(battle, own.pokemon)) applyFighterEffect(battle, f, fx); continue; }
         const spec = fx.form ?? fx.state ?? fx.move;
         const f = spec && actives.find((x) => alive(x) && x.entity?.id === spec.pokemon);
         if (!f) continue;
@@ -5603,6 +5741,7 @@ function applyHookEffects(battle, effects, from) {
     }
     // onAfterTerastallization, once the add-on's forms are on: Terapagos-Stellar's Teraform Zero
     for (const f of terastallized) if (alive(f) && f.ability === "teraformzero") teraformZero(battle, f);
+    return held;
 }
 function actorFailed(g, e) {
     if (g.actorWarned) return;
@@ -5718,9 +5857,12 @@ function apiStartBattle({ player, foe, team, trainer, party }) {
     if (foe !== undefined) {
         const e = world.getEntity(String(foe));
         if (!e?.isValid || !POKEMON[e.typeId] || prop(e, OWNER)) throw apiError("bad_args", "foe is not a wild Pokemon");
-        startBattle(p, e, false);
-        if (!battles.has(p.id)) throw apiError("refused", "the battle did not start");
-        return { battle: battles.get(p.id).apiId ?? null };
+        const begun = () => {
+            if (!battles.has(p.id)) throw apiError("refused", "the battle did not start");
+            return { battle: battles.get(p.id).apiId ?? null };
+        };
+        const asked = startBattle(p, e, false);   // a promise while battle.starting is asked
+        return asked ? asked.then(begun) : begun();
     }
     if (!trainer || typeof trainer !== "object") throw apiError("bad_args", "a foe, or a trainer and its team");
     const npc = trainer.entity !== undefined && trainer.entity !== null ? world.getEntity(String(trainer.entity)) : trainerStandIn(p);
@@ -10441,7 +10583,6 @@ function spawnDrawn(dim, drawn, spot) {
     return pokemon;
 }
 function specialSpawn(player) {
-    if (raid.inArena(player.location, player.dimension.id)) return;   // nothing spawns in the raid arena   // #part cobblemonraiddens
     const dim = player.dimension;
     const angle = Math.random() * Math.PI * 2, r = SPECIAL_RANGE[0] + Math.random() * (SPECIAL_RANGE[1] - SPECIAL_RANGE[0]);
     const where = spawnerSpot(dim, { x: Math.floor(player.location.x + Math.cos(angle) * r), y: Math.floor(player.location.y), z: Math.floor(player.location.z + Math.sin(angle) * r) });
@@ -14595,8 +14736,6 @@ battleGuard(() => battles);
 watchNaturalSpawns({ POKEMON, prop, OWNER, LEVEL, PID, cause: EntityInitializationCause.Spawned });
 system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRegistry }) => {
     try { registerCommands(customCommandRegistry); } catch (e) { console.warn(`[cobblemon] commands: ${e}`); }
-    try { raid.registerRaidCommands(customCommandRegistry, CustomCommandParamType, CommandPermissionLevel.GameDirectors, ok, bad); } catch (e) { console.warn(`[raid dens] commands: ${e}`); }   // #part cobblemonraiddens
-    try { raid.registerRaidComponents(blockComponentRegistry); } catch (e) { console.warn(`[raid dens] crystal: ${e}`); }   // #part cobblemonraiddens
     try { mal.registerCommands(customCommandRegistry, CustomCommandParamType, ok, bad); } catch (e) { console.warn(`[myths and legends] commands: ${e}`); }   // #part mythsandlegends
     registerApricornComponents(blockComponentRegistry);
     registerWoodComponents(blockComponentRegistry);
@@ -15322,12 +15461,13 @@ function worldBallMultiplier(player, f, ballId) {
 // shows beside them. With no entity it is the player's wild battle foe; an entity out of battle is answered only when
 // the player could throw at it (wild, not someone's, not a trainer's, not being caught, not refusing balls). Always
 // { battle } (whether the player is in a battle); { ball: false } for an item that is no ball; then the odds, or none
+function noCatch(e) { try { return !!e?.hasTag("cobblemon:no_catch"); } catch (err) { return false; } }
 function apiCatchChance({ player, entity, ball: ballId }) {
     const p = apiPlayer(player), battle = battles.get(p.id), ball = BALLS[String(ballId)];
     if (!ball) return { battle: !!battle, ball: false };
     let pokemon;
     if (battle) {
-        if (battle.trainer || battle.pvp || battle.raid || !battle.foe?.entity?.isValid) return { battle: true };
+        if (battle.trainer || battle.pvp || noCatch(battle.foe?.entity) || !battle.foe?.entity?.isValid) return { battle: true };
         if (entity !== undefined && String(entity) !== battle.foe.entity.id) return { battle: true };
         pokemon = battle.foe.entity;
     } else {
@@ -15339,7 +15479,6 @@ function apiCatchChance({ player, entity, ball: ballId }) {
         } catch (e) { return { battle: false }; }
         if (prop(pokemon, "cobblemon:uncatchable")) return { battle: false };
         if (fof.refusesBall(pokemon)) return { battle: false };   // #part fightorflight
-        if (raid.refusesBall(pokemon)) return { battle: false };   // #part cobblemonraiddens
     }
     const f = battle ? battle.foe : fighter(pokemon);
     if (!f) return { battle: !!battle };
@@ -15375,10 +15514,8 @@ function startCapture(player, projectileId, pokemon, hit, velocity, battle) {
     // Fight or Flight: a wild Pokemon fighting someone out of battle cannot be caught; the ball drops
     if (!battle && !inBattle && fof.refusesBall(pokemon)) { dropBall(dim, ballId, hit, player); return; }
     // #end
-    // #part cobblemonraiddens
-    // a raid boss is never caught: the reward is offered once it is beaten (raid_dens.js)
-    if (raid.refusesBall(pokemon)) { try { player.sendMessage("§cA raid boss cannot be caught."); } catch (e) { } dropBall(dim, ballId, hit, player); if (battle) system.runTimeout(() => foeTurn(battle), 20); return; }
-    // #end
+    // an add-on's Pokemon tagged cobblemon:no_catch (a raid boss, whose reward is offered once it is beaten) is never caught
+    if (noCatch(pokemon)) { dropBall(dim, ballId, hit, player); if (battle) system.runTimeout(() => foeTurn(battle), 20); return; }
     if (!battle && mine?.foe?.entity?.id === pokemon.id) { restore(mine); battle = mine; }
     capturing.add(pokemon.id);
     if (battle) captureBattles.set(pokemon.id, battle);
@@ -16809,13 +16946,6 @@ fof.initFightOrFlight({ POKEMON, MOVES, TYPES, prop, LEVEL, OWNER, FAINTED, MOVE
     forcePvp: (a, b) => { if (!a?.isValid || !b?.isValid || a.id === b.id || battles.has(a.id) || battles.has(b.id)) return false; startPvp(a, b); return battles.has(a.id); } });
 fof.start();
 // #end
-// #part cobblemonraiddens
-// scripts/raid_dens.js: Cobblemon Raid Dens, its crystals, raids in the reserved arena, rewards, pouches, cheers and shards
-raid.initRaidDens({ POKEMON, MOVES, BALLS, TMS, TM_SPECIES, MOVESET, prop, setProp, speciesNamed, formInfo, fighter, applyProps, recordFor, addRecord, register,
-    consumeHand, findParty, realBattle, syncHealth, say, endBattle, foeTurn, startBattle, restoreBattle: restore, battles, earn: (p, n) => cobbleDollars.earn(p, n),
-    healParty: (player) => { healAround(player.dimension, player.location, player); for (const e of summaryParty(player)) setProp(e, STATUS, undefined); } });
-raid.start();
-// #end
 initGimmicks({ MOVES, stage, syncHealth, changeForm, say, opponentsOf, livingIn, setWeather, setTerrain, boost, sideOf, inflict, confuse, held, attract, setProp,
     itemName, HAZARDS, realBattle, trap, hurt, terrainOf, lookFormOf: (e) => VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null,
     clearTerrain: (battle) => { say(battle, `§7${TERRAIN_TEXT[terrainOf(battle)][1]}`); realBattle(battle).terrain = null; } });
@@ -16849,7 +16979,8 @@ function apiSpecies({ species, form }) {
         baseExperience: info.baseExp, evYield: info.evYield ?? {}, maleRatio: info.maleRatio, height: info.height, weight: info.weight,
         legendary: !!info.legendary, mythical: !!info.mythical, ultraBeast: !!info.ultraBeast, eggGroups: info.eggGroups ?? [], labels: info.labels ?? [],
         formName: info.formName ?? "Normal", dex: Number(typeId.slice("cobblemon:p".length, "cobblemon:p".length + 4)) || 0,
-        learnset: (info.learnset ?? []).map((m) => (Array.isArray(m) ? [m[0], m[1]] : [0, m])), eggMoves: info.egg ?? [], evolutionMoves: EVOLUTION_MOVES[typeId] ?? [] };
+        learnset: (info.learnset ?? []).map((m) => (Array.isArray(m) ? [m[0], m[1]] : [0, m])), eggMoves: info.egg ?? [], evolutionMoves: EVOLUTION_MOVES[typeId] ?? [],
+        tmMoves: (TM_SPECIES[typeId] ?? []).map((n) => TMS[n]?.[0]).filter((id) => MOVES[id]) };
 }
 // a Pokemon as a PC record ({ t, v, lv, n, mv, k }): a party member's own, or one read off its entity
 function entityRecord(e) {
@@ -17217,6 +17348,26 @@ startApiHost({ version: CORE_VERSION, ops: {
         return { ended: true };
     },
     // a toast on the player's HUD, as an advancement's: { player, icon (a texture path), title, description, ticks (100) }
+    // battle.apply: effects (as the turn hooks answer them) on a battle the add-on claimed, outside its hooks; useTurn
+    // makes it the player's action for the turn, as an item used from the minimised battle is (a raid's Cheers)
+    "battle.apply": ({ battle: id, effects, useTurn }, from) => {
+        const b = [...new Set(battles.values())].find((x) => realBattle(x).apiId === String(id));
+        if (!b) throw apiError("not_found", `no battle ${id}`);
+        if (!realBattle(b).claims?.has(from)) throw apiError("denied", "only an add-on that claimed the battle in battle.starting applies effects to it");
+        if (!Array.isArray(effects)) throw apiError("bad_args", "effects: a list");
+        if (useTurn && (b.pvp || b.doubles || !b.minimised)) throw apiError("busy", "the player's battle screen is open: their turn is not free");
+        applyHookEffects(b, effects, from);
+        const ended = !battles.has(b.player.id) || !!realBattle(b).over;
+        if (useTurn && !ended && !realBattle(b).holding) { restore(b); foeTurn(b); }
+        return { applied: true, ended };
+    },
+    "party.heal": ({ player }) => {
+        const p = apiPlayer(player);
+        healAround(p.dimension, p.location, p);
+        for (const e of summaryParty(p)) setProp(e, STATUS, undefined);
+        return { healed: true };
+    },
+    "tm.list": () => ({ tms: TMS.map(([move, type]) => ({ item: `cobblemon:tm_${move}`, move, type })) }),
     "hud.toast": ({ player, icon, title, description, ticks }) => {
         const p = world.getPlayers().find((x) => x.id === String(player));
         if (!p) throw apiError("not_found", `no player ${player}`);

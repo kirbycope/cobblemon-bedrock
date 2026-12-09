@@ -10,14 +10,40 @@
 //
 // Each raider fights the boss in a battle of their own (battle_format SINGLES), as the mod does; the boss's health is the
 // raid's shared pool (RaidInstance: the tier's health_multiplier times its HP), so damage in any of the battles comes off
-// it and shows in all of them, and heals add to it. main.js calls the hooks below from its battle engine.
+// it and shows in all of them, and heals add to it. Cobblemon runs the battles in its own pack and this one works through
+// the cobblemon-api (api/REFERENCE.md): the boss carries cobblemon:battle_hooks, so each battle against it is put to this
+// pack's battle.starting first, which claims it; battle.turn_start, battle.after_move and battle.faint then keep the pool
+// and the boss's shared state, and battle.apply carries them to the other raiders' battles.
 import { world, system, ItemStack, BlockPermutation, MolangVariableMap } from "@minecraft/server";
 import { ActionFormData, MessageFormData } from "@minecraft/server-ui";
 import { RD_COMMON, RD_TIERS, RD_BLACKLIST, RD_BOSSES, RD_TAGS, RD_BUILDERS, RD_NEVER, RD_BAD, RD_COLOURS, RD_LOOT, RD_DENS, RD_DEN_POOL, RD_WISHING,
     RD_SUPPORT } from "./raid_dens_data.js";
 
-let M = {};   // main.js's pieces (initRaidDens)
-export function initRaidDens(given) { M = { ...M, ...given }; }
+// the cobblemon-api (main.js connects it), and what it told this pack once: each species' id and name, the TMs
+let api = null;
+const species = new Map();   // species id -> its name
+let tms = [];   // { item, move, type }
+export function init(given) { api = given; }
+export function useSpecies(list) { species.clear(); for (const s of list ?? []) species.set(s.species, s.name); }
+export function useTms(list) { tms = Array.isArray(list) ? list : []; }
+const warn = (what) => (e) => console.warn(`[raid dens] ${what}: ${e?.message ?? e}`);
+// a species by its name or id, as the core's speciesNamed reads one ("mr. mime", "mr_mime", "cobblemon:p0122_mrmime")
+const flat = (t) => String(t).toLowerCase().replace(/[^a-z0-9]/g, "");
+export function speciesNamed(name) {
+    if (!name) return undefined;
+    if (species.has(name)) return name;
+    const want = flat(String(name).replace(/^cobblemon:/, ""));
+    for (const [id, n] of species) if (flat(id.split("_").slice(1).join("_")) === want || flat(n) === want) return id;
+    return undefined;
+}
+// the item in the player's hand used up, one of the stack
+function consumeHand(player) {
+    try {
+        const inv = player.getComponent("minecraft:inventory").container, it = inv.getItem(player.selectedSlotIndex);
+        if (!it) return;
+        if (it.amount > 1) { it.amount--; inv.setItem(player.selectedSlotIndex, it); } else inv.setItem(player.selectedSlotIndex);
+    } catch (e) { }
+}
 
 export const CRYSTAL = "cobblemonraiddens:raid_crystal";
 export const BOSS_TAG = "cobblemonraiddens:boss";
@@ -117,8 +143,8 @@ export function rollBoss({ tier, type, adventure = false } = {}, random = Math.r
     return weighted(list, (k) => RD_BOSSES[k].weight ?? 20, random);
 }
 function bossName(key) {
-    const b = RD_BOSSES[key], typeId = M.speciesNamed?.(b?.pokemon?.species);
-    return typeId ? M.POKEMON[typeId].name : (b?.pokemon?.species ?? key);
+    const b = RD_BOSSES[key], typeId = speciesNamed(b?.pokemon?.species);
+    return typeId ? species.get(typeId) : (b?.pokemon?.species ?? key);
 }
 // the variant aspects a boss's custom_properties ask for (hisuian=true, striped=blue, dolphin_form=hero)
 function formOf(props) {
@@ -132,12 +158,13 @@ function formOf(props) {
 // RaidMoveSelector: a moveset builder's slot is a list of selectors tried in turn; the moves it draws on are the
 // level-up moves up to the level, the TM moves, or both, of the damage categories the Pokemon's attacks suit (both when
 // Attack and Sp. Atk are within 10, else the higher), not chosen already; "best" is the highest power times accuracy
-// (NEVER_MOVES 0, BAD_MOVES halved), coverage a weighted draw of types not yet chosen
-export function buildBossMoves(info, level, slots, random = Math.random) {
-    const MOVES = M.MOVES, stats = info.stats ?? {};
+// (NEVER_MOVES 0, BAD_MOVES halved), coverage a weighted draw of types not yet chosen. info is species.get's answer
+// (baseStats, learnset, tmMoves, types) and MOVES move.get's for the moves it names
+export function buildBossMoves(info, level, slots, MOVES, random = Math.random) {
+    const stats = info.baseStats ?? info.stats ?? {};
     const cats = Math.abs((stats.atk ?? 0) - (stats.spa ?? 0)) <= 10 ? ["Physical", "Special"] : (stats.atk ?? 0) > (stats.spa ?? 0) ? ["Physical"] : ["Special"];
     const levelUp = [...new Set((info.learnset ?? []).filter(([l]) => l <= level).map(([, m]) => m))];
-    const tms = [...new Set((M.TM_SPECIES?.[info.typeId] ?? []).map((i) => M.TMS?.[i]?.[0]).filter(Boolean))];
+    const tms = [...new Set(info.tmMoves ?? [])];
     const pools = { level_up: levelUp, tm: tms, move: [...new Set([...levelUp, ...tms])] };
     const chosen = [];
     const ok = (id) => MOVES[id] && cats.includes(MOVES[id].category) && !chosen.includes(id);
@@ -159,6 +186,14 @@ export function buildBossMoves(info, level, slots, random = Math.random) {
         for (const sel of slot) { const id = select(sel); if (id) { chosen.push(id); break; } }
     }
     return chosen.filter((id) => !RD_BLACKLIST.moves.includes(id)).slice(0, 4);
+}
+// the moves a boss of that species and level draws on, asked of the core: its species (with its TM moves) and each move
+export async function bossMovesFor(typeId, form, level, slots) {
+    const info = await api.request("species.get", { species: typeId, ...(form ? { form } : {}) });
+    const ids = new Set([...(info.learnset ?? []).filter(([l]) => l <= level).map(([, m]) => m), ...(info.tmMoves ?? [])]);
+    for (const slot of slots ?? []) if (typeof slot === "string") ids.add(slot);
+    const moves = (await api.request("move.get", { moves: [...ids] }))?.moves ?? {};
+    return { info, moves: buildBossMoves(info, level, slots, moves) };
 }
 // a boss's moves: its own list (ids and selector slots), else its tier's builder (raid_1 for tiers one and two, raid_2
 // for three and four, raid_3 above)
@@ -279,6 +314,7 @@ const sessions = new Map();   // den key -> session
 const raiderOf = new Map();   // player id -> den key
 export function sessionOf(playerId) { return sessions.get(raiderOf.get(playerId)); }
 export function sessions_() { return sessions; }
+export function raiderOf_() { return raiderOf; }
 function players(session) { return [...session.players].map((id) => world.getEntity(id)).filter((p) => p?.isValid); }
 function tell(session, text) { for (const p of players(session)) try { p.sendMessage(text); } catch (e) { } }
 function actionBar(player, text) { try { player.onScreenDisplay.setActionBar(text); } catch (e) { } }
@@ -296,7 +332,7 @@ function rescalePool(session) {
     if (max === session.poolMax) return;
     session.pool = Math.round(session.pool * (max / session.poolMax));
     session.poolMax = max;
-    for (const f of session.fighters) { f.stats.hp = max; f.hp = session.pool; f.raidSeen = session.pool; }
+    for (const [id, rb] of session.battles) { rb.seen = session.pool; applyTo(id, [{ hp: { pokemon: "opponent", maxHp: max, hp: session.pool } }]); }
 }
 
 function sendHome(player) {
@@ -322,14 +358,16 @@ function bringIn(session, player) {
 }
 
 // startRaid: a region, the den placed there, the host taken in; the boss comes once the area has loaded around them
-export function startRaid(player, den) {
+export async function startRaid(player, den) {
     const settings = bossSettings(den.boss);
     if (!settings) { player.sendMessage("§cThis raid den has no boss."); return false; }
-    if (!(M.findParty?.(player)?.length)) { player.sendMessage("§cYou have no Pokemon that can fight."); return false; }
+    const party = await api.request("party.get", { player: player.id }).catch(() => null);
+    if (!(Array.isArray(party) && party.some((s) => !s.fainted))) { player.sendMessage("§cYou have no Pokemon that can fight."); return false; }
+    if (sessions.has(den.key) || !player.isValid) return false;
     const index = allocateRegion(den.key);
     if (index < 0) { player.sendMessage("§cThere is no room for another raid right now."); return false; }
     const session = { key: den.key, denAt: den.at, denDim: den.dim, uuid: den.uuid, boss: den.boss, settings, host: player.id, players: new Set(), failed: new Set(),
-                      lives: new Map(), damage: new Map(), cheers: new Map(), fighters: new Set(), battles: new Set(), region: index, centre: regionCentre(index),
+                      lives: new Map(), damage: new Map(), cheers: new Map(), battles: new Map(), region: index, centre: regionCentre(index),
                       den: RD_DEN_POOL[Math.floor(Math.random() * RD_DEN_POOL.length)] ?? "basic", state: "starting", idle: 0, pool: 0, poolMax: 1, baseHp: 1,
                       requests: [], adventure: settings.adventure ? { nodes: [...settings.adventure.map((n) => ({ ...n })), { type: "boss" }], at: -1 } : null,
                       stage: null };
@@ -373,36 +411,50 @@ function clearRegionEntities(session) {
     } catch (e) { }
 }
 // a boss in the den: RaidBoss.createBossEntity at the tier's level (or its own), six perfect IVs, its ability (the hidden
-// one at ha_rate), its moves, shiny at shiny_rate (never, at -1); it stays where it is and nothing hurts it
-function spawnStage(session, key, catchable) {
-    const dim = world.getDimension("overworld"), c = session.centre, den = RD_DENS[session.den], b = RD_BOSSES[key], settings = bossSettings(key);
-    const typeId = M.speciesNamed?.(b.pokemon.species);
+// one at ha_rate), its moves, shiny at shiny_rate (never, at -1); it stays where it is and nothing hurts it. The core makes
+// it (pokemon.spawn) and is told how to treat it by its tags: cobblemon:battle_hooks puts each battle against it to this
+// pack first, cobblemon:no_catch drops a ball thrown at it, cobblemon:own_despawn keeps the despawner off it
+export const BOSS_TAGS = [BOSS_TAG, "cobblemon:battle_hooks", "cobblemon:no_catch", "cobblemon:own_despawn", "cobblemon:keep_level"];
+function bossProperties(typeId, { level, shiny, form, ability, gender, ivs }) {
+    return [typeId, `level=${level}`, `shiny=${shiny ? "true" : "false"}`, form ? `form=${form}` : null, ability ? `ability=${ability}` : null, gender ? `gender=${String(gender).toLowerCase()}` : null,
+        ...(ivs ? Object.entries({ hp: "hp_iv", atk: "attack_iv", def: "defence_iv", spa: "special_attack_iv", spd: "special_defence_iv", spe: "speed_iv" }).map(([k, w]) => `${w}=${ivs[k]}`) : [])]
+        .filter(Boolean);
+}
+async function spawnStage(session, key, catchable) {
+    const c = session.centre, den = RD_DENS[session.den], b = RD_BOSSES[key], settings = bossSettings(key);
+    const typeId = speciesNamed(b.pokemon.species);
     if (!typeId) { tell(session, `§cNo such Pokemon: ${b.pokemon.species}`); closeRaid(session, false); return; }
     const at = { x: c.x + den.boss[0], y: c.y + den.boss[1], z: c.z + den.boss[2] };
-    let e;
-    try { e = dim.spawnEntity(typeId, at); } catch (err) { tell(session, "§cThe raid boss could not appear."); closeRaid(session, false); return; }
-    const level = settings.boss_level ?? 50, info = M.formInfo?.(typeId, 0) ?? M.POKEMON[typeId];
+    const level = settings.boss_level ?? 50, form = formOf(b.boss?.custom_properties) ?? formOf(b.pokemon.custom_properties);
     const shiny = settings.shiny_rate > 0 && Math.random() < 1 / settings.shiny_rate;
-    const hidden = Math.random() < (settings.ha_rate ?? 0) ? info.hidden?.[0] : undefined;
-    const form = formOf(b.boss?.custom_properties) ?? formOf(b.pokemon.custom_properties);
+    let e, built;
     try {
-        e.addTag(BOSS_TAG); e.addTag("cobblemon:commanded");
-        M.applyProps(e, { level, shiny, form, ability: b.pokemon.ability ?? hidden, gender: b.pokemon.gender });
-        M.setProp(e, "cobblemon:ivs", JSON.stringify({ hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }));
-        M.setProp(e, M.MOVESET, JSON.stringify(buildBossMoves({ ...info, typeId }, level, bossMoveSlots(key))));
-        M.setProp(e, RAID_PROP, session.key);
+        built = await bossMovesFor(typeId, form, level, bossMoveSlots(key));
+        const hidden = Math.random() < (settings.ha_rate ?? 0) ? built.info.hidden?.[0] : undefined;
+        const properties = bossProperties(typeId, { level, shiny, form, ability: b.pokemon.ability ?? hidden, gender: b.pokemon.gender, ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 } });
+        if (built.moves.length) properties.push(`moves=${built.moves.join(",")}`);
+        const { entity } = await api.request("pokemon.spawn", { dimension: "minecraft:overworld", location: at, properties });
+        e = world.getEntity(entity);
+    } catch (err) { warn("boss")(err); }
+    if (!sessions.has(session.key)) { try { e?.remove(); } catch (err) { } return; }
+    if (!e?.isValid) { tell(session, "§cThe raid boss could not appear."); closeRaid(session, false); return; }
+    try {
+        for (const t of BOSS_TAGS) e.addTag(t);
+        e.setDynamicProperty(RAID_PROP, session.key);
         e.addEffect("resistance", 20000000, { amplifier: 255, showParticles: false });
         e.addEffect("slowness", 20000000, { amplifier: 255, showParticles: false });
         e.addEffect("fire_resistance", 20000000, { amplifier: 0, showParticles: false });
-        e.nameTag = `${M.POKEMON[typeId].name} §c(Raid Boss)`;
-    } catch (err) { console.warn(`[raid dens] boss: ${err}`); }
-    const f = M.fighter?.(e);
-    session.stage = { key, entity: e, settings, catchable, typeId, shiny };
-    session.baseHp = f?.stats?.hp ?? 100;
+        e.nameTag = `${species.get(typeId)} §c(Raid Boss)`;
+    } catch (err) { warn("boss")(err); }
+    // the core lays the properties on a tick after the spawn; its stats come from them
+    const got = await new Promise((resolve) => system.runTimeout(resolve, 2)).then(() => api.request("pokemon.get", { entity: e.id })).catch(() => null);
+    session.stage = { key, entity: e, settings, catchable, typeId, shiny, form, moves: built.moves, ability: got?.ability ?? null };
+    session.baseHp = got?.maxHp ?? 100;
     session.poolMax = poolFor(session.baseHp, settings, session.players.size);
     session.pool = session.poolMax;
+    session.shared = null;
     session.state = "in_progress";
-    tell(session, `§6${M.POKEMON[typeId].name} appeared! §7Use it to battle. (Lv ${level}, ${session.pool} HP)`);
+    tell(session, `§6${species.get(typeId)} appeared! §7Use it to battle. (Lv ${level}, ${session.pool} HP)`);
 }
 
 // --- adventures ----------------------------------------------------------------------------------------------------
@@ -423,17 +475,17 @@ function nextNode(session) {
     const node = adv.nodes[adv.at];
     if (!node) { finish(session, true); return; }
     if (node.type === "recover") {
-        for (const p of players(session)) M.healParty?.(p);
+        for (const p of players(session)) api.request("party.heal", { player: p.id }).catch(warn("recover"));
         tell(session, "§aYour Pokemon were restored!");
         system.runTimeout(() => nextNode(session), 40);
         return;
     }
-    if (node.type === "boss") { system.runTimeout(() => sessions.has(session.key) && spawnStage(session, session.boss, true), 40); return; }
+    if (node.type === "boss") { system.runTimeout(() => { if (sessions.has(session.key)) spawnStage(session, session.boss, true).catch(warn("boss")); }, 40); return; }
     const bosses = resolveRefs(node.bosses);
     if (!bosses.length) { nextNode(session); return; }
     const one = weighted(bosses, (k) => RD_BOSSES[k].weight ?? 20);
     const others = bosses.filter((k) => k !== one), two = others.length ? weighted(others, (k) => RD_BOSSES[k].weight ?? 20) : one;
-    const start = (k) => { if (!node.started && sessions.has(session.key)) { node.started = true; spawnStage(session, k, !!node.can_catch); } };
+    const start = (k) => { if (!node.started && sessions.has(session.key)) { node.started = true; spawnStage(session, k, !!node.can_catch).catch(warn("boss")); } };
     const host = world.getEntity(session.host);
     if (!host?.isValid || one === two) { system.runTimeout(() => start(one), 40); return; }
     system.runTimeout(() => {
@@ -464,10 +516,10 @@ export function useCrystal(player, block, itemId) {
     const key = settings.key ?? (settings.requires_key ? "cobblemonraiddens:raidite" : undefined);
     if (key && !den.open && !session) {
         if (itemId !== key) { actionBar(player, `§cThis raid needs a key: ${key.split(":")[1].replace(/_/g, " ")}.`); return; }
-        M.consumeHand?.(player);
+        consumeHand(player);
         den.open = true; saveDen(den);
     }
-    if (!session) { startRaid(player, den); return; }
+    if (!session) { startRaid(player, den).catch(warn("start")); return; }
     if (session.players.size >= (settings.max_players ?? 4)) { actionBar(player, "§cThis raid's lobby is full."); return; }
     if (session.adventure && session.adventure.at >= 0) { actionBar(player, "§cThis adventure has already begun."); return; }
     requestJoin(session, player);
@@ -501,150 +553,162 @@ function useWishingPiece(player, den, itemId) {
     if (!key) return;
     setBoss(den, key, true);
     saveDen(den);
-    M.consumeHand?.(player);
+    consumeHand(player);
     try { player.dimension.playSound("block.amethyst_block.resonate", den.at); } catch (e) { }
     actionBar(player, `§dThe crystal now holds ${bossName(key)} (Tier ${den.tier}).`);
 }
 
-// --- the battle hooks main.js calls -----------------------------------------------------------------------------------
+// --- the battles: the turn hooks this pack answers -------------------------------------------------------------------
 export function isRaidBoss(e) { try { return !!e?.hasTag?.(BOSS_TAG); } catch (err) { return false; } }
-// startBattle on a raid boss: only one of its raiders with lives left, not in battle with it already; anyone else is told no
-export function mayBattle(player, boss) {
-    const session = sessions.get(M.prop?.(boss, RAID_PROP));
-    if (!session || session.stage?.entity?.id !== boss.id || session.state !== "in_progress") { actionBar(player, "§cThis raid is over."); return false; }
-    if (!session.players.has(player.id)) { actionBar(player, "§cYou are not in this raid."); return false; }
-    if (session.failed.has(player.id)) { actionBar(player, "§cYou are out of this raid."); return false; }
-    return true;
+function sessionOfBoss(boss) { try { return sessions.get(boss?.getDynamicProperty(RAID_PROP)); } catch (e) { return undefined; } }
+function sessionOfBattle(id) { for (const s of sessions.values()) if (s.battles.has(id)) return s; return undefined; }
+// effects on one of the raid's battles, through the core; one that has ended meanwhile is no matter
+function applyTo(id, effects, useTurn = false) {
+    return api.request("battle.apply", { battle: id, effects, ...(useTurn ? { useTurn: true } : {}) }).catch((e) => {
+        if (useTurn) throw e;
+        if (e?.code !== "not_found") warn("battle.apply")(e);
+        return null;
+    });
 }
-// the boss's fighter in a raider's battle: the pool as its HP; no experience comes from it
-export function raidBattleStarted(battle) {
-    const session = sessions.get(M.prop?.(battle.foe.entity, RAID_PROP));
-    if (!session) return;
-    const f = battle.foe;
-    f.raid = session; f.stats.hp = session.poolMax; f.hp = session.pool; f.raidSeen = session.pool; f.raidPlayer = battle.player.id;
-    // the blacklist's abilities do nothing on a raid boss (BlacklistConfig): Wonder Guard, Perish Body
-    if (RD_BLACKLIST.abilities.includes(f.ability)) f.ability = null;
-    f.moves = f.moves.filter((m) => !RD_BLACKLIST.moves.includes(m.id));
-    session.fighters.add(f); session.battles.add(battle);
-    battle.raid = session;
-    session.shared ??= snapshot(battle);   // the first battle sets the boss's shared state; later ones take it
-    pullState(battle);
+// battle.starting for a battle against a boss (cobblemon:battle_hooks): only one of its raiders with lives left, not in
+// battle with it already, battles it; anyone else is told no. The battle is claimed: in it the boss's HP is the pool
+// (no experience comes from it), its blacklisted ability and moves do nothing (BlacklistConfig), a raid party of one
+// cannot switch, and Run ends it at once (the den has no 32 blocks to run)
+export function onStarting({ battle: id, player, foe }) {
+    const boss = world.getEntity(String(foe?.entity));
+    if (!isRaidBoss(boss)) return [];
+    const session = sessionOfBoss(boss);
+    if (!session || session.stage?.entity?.id !== boss.id || session.state !== "in_progress" || session.ending) return [{ refuse: "§cThis raid is over." }];
+    if (!session.players.has(player)) return [{ refuse: "§cYou are not in this raid." }];
+    if (session.failed.has(player)) return [{ refuse: "§cYou are out of this raid." }];
+    if ([...session.battles.values()].some((rb) => rb.player === player)) return [{ refuse: "§cYou are already battling the raid boss." }];
+    session.battles.set(id, { player, seen: session.pool, snap: null });
+    const name = species.get(session.stage.typeId) ?? "Raid Boss", level = session.stage.settings.boss_level ?? 50;
+    return [{ claim: true }, { appeared: `§6The raid boss ${name} stands before you! §7(Lv ${level})` },
+        { foe: { maxHp: session.poolMax, hp: Math.max(1, session.pool), removeMoves: RD_BLACKLIST.moves, ...(RD_BLACKLIST.abilities.includes(session.stage.ability) ? { ability: null } : {}) } },
+        { rules: { noSwitch: (session.settings.raid_party_size ?? 1) <= 1, fleeAtOnce: "§7You fled from the raid battle." } }];
 }
-function snapshot(battle) {
-    const f = battle.foe, real = M.realBattle?.(battle) ?? battle;
-    return { stages: JSON.stringify(f.stages ?? {}), status: f.status ?? null, weather: JSON.stringify(real.weather ?? null), terrain: JSON.stringify(real.terrain ?? null) };
-}
-// Showdown's raidboss condition: the boss's HP in a battle is the pool; what it lost in this one comes off the pool (and
-// counts as this player's damage), what it healed goes back on, and every other battle shows the new pool
-export function raidHealth(f) {
-    const session = f.raid;
-    if (!session || f.raidSeen === undefined) return;
-    const delta = f.raidSeen - f.hp;
+// Showdown's raidboss condition: what the boss lost in a battle since this pack last looked comes off the pool (and counts
+// as this player's damage), what it healed goes back on, and the other battles move by as much. Their own changes are
+// added on top (a change, not a value), so a move under way in one of them is never lost
+function syncPool(session, id, rb, bossHp) {
+    const delta = rb.seen - bossHp;
+    rb.seen = bossHp;
     if (!delta) return;
-    if (delta > 0) session.damage.set(f.raidPlayer, (session.damage.get(f.raidPlayer) ?? 0) + Math.min(delta, session.pool));
+    if (delta > 0) session.damage.set(rb.player, (session.damage.get(rb.player) ?? 0) + Math.min(delta, session.pool));
+    const before = session.pool;
     session.pool = Math.max(0, Math.min(session.poolMax, session.pool - delta));
-    for (const g of session.fighters) { g.hp = session.pool; g.raidSeen = session.pool; }
+    const moved = session.pool - before;
+    if (moved) for (const [other, ob] of session.battles) if (other !== id) { ob.seen += moved; applyTo(other, [{ hp: { pokemon: "opponent", change: moved } }]); }
     if (session.pool <= 0 && session.state === "in_progress") stageWon(session);
 }
-// the boss fainted in one of the battles: the raid is won (RaidInstance.queueStopInstance, 60 ticks on)
-export function raidFoeFainted(battle) {
-    const session = battle.foe.raid;
-    if (!session) return false;
-    M.say?.(battle, `§a${battle.foe.info.name} was defeated!`);
-    if (session.state === "in_progress") stageWon(session);
-    return true;
+// the boss's stat stages, status and the battle's weather and terrain, which the raid's battles share when there are few
+// enough raiders to sync (max_players_for_support): what this battle changed since it last looked goes to the raid, then
+// it takes the raid's
+const snapOf = (boss, field) => ({ stages: JSON.stringify(boss.stages ?? {}), status: boss.status ?? null, weather: JSON.stringify(field?.weather ?? null), terrain: JSON.stringify(field?.terrain ?? null) });
+export function onTurnStart({ battle: id, sides, field }) {
+    const session = sessionOfBattle(id), rb = session?.battles.get(id);
+    if (!rb) return [];
+    if (session.state !== "in_progress" || session.ending) return [{ hold: true }];
+    const boss = sides?.opponent?.[0];
+    if (!boss) return [];
+    syncPool(session, id, rb, boss.hp);
+    if (session.ending) return [{ hold: true }];
+    const effects = [{ hp: { pokemon: "opponent", hp: session.pool } }];
+    rb.seen = session.pool;
+    if (session.players.size <= (RD_COMMON.max_players_for_support ?? 4)) {
+        const now = snapOf(boss, field), shared = (session.shared ??= { ...now });
+        if (rb.snap) for (const k of Object.keys(now)) if (now[k] !== rb.snap[k]) shared[k] = now[k];
+        effects.push({ stages: { pokemon: "opponent", stages: JSON.parse(shared.stages) } }, { status: { pokemon: "opponent", status: shared.status } },
+            { field: { weather: JSON.parse(shared.weather), terrain: JSON.parse(shared.terrain) } });
+        rb.snap = { ...shared };
+    }
+    return effects;
+}
+// each move: the boss's HP into the pool at once, and a raider's support move (raid/support/*.json) reaching every other
+// raider's Pokemon: Heal Bell's cure, Life Dew's heal, Howl's boosts
+export function onAfterMove({ battle: id, side, pokemon, target, move }) {
+    const session = sessionOfBattle(id), rb = session?.battles.get(id);
+    if (!rb || session.state !== "in_progress" || session.ending) return [];
+    const boss = side === "opponent" ? pokemon : target;
+    if (boss && Number.isFinite(boss.hp)) syncPool(session, id, rb, boss.hp);
+    const support = side === "player" ? RD_SUPPORT[move] : null;
+    if (support && session.players.size <= (RD_COMMON.max_players_for_support ?? 4)) {
+        const effects = [];
+        if (support.cure) effects.push({ status: { pokemon: "player", status: null } });
+        if (support.heal) effects.push({ hp: { pokemon: "player", heal: support.heal } });
+        if (support.boosts) effects.push({ boost: { pokemon: "player", boosts: support.boosts } });
+        effects.push({ say: `§a${pokemon?.name ?? "A raider's Pokemon"}'s ${moveNames.get(move) ?? move} reached your Pokemon!` });
+        for (const other of session.battles.keys()) if (other !== id) applyTo(other, effects);
+    }
+    return [];
+}
+const moveNames = new Map();   // the support moves' names, asked once (main.js)
+export function useMoveNames(moves) { for (const [id, m] of Object.entries(moves ?? {})) moveNames.set(id, m.name); }
+// the boss fainted in one of the battles: the raid is won for every raider at once (RaidInstance.queueStopInstance, 60
+// ticks on), and the battle waits for that
+export function onFaint({ battle: id, side, pokemon }) {
+    const session = sessionOfBattle(id);
+    if (!session || side !== "opponent") return [];
+    if (session.state === "in_progress") { session.pool = 0; stageWon(session); }
+    return [{ say: `§a${pokemon?.name ?? "The raid boss"} was defeated!` }, { hold: true }];
 }
 // a raider's battle ended: unless the raid is over, they have lost a life (RaidInstance.removePlayer), and once every
 // raider is out of lives the raid has failed
-export function raidBattleEnded(battle) {
-    const session = battle.raid;
-    if (!session) return;
-    session.battles.delete(battle); session.fighters.delete(battle.foe);
-    battle.raid = null; battle.foe.raid = null;
+export function onBattleEnded({ battle: id }) {
+    const session = sessionOfBattle(id), rb = session?.battles.get(id);
+    if (!rb) return;
+    session.battles.delete(id);
     if (session.state !== "in_progress" || session.ending) return;
-    const id = battle.player.id, shared = session.settings.players_share_lives;
-    const left = shared ? (session.sharedLives = (session.sharedLives ?? session.settings.lives ?? 1) - 1) : (session.lives.get(id) ?? 1) - 1;
-    session.lives.set(id, left);
+    const pid = rb.player, player = world.getEntity(pid), shared = session.settings.players_share_lives;
+    const left = shared ? (session.sharedLives = (session.sharedLives ?? session.settings.lives ?? 1) - 1) : (session.lives.get(pid) ?? 1) - 1;
+    session.lives.set(pid, left);
     if (left <= 0) {
-        session.failed.add(id);
-        battle.player.sendMessage("§cYou are out of the raid.");
-    } else battle.player.sendMessage(`§e${left} ${left === 1 ? "life" : "lives"} left. Heal and battle the boss again.`);
+        session.failed.add(pid);
+        try { player?.sendMessage("§cYou are out of the raid."); } catch (e) { }
+    } else try { player?.sendMessage(`§e${left} ${left === 1 ? "life" : "lives"} left. Heal and battle the boss again.`); } catch (e) { }
     if (shared && left <= 0) for (const p of session.players) session.failed.add(p);
     if ([...session.players].every((p) => session.failed.has(p))) finish(session, false);
 }
-// raid_party_size: a raider brings that many Pokemon (the first); with one, a faint is the end of their battle
-export function raidNoSwitch(battle) { return !!battle.raid && (battle.raid.settings.raid_party_size ?? 1) <= 1; }
-// the shared boss: its stat stages, status and the weather and terrain, when there are few enough raiders to sync
-// (max_players_for_support); what this battle changed since it last looked goes to the raid, then it takes the raid's
-export function raidTurn(battle) {
-    const session = battle.raid;
-    if (!session) return false;
-    if (session.state !== "in_progress" || session.ending) return true;
-    raidHealth(battle.foe);   // any change to its HP not yet taken off the pool
-    if (session.players.size > (RD_COMMON.max_players_for_support ?? 4)) return false;
-    const now = snapshot(battle), seen = battle.raidSeen;
-    const shared = session.shared ??= { ...now };
-    if (seen) for (const k of Object.keys(now)) if (now[k] !== seen[k]) shared[k] = now[k];
-    pullState(battle);
-    return false;
-}
-function pullState(battle) {
-    const session = battle.raid, shared = session?.shared;
-    if (!shared) { battle.raidSeen = undefined; return; }
-    const f = battle.foe, real = M.realBattle?.(battle) ?? battle;
-    f.stages = JSON.parse(shared.stages); f.status = shared.status;
-    real.weather = JSON.parse(shared.weather); real.terrain = JSON.parse(shared.terrain);
-    battle.raidSeen = { ...shared };
-}
-// a raider's support move (raid/support/*.json) reaches every raider's Pokemon: Heal Bell's cure, Life Dew's heal, Howl's boosts
-export function raidSupport(battle, moveId) {
-    const support = RD_SUPPORT[moveId], session = battle.raid;
-    if (!support || !session || session.players.size > (RD_COMMON.max_players_for_support ?? 4)) return;
-    for (const b of session.battles) {
-        if (b === battle || !b.ally) continue;
-        const a = b.ally;
-        if (support.cure) a.status = null;
-        if (support.heal && a.hp > 0) { a.hp = Math.min(a.stats.hp, a.hp + Math.floor(a.stats.hp * support.heal)); M.syncHealth?.(a); }
-        for (const [k, v] of Object.entries(support.boosts ?? {})) a.stages[k] = Math.max(-6, Math.min(6, (a.stages[k] ?? 0) + v));
-        M.say?.(b, `§a${battle.ally.info.name}'s ${M.MOVES[moveId]?.name ?? moveId} reached ${a.info.name}!`);
-    }
-}
-export function refusesBall(e) { return isRaidBoss(e); }
 
 // --- cheers ----------------------------------------------------------------------------------------------------------
 // The cheers (bag items, in a raid battle only, max_cheers each): Attack and Defense raise the stats of every raider's
 // Pokemon (the mod's 1.5x is a stage), Heal heals each half its HP and cures its status. Used from a minimised raid
 // battle, as the port's other battle items are, and it is the turn
-export function useCheer(player, itemId) {
-    const kind = CHEERS[itemId], battle = M.battles?.get(player.id), session = battle?.raid;
+const CHEER_TEXT = { attack: "Attack rose for everyone!", defense: "Defense rose for everyone!", heal: "Everyone's Pokemon were healed!" };
+export async function useCheer(player, itemId) {
+    const kind = CHEERS[itemId], session = sessionOf(player.id);
     if (!kind) return false;
-    if (!session) { actionBar(player, "§cCheers can only be used in a raid battle."); return true; }
-    if (!battle.minimised) { actionBar(player, "§7Sneak out of the battle menu to use a Cheer."); return true; }
+    const own = session ? [...session.battles].find(([, rb]) => rb.player === player.id)?.[0] : undefined;
+    if (!own) { actionBar(player, "§cCheers can only be used in a raid battle."); return true; }
     const used = session.cheers.get(player.id) ?? 0;
     if (used >= (session.settings.max_cheers ?? 3)) { actionBar(player, "§cYou cannot cheer any more."); return true; }
+    const effects = kind === "attack" ? [{ boost: { pokemon: "player", boosts: { atk: 1, spa: 1 } } }]
+        : kind === "defense" ? [{ boost: { pokemon: "player", boosts: { def: 1, spd: 1 } } }]
+        : [{ hp: { pokemon: "player", heal: 0.5 } }, { status: { pokemon: "player", status: null } }];
+    effects.push({ say: `§a${player.name} cheered! ${CHEER_TEXT[kind]}` });
+    // the cheering raider's own battle first, as their turn: refused while its battle screen is open
+    try { await applyTo(own, effects, true); }
+    catch (e) { actionBar(player, e?.code === "busy" ? "§7Sneak out of the battle menu to use a Cheer." : "§cCheers can only be used in a raid battle."); return true; }
     session.cheers.set(player.id, used + 1);
-    M.consumeHand?.(player);
-    for (const b of session.battles) {
-        const a = b.ally;
-        if (!a || a.hp <= 0) continue;
-        if (kind === "attack") { a.stages.atk = Math.min(6, (a.stages.atk ?? 0) + 1); a.stages.spa = Math.min(6, (a.stages.spa ?? 0) + 1); }
-        if (kind === "defense") { a.stages.def = Math.min(6, (a.stages.def ?? 0) + 1); a.stages.spd = Math.min(6, (a.stages.spd ?? 0) + 1); }
-        if (kind === "heal") { a.hp = Math.min(a.stats.hp, a.hp + Math.floor(a.stats.hp / 2)); a.status = null; M.syncHealth?.(a); }
-        M.say?.(b, `§a${player.name} cheered! ${{ attack: "Attack rose for everyone!", defense: "Defense rose for everyone!", heal: "Everyone's Pokemon were healed!" }[kind]}`);
-    }
-    M.restoreBattle?.(battle);
-    M.foeTurn?.(battle);
+    consumeHand(player);
+    for (const other of session.battles.keys()) if (other !== own) applyTo(other, effects);
     return true;
 }
 
 // --- winning, losing and closing ------------------------------------------------------------------------------------
+// the raid's battles ended by this pack: forgotten first, so their battle.ended takes no life
+function endBattles(session, text) {
+    const ids = [...session.battles.keys()];
+    session.battles.clear();
+    for (const id of ids) applyTo(id, [{ end: { ...(text ? { text } : {}), winner: "player" } }]);
+}
 function stageWon(session) {
     if (session.ending) return;
     session.ending = true;
     tell(session, "§aThe raid boss was defeated!");
     system.runTimeout(() => {
-        for (const b of [...session.battles]) { try { M.endBattle?.(b, "§aThe raid battle is over."); } catch (e) { } }
-        session.battles.clear(); session.fighters.clear();
+        endBattles(session, "§aThe raid battle is over.");
         const stage = session.stage;
         try { stage?.entity?.isValid && stage.entity.remove(); } catch (e) { }
         session.ending = false;
@@ -663,7 +727,7 @@ function stageWon(session) {
 function finish(session, won) {
     if (session.state === "success" || session.state === "failed") return;
     session.state = won ? "success" : "failed";
-    for (const b of [...session.battles]) { try { M.endBattle?.(b); } catch (e) { } }
+    endBattles(session);
     const den = jsonProp(world, session.key, undefined);
     if (won) {
         const stage = session.stage ?? { key: session.boss, settings: session.settings, catchable: true };
@@ -685,6 +749,7 @@ function finish(session, won) {
 export function closeRaid(session) {
     if (!sessions.has(session.key)) return;
     sessions.delete(session.key);
+    endBattles(session);
     for (const id of session.players) {
         const p = world.getEntity(id);
         if (p?.isValid) sendHome(p); else raiderOf.delete(id);
@@ -702,50 +767,54 @@ function rewardAll(session, stage) {
     let catchers = settings.max_catches === 0 || !stage.catchable ? [] : [...eligible];
     if (settings.max_catches > 0 && catchers.length > settings.max_catches) catchers = catchers.sort(() => Math.random() - 0.5).slice(0, settings.max_catches);
     for (const p of eligible) {
-        // RaidEvents: a win charges the first Raid Shard short of required_energy, and pays the boss's currency
+        // RaidEvents: a win charges the first Raid Shard short of required_energy, and pays the boss's currency through
+        // CobbleDollars when it is there
         chargeShard(p, settings.energy ?? 0);
-        if ((settings.currency ?? 0) > 0) { try { M.earn?.(p, settings.currency); } catch (e) { } }
+        if ((settings.currency ?? 0) > 0) api.request("earn", { player: p.id, amount: settings.currency }, "cobbledollars").catch(() => { });
         if (catchers.includes(p)) offerReward(p, session, stage);
         else givePouch(p, stage, false);
     }
 }
 // the reward Pokemon (RaidBoss.getRewardPokemon): the boss at reward_level with the tier's perfect IVs, shininess,
-// gender and moves as the boss had them (sync_rewards)
-function rewardRecord(session, stage) {
-    const b = RD_BOSSES[stage.key], settings = stage.settings, typeId = stage.typeId ?? M.speciesNamed?.(b.pokemon.species);
-    if (!typeId || !M.recordFor) return undefined;
-    const rec = M.recordFor(typeId, { level: settings.reward_level ?? 50, shiny: !!stage.shiny, form: formOf(b.pokemon.custom_properties), ability: b.pokemon.ability, gender: b.pokemon.gender });
+// gender and moves as the boss had them (sync_rewards), as properties for party.give
+export function rewardProperties(stage, ballId, random = Math.random) {
+    const b = RD_BOSSES[stage.key], settings = stage.settings, typeId = stage.typeId ?? speciesNamed(b.pokemon.species);
+    if (!typeId) return undefined;
     const ivs = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
-    const keys = Object.keys(ivs).sort(() => Math.random() - 0.5);
-    for (const k of Object.keys(ivs)) ivs[k] = Math.floor(Math.random() * 32);
+    const keys = Object.keys(ivs).sort(() => random() - 0.5);
+    for (const k of Object.keys(ivs)) ivs[k] = Math.floor(random() * 32);
     for (const k of keys.slice(0, settings.ivs ?? 0)) ivs[k] = 31;
-    rec.k = { ...rec.k, "cobblemon:ivs": JSON.stringify(ivs) };
-    if (settings.marks?.length) rec.k["cobblemon:marks"] = JSON.stringify(settings.marks);   // the tier's marks (seven: the Mightiest Mark)
-    if (stage.entity?.isValid) { try { rec.mv = M.prop(stage.entity, M.MOVESET) ?? rec.mv; } catch (e) { } }
-    return { rec, typeId };
+    const props = bossProperties(typeId, { level: settings.reward_level ?? 50, shiny: !!stage.shiny, form: stage.form ?? formOf(b.pokemon.custom_properties), ability: b.pokemon.ability, gender: b.pokemon.gender, ivs });
+    if (stage.moves?.length) props.push(`moves=${stage.moves.join(",")}`);
+    if (ballId) props.push(`pokeball=${ballId}`);
+    return { typeId, properties: props, marks: settings.marks ?? [] };   // the tier's marks (seven: the Mightiest Mark)
 }
 function offerReward(player, session, stage) {
-    const made = rewardRecord(session, stage);
+    const made = rewardProperties(stage);
     if (!made) { givePouch(player, stage, false); return; }
-    const name = M.POKEMON[made.typeId].name, rate = stage.settings.catch_rate ?? 1;
+    const name = species.get(made.typeId), rate = stage.settings.catch_rate ?? 1;
     const ask = () => new MessageFormData().title("Raid Success!").body(`Would you like to catch ${name}?\n\n§7Hold a Poke Ball in your main hand. Catch chance: ${Math.round(rate * 100)} percent`)
-        .button1("Catch").button2("Pass").show(player).then((r) => {
+        .button1("Catch").button2("Pass").show(player).then(async (r) => {
             if (!player.isValid) return;
             // a form closed without a choice (Escape, or the trip home closing it) asks again: only Pass gives up the catch
             if (r.canceled) { system.runTimeout(ask, 20); return; }
             if (r.selection !== 0) { givePouch(player, stage, false); actionBar(player, "§aYou have received the reward!"); console.warn(`[raid dens] ${player.name} passed on ${name}`); return; }
             const hand = heldItem(player), ballId = hand?.typeId;
-            if (!M.BALLS?.[ballId]) { actionBar(player, "§cYou need to hold a Pokeball to claim the Pokemon."); system.runTimeout(ask, 20); return; }
+            if (!isBall(ballId)) { actionBar(player, "§cYou need to hold a Pokeball to claim the Pokemon."); system.runTimeout(ask, 20); return; }
             // checkCatchingCharm: a Catching Charm in the offhand multiplies the rate by one plus its boost, and is used up
             let chance = rate;
             const off = offhand(player);
             if (off?.typeId === CHARM) { chance = Math.max(0, Math.min(1, chance * (1 + charmBoost(off)))); useOffhand(player); }
             if (Math.random() < chance) {
-                made.rec.k = { ...made.rec.k, "cobblemon:caught_ball": ballId };
-                const where = M.addRecord?.(player, made.rec);
-                if (!where) { player.sendMessage("§cThe party and the PC are full."); givePouch(player, stage, false); return; }
-                M.consumeHand?.(player);
-                M.register?.(player, made.typeId, 2, made.rec.v);
+                const { properties, marks } = rewardProperties(stage, ballId);
+                let where;
+                try { where = await api.request("party.give", { player: player.id, properties }); }
+                catch (e) { player.sendMessage(e?.code === "denied" ? "§cThe party and the PC are full." : `§c${e?.message ?? e}`); givePouch(player, stage, false); return; }
+                if (marks.length) {
+                    const ref = where.pid ? { owner: player.id, pid: where.pid } : { owner: player.id, box: where.box, slot: where.slot };
+                    api.request("pokemon.edit", { ...ref, set: { marks } }).catch(warn("marks"));
+                }
+                consumeHand(player);
                 try { player.playSound("cobblemon.poke_ball.capture_succeeded"); } catch (e) { }
                 actionBar(player, "§aYou have received the Pokemon!");
                 console.warn(`[raid dens] ${player.name} caught ${name}${where.box !== undefined ? ` (box ${where.box + 1})` : ""}`);
@@ -754,6 +823,8 @@ function offerReward(player, session, stage) {
         }).catch((e) => { console.warn(`[raid dens] reward form failed: ${e}`); givePouch(player, stage, false); });
     ask();
 }
+// a Poke Ball: Cobblemon's balls are its items named for them (cobblemon:poke_ball, cobblemon:great_ball...)
+const isBall = (id) => typeof id === "string" && id.startsWith("cobblemon:") && /_ball$/.test(id);
 function heldItem(player) { try { return player.getComponent("minecraft:inventory").container.getItem(player.selectedSlotIndex); } catch (e) { return undefined; } }
 function offhand(player) { try { return player.getComponent("minecraft:equippable").getEquipment("Offhand"); } catch (e) { return undefined; } }
 function useOffhand(player) {
@@ -839,15 +910,15 @@ export function rollPouch(pouch, random = Math.random) {
     return out;
 }
 function tmOfType(type, random) {
-    const list = (M.TMS ?? []).filter((tm) => tm[1] === type);
-    return list.length ? `cobblemon:tm_${list[Math.floor(random() * list.length)][0]}` : undefined;
+    const list = tms.filter((tm) => tm.type === type);   // the core's TMs (tm.list)
+    return list.length ? list[Math.floor(random() * list.length)].item : undefined;
 }
 // RaidPouchItem.use: the loot, the level-up sound, the pouch used up
 function openPouch(player, item) {
     let data;
     try { data = JSON.parse(item.getDynamicProperty("cobblemonraiddens:pouch") ?? "null"); } catch (e) { }
     data ??= { tier: 1, type: "none", feature: "default" };
-    M.consumeHand?.(player);
+    consumeHand(player);
     for (const { id, count, boost } of rollPouch(data)) {
         let stack;
         try { stack = new ItemStack(id, Math.min(count, 64)); } catch (e) { continue; }
@@ -904,7 +975,7 @@ export function start() {
         if (source?.typeId !== "minecraft:player" || !itemStack) return;
         if (itemStack.typeId === POUCH) openPouch(source, itemStack);
         else if (SHARDS.includes(itemStack.typeId)) useShard(source, itemStack);
-        else if (CHEERS[itemStack.typeId]) useCheer(source, itemStack.typeId);
+        else if (CHEERS[itemStack.typeId]) useCheer(source, itemStack.typeId).catch(warn("cheer"));
     });
     // a crystal a player places (from a full Raid Shard) is a den of its own, not natural, its boss rolled
     world.afterEvents.playerPlaceBlock.subscribe(({ block }) => {
@@ -925,19 +996,19 @@ export function start() {
             if (den && !den.natural) try { dim.spawnItem(new ItemStack(CRYSTAL, 1), at); } catch (e) { }
         });
     });
-    // testing: "/execute as <player> run scriptevent cobblemon:raid use" uses the crystal within four blocks as that
+    // testing: "/execute as <player> run scriptevent cobblemonraiddens:raid use" uses the crystal within four blocks as that
     // player would, "battle" starts their battle with their raid's boss, "state" prints the raid
     system.afterEvents.scriptEventReceive.subscribe(({ id, message, sourceEntity: player }) => {
-        if (id !== "cobblemon:raid" || player?.typeId !== "minecraft:player") return;
+        if (id !== "cobblemonraiddens:raid" || player?.typeId !== "minecraft:player") return;
         const session = sessionOf(player.id);
         if (message === "use") { const block = crystalNear(player); if (block) useCrystal(player, block, heldItem(player)?.typeId); else console.warn("[raid dens] no crystal near"); }
-        if (message === "battle" && session?.stage?.entity?.isValid) M.startBattle?.(player, session.stage.entity, false);
-        if (message === "state") console.warn(`[raid dens] ${session ? JSON.stringify({ state: session.state, boss: session.stage?.key, pool: session.pool, max: session.poolMax, players: [...session.players], failed: [...session.failed], centre: session.centre }) : "no raid"}`);
+        if (message === "battle" && session?.stage?.entity?.isValid) api.request("battle.start", { player: player.id, foe: session.stage.entity.id }).catch(warn("battle"));
+        if (message === "state") console.warn(`[raid dens] ${session ? JSON.stringify({ state: session.state, boss: session.stage?.key, pool: session.pool, max: session.poolMax, players: [...session.players], failed: [...session.failed], battles: [...session.battles.keys()], centre: session.centre }) : "no raid"}`);
     });
     world.afterEvents.playerLeave.subscribe(({ playerId }) => {
         const session = sessions.get(raiderOf.get(playerId));
         if (!session) return;
-        for (const b of [...session.battles]) if (b.player?.id === playerId) session.battles.delete(b);
+        for (const [id, rb] of [...session.battles]) if (rb.player === playerId) session.battles.delete(id);
         if (session.state === "in_progress") { session.failed.add(playerId); if ([...session.players].every((p) => session.failed.has(p))) finish(session, false); }
     });
     // each second: raiders kept safe (player_invulnerability), a player left in the arena with no raid sent home, a raid
@@ -947,8 +1018,8 @@ export function start() {
             const session = sessionOf(p.id);
             if (session) {
                 if (RD_COMMON.player_invulnerability) try { p.addEffect("resistance", 40, { amplifier: 255, showParticles: false }); } catch (e) { }
-                if (session.state === "in_progress" && session.stage?.entity?.isValid && !M.battles?.has(p.id) && !session.failed.has(p.id)) {
-                    actionBar(p, `§c${M.POKEMON[session.stage.typeId]?.name ?? "Raid Boss"}: ${session.pool}/${session.poolMax} HP`);
+                if (session.state === "in_progress" && session.stage?.entity?.isValid && ![...session.battles.values()].some((rb) => rb.player === p.id) && !session.failed.has(p.id)) {
+                    actionBar(p, `§c${species.get(session.stage.typeId) ?? "Raid Boss"}: ${session.pool}/${session.poolMax} HP`);
                 }
                 continue;
             }
@@ -958,7 +1029,7 @@ export function start() {
             // nothing wild but the boss stays in the den (the arena is no place for the spawner)
             try {
                 for (const e of world.getDimension("overworld").getEntities({ location: session.centre, maxDistance: 48 })) {
-                    if (e.typeId === "minecraft:player" || e.typeId === "minecraft:item" || isRaidBoss(e) || M.prop?.(e, "cobblemon:owner") !== undefined) continue;
+                    if (e.typeId === "minecraft:player" || e.typeId === "minecraft:item" || isRaidBoss(e) || e.matches?.({ families: ["owned"] })) continue;
                     if (e.matches?.({ families: ["pokemon"] }) || e.matches?.({ families: ["monster"] })) e.remove();
                 }
             } catch (e) { }
@@ -973,14 +1044,16 @@ export function start() {
 // /crd (RaidDenCommands, RaidSpawnCommands, RaidAdminCommands): dens makes a den where the command runs (a boss, a tier
 // or random), spawnboss a boss Pokemon there, resetclears lets everyone clear the den in front again, refresh rolls its
 // boss again, forceclear wins the raid the player is in, cycleraids rolls every den again
-export function registerRaidCommands(registry, P, level, ok, bad) {
-    registry.registerEnum("cobblemon:crd_action", ["dens", "spawnboss", "resetclears", "refresh", "forceclear", "cycleraids", "leave"]);
-    registry.registerCommand({ name: "cobblemon:crd", description: "Cobblemon Raid Dens: dens, spawnboss, resetclears, refresh, forceclear, cycleraids, leave",
-        permissionLevel: level, mandatoryParameters: [{ type: P.Enum, name: "cobblemon:crd_action" }], optionalParameters: [{ type: P.String, name: "boss_or_tier" }] },
+export function registerRaidCommands(registry, P, level, ok, bad, ns = "cobblemonraiddens") {
+    registry.registerEnum(`${ns}:crd_action`, ["dens", "spawnboss", "resetclears", "refresh", "forceclear", "cycleraids", "leave"]);
+    registry.registerCommand({ name: `${ns}:crd`, description: "Cobblemon Raid Dens: dens, spawnboss, resetclears, refresh, forceclear, cycleraids, leave",
+        permissionLevel: level, mandatoryParameters: [{ type: P.Enum, name: `${ns}:crd_action` }], optionalParameters: [{ type: P.String, name: "boss_or_tier" }] },
     (origin, action, arg) => {
         const src = origin.sourceEntity ?? origin.initiator;
         if (!src) return bad("Run this as a player.");
-        system.run(() => { try { const text = runCommand(src, action, arg); if (text) src.sendMessage?.(text); } catch (e) { src.sendMessage?.(`§c${e}`); } });
+        system.run(() => {
+            Promise.resolve().then(() => runCommand(src, action, arg)).then((text) => { if (text) src.sendMessage?.(text); }, (e) => src.sendMessage?.(`§c${e?.message ?? e}`));
+        });
         return ok();
     });
 }
@@ -997,7 +1070,7 @@ function crystalNear(src) {
     }
     return undefined;
 }
-export function runCommand(src, action, arg) {
+export async function runCommand(src, action, arg) {
     if (action === "dens") {
         const key = bossFromArg(arg);
         if (!key) return `§cNo raid boss ${arg}`;
@@ -1008,12 +1081,13 @@ export function runCommand(src, action, arg) {
         return `§aA Tier ${den.tier} den of ${bossName(key)}.`;
     }
     if (action === "spawnboss") {
-        const key = bossFromArg(arg), b = RD_BOSSES[key], typeId = M.speciesNamed?.(b?.pokemon?.species);
+        const key = bossFromArg(arg), b = RD_BOSSES[key], typeId = speciesNamed(b?.pokemon?.species);
         if (!typeId) return `§cNo raid boss ${arg ?? ""}`;
-        const e = src.dimension.spawnEntity(typeId, src.location), settings = bossSettings(key);
-        e.addTag("cobblemon:commanded");
-        M.applyProps(e, { level: settings.boss_level, form: formOf(b.pokemon.custom_properties) });
-        M.setProp(e, M.MOVESET, JSON.stringify(buildBossMoves({ ...M.formInfo(typeId, 0), typeId }, settings.boss_level, bossMoveSlots(key))));
+        const settings = bossSettings(key), form = formOf(b.pokemon.custom_properties), level = settings.boss_level ?? 50;
+        const { moves } = await bossMovesFor(typeId, form, level, bossMoveSlots(key));
+        const properties = bossProperties(typeId, { level, form, shiny: false });
+        if (moves.length) properties.push(`moves=${moves.join(",")}`);
+        await api.request("pokemon.spawn", { dimension: src.dimension.id, location: src.location, properties });
         return `§aSpawned ${bossName(key)}.`;
     }
     if (action === "forceclear") {

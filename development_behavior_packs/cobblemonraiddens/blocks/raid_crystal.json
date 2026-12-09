@@ -1,0 +1,305 @@
+{
+  "format_version": "1.26.40",
+  "minecraft:block": {
+    "description": {
+      "identifier": "cobblemonraiddens:raid_crystal",
+      "menu_category": {
+        "category": "items"
+      },
+      "states": {
+        "cobblemonraiddens:look": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "cobblemonraiddens:look_high": [
+          false,
+          true
+        ]
+      }
+    },
+    "components": {
+      "minecraft:geometry": "geometry.cobblemonraiddens.raid_crystal",
+      "minecraft:material_instances": {
+        "*": {
+          "texture": "cobblemonraiddens_block_raid_crystal_block",
+          "render_method": "blend"
+        }
+      },
+      "minecraft:collision_box": {
+        "origin": [
+          -8,
+          0,
+          -8
+        ],
+        "size": [
+          16,
+          15,
+          16
+        ]
+      },
+      "minecraft:selection_box": {
+        "origin": [
+          -8,
+          0,
+          -8
+        ],
+        "size": [
+          16,
+          15,
+          16
+        ]
+      },
+      "minecraft:light_emission": 10,
+      "minecraft:light_dampening": 0,
+      "minecraft:destructible_by_mining": {
+        "seconds_to_destroy": 3.0
+      },
+      "minecraft:destructible_by_explosion": false,
+      "minecraft:loot": "loot_tables/empty.json",
+      "minecraft:tick": {
+        "interval_range": [
+          20,
+          20
+        ],
+        "looping": true
+      },
+      "cobblemonraiddens:crystal": {}
+    },
+    "permutations": [
+      {
+        "condition": "q.block_state('cobblemonraiddens:look') == 0 && q.block_state('cobblemonraiddens:look_high') == false",
+        "components": {
+          "minecraft:material_instances": {
+            "*": {
+              "texture": "cobblemonraiddens_block_raid_crystal_block",
+              "render_method": "blend"
+            }
+          }
+        }
+      },
+      {
+        "condition": "q.block_state('cobblemonraiddens:look') == 1 && q.block_state('cobblemonraiddens:look_high') == false",
+        "components": {
+          "minecraft:material_instances": {
+            "*": {
+              "texture": "cobblemonraiddens_block_raid_crystal_block_normal",
+              "render_method": "blend"
+            }
+          }
+        }
+      },
+      {
+        "condition": "q.block_state('cobblemonraiddens:look') == 2 && q.block_state('cobblemonraiddens:look_high') == false",
+        "components": {
+          "minecraft:material_instances": {
+            "*": {
+              "texture": "cobblemonraiddens_block_raid_crystal_block_fighting",
+              "render_method": "blend"
+            }
+          }
+        }
+      },
+      {
+        "condition": "q.block_state('cobblemonraiddens:look') == 3 && q.block_state('cobblemonraiddens:look_high') == false",
+        "components": {
+          "minecraft:material_instances": {
+            "*": {
+              "texture": "cobblemonraiddens_block_raid_crystal_block_flying",
+              "render_method": "blend"
+            }
+          }
+        }
+      },
+      {
+        "condition": "q.block_state('cobblemonraiddens:look') == 4 && q.block_state('cobblemonraiddens:look_high') == false",
+        "components": {
+          "minecraft:material_instances": {
+            "*": {
+              "texture": "cobblemonraiddens_block_raid_crystal_block_poison",
+              "render_method": "blend"
+            }
+          }
+        }
+      },
+      {
+        "condition": "q.block_state('cobblemonraiddens:look') == 5 && q.block_state('cobblemonraiddens:look_high') == false",
+        "components": {
+          "minecraft:material_instances": {
+            "*": {
+              "texture": "cobblemonraiddens_block_raid_crystal_block_ground",
+              "render_method": "blend"
+            }
+          }
+        }
+      },
+      {
+        "condition": "q.block_state('cobblemonraiddens:look') == 6 && q.block_state('cobblemonraiddens:look_high') == false",
+        "components": {
+          "minecraft:material_instances": {
+            "*": {
+              "texture": "cobblemonraiddens_block_raid_crystal_block_rock",
+              "render_method": "blend"
+            }
+          }
+        }
+      },
+      {
+        "condition": "q.block_state('cobblemonraiddens:look') == 7 && q.block_state('cobblemonraiddens:look_high') == false",
+        "components": {
+          "minecraft:material_instances": {
+            "*": {
+              "texture": "cobblemonraiddens_block_raid_crystal_block_bug",
+              "render_method": "blend"
+            }
+          }
+        }
+      },
+      {
+        "condition": "q.block_state('cobblemonraiddens:look') == 8 && q.block_state('cobblemonraiddens:look_high') == false",
+        "components": {
+          "minecraft:material_instances": {
+            "*": {
+              "texture": "cobblemonraiddens_block_raid_crystal_block_ghost",
+              "render_method": "blend"
+            }
+          }
+        }
+      },
+      {
+        "condition": "q.block_state('cobblemonraiddens:look') == 9 && q.block_state('cobblemonraiddens:look_high') == false",
+        "components": {
+          "minecraft:material_instances": {
+            "*": {
+              "texture": "cobblemonraiddens_block_raid_crystal_block_steel",
+              "render_method": "blend"
+            }
+          }
+        }
+      },
+      {
+        "condition": "q.block_state('cobblemonraiddens:look') == 10 && q.block_state('cobblemonraiddens:look_high') == false",
+        "components": {
+          "minecraft:material_instances": {
+            "*": {
+              "texture": "cobblemonraiddens_block_raid_crystal_block_fire",
+              "render_method": "blend"
+            }
+          }
+        }
+      },
+      {
+        "condition": "q.block_state('cobblemonraiddens:look') == 11 && q.block_state('cobblemonraiddens:look_high') == false",
+        "components": {
+          "minecraft:material_instances": {
+            "*": {
+              "texture": "cobblemonraiddens_block_raid_crystal_block_water",
+              "render_method": "blend"
+            }
+          }
+        }
+      },
+      {
+        "condition": "q.block_state('cobblemonraiddens:look') == 12 && q.block_state('cobblemonraiddens:look_high') == false",
+        "components": {
+          "minecraft:material_instances": {
+            "*": {
+              "texture": "cobblemonraiddens_block_raid_crystal_block_grass",
+              "render_method": "blend"
+            }
+          }
+        }
+      },
+      {
+        "condition": "q.block_state('cobblemonraiddens:look') == 13 && q.block_state('cobblemonraiddens:look_high') == false",
+        "components": {
+          "minecraft:material_instances": {
+            "*": {
+              "texture": "cobblemonraiddens_block_raid_crystal_block_electric",
+              "render_method": "blend"
+            }
+          }
+        }
+      },
+      {
+        "condition": "q.block_state('cobblemonraiddens:look') == 14 && q.block_state('cobblemonraiddens:look_high') == false",
+        "components": {
+          "minecraft:material_instances": {
+            "*": {
+              "texture": "cobblemonraiddens_block_raid_crystal_block_psychic",
+              "render_method": "blend"
+            }
+          }
+        }
+      },
+      {
+        "condition": "q.block_state('cobblemonraiddens:look') == 15 && q.block_state('cobblemonraiddens:look_high') == false",
+        "components": {
+          "minecraft:material_instances": {
+            "*": {
+              "texture": "cobblemonraiddens_block_raid_crystal_block_ice",
+              "render_method": "blend"
+            }
+          }
+        }
+      },
+      {
+        "condition": "q.block_state('cobblemonraiddens:look') == 0 && q.block_state('cobblemonraiddens:look_high') == true",
+        "components": {
+          "minecraft:material_instances": {
+            "*": {
+              "texture": "cobblemonraiddens_block_raid_crystal_block_dragon",
+              "render_method": "blend"
+            }
+          }
+        }
+      },
+      {
+        "condition": "q.block_state('cobblemonraiddens:look') == 1 && q.block_state('cobblemonraiddens:look_high') == true",
+        "components": {
+          "minecraft:material_instances": {
+            "*": {
+              "texture": "cobblemonraiddens_block_raid_crystal_block_dark",
+              "render_method": "blend"
+            }
+          }
+        }
+      },
+      {
+        "condition": "q.block_state('cobblemonraiddens:look') == 2 && q.block_state('cobblemonraiddens:look_high') == true",
+        "components": {
+          "minecraft:material_instances": {
+            "*": {
+              "texture": "cobblemonraiddens_block_raid_crystal_block_fairy",
+              "render_method": "blend"
+            }
+          }
+        }
+      },
+      {
+        "condition": "q.block_state('cobblemonraiddens:look') == 3 && q.block_state('cobblemonraiddens:look_high') == true",
+        "components": {
+          "minecraft:material_instances": {
+            "*": {
+              "texture": "cobblemonraiddens_block_raid_crystal_block_stellar",
+              "render_method": "blend"
+            }
+          }
+        }
+      }
+    ]
+  }
+}
