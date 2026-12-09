@@ -31,6 +31,8 @@ import shutil
 import subprocess
 import sys
 import textwrap
+import time
+import urllib.error
 import urllib.request
 
 import numpy
@@ -1261,12 +1263,25 @@ def download_spawn_egg_textures():
             # the dex slug strips the punctuation pokemondb's sprite names keep
             for old, new in (("nidoranf", "nidoran-f"), ("nidoranm", "nidoran-m"), ("mrmime", "mr-mime"), ("mimejr", "mime-jr"), ("porygonz", "porygon-z"), ("walkingwake", "walking-wake"), ("ironleaves", "iron-leaves"), ("hooh", "ho-oh"), ("jangmoo", "jangmo-o"), ("hakamoo", "hakamo-o"), ("kommoo", "kommo-o"), ("mrrime", "mr-rime")):
                 pokemonName = pokemonName.replace(old, new)
+            # the scarlet-violet icon only when sword-shield has none (a 404): any other failure is retried and then reported,
+            # or a busy moment on the site would swap one species' icon for the other set's from one run to the next
             for base in ("https://img.pokemondb.net/sprites/sword-shield/icon", "https://img.pokemondb.net/sprites/scarlet-violet/icon"):
-                try:
-                    request = urllib.request.Request(f"{base}/{pokemonName}.png", headers={"User-Agent": "Mozilla/5.0"})
-                    with urllib.request.urlopen(request) as response, open(fileName, "wb") as file: file.write(response.read())
+                data, missing = None, False
+                for attempt in range(5):
+                    try:
+                        request = urllib.request.Request(f"{base}/{pokemonName}.png", headers={"User-Agent": "Mozilla/5.0"})
+                        with urllib.request.urlopen(request, timeout=30) as response: data = response.read()
+                        break
+                    except urllib.error.HTTPError as error:
+                        if error.code == 404: missing = True; break
+                    except Exception: pass
+                    time.sleep(2 ** attempt)
+                if data:
+                    with open(fileName, "wb") as file: file.write(data)
                     break
-                except Exception: continue
+                if not missing:
+                    print(f"Failed to download: {pokemon} ({base})")
+                    break
             else: print(f"Failed to download: {pokemon}")
         itemTextureData["texture_data"][f"{pokemon}_spawn_egg"] = {"textures": [f"textures/items/{pokemon}_spawn_egg"]}
     itemTextureData["texture_data"]["poke_ball"] = {"textures": ["textures/items/poke_ball"]}
