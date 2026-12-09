@@ -648,13 +648,18 @@ licence, which ships as `CATCH_RATE_DISPLAY_LICENSE.txt` in the behavior pack).
 the panel, the comparison, the toggle, the settings and the hooks.
 
 ## Pokerus
-Pokemon can catch Pokerus, from a port of [Pokerus](https://modrinth.com/mod/pokerus) by timinc at its default settings
-(`scripts/pokerus.js` and its hooks in `scripts/main.js`; a modified version of that mod under its MIT licence, which
-ships as `POKERUS_LICENSE.txt` in the behavior pack).
+Pokemon can catch Pokerus, from a port of [Pokerus](https://modrinth.com/mod/pokerus) by timinc at its default settings,
+the fifteenth add-on out of Cobblemon's packs: `development_behavior_packs/pokerus` and `development_resource_packs/pokerus`
+(`scripts/pokerus.js` the infection, `scripts/main.js` the rest, the two marks' pictures in the resource pack; a modified
+version of that mod under its MIT licence, which ships as `POKERUS_LICENSE.txt` in its behavior pack). It registers its
+marks and its EV boost with Cobblemon (`content.register`'s `MARKS` and `EV_BOOSTS`), hears of a battle's end from
+`battle.ended`, reads the party with `party.get` and `pokemon.get`, keeps each Pokemon's strain with `pokemon.data` and
+gives and takes the marks with `pokemon.edit`.
 
 - **Catching it.** After a wild battle ends with a winner (the wild Pokemon fainted or caught, or your team beaten), there
   is a 3 in 65,536 chance that one of your party who has never had it is infected. A fled or stopped battle, and a
-  trainer's or another player's, does not count.
+  trainer's or another player's, does not count. As in the mod, this comes after the battle's experience and EVs are
+  paid, so a Pokemon infected by a battle gains the extra EVs from the next one.
 - **Spreading.** After each such battle, a party member that has it passes it, one time in 3, to the member in the slot
   either side of it that has never had it. You are told in chat when a Pokemon is infected or cured.
 - **The cure.** The strain lasts from 1 to 4 days of your play time (a day is 24,000 ticks, 20 minutes, counted while you
@@ -665,15 +670,15 @@ ships as `POKERUS_LICENSE.txt` in the behavior pack).
   Summary's marks page.
 - **Growth.** A Pokemon that has ever had it, infected or cured, gains twice the EVs from battle. EVs from items and from
   other ported mods (Capture XP, Fight or Flight) are not doubled, as in the mod.
-- **Settings.** `/scriptevent cobblemon:pokerus_config` lists, shows, sets and resets the mod's config, as for PlayerXP:
-  `wildInfectionChangeNumerator` (the mod's own spelling) and `wildInfectionChanceDenominator`, `chanceToSpread`,
-  `onlyInfectNewIfNobodyOnTeamHas`, `evMultiplier` and `onlyInBattle`. To infect a party Pokemon by hand,
-  `/cobblemon:givemark <player> <slot> pokerus:pokerus` gives it the mark, as Cobblemon's mark command does for the mod, and
-  `/execute as <player> run scriptevent cobblemon:pokerus_clear` takes Pokerus, its marks and its numbers off that
-  player's party again.
+- **Settings.** `/scriptevent pokerus:pokerus_config` lists, shows, sets and resets the mod's config, as for PlayerXP
+  (`cobblemon:` instead of `pokerus:` inside Cobblemon EX): `wildInfectionChangeNumerator` (the mod's own spelling) and
+  `wildInfectionChanceDenominator`, `chanceToSpread`, `onlyInfectNewIfNobodyOnTeamHas`, `evMultiplier` and
+  `onlyInBattle`. To infect a party Pokemon by hand, `/cobblemon:givemark <player> <slot> pokerus:pokerus` gives it the
+  mark, as Cobblemon's mark command does for the mod, and `/execute as <player> run scriptevent pokerus:pokerus_clear`
+  takes Pokerus, its marks and its numbers off that player's party again.
 
-`node tools/battle_test/run.mjs pokerus` checks the infection, the spread, the days and the cure, the marks, the EV
-boost, the settings and the hooks.
+`node tools/battle_test/run.mjs pokerus` checks the infection, the spread, the days and the cure, the marks and the EV
+boost as Cobblemon applies them, a battle's end through the API, `pokemon.edit`'s marks, the settings and the packs.
 
 ## Cobbreeding
 Pokemon breed in pastures, from a port of [Cobbreeding](https://modrinth.com/mod/cobbreeding) by Ludichat and Fuzuki at
@@ -1478,7 +1483,7 @@ python tools/check_block_permutations.py            # the total and the heaviest
 - https://modrinth.com/mod/catch-rate-display
     - Catch Rate Display by Akkiruk, MIT: the catch rate panel and ball comparison, ported in `scripts/catch_rate_display.js` from the source in the git-ignored `java_catchrate/` (github.com/Akkiruk/catchrate-display). Its MIT licence, with a notice, ships as the behavior pack's `CATCH_RATE_DISPLAY_LICENSE.txt`.
 - https://modrinth.com/mod/pokerus
-    - Pokerus by timinc (Timothy Metcalfe), MIT: the infection, its spread and cure, the EV boost and the two marks with their textures, ported in `scripts/pokerus.js` from the source in the git-ignored `java_pokerus/` (github.com/timinc-cobble/cobblemon-pokerus). Its MIT licence, with a notice, ships as the behavior pack's `POKERUS_LICENSE.txt`.
+    - Pokerus by timinc (Timothy Metcalfe), MIT: the infection, its spread and cure, the EV boost and the two marks with their textures, ported in its own packs (`development_*_packs/pokerus`) from the source in the git-ignored `java_pokerus/` (github.com/timinc-cobble/cobblemon-pokerus). Its MIT licence, with a notice, ships as the behavior pack's `POKERUS_LICENSE.txt`.
 - https://modrinth.com/mod/cobbreeding
     - Cobbreeding by Ludichat and Fuzuki, under their own licence (MIT with no use for training machine learning and no unmodified re-upload to monetized platforms): pasture breeding, eggs and hatching, the Mirror Herb, the neuter and breeding buttons, the egg texture and the pasture's egg model (by EikoBiko), ported in `scripts/cobbreeding.js` from the source in the git-ignored `java_cobbreeding/` (gitlab.com/ludichat/Cobbreeding). Its licence, whole, with a notice, ships as the behavior pack's `COBBREEDING_LICENSE.txt`.
 - https://modrinth.com/mod/cobblemon-alpha-project
@@ -1875,6 +1880,8 @@ that entity (`/execute as @e[...] run scriptevent ...`). Most log to the server 
 | `cobblemon:fof_config [list \| <key> [value] \| reset [key]]` | shows or changes Fight or Flight's settings (see Fight or Flight) |
 | `cobblemon:raid use\|battle\|state` | as a player: uses the nearest raid crystal, starts a battle with their raid's boss, or logs their raid (boss, pool, players, the arena slot) |
 | `capture_xp:capture_xp_config [list \| <key> [value] \| reset [key]]` | shows or changes Capture XP's settings (see Capture XP; `cobblemon:` inside Cobblemon EX) |
+| `pokerus:pokerus_config [list \| <key> [value] \| reset [key]]` | shows or changes Pokerus's settings (see Pokerus; `cobblemon:` inside Cobblemon EX) |
+| `pokerus:pokerus_clear` (as a player) | takes Pokerus, its marks and its numbers off that player's party (see Pokerus) |
 | `cobblemon:player_xp_config [list \| <key> [value] \| reset [key]]` | shows or changes PlayerXP's settings (see PlayerXP) |
 | `cobblemon:size_variations_config [list \| <key> [value] \| reset [key]]` | shows or changes Size Variations' settings (see Size Variations) |
 | `cobblemon:alpha_project_config [list \| <key> [value] \| reset [key]]` | shows or changes Alpha Project's settings (see Alpha Project) |

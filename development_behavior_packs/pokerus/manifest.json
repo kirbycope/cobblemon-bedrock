@@ -1,0 +1,62 @@
+{
+    "format_version": 2,
+    "header": {
+        "name": "Pokerus",
+        "description": "Pokerus Behavior Pack 2.0.0",
+        "uuid": "4210f2b7-d805-4ce7-a509-8b51c19646ac",
+        "version": [
+            2,
+            0,
+            0
+        ],
+        "min_engine_version": [
+            1,
+            21,
+            90
+        ]
+    },
+    "modules": [
+        {
+            "description": "Pokerus",
+            "type": "data",
+            "uuid": "b784d1c1-c926-4b58-b2ac-4645b4033454",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "description": "Pokerus",
+            "type": "script",
+            "language": "javascript",
+            "uuid": "50bbe66e-73c9-46a1-94b3-29c218b5cec5",
+            "entry": "scripts/main.js",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        }
+    ],
+    "dependencies": [
+        {
+            "uuid": "8493ce16-d631-4e15-9bfa-2bf24423d282",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "module_name": "@minecraft/server",
+            "version": "2.6.0"
+        }
+    ],
+    "metadata": {
+        "authors": [
+            "Kirbycope"
+        ],
+        "license": "MIT"
+    }
+}

@@ -24,7 +24,7 @@ Sent by the core to every add-on that asks for them in its hello.
 | `pokemon.held_item_changed` | a held item is given or taken | `player`, `entity` (none for one in its ball), `owner`, `pid`, `old`, `new` (item ids, or none) | Mega Showdown, Myths and Legends |
 | `pokemon.sent_out` | a party member is sent out | `owner`, `pid`, `entity` | Trainer Battle |
 | `battle.started` | a battle begins | `battle`, `kind` (`wild`, `npc`, `pvp`), `players`, `foe` (an entity: the first one out) | PokeNav, Raid Dens, Capture XP |
-| `battle.ended` | a battle ends | `battle`, `kind`, `players`, `winners` (player ids), `defeated` (the levels of the losing side's Pokemon), `captured`, `capturedLevel` (the level of the wild Pokemon caught, or none), `wiped` (the sides with none left), `trainer` (`name`, `entity`, `actor`, `data` as `battle.start` gave them; none in a wild or player battle) | CobbleDollars, PlayerXP, Pokerus, Trainer Battle, RCT, RCT Badges |
+| `battle.ended` | a battle ends | `battle`, `kind`, `players`, `winners` (player ids), `defeated` (the levels of the losing side's Pokemon), `captured`, `capturedLevel` (the level of the wild Pokemon caught, or none), `wiped` (the sides with none left: `foe`, and `player` when the player's team is beaten in a wild or trainer battle), `trainer` (`name`, `entity`, `actor`, `data` as `battle.start` gave them; none in a wild or player battle) | CobbleDollars, PlayerXP, Pokerus, Trainer Battle, RCT, RCT Badges |
 | `fishing.reeled` | a rod reels in with a bite | `player`, `rod`, `luck`, `at`, `caught` (a species or an item) | Cobbleloots |
 | `party.healed` | a party is healed fully | `player` | Mega Showdown |
 | `pasture.broken` | a pasture block is broken | `dimension`, `location` | Cobbreeding |
@@ -47,9 +47,9 @@ about it; `entity` in `pokemon.get`'s answer is then none. A hatched Pokemon's i
 | `species.get` | `species` (`cobblemon:pikachu` or a dex number), `form` (a look's aspect, `alolan`) | name, types, base stats, abilities, hidden ability, `eggGroups`, `labels` (`gen1`, `legendary`, `paradox`...), `formName` (Cobblemon's name for the form, `Alola`; `Normal` for the species itself), catch rate, experience group, forms; a form's own egg groups and labels where it has them | Tim Core, Spawn Notification, Counter, Trainer Battle, SimpleTMs, TMCraft, Size Variations |
 | `move.get` | `move`, or `moves` (a list) | `id`, `name`, `type`, `category` (`Physical`, `Special`, `Status`), `power`, `accuracy` (`true` for one that never misses), `pp`, `priority`, `flags`; for `moves`, `moves`: the ones it knows by id | SimpleTMs, TMCraft, Trainer Battle |
 | `item.name` | `item` | its display name | CobbleDollars, Research Tasks |
-| `pokemon.get` | a Pokemon | species, form, formName, level, experience, IVs, EVs, nature, ability, gender, shiny, held item, moves, benched moves, friendship, nickname, original trainer, marks, status, fainted, its entity if out, `teraType`, `dmaxLevel` (0 to 10), `gmaxFactor` | Tim Core, Unchained, SimpleTMs, TMCraft, Trainer Battle, Pokerus |
+| `pokemon.get` | a Pokemon | species, form, formName, level, experience, IVs, EVs, nature, ability, gender, shiny, held item, moves, benched moves, friendship, nickname, original trainer, marks, `activeMark` (or none), status, fainted, its entity if out, `teraType`, `dmaxLevel` (0 to 10), `gmaxFactor` | Tim Core, Unchained, SimpleTMs, TMCraft, Trainer Battle, Pokerus |
 | `pokemon.matches` | a Pokemon, `properties` (words as `/givepokemon` takes them: `pikachu shiny level=5`) | whether it has them all | Tim Core |
-| `pokemon.edit` | a Pokemon, `set` (any of: level, IVs, EVs, nature, ability, shiny, `form` (a look's aspect, null for the species' own: the look with that form and the same gender and shininess, its ability keeping its slot; refused in battle), `heldItem` (an item id, or null), moves, benched moves, friendship, nickname, marks, size, `teraType`, `dmaxLevel`, `gmaxFactor`, `tradeable` (false keeps it from trades)) | the Pokemon after | Unchained, SimpleTMs, TMCraft, Size Variations, Alpha Project, Pokerus, Mega Showdown |
+| `pokemon.edit` | a Pokemon, `set` (any of: level, IVs, EVs, nature, ability, shiny, `form` (a look's aspect, null for the species' own: the look with that form and the same gender and shininess, its ability keeping its slot; refused in battle), `heldItem` (an item id, or null), moves, benched moves, friendship, nickname, `marks` (mark ids: one it gains must be known, Cobblemon's or an add-on's registered with `content.register`; one taken away stops being active), `activeMark` (one of its marks, or null), size, `teraType`, `dmaxLevel`, `gmaxFactor`, `tradeable` (false keeps it from trades)) | the Pokemon after | Unchained, SimpleTMs, TMCraft, Size Variations, Alpha Project, Pokerus, Mega Showdown |
 | `pokemon.data.get` | a Pokemon, `key` | the add-on's value (null for none); each add-on's keys are its own, and kept with the Pokemon through its ball, the PC and trades | Pokerus, Cobbreeding, Size Variations |
 | `pokemon.data.set` | a Pokemon, `key`, `value` (JSON, or none to clear) | | Pokerus, Cobbreeding, Size Variations |
 | `pokemon.experience` | a Pokemon (one of a player's), and `amount` (experience as it is) or `defeated` (`species`, `form`, `level`: Cobblemon's battle experience for beating it, StandardExperienceCalculator) with `share` (its participation term: 1 for one that faced it, 0.5 for an Exp. Share's) and `scale` (multiplies the result); `evs`: `true` for the defeated one's EV yield and a power item's 8, or a yield of its own (`{ "hp": 1 }`) | `gained`, `level`; the levels, moves and evolutions follow and are said to the owner | Capture XP, Fight or Flight |
@@ -61,7 +61,7 @@ about it; `entity` in `pokemon.get`'s answer is then none. A hatched Pokemon's i
 | `battle.start` | `player`, and `foe` (a wild Pokemon's entity) or `team` and `trainer` (see [Battles](#battles)) | `battle`, once it has begun | RCT, Trainer Battle, Raid Dens |
 | `type.chart` | | `types`, and `chart`: attacking type to defending type to its multiplier | RCT, Trainer Battle |
 | `display.icon` | `item` | `index` (the item's slot in the Display Case's item icons, 0 for none) and `block` (its slot among block icons, 0 for none), for a block of the add-on's own that draws an item as the case does | Mega Showdown (the Pedestal) |
-| `content.register` | `tables` (table name to entries, laid in by key), `lists` (list name to items, the ones missing appended), `dex` (`regions`: region name to species ids in that region's order) | how many entries each table and list took. The tables it extends: `POKEMON`, `MOVES`, `VARIANT_LOOKS`, `VARIANT_FORMS`, `SHINY_VARIANTS`, `DEX_INFO`, `DEX_VARIATIONS`, `DEX_EVO_TREES`, `DEX_EVO_OF`, `ABILITY_NAMES`, `ABILITY_DESC`, `MOVE_DESC`, `HELD_INDEX`, `DISPLAY_INDEX`, `ITEM_ICONS`, `TOOLTIPS`, `MEDICINE`, `COSMETICS`, `TM_SPECIES`, `RIDES`, `FX_ANIMS`, `FX_BONES`, `FX_PRIMARY`, `SENDOUT_WATER`; the lists: `HELD_ITEMS`, `POT_SHAPED`, `CHEST_LOOT`, `DEFENDERS`; any other name is refused. The add-on's species join the National dex by number and each region after the species they follow there; the core then works out again what it derives from the tables (pre-evolutions, evolution moves, the recipe book). An add-on's `content.js` is made by `tools/split/cut_addon.py`, not by hand | Mega Showdown |
+| `content.register` | `tables` (table name to entries, laid in by key), `lists` (list name to items, the ones missing appended), `dex` (`regions`: region name to species ids in that region's order) | how many entries each table and list took. The tables it extends: `POKEMON`, `MOVES`, `VARIANT_LOOKS`, `VARIANT_FORMS`, `SHINY_VARIANTS`, `DEX_INFO`, `DEX_VARIATIONS`, `DEX_EVO_TREES`, `DEX_EVO_OF`, `ABILITY_NAMES`, `ABILITY_DESC`, `MOVE_DESC`, `HELD_INDEX`, `DISPLAY_INDEX`, `ITEM_ICONS`, `TOOLTIPS`, `MEDICINE`, `COSMETICS`, `TM_SPECIES`, `RIDES`, `FX_ANIMS`, `FX_BONES`, `FX_PRIMARY`, `SENDOUT_WATER`, `MARKS` (mark id to `[code, name, title, colour, description, group, chance, order]`, the code naming its picture, `textures/ui/cobblemon/summary/mk_<code>.png`, three characters starting with `k` and clear of Cobblemon's, which count up from `k00`), `EV_BOOSTS` (a name to `marks`, `multiplier` and `battleOnly`: every EV a Pokemon with any of those marks gains is multiplied, only from battle when `battleOnly` is true); the lists: `HELD_ITEMS`, `POT_SHAPED`, `CHEST_LOOT`, `DEFENDERS`; any other name is refused. The add-on's species join the National dex by number and each region after the species they follow there; the core then works out again what it derives from the tables (pre-evolutions, evolution moves, the recipe book). An add-on's `content.js` is made by `tools/split/cut_addon.py`, not by hand | Mega Showdown, Pokerus |
 | `display_case.set` | `dimension`, `location` (a block), `item` (an item id, or none to empty it) | `loaded` (false when the block's chunk is not loaded, so the add-on tries again later), `set` (false when the block is no Display Case) | Radical Gyms |
 
 ## Rules
@@ -247,7 +247,7 @@ What the built hooks are shown and may answer:
 ## Planned for 2.0
 
 - Content registration beyond the tables `content.register` extends now: spawns (MissingMons, Myths and Legends,
-  Legendary Encounters) and marks (Pokerus).
+  Legendary Encounters).
 - Screen slots: buttons an add-on adds to the Summary, the PC, the pasture and the interaction wheel, and the battle
   screen's gimmick buttons.
 - Spawn filters that depend on a player (CobbleCuisine's meals, Myths and Legends' settings).
@@ -274,8 +274,8 @@ are empty until Mega Showdown's resource pack fills them.
 ## Built so far
 
 The core answers `core.info`, `item.name`, `species.get`, `move.get`, `pokemon.get`, `pokemon.matches`, `pokemon.edit`
-(the moves, benched moves, Tera Type, Dynamax Level, Gigantamax Factor, form, held item, trade lock, ability, IVs and
-shiny so far; any other
+(the moves, benched moves, Tera Type, Dynamax Level, Gigantamax Factor, form, held item, trade lock, ability, IVs,
+shiny, marks and active mark so far; any other
 field is refused as `bad_args`), `party.get` and every `rule.` request, applies `rule.item_lore` and `rule.spawn_exclusion` (Repel, the first add-on out of the core's packs,
 uses both), enforces the reservation tag, and sends `pokemon.captured`, `pokemon.spawned` (natural spawns, with the
 bucket and spawn the core draws for them, fossils revived, Pokemon fished up and drawn by a snack), `pokemon.fainted`, `pokemon.despawned`, `pokemon.hatched` (in Cobblemon EX), `pokemon.reservation_refused`, `battle.started`
@@ -316,4 +316,9 @@ for the player's `defeats`, then gives a leader's badge itself (an item of the C
 Capture XP, the fourteenth, pays a catch from `pokemon.captured` (whose `level` and `by` are new for it), reading the
 party with `party.get` and `pokemon.get` and paying each one with `pokemon.experience`, now built; it follows
 `battle.started` and `battle.ended` to know who is in a battle.
+Pokerus, the fifteenth, registers its two marks (`MARKS`, whose pictures its resource pack holds under codes of its
+own) and its EV boost (`EV_BOOSTS`, which the core applies to every EV gained) with `content.register`, again when its
+settings change. After a wild battle's `battle.ended` (whose `wiped` now names the player's side too) it reads the party
+with `party.get`, `pokemon.get` (now with `activeMark`) and `species.get`, keeps each one's strain with `pokemon.data`,
+and gives and takes the marks with `pokemon.edit`'s new `marks` and `activeMark`.
 The rest of this reference is built as the add-ons that need it move onto the API, in the order of the split plan.

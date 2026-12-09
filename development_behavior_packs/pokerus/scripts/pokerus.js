@@ -10,15 +10,17 @@
 //   owner's play time (Minecraft's PLAY_TIME stat; Bedrock has none, so the port counts the player's online ticks).
 //   Each member remembers the last day it was checked; on a later day an infected one loses a day, and at 0 it is cured.
 // - Infected is the pokerus:pokerus mark, cured the pokerus:pokerus_cured mark; each replaces the other and becomes the
-//   active mark. A Pokemon that has ever had it gains EVs from battle at evMultiplier times (PokerusEvBoost).
+//   active mark. A Pokemon that has ever had it gains EVs from battle at evMultiplier times (PokerusEvBoost; Cobblemon
+//   applies it, from the boost main.js registers).
 //
-// The settings are the mod's config, kept as a world property of the changes: "/scriptevent cobblemon:pokerus_config"
-// lists what was changed, "<setting>" shows one, "<setting> <value>" sets it, "reset [setting]" puts one or all back.
+// The settings are the mod's config, kept as a world property of the changes: "/scriptevent <namespace>:pokerus_config"
+// (pokerus beside Cobblemon, cobblemon inside Cobblemon EX) lists what was changed, "<setting>" shows one,
+// "<setting> <value>" sets it, "reset [setting]" puts one or all back.
 import { makeSettings } from "./settings.js";
 
 export const INFECTED = "pokerus:pokerus", CURED = "pokerus:pokerus_cured";
-export const X = "pokerus:pokerus_x", Y = "pokerus:pokerus_y", LAST_CHECKED_DAY = "pokerus:last_checked_day";
-export const PLAY_TICKS = "cobblemon:play_ticks";   // on the player: the stand-in for PLAY_TIME
+export const X = "pokerus_x", Y = "pokerus_y", LAST_CHECKED_DAY = "last_checked_day";   // the Pokemon's own data (pokemon.data)
+export const PLAY_TICKS = "pokerus:play_ticks";   // on the player: the stand-in for PLAY_TIME
 export const TICKS_PER_DAY = 20 * 60 * 20;
 
 const config = makeSettings("Pokerus", "cobblemon:pokerus_config", {
@@ -39,6 +41,7 @@ export const CURED_TEXT = (name) => `${name}'s Pokérus has been cured.`;
 const nextInt = (rand, a, b) => (b === undefined ? Math.floor(rand() * a) : a + Math.floor(rand() * (b - a)));
 
 // `io` reaches the Pokemon: { marks(e) -> ids, setMarks(e, ids), setActive(e, id), get(e, key), set(e, key, value), tell(e, text) }
+// (main.js's works on a copy of each party member read through the cobblemon-api, and writes back what changed)
 export function hasPokerus(io, e) { return io.marks(e).includes(INFECTED); }
 export function hadPokerus(io, e) { return io.marks(e).includes(CURED); }
 export function neverHadPokerus(io, e) { return !hasPokerus(io, e) && !hadPokerus(io, e); }

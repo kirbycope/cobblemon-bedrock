@@ -41,7 +41,6 @@ import { DEFENDERS, PREDATORS } from "./defenders.js";
 import * as fof from "./fight_or_flight.js";
 // #end
 import * as raid from "./raid_dens.js";   // #part cobblemonraiddens
-import * as pokerus from "./pokerus.js";   // #part pokerus
 import * as cobbreeding from "./cobbreeding.js";   // #part cobbreeding
 import { startSafePastures } from "./safe_pastures.js";   // #part safepastures
 import * as playerXp from "./player_xp.js";   // #part playerxp
@@ -309,10 +308,14 @@ function statsOf(entity, info, level) {
     for (const k of STAT_KEYS) out[k] = k === "hp" ? hpAt(info.stats.hp, level, ivs.hp, evs.hp) : statAt(info.stats[k], level, ivs[k], evs[k], natureMultiplier(nature, k));
     return out;
 }
-// adds (or with a negative amount removes) EVs within the caps; returns how many changed. Pokerus multiplies what one that
-// has ever had it gains (from battle only, by default: Cobblemon's EvSource.isBattle)
+// adds (or with a negative amount removes) EVs within the caps; returns how many changed. An add-on's EV boost
+// (content.register's EV_BOOSTS: Pokerus's, for one that has ever had it) multiplies the amount for a Pokemon with any of
+// its marks, from battle only when it says so (Cobblemon's EvSource.isBattle)
+const EV_BOOSTS = {};   // name -> { marks: [mark ids], multiplier, battleOnly }
 function addEvs(entity, stat, amount, fromBattle = false) {
-    amount = pokerus.evAmount(pokerusIo, entity, amount, fromBattle);   // #part pokerus
+    for (const b of Object.values(EV_BOOSTS)) {
+        if ((!b?.battleOnly || fromBattle) && Array.isArray(b.marks) && typeof b.multiplier === "number" && marksOf(entity).some((m) => b.marks.includes(m))) amount *= b.multiplier;
+    }
     const evs = evsOf(entity), total = STAT_KEYS.reduce((t, k) => t + (evs[k] ?? 0), 0);
     const change = amount > 0 ? Math.min(amount, EV_STAT_MAX - evs[stat], EV_TOTAL_MAX - total) : Math.max(amount, -evs[stat]);
     if (!change) return 0;
@@ -2676,7 +2679,6 @@ function endBattle(battle, text) {
     raid.raidBattleEnded(battle);   // a raider out of the battle loses a life (raid_dens.js)   // #part cobblemonraiddens
     if (apiWants("battle.ended")) apiEmit("battle.ended", apiBattleResult(battle));   // before the experience, which empties the list of foes knocked out
     payPlayerXp(battle);   // the same   // #part playerxp
-    pokerusAfterBattle(battle);   // Pokerus: the infection, its spread and the day's tick after a wild battle won or lost (pokerus.js)   // #part pokerus
     payBattleExperience(battle);   // PokemonBattle.end: the experience and EVs for the foes knocked out, now that it is over
     battle.over = true;   // an add-on's answer coming after the end changes nothing (battle.switch_in)
     battles.delete(battle.player.id);
@@ -5473,32 +5475,6 @@ function payPlayerXp(battle) {
     for (const [w, levels] of wins) playerXp.handleXP(w, playerXp.victoryLevels(levels));
 }
 // #end
-// #part pokerus
-// Pokerus's BattleVictoryEvent handlers (isPvW): a wild battle that ended with the foe or the player's team wiped, or the
-// wild Pokemon caught; a battle fled or stopped, and a trainer's or another player's, has no such event for it
-const pokerusIo = {
-    marks: (e) => marksOf(e),
-    setMarks: (e, ids) => setProp(e, MARK_LIST, JSON.stringify(ids)),
-    setActive: (e, id) => { setProp(e, ACTIVE_MARK, id); try { showScale(e); } catch (err) { } },
-    get: (e, key) => prop(e, key),
-    set: (e, key, value) => setProp(e, key, value),
-    tell: (e, text) => { const owner = world.getPlayers().find((p) => p.id === prop(e, OWNER)); try { owner?.sendMessage(text(memberName(e))); } catch (err) { } },
-};
-function pokerusAfterBattle(battle) {
-    const real = realBattle(battle);
-    if (real.pokerusDone || real.trainer || real.gym || real.pvp) return;
-    if (!(real.wipedSides?.size > 0) && !real.captured && !real.playerWiped) return;   // the wild side won: losers are named too
-    real.pokerusDone = true;
-    const player = real.player;
-    if (!player?.isValid) return;
-    try {
-        const party = summaryParty(player).filter((e) => e && (e.isValid ?? true));
-        pokerus.affectTeamPostBattle(pokerusIo, party);
-        pokerus.tickDay(pokerusIo, party, Number(player.getDynamicProperty(pokerus.PLAY_TICKS) ?? 0));
-        saveParty(player.id);
-    } catch (err) { console.warn(`[cobblemon] pokerus: ${err}`); }
-}
-// #end
 function payBattleExperience(battle) {
     creditDefeats(battle);   // before the experience, which empties the list of foes knocked out
     battleRules.payExperience(realBattle(battle), { partyOf: (view) => findParty(view.player), prop, FAINTED, allActives, fighter, memberKey, held, addEvs: (e, stat, n) => addEvs(e, stat, n, true), POWER_ITEMS, battleExperience, gainExperience });
@@ -7337,22 +7313,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         try { source?.sendMessage?.(said); } catch (e) { }
         console.warn(`[cobblemon] ${said}`);
     // #end
-    // #part pokerus
-    } else if (event.id === "cobblemon:pokerus_clear") {
-        // testing: "/execute as <player> run scriptevent cobblemon:pokerus_clear" takes Pokerus, its marks and its
-        // numbers off the player's party, as if they never had it
-        if (source?.typeId === "minecraft:player") {
-            for (const e of summaryParty(source)) {
-                if (!e) continue;
-                const left = marksOf(e).filter((m) => m !== pokerus.INFECTED && m !== pokerus.CURED);
-                setProp(e, MARK_LIST, JSON.stringify(left));
-                if ([pokerus.INFECTED, pokerus.CURED].includes(prop(e, ACTIVE_MARK))) { setProp(e, ACTIVE_MARK, undefined); try { showScale(e); } catch (err) { } }
-                for (const k of [pokerus.X, pokerus.Y, pokerus.LAST_CHECKED_DAY]) setProp(e, k, undefined);
-            }
-            saveParty(source.id);
-            console.warn(`[cobblemon] pokerus cleared from ${source.name}'s party`);
-        }
-    // #end
     // #part cobblemontrainerbattle
     } else if (event.id === "cobblemon:trainerbattle_config") {
         // Trainer Battle's game rules: "/scriptevent cobblemon:trainerbattle_config [rule [value] | reset [rule]]"
@@ -7402,13 +7362,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
             if (String(event.message ?? "").trim() === "clear") cc.clearMeals(source);
             try { source.sendMessage(cc.describeMeals(source).join("\n")); } catch (err) { }
         }
-    // #end
-    // #part pokerus
-    } else if (event.id === "cobblemon:pokerus_config") {
-        // Pokerus's settings: "/scriptevent cobblemon:pokerus_config [setting [value] | reset [setting]]"
-        const said = pokerus.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (err) { }
-        console.warn(`[cobblemon] ${said}`);
     // #end
     // #part fightorflight
     } else if (event.id === "cobblemon:fof_config") {
@@ -17462,13 +17415,6 @@ fof.initFightOrFlight({ POKEMON, MOVES, TYPES, prop, LEVEL, OWNER, FAINTED, MOVE
     forcePvp: (a, b) => { if (!a?.isValid || !b?.isValid || a.id === b.id || battles.has(a.id) || battles.has(b.id)) return false; startPvp(a, b); return battles.has(a.id); } });
 fof.start();
 // #end
-// #part pokerus
-system.run(() => { try { pokerus.loadSettings(); } catch (err) { } });   // Pokerus's saved settings
-// Pokerus's days are the owner's PLAY_TIME; Bedrock keeps no such statistic, so count each player's ticks in the world
-system.runInterval(() => {
-    for (const p of world.getPlayers()) { try { p.setDynamicProperty(pokerus.PLAY_TICKS, Number(p.getDynamicProperty(pokerus.PLAY_TICKS) ?? 0) + 20); } catch (err) { } }
-}, 20);
-// #end
 // #part cobbreeding
 // scripts/cobbreeding.js: Cobbreeding. A pasture's breeding is kept as a world property by its key (its eggs and
 // timing, PastureBreedingData), the activated pastures as one map of key to the player who switched it on (the mod's
@@ -17812,7 +17758,7 @@ function apiPokemonState(e) {
     return { species: e.typeId, ...apiLook(e.typeId, variantOf(e)), level: prop(e, LEVEL) ?? POKEMON[e.typeId].level, experience: prop(e, EXP) ?? 0,
         ivs: ivsOf(e), evs: evsOf(e), nature: effectiveNature(e), ability: prop(e, "cobblemon:ability") ?? null, gender: genderOf(e), shiny: isShiny(e),
         heldItem: heldItem(e), moves, benchedMoves: benchedOf(e), friendship: friendshipOf(e), nickname: nicknameOf(e) || null,
-        originalTrainer: prop(e, OT) ?? null, owner: prop(e, OWNER) ?? null, pid: prop(e, PID) ?? null, marks: marksOf(e), status: statusOf(e) ?? null,
+        originalTrainer: prop(e, OT) ?? null, owner: prop(e, OWNER) ?? null, pid: prop(e, PID) ?? null, marks: marksOf(e), activeMark: prop(e, ACTIVE_MARK) ?? null, status: statusOf(e) ?? null,
         fainted: !!prop(e, FAINTED), entity: e.isProxy ? null : e.id,
         teraType: TERA_TYPES.includes(prop(e, TERA_TYPE)) ? prop(e, TERA_TYPE) : e.isProxy ? null : teraTypeOf(e), dmaxLevel: dmaxLevelOf(e), gmaxFactor: !!prop(e, GMAX_FACTOR),
         inBattle: !e.isProxy && battling(e), pastured: !!prop(e, PASTURE_AT), tradeable: prop(e, "cobblemon:tradeable") !== false };
@@ -17822,6 +17768,7 @@ function apiBattleResult(battle) {
     const real = realBattle(battle), wiped = [...(real.wipedSides ?? [])], pvp = !!real.pvp;
     const players = [real.player?.id, pvp ? real.opponent?.id : null].filter(Boolean);
     const winners = wiped.includes("foe") || (real.captured && !pvp) ? [real.player?.id] : pvp && wiped.length && !wiped.includes("foe") ? [real.opponent?.id] : [];
+    if (real.playerWiped && !pvp && !wiped.includes("player")) wiped.push("player");   // a wild or trainer battle lost
     const g = real.gym;
     return { battle: real.apiId ?? null, kind: pvp ? "pvp" : real.trainer || g ? "npc" : "wild", players, winners: winners.filter(Boolean),
         defeated: (real.pendingExp ?? []).filter((p) => p.loser === "foe").map((p) => p.foe?.level ?? 0), captured: !!real.captured,
@@ -17912,7 +17859,7 @@ function apiSpawn({ dimension, location, properties }) {
 // the add-on's run placed them. Only what is named here can be extended; for the same key a later add-on wins
 const CONTENT_TABLES = { POKEMON, MOVES, VARIANT_LOOKS, VARIANT_FORMS, SHINY_VARIANTS, DEX_INFO, DEX_VARIATIONS, DEX_EVO_TREES, DEX_EVO_OF,
     ABILITY_NAMES, ABILITY_DESC, MOVE_DESC, HELD_INDEX, DISPLAY_INDEX, ITEM_ICONS, TOOLTIPS, MEDICINE, COSMETICS, TM_SPECIES, RIDES,
-    FX_ANIMS, FX_BONES, FX_PRIMARY, SENDOUT_WATER };
+    FX_ANIMS, FX_BONES, FX_PRIMARY, SENDOUT_WATER, MARKS, EV_BOOSTS };
 const CONTENT_LISTS = { HELD_ITEMS, POT_SHAPED, CHEST_LOOT, DEFENDERS };
 function addToDex(regions) {
     const lists = REGIONS.map((r) => r.entries.map((n) => NATIONAL[n]));
@@ -17963,7 +17910,7 @@ function lookShiny(typeId, variant, shiny) {
     const looks = VARIANT_LOOKS[typeId], [form, female] = looks?.[variant] ?? [null, 0];
     return (looks ?? []).findIndex(([f, g, sh]) => (f ?? null) === (form ?? null) && g === female && !!sh === shiny);
 }
-const EDITABLE = ["moves", "benchedMoves", "teraType", "dmaxLevel", "gmaxFactor", "form", "heldItem", "tradeable", "ability", "ivs", "shiny"];   // what pokemon.edit sets so far
+const EDITABLE = ["moves", "benchedMoves", "teraType", "dmaxLevel", "gmaxFactor", "form", "heldItem", "tradeable", "ability", "ivs", "shiny", "marks", "activeMark"];   // what pokemon.edit sets so far
 startApiHost({ version: CORE_VERSION, ops: {
     "item.name": ({ item }) => itemName(String(item)),
     // a Display Case's item, as a player puts one in: { dimension, location, item (an id, or none to empty it) } ->
@@ -18011,6 +17958,10 @@ startApiHost({ version: CORE_VERSION, ops: {
         if ("ability" in edits && ![...(info?.abilities ?? []), ...(info?.hidden ?? []), info?.ability].includes(edits.ability)) throw apiError("bad_args", `ability: one of its form's abilities`);
         if ("ivs" in edits && !(edits.ivs && typeof edits.ivs === "object" && Object.entries(edits.ivs).every(([k, v]) => STAT_KEYS.includes(k) && Number.isInteger(v) && v >= 0 && v <= 31))) throw apiError("bad_args", `ivs: any of ${STAT_KEYS.join(", ")}, each 0 to 31`);
         if ("shiny" in edits && typeof edits.shiny !== "boolean") throw apiError("bad_args", "shiny: true or false");
+        // marks: the ones it gains must be known (Cobblemon's, or an add-on's from content.register); one it has kept stays
+        if ("marks" in edits && !(Array.isArray(edits.marks) && new Set(edits.marks).size === edits.marks.length && edits.marks.every((id) => typeof id === "string" && (MARKS[id] || marksOf(e).includes(id))))) throw apiError("bad_args", "marks: mark ids, none twice");
+        const marksAfter = "marks" in edits ? edits.marks.map(String) : marksOf(e);
+        if ("activeMark" in edits && !(edits.activeMark === null || marksAfter.includes(edits.activeMark))) throw apiError("bad_args", "activeMark: one of its marks, or null");
         const shinyLook = "shiny" in edits ? lookShiny(e.typeId, variant, edits.shiny) : -1;
         if ("shiny" in edits && shinyLook < 0) throw apiError("bad_args", `${e.typeId} has no ${edits.shiny ? "shiny" : "plain"} look of its form`);
         if ("ability" in edits) setProp(e, "cobblemon:ability", edits.ability);
@@ -18024,6 +17975,11 @@ startApiHost({ version: CORE_VERSION, ops: {
         if ("gmaxFactor" in edits) setProp(e, GMAX_FACTOR, edits.gmaxFactor || undefined);
         if ("heldItem" in edits) { setProp(e, HELD, edits.heldItem ? String(edits.heldItem) : undefined); if (!e.isProxy) showHeld(e); }
         if ("tradeable" in edits) setProp(e, "cobblemon:tradeable", edits.tradeable === false ? false : undefined);
+        if ("marks" in edits) setProp(e, MARK_LIST, JSON.stringify(marksAfter));
+        if ("marks" in edits || "activeMark" in edits) {
+            const active = "activeMark" in edits ? edits.activeMark : prop(e, ACTIVE_MARK), kept = active && marksAfter.includes(active) ? active : undefined;   // a mark taken away is no longer active
+            if (kept !== prop(e, ACTIVE_MARK)) { setProp(e, ACTIVE_MARK, kept); try { showScale(e); } catch (err) { } }   // the alpha eyes follow the active mark
+        }
         return apiPokemonState(e);
     },
     "pokemon.data.get": ({ key, ...ref }, from) => {
