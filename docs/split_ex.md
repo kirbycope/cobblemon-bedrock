@@ -71,6 +71,10 @@ one without (Vanilla), each in a worktree:
     python tools/split/cut_diff.py --run C:/GitHub/cobblemon-trace --vanilla C:/GitHub/cobblemon-vanilla-run
     python tools/split/cut_addon.py --part mega_showdown --run C:/GitHub/cobblemon-trace --vanilla C:/GitHub/cobblemon-vanilla-run
 
+The release does this for Mega Showdown and MissingMons on every tag: `.github/workflows/release.yml` runs the three
+`port.py` runs in parallel and cuts both packs, and `python tools/release_local.py` does the same on one machine, one
+run after another, each add-on's run in its own copy of the working tree under `build/runs/`.
+
 `cut_diff.py` reports what differs; `cut_addon.py` writes the add-on's packs from it. A file new in the run, or changed
 from Vanilla's, goes to the add-on's pack whole (a species it changes ships its whole entity, client entity and
 animations, and the add-on's pack stands above Cobblemon's). A shared list gets only the keys the add-on added, and the
