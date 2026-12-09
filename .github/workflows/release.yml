@@ -100,8 +100,16 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install Pillow
-        run: python3 -m pip install pillow
+      - name: Install Pillow and numpy
+        run: python3 -m pip install pillow numpy
+
+      - name: Download the Bedrock Dedicated Server's vanilla packs
+        run: |
+          url=$(curl -sf https://net-secondary.web.minecraft-services.net/api/v1.0/download/links \
+            | python3 -c "import json,sys; print(next(l['downloadUrl'] for l in json.load(sys.stdin)['result']['links'] if l['downloadType'] == 'serverBedrockLinux'))")
+          curl -sfL -A "Mozilla/5.0" -o "$RUNNER_TEMP/bds.zip" "$url"
+          unzip -q "$RUNNER_TEMP/bds.zip" 'behavior_packs/*' 'resource_packs/*' -d "$RUNNER_TEMP/bds"
+          echo "BDS_DIR=$RUNNER_TEMP/bds" >> "$GITHUB_ENV"
 
       - name: Fetch the three runs' packs
         uses: actions/download-artifact@v4
@@ -123,6 +131,10 @@ jobs:
           for part in mega_showdown missingmons; do
             python3 tools/split/cut_addon.py --part "$part" --run "$RUNNER_TEMP/run-$part" --vanilla .
           done
+
+      # Myths and Legends' spawns and form changes name species that only the two cut packs have
+      - name: Myths and Legends again, with every species' pack in place
+        run: python3 -c "import port; port.myths_and_legends_after_cuts()"
 
       - name: Check block permutations
         run: python3 tools/check_block_permutations.py

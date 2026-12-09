@@ -13310,6 +13310,18 @@ def mal_chest_loot():
     return injected, skipped, slots
 
 
+def myths_and_legends_after_cuts():
+    """Myths and Legends again once Mega Showdown's and MissingMons' packs exist (release.yml runs it after cutting
+    them): its spawns and form changes name species only those packs have, and read each one's form events from its
+    entity. Its chest slots in Cobblemon's tables are written again as they were."""
+    global pokemons
+    get_cobblemon()
+    load_cobblemon_data()
+    pokemons = sorted(d for d in next(os.walk(texturesEntityBedrock))[1] if re.match(r"\d{4}_", d))
+    mal_source()
+    create_myths_and_legends(mal_chest_loot())
+
+
 def create_myths_and_legends(loot):
     """Myths and Legends, in its own packs (development_*_packs/mythsandlegends; tools/split/parts.json marks it extracted):
     the mod's 87 items (KeyItem, the Zygarde Cell, Core and Cube) with their icons and English names; scripts/
