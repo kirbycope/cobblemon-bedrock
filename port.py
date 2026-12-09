@@ -10565,15 +10565,22 @@ PLAYER_XP_COMMIT = "a4f8132"   # 1.21.1, Cobblemon 1.8.0
 playerXpSource = f"{pwd}/java_playerxp"
 
 
-def create_player_xp_license():
+def create_player_xp():
+    """PlayerXP, in its own packs (development_*_packs/playerxp; tools/split/parts.json marks it extracted): the MIT
+    notice and the manifests. It is all script (scripts/main.js, player_xp.js, settings.js and the cobblemon-api library,
+    written by hand and kept), so the mod's source is read for the notice and nothing is generated from it."""
+    print("Creating PlayerXP...")
     if not os.path.exists(f"{playerXpSource}/README.md"):
         subprocess.run(["git", "clone", "-q", PLAYER_XP_REPO, playerXpSource], check=True)
         subprocess.run(["git", "-C", playerXpSource, "checkout", "-q", PLAYER_XP_COMMIT], check=True)
-    write_mit_notice("PLAYER_XP_LICENSE.txt",
-                     "scripts/player_xp.js in this behavior pack, with its hooks in scripts/main.js, is a modified version of\n"
-                     "Cobblemon: PlayerXP by chadlymasterson, ported from Java to Bedrock's scripting API at the mod's default\n"
-                     "settings. Official source: https://modrinth.com/mod/cobblemon-playerxp (code at commit\n"
-                     f"{PLAYER_XP_COMMIT} of {PLAYER_XP_REPO}).", "chadlymasterson")
+    with into_addon("playerxp"):
+        write_mit_notice("PLAYER_XP_LICENSE.txt",
+                         "scripts/main.js and scripts/player_xp.js in this behavior pack are a modified version of\n"
+                         "Cobblemon: PlayerXP by chadlymasterson, ported from Java to Bedrock's scripting API at the mod's default\n"
+                         "settings. Official source: https://modrinth.com/mod/cobblemon-playerxp (code at commit\n"
+                         f"{PLAYER_XP_COMMIT} of {PLAYER_XP_REPO}).", "chadlymasterson")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("playerxp", version)
 
 
 
@@ -24511,8 +24518,8 @@ def main():
         create_capture_xp()
     if part_on("safepastures"):
         create_safe_pastures_license()
-    if part_on("playerxp"):
-        create_player_xp_license()
+    if "playerxp" in EXTRACTED:
+        create_player_xp()
     if part_on("cobblemonsizevariation"):
         create_size_variations()   # after every item is written, and the sounds
     if part_on("catchrate_display"):

@@ -564,9 +564,11 @@ the component it keys on, the clean-up and the hook.
 
 ## PlayerXP
 The player earns experience alongside their Pokemon, from a port of
-[Cobblemon: PlayerXP](https://modrinth.com/mod/cobblemon-playerxp) by chadlymasterson at its default settings
-(`scripts/player_xp.js` and its hooks in `scripts/main.js`; a modified version of that mod under its MIT licence, which
-ships as `PLAYER_XP_LICENSE.txt` in the behavior pack).
+[Cobblemon: PlayerXP](https://modrinth.com/mod/cobblemon-playerxp) by chadlymasterson at its default settings, the
+sixteenth add-on out of Cobblemon's packs: `development_behavior_packs/playerxp` and `development_resource_packs/playerxp`
+(`scripts/player_xp.js` the amounts and the Exp. Share, `scripts/main.js` the rest; a modified version of that mod under
+its MIT licence, which ships as `PLAYER_XP_LICENSE.txt` in its behavior pack). It hears of catches from the
+cobblemon-api's `pokemon.captured` and of wins from `battle.ended`, and gives the experience itself.
 
 - **Catches.** Catching a Pokemon gives 5 experience points per level of the Pokemon caught (60 for a level 12).
 - **Wins.** Winning a battle gives the same for the levels of every Pokemon on the losing side added up: a wild battle,
@@ -576,15 +578,15 @@ ships as `PLAYER_XP_LICENSE.txt` in the behavior pack).
 - **Exp. Share.** Using an Exp. Share on another player binds them to it, and using it on them again unbinds them; one
   player per share, named in its lore. While carrying an Exp. Share, the experience is split evenly between the player
   and the bound players within 35 blocks.
-- **Settings.** The mod's config is a world setting here: `/scriptevent cobblemon:player_xp_config list` shows what has
-  been changed, `cobblemon:player_xp_config <key> [value]` shows or sets one, and `cobblemon:player_xp_config reset
-  [key]` puts one or all back. The keys are the mod's (`baseXP`, `shouldGiveLevels`, `baseLevels`, `xpFromPlayerBattles`,
+- **Settings.** The mod's config is a world setting here: `/scriptevent playerxp:player_xp_config list` shows what has
+  been changed, `playerxp:player_xp_config <key> [value]` shows or sets one, and `playerxp:player_xp_config reset
+  [key]` puts one or all back (`cobblemon:` instead of `playerxp:` inside Cobblemon EX). The keys are the mod's (`baseXP`, `shouldGiveLevels`, `baseLevels`, `xpFromPlayerBattles`,
   `luckyEggXpMultiplier`, `expShareSize`, `expShareRadius` and the rest).
 - The mod drops an experience orb of the amount at the player's feet; a Bedrock orb's value cannot be set, so the points
   go straight to the player with the orb's sound.
 
 `node tools/battle_test/run.mjs player_xp` checks the amounts, the Lucky Egg, the levels mode, the Exp. Share's binding,
-the victories and the hooks.
+the catches and victories through the API (a battle between players among them), the settings and the packs.
 
 ## Size Variations
 Pokemon come in sizes from tiny to huge, from a port of
@@ -1477,7 +1479,7 @@ python tools/check_block_permutations.py            # the total and the heaviest
 - https://modrinth.com/mod/cobblemon-safepastures
     - Cobblemon: SafePastures by chadlymasterson, MIT: no damage to pastured Pokemon, ported in `scripts/safe_pastures.js` and `port.py`'s `add_safe_pastures` from the source in the git-ignored `java_safepastures/` (github.com/chudders1231/SafePastures). Its repository has no LICENSE file; the MIT notice ships as the behavior pack's `SAFE_PASTURES_LICENSE.txt`.
 - https://modrinth.com/mod/cobblemon-playerxp
-    - Cobblemon: PlayerXP by chadlymasterson, MIT: player experience from battles and catches, ported in `scripts/player_xp.js` from the source in the git-ignored `java_playerxp/` (github.com/chudders1231/PlayerXP). Its repository has no LICENSE file; the MIT notice ships as the behavior pack's `PLAYER_XP_LICENSE.txt`.
+    - Cobblemon: PlayerXP by chadlymasterson, MIT: player experience from battles and catches, ported in its own packs (`development_*_packs/playerxp`) from the source in the git-ignored `java_playerxp/` (github.com/chudders1231/PlayerXP). Its repository has no LICENSE file; the MIT notice ships as the behavior pack's `PLAYER_XP_LICENSE.txt`.
 - https://modrinth.com/mod/cobblemon-size-variations
     - Cobblemon Size Variations by Cudzer, MIT on its Modrinth page: Pokemon sizes, the size essences, their textures and sound, ported in `scripts/size_variations.js` from the source in the git-ignored `java_sizevariations/` (github.com/Cudzer/cobblemonsizevariation). The repository's own LICENSE.txt says "All rights reserved"; the notice, which carries the MIT text and says so, ships as the behavior pack's `SIZE_VARIATIONS_LICENSE.txt`.
 - https://modrinth.com/mod/catch-rate-display
@@ -1882,7 +1884,7 @@ that entity (`/execute as @e[...] run scriptevent ...`). Most log to the server 
 | `capture_xp:capture_xp_config [list \| <key> [value] \| reset [key]]` | shows or changes Capture XP's settings (see Capture XP; `cobblemon:` inside Cobblemon EX) |
 | `pokerus:pokerus_config [list \| <key> [value] \| reset [key]]` | shows or changes Pokerus's settings (see Pokerus; `cobblemon:` inside Cobblemon EX) |
 | `pokerus:pokerus_clear` (as a player) | takes Pokerus, its marks and its numbers off that player's party (see Pokerus) |
-| `cobblemon:player_xp_config [list \| <key> [value] \| reset [key]]` | shows or changes PlayerXP's settings (see PlayerXP) |
+| `playerxp:player_xp_config [list \| <key> [value] \| reset [key]]` | shows or changes PlayerXP's settings (see PlayerXP; `cobblemon:` inside Cobblemon EX) |
 | `cobblemon:size_variations_config [list \| <key> [value] \| reset [key]]` | shows or changes Size Variations' settings (see Size Variations) |
 | `cobblemon:alpha_project_config [list \| <key> [value] \| reset [key]]` | shows or changes Alpha Project's settings (see Alpha Project) |
 | `cobblemon:alpha_project_spawn` | runs one of Alpha Project's timed spawn rounds now, its chance and spot as they fall |

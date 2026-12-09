@@ -56,7 +56,6 @@ import { DEFENDERS, PREDATORS } from "./defenders.js";
 
 
 
-
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -2678,7 +2677,6 @@ function endBattle(battle, text) {
     if (battle.side === 1) battle = battle.mirror;   // a battle between players, ended from the second player's side
 
     if (apiWants("battle.ended")) apiEmit("battle.ended", apiBattleResult(battle));   // before the experience, which empties the list of foes knocked out
-
     payBattleExperience(battle);   // PokemonBattle.end: the experience and EVs for the foes knocked out, now that it is over
     battle.over = true;   // an add-on's answer coming after the end changes nothing (battle.switch_in)
     battles.delete(battle.player.id);
@@ -5453,28 +5451,6 @@ function recordBattleFaint(battle, foe, loser, winners) {
 
 
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 function payBattleExperience(battle) {
     creditDefeats(battle);   // before the experience, which empties the list of foes knocked out
     battleRules.payExperience(realBattle(battle), { partyOf: (view) => findParty(view.player), prop, FAINTED, allActives, fighter, memberKey, held, addEvs: (e, stat, n) => addEvs(e, stat, n, true), POWER_ITEMS, battleExperience, gainExperience });
@@ -7261,13 +7237,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         try { for (const id of source.getDynamicPropertyIds()) props[id] = source.getDynamicProperty(id); } catch (e) { }
         let shown; try { shown = source.getProperty("cobblemon:intrinsic"); } catch (e) { }
         console.warn(`[cobblemon] ${source.typeId} variant ${variantOf(source)} intrinsic ${shown} ${JSON.stringify(props).slice(0, 600)}`);
-
-
-
-
-
-
-
 
 
 
@@ -16098,7 +16067,6 @@ function caught(ball, pos, player, pokemon, ballId, gone) {
             if (kept?.rec && apiWants("pokemon.captured")) rememberGone(caughtId, kept.rec, player.dimension, caughtAt, [], { [OWNER]: player.id, [PID]: kept.slot?.pid });
             apiEmit("pokemon.captured", { player: player.id, pid: kept?.slot?.pid ?? null, box: kept?.box ?? null, slot: kept?.index ?? null, entity: caughtId, species, ...look, ball: ballId, battle: battle ? realBattle(battle).apiId ?? null : null, level, by });
             if (battle) battle.captured = true;   // a win, which battle.ended tells (CobbleDollars, PlayerXP)
-
             if (battle && battles.has(battle.player.id)) endBattle(battle);
         }
         gone();
@@ -17637,7 +17605,6 @@ system.runInterval(tickStorageNpc, 20);
 
 
 
-
 initGimmicks({ MOVES, stage, syncHealth, changeForm, say, opponentsOf, livingIn, setWeather, setTerrain, boost, sideOf, inflict, confuse, held, attract, setProp,
     itemName, HAZARDS, realBattle, trap, hurt, terrainOf, lookFormOf: (e) => VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null,
     clearTerrain: (battle) => { say(battle, `§7${TERRAIN_TEXT[terrainOf(battle)][1]}`); realBattle(battle).terrain = null; } });
@@ -17765,13 +17732,19 @@ function apiPokemonState(e) {
 }
 // a battle's outcome for battle.ended, read before the experience is paid (which empties the foes knocked out)
 function apiBattleResult(battle) {
-    const real = realBattle(battle), wiped = [...(real.wipedSides ?? [])], pvp = !!real.pvp;
-    const players = [real.player?.id, pvp ? real.opponent?.id : null].filter(Boolean);
-    const winners = wiped.includes("foe") || (real.captured && !pvp) ? [real.player?.id] : pvp && wiped.length && !wiped.includes("foe") ? [real.opponent?.id] : [];
+    const real = realBattle(battle), pvp = !!real.pvp;
+    // a side by name: the wild Pokemon's or the trainer's is foe; in a battle between players each side is a view of the
+    // battle, the first player's (the battle itself) player and the second's opponent
+    const side = (v) => (typeof v === "string" ? v : realBattle(v) === v ? "player" : "opponent");
+    const wiped = [...new Set([...(real.wipedSides ?? [])].map(side))];
     if (real.playerWiped && !pvp && !wiped.includes("player")) wiped.push("player");   // a wild or trainer battle lost
+    const players = [real.player?.id, pvp ? real.opponent?.id : null].filter(Boolean);
+    // the side that lost: the foe, or between players the one side wiped (nobody wins when both are)
+    const lost = pvp ? (wiped.length === 1 ? wiped[0] : null) : "foe";
+    const winners = pvp ? (lost ? [lost === "player" ? real.opponent?.id : real.player?.id] : []) : wiped.includes("foe") || real.captured ? [real.player?.id] : [];
     const g = real.gym;
     return { battle: real.apiId ?? null, kind: pvp ? "pvp" : real.trainer || g ? "npc" : "wild", players, winners: winners.filter(Boolean),
-        defeated: (real.pendingExp ?? []).filter((p) => p.loser === "foe").map((p) => p.foe?.level ?? 0), captured: !!real.captured,
+        defeated: (real.pendingExp ?? []).filter((p) => lost && side(p.loser) === lost).map((p) => p.foe?.level ?? 0), captured: !!real.captured,
         capturedLevel: real.captured && !pvp && !(real.trainer || g) ? real.foe?.level ?? 0 : null, wiped, trainer: g ? { name: g.name ?? null, entity: g.npc?.isValid ? g.npc.id : null, actor: g.actor ?? null, data: g.data ?? null } : null };
 }
 // --- a Pokemon changed out of battle by an add-on (pokemon.edit's form, held item and trade lock; pokemon.data; party.take

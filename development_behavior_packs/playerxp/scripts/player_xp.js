@@ -16,6 +16,10 @@
 // go straight to the player with the orb's pickup sound. Bound players live in the Exp. Share's lore (the item stacks
 // to 64, and only an item that does not stack can hold dynamic properties), which is the mod's tooltip as well, and they
 // are found by name, which Bedrock players are known by.
+//
+// The settings are the mod's config, kept as a world property of the changes: "/scriptevent <namespace>:player_xp_config"
+// (playerxp beside Cobblemon, cobblemon inside Cobblemon EX) lists what was changed, "<setting>" shows one,
+// "<setting> <value>" sets it, "reset [setting]" puts one or all back.
 import { world, system } from "@minecraft/server";
 import { makeSettings } from "./settings.js";
 
@@ -130,7 +134,6 @@ function bind(player, target) {
 }
 
 export function startPlayerXp() {
-    system.run(() => { try { loadSettings(); } catch (e) { } });
     world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
         if (event.itemStack?.typeId !== EXP_SHARE || event.target?.typeId !== "minecraft:player") return;   // whatever shouldExpShare says, as the mod binds
         event.cancel = true;

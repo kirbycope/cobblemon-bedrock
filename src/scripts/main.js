@@ -43,7 +43,6 @@ import * as fof from "./fight_or_flight.js";
 import * as raid from "./raid_dens.js";   // #part cobblemonraiddens
 import * as cobbreeding from "./cobbreeding.js";   // #part cobbreeding
 import { startSafePastures } from "./safe_pastures.js";   // #part safepastures
-import * as playerXp from "./player_xp.js";   // #part playerxp
 import * as sizeVar from "./size_variations.js";   // #part cobblemonsizevariation
 import * as catchRate from "./catch_rate_display.js";   // #part catchrate_display
 import * as alphaProject from "./alpha_project.js";   // #part cobblemonalphas
@@ -2678,7 +2677,6 @@ function endBattle(battle, text) {
     if (battle.side === 1) battle = battle.mirror;   // a battle between players, ended from the second player's side
     raid.raidBattleEnded(battle);   // a raider out of the battle loses a life (raid_dens.js)   // #part cobblemonraiddens
     if (apiWants("battle.ended")) apiEmit("battle.ended", apiBattleResult(battle));   // before the experience, which empties the list of foes knocked out
-    payPlayerXp(battle);   // the same   // #part playerxp
     payBattleExperience(battle);   // PokemonBattle.end: the experience and EVs for the foes knocked out, now that it is over
     battle.over = true;   // an add-on's answer coming after the end changes nothing (battle.switch_in)
     battles.delete(battle.player.id);
@@ -5453,28 +5451,6 @@ function recordBattleFaint(battle, foe, loser, winners) {
     rtDefeat(foe);
     // #end
 }
-// #part playerxp
-// PlayerXP's BATTLE_VICTORY (player_xp.js): each winning player is paid for the levels of the losing side's Pokemon added
-// up, the foes knocked out once their team is wiped. A wild battle or a trainer's is won by its one player; a battle
-// between players by the side the other's wipe names, and nobody when both are out. A wild Pokemon caught in battle is
-// a victory too (WinInstruction's wasWildCapture)
-function payPlayerXp(battle) {
-    const real = realBattle(battle);
-    if (real.playerXpPaid) return;
-    const npc = !!(real.trainer || real.gym), pvp = !!real.pvp, wins = new Map();
-    for (const p of real.pendingExp ?? []) {
-        if (!real.wipedSides?.has(p.loser) || (pvp && real.wipedSides.has(p.winners))) continue;
-        const w = (pvp ? p.winners : real)?.player;
-        if (!w?.isValid) continue;
-        (wins.get(w) ?? wins.set(w, []).get(w)).push(p.foe?.level ?? 0);
-    }
-    if (!wins.size && real.captured && !npc && !pvp && real.player?.isValid) wins.set(real.player, [real.foe?.level ?? 0]);
-    if (!wins.size) return;
-    real.playerXpPaid = true;
-    if (!playerXp.paysVictory(npc || pvp)) return;
-    for (const [w, levels] of wins) playerXp.handleXP(w, playerXp.victoryLevels(levels));
-}
-// #end
 function payBattleExperience(battle) {
     creditDefeats(battle);   // before the experience, which empties the list of foes knocked out
     battleRules.payExperience(realBattle(battle), { partyOf: (view) => findParty(view.player), prop, FAINTED, allActives, fighter, memberKey, held, addEvs: (e, stat, n) => addEvs(e, stat, n, true), POWER_ITEMS, battleExperience, gainExperience });
@@ -7303,13 +7279,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
     } else if (event.id === "cobblemon:catch_rate_config") {
         // Catch Rate Display's settings: "/scriptevent cobblemon:catch_rate_config [setting [value] | reset [setting]]"
         const said = catchRate.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (e) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
-    // #part playerxp
-    } else if (event.id === "cobblemon:player_xp_config") {
-        // PlayerXP's settings: "/scriptevent cobblemon:player_xp_config [setting [value] | reset [setting]]"
-        const said = playerXp.configure(event.message);
         try { source?.sendMessage?.(said); } catch (e) { }
         console.warn(`[cobblemon] ${said}`);
     // #end
@@ -16098,7 +16067,6 @@ function caught(ball, pos, player, pokemon, ballId, gone) {
             if (kept?.rec && apiWants("pokemon.captured")) rememberGone(caughtId, kept.rec, player.dimension, caughtAt, [], { [OWNER]: player.id, [PID]: kept.slot?.pid });
             apiEmit("pokemon.captured", { player: player.id, pid: kept?.slot?.pid ?? null, box: kept?.box ?? null, slot: kept?.index ?? null, entity: caughtId, species, ...look, ball: ballId, battle: battle ? realBattle(battle).apiId ?? null : null, level, by });
             if (battle) battle.captured = true;   // a win, which battle.ended tells (CobbleDollars, PlayerXP)
-            playerXp.handleXP(player, level);   // PlayerXP's POKEMON_CAPTURED   // #part playerxp
             if (battle && battles.has(battle.player.id)) endBattle(battle);
         }
         gone();
@@ -17623,7 +17591,6 @@ function cbToggleBreeding(block, player) {
 }
 // #end
 startSafePastures();   // SafePastures: a pastured Pokemon takes no damage (safe_pastures.js)   // #part safepastures
-playerXp.startPlayerXp();   // PlayerXP: the player earns experience from battles and catches (player_xp.js)   // #part playerxp
 system.run(() => { try { sizeVar.loadSettings(); } catch (err) { } });   // Size Variations' saved settings   // #part cobblemonsizevariation
 system.run(() => { try { alphaProject.loadSettings(); } catch (err) { } });   // Alpha Project's saved settings   // #part cobblemonalphas
 system.run(() => { try { catchRate.loadSettings(); } catch (err) { } });   // Catch Rate Display's saved settings   // #part catchrate_display
@@ -17765,13 +17732,19 @@ function apiPokemonState(e) {
 }
 // a battle's outcome for battle.ended, read before the experience is paid (which empties the foes knocked out)
 function apiBattleResult(battle) {
-    const real = realBattle(battle), wiped = [...(real.wipedSides ?? [])], pvp = !!real.pvp;
-    const players = [real.player?.id, pvp ? real.opponent?.id : null].filter(Boolean);
-    const winners = wiped.includes("foe") || (real.captured && !pvp) ? [real.player?.id] : pvp && wiped.length && !wiped.includes("foe") ? [real.opponent?.id] : [];
+    const real = realBattle(battle), pvp = !!real.pvp;
+    // a side by name: the wild Pokemon's or the trainer's is foe; in a battle between players each side is a view of the
+    // battle, the first player's (the battle itself) player and the second's opponent
+    const side = (v) => (typeof v === "string" ? v : realBattle(v) === v ? "player" : "opponent");
+    const wiped = [...new Set([...(real.wipedSides ?? [])].map(side))];
     if (real.playerWiped && !pvp && !wiped.includes("player")) wiped.push("player");   // a wild or trainer battle lost
+    const players = [real.player?.id, pvp ? real.opponent?.id : null].filter(Boolean);
+    // the side that lost: the foe, or between players the one side wiped (nobody wins when both are)
+    const lost = pvp ? (wiped.length === 1 ? wiped[0] : null) : "foe";
+    const winners = pvp ? (lost ? [lost === "player" ? real.opponent?.id : real.player?.id] : []) : wiped.includes("foe") || real.captured ? [real.player?.id] : [];
     const g = real.gym;
     return { battle: real.apiId ?? null, kind: pvp ? "pvp" : real.trainer || g ? "npc" : "wild", players, winners: winners.filter(Boolean),
-        defeated: (real.pendingExp ?? []).filter((p) => p.loser === "foe").map((p) => p.foe?.level ?? 0), captured: !!real.captured,
+        defeated: (real.pendingExp ?? []).filter((p) => lost && side(p.loser) === lost).map((p) => p.foe?.level ?? 0), captured: !!real.captured,
         capturedLevel: real.captured && !pvp && !(real.trainer || g) ? real.foe?.level ?? 0 : null, wiped, trainer: g ? { name: g.name ?? null, entity: g.npc?.isValid ? g.npc.id : null, actor: g.actor ?? null, data: g.data ?? null } : null };
 }
 // --- a Pokemon changed out of battle by an add-on (pokemon.edit's form, held item and trade lock; pokemon.data; party.take

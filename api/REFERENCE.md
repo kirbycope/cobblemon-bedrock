@@ -24,7 +24,7 @@ Sent by the core to every add-on that asks for them in its hello.
 | `pokemon.held_item_changed` | a held item is given or taken | `player`, `entity` (none for one in its ball), `owner`, `pid`, `old`, `new` (item ids, or none) | Mega Showdown, Myths and Legends |
 | `pokemon.sent_out` | a party member is sent out | `owner`, `pid`, `entity` | Trainer Battle |
 | `battle.started` | a battle begins | `battle`, `kind` (`wild`, `npc`, `pvp`), `players`, `foe` (an entity: the first one out) | PokeNav, Raid Dens, Capture XP |
-| `battle.ended` | a battle ends | `battle`, `kind`, `players`, `winners` (player ids), `defeated` (the levels of the losing side's Pokemon), `captured`, `capturedLevel` (the level of the wild Pokemon caught, or none), `wiped` (the sides with none left: `foe`, and `player` when the player's team is beaten in a wild or trainer battle), `trainer` (`name`, `entity`, `actor`, `data` as `battle.start` gave them; none in a wild or player battle) | CobbleDollars, PlayerXP, Pokerus, Trainer Battle, RCT, RCT Badges |
+| `battle.ended` | a battle ends | `battle`, `kind`, `players`, `winners` (player ids), `defeated` (the levels of the losing side's Pokemon knocked out: the foe's, or between players the side wiped), `captured`, `capturedLevel` (the level of the wild Pokemon caught, or none), `wiped` (the sides with none left: `foe`, and `player` when the player's team is beaten in a wild or trainer battle; between players, `player` for the one who started it and `opponent` for the other), `trainer` (`name`, `entity`, `actor`, `data` as `battle.start` gave them; none in a wild or player battle) | CobbleDollars, PlayerXP, Pokerus, Trainer Battle, RCT, RCT Badges |
 | `fishing.reeled` | a rod reels in with a bite | `player`, `rod`, `luck`, `at`, `caught` (a species or an item) | Cobbleloots |
 | `party.healed` | a party is healed fully | `player` | Mega Showdown |
 | `pasture.broken` | a pasture block is broken | `dimension`, `location` | Cobbreeding |
@@ -321,4 +321,7 @@ own) and its EV boost (`EV_BOOSTS`, which the core applies to every EV gained) w
 settings change. After a wild battle's `battle.ended` (whose `wiped` now names the player's side too) it reads the party
 with `party.get`, `pokemon.get` (now with `activeMark`) and `species.get`, keeps each one's strain with `pokemon.data`,
 and gives and takes the marks with `pokemon.edit`'s new `marks` and `activeMark`.
+PlayerXP, the sixteenth, pays the player from `pokemon.captured`'s `level` and from `battle.ended`'s `winners` and
+`defeated`, which now name a battle between players' sides (`player`, `opponent`) instead of carrying its battle objects,
+which could not be sent to another pack.
 The rest of this reference is built as the add-ons that need it move onto the API, in the order of the split plan.
