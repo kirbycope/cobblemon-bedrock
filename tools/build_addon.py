@@ -38,7 +38,6 @@ import argparse
 import io
 import json
 import os
-import subprocess
 import sys
 import re
 import zipfile
@@ -84,15 +83,18 @@ def archives() -> dict[str, tuple[str, str | None, dict[str, str]]]:
     return found
 
 
+# what a run leaves in the packs that never ships: the battle music tools/fetch_battle_music.py fetches, and the hub's
+# functions tools/build_hub.py writes for the local test world
+LOCAL_ONLY = ("development_resource_packs/cobblemon/sounds/battle/", "development_behavior_packs/cobblemon/functions/hub/")
+
+
 def tracked(pack: str) -> list[str]:
-    """The files git tracks under a pack, as paths relative to it, sorted, those deleted from the working tree left out;
-    with --from, every file under that root's pack."""
-    if SOURCE != ROOT:
-        base = os.path.join(SOURCE, pack)
-        return sorted(os.path.relpath(os.path.join(d, f), base).replace(os.sep, "/") for d, _, fs in os.walk(base) for f in fs)
-    if not os.path.isdir(os.path.join(ROOT, pack)): return []
-    out = subprocess.run(["git", "-C", ROOT, "ls-files", "-z", "--", pack], check=True, capture_output=True).stdout.decode("utf-8")
-    return sorted(p[len(pack) + 1:] for p in out.split("\0") if p and os.path.isfile(os.path.join(ROOT, p)))
+    """The files under a pack, as paths relative to it, sorted: what port.py wrote there (the packs are not committed),
+    without the LOCAL_ONLY folders; with --from, every file under that root's pack."""
+    base = os.path.join(SOURCE, pack)
+    if not os.path.isdir(base): return []
+    files = sorted(os.path.relpath(os.path.join(d, f), base).replace(os.sep, "/") for d, _, fs in os.walk(base) for f in fs)
+    return [f for f in files if not any(f"{pack}/{f}".startswith(local) for local in LOCAL_ONLY)]
 
 
 def present_sounds(pack: str, files: list[str], data: bytes) -> bytes:

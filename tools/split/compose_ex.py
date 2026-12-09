@@ -199,6 +199,13 @@ def lay(target, source_file, pack_relative, origin, owners):
                 shutil.copyfile(source_file, target)
                 owners[target] = origin
                 return
+            if origin in CUT and owners.get(target) in CUT:
+                # two cut add-ons each carry a whole file their own run wrote (Mega Showdown's and MissingMons' Ogerpon
+                # portraits): the later one's copy stands, as its pack does above the other's for a player with both
+                print(f"compose_ex: {pack_relative}: {origin}'s copy over {owners.get(target)}'s")
+                shutil.copyfile(source_file, target)
+                owners[target] = origin
+                return
             if LENIENT[0] or any(target.replace(os.sep, "/").endswith("/" + rel) for rel in OVERLAID):
                 # two add-ons change it: the later one's copy is laid, and the overlay (a patch over that copy, or the
                 # whole file) gives what merges both
@@ -256,13 +263,16 @@ def files_under(base):
             yield full, os.path.relpath(full, base).replace(os.sep, "/")
 
 
+# what a run leaves in Vanilla's packs that never ships (as tools/build_addon.py's LOCAL_ONLY)
+LOCAL_ONLY = ("development_resource_packs/cobblemon/sounds/battle/", "development_behavior_packs/cobblemon/functions/hub/")
+
+
 def tracked(root, rel):
-    """The files git tracks under a folder of the repository, as (full path, path relative to the folder)."""
-    out = subprocess.run(["git", "-C", root, "ls-files", "-z", "--", rel], check=True, capture_output=True).stdout.decode("utf-8")
-    for path in sorted(p for p in out.split("\0") if p):
-        full = os.path.join(root, path)
-        if os.path.isfile(full):
-            yield full, path[len(rel) + 1:]
+    """The files under a pack folder of the repository, what port.py wrote there, as (full path, path relative to the
+    folder), without the LOCAL_ONLY folders."""
+    for full, pack_rel in sorted(files_under(os.path.join(root, rel)), key=lambda f: f[1]):
+        if not any(f"{rel}/{pack_rel}".startswith(local) for local in LOCAL_ONLY):
+            yield full, pack_rel
 
 
 def compose(legacy, out, root=ROOT, overlay=True, lenient=False, version=None, run_wins=False):

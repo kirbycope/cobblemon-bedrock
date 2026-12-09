@@ -80,7 +80,7 @@ def main():
         port(ROOT, "vanilla")
     for part in args.parts:
         step("tools/split/cut_addon.py", "--part", part, "--run", os.path.join(runs, f"run-{part}"), "--vanilla", ".")
-    step("-c", "import port; port.myths_and_legends_after_cuts()")
+    step("-c", "import port; port.after_cuts()")
     step("tools/check_block_permutations.py")
     step("tools/build_addon.py", "--all")
     if not args.keep:

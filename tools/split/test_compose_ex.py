@@ -114,6 +114,18 @@ class Lay(unittest.TestCase):
         with open(target, encoding="utf-8") as file:   # the later add-on's copy, for the overlay's patch to go over
             self.assertEqual(json.load(file), {"from": "y"})
 
+    def test_two_cut_add_ons_the_later_ones_copy_stands(self):
+        target = self.write("out/textures/ui/cobblemon/icons/is903.png", "from x")
+        compose_ex.CUT.update({"x", "y"})
+        try:
+            compose_ex.lay(target, self.write("b.png", "from y"), "textures/ui/cobblemon/icons/is903.png", "y", {target: "x"})
+        finally:
+            compose_ex.CUT.clear()
+        with open(target, encoding="utf-8") as file:
+            self.assertEqual(file.read(), "from y")
+        with self.assertRaises(compose_ex.Conflict):   # a cut add-on against one that is not cut still fails
+            compose_ex.lay(target, self.write("c.png", "from z"), "textures/ui/cobblemon/icons/is903.png", "z", {target: "y"})
+
     def test_lenient_lays_the_later_add_on_and_records_the_clash(self):
         target = self.write("out/entities/a.json", '{"from": "x"}')
         compose_ex.LENIENT[0] = True

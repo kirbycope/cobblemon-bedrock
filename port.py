@@ -13343,6 +13343,16 @@ def mal_chest_loot():
     return injected, skipped, slots
 
 
+def after_cuts():
+    """What a release does once Mega Showdown's and MissingMons' packs are cut from their runs (release.yml,
+    tools/release_local.py): their manifests, which the cut leaves alone and an empty tree lacks, at Cobblemon's version;
+    then Myths and Legends again."""
+    with open(f"{behaviorPack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    for pid, part in json.load(open(f"{pwd}/tools/split/parts.json", encoding="utf-8"))["parts"].items():
+        if part.get("cut") and os.path.isdir(addon_packs(pid)[0]): write_addon_manifests(pid, version)
+    myths_and_legends_after_cuts()
+
+
 def myths_and_legends_after_cuts():
     """Myths and Legends again once Mega Showdown's and MissingMons' packs exist (release.yml runs it after cutting
     them): its spawns and form changes name species only those packs have, and read each one's form events from its

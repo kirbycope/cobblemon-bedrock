@@ -66,6 +66,17 @@ jobs:
           unzip -q "$RUNNER_TEMP/bds.zip" 'behavior_packs/*' 'resource_packs/*' -d "$RUNNER_TEMP/bds"
           echo "BDS_DIR=$RUNNER_TEMP/bds" >> "$GITHUB_ENV"
 
+      # from nothing: every pack file is what this run writes or src/packs holds
+      - name: Remove any checked-out packs
+        run: rm -rf development_behavior_packs development_resource_packs
+
+      # the packs' version is the tag's (v2.0.0 is 2.0.0); a dry run's tag is not a version and keeps port.py's own
+      - name: Pack version from the tag
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          if echo "$TAG" | grep -Eq '^v?[0-9]+\.[0-9]+\.[0-9]+$'; then echo "PACK_VERSION=$TAG" >> "$GITHUB_ENV"; fi
+
       - name: Port (port.py, PORT_PARTS=${{ matrix.part }})
         env:
           PORT_PARTS: ${{ matrix.part }}
@@ -120,6 +131,7 @@ jobs:
       # the plain run's packs are the repository's; each add-on's run is a tree of its own beside it
       - name: Unpack the runs
         run: |
+          rm -rf development_behavior_packs development_resource_packs
           tar xzf "$RUNNER_TEMP/runs/packs-vanilla/packs.tgz"
           for part in mega_showdown missingmons; do
             mkdir -p "$RUNNER_TEMP/run-$part"
@@ -132,9 +144,9 @@ jobs:
             python3 tools/split/cut_addon.py --part "$part" --run "$RUNNER_TEMP/run-$part" --vanilla .
           done
 
-      # Myths and Legends' spawns and form changes name species that only the two cut packs have
-      - name: Myths and Legends again, with every species' pack in place
-        run: python3 -c "import port; port.myths_and_legends_after_cuts()"
+      # the two cut packs' manifests, then Myths and Legends, whose spawns and form changes name species only they have
+      - name: After the cuts (their manifests, Myths and Legends again)
+        run: python3 -c "import port; port.after_cuts()"
 
       - name: Check block permutations
         run: python3 tools/check_block_permutations.py
