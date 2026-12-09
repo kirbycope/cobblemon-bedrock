@@ -43,7 +43,7 @@ def resource_pack(bp):
 
 def core_icons():
     text = open(os.path.join(BP, "cobblemon", "scripts", "pot.js"), encoding="utf-8").read()
-    return json.loads(re.search(r"export const ITEM_ICONS = (\{.*?\});\n", text, re.S).group(1))
+    return json.loads(re.search(r"export const ITEM_ICONS = (\{.*?\});\r?\n", text, re.S).group(1))
 
 
 def read_content(path):

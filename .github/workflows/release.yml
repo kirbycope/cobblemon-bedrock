@@ -2,7 +2,11 @@ name: Release
 
 # Runs port.py and publishes what it writes: cobblemon-bedrock.mcaddon (Cobblemon), cobblemon-ex.mcaddon
 # (Cobblemon EX) and cobblemon-<add-on>.mcaddon for each add-on. Nothing generated is committed; the packs exist only
-# in this run.
+# in these runs.
+#
+# Mega Showdown and MissingMons add species, so their packs are cut (tools/split/cut_addon.py) from a run of port.py
+# with each on (PORT_PARTS=<part>) against the plain run, as docs/split_ex.md describes. The three runs go in parallel.
+#
 # Trigger it by pushing a version tag, or manually from the Actions tab:
 #   git tag v2.0.0 && git push origin v2.0.0
 # A dry run of a branch, which publishes nothing:
@@ -31,9 +35,13 @@ env:
   PYTHONUNBUFFERED: "1"
 
 jobs:
-  release:
+  port:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 120
+    strategy:
+      fail-fast: true
+      matrix:
+        part: [vanilla, mega_showdown, missingmons]
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -58,8 +66,63 @@ jobs:
           unzip -q "$RUNNER_TEMP/bds.zip" 'behavior_packs/*' 'resource_packs/*' -d "$RUNNER_TEMP/bds"
           echo "BDS_DIR=$RUNNER_TEMP/bds" >> "$GITHUB_ENV"
 
-      - name: Port (port.py)
+      - name: Port (port.py, PORT_PARTS=${{ matrix.part }})
+        env:
+          PORT_PARTS: ${{ matrix.part }}
         run: python3 port.py
+
+      - name: Pack the run's packs
+        run: tar czf "$RUNNER_TEMP/packs.tgz" development_behavior_packs development_resource_packs
+
+      - name: Keep the run's packs for the release job
+        uses: actions/upload-artifact@v4
+        with:
+          name: packs-${{ matrix.part }}
+          path: ${{ runner.temp }}/packs.tgz
+          retention-days: 2
+          compression-level: 0
+
+  release:
+    needs: port
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Set up Node (content_diff.mjs)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Pillow
+        run: python3 -m pip install pillow
+
+      - name: Fetch the three runs' packs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: packs-*
+          path: ${{ runner.temp }}/runs
+
+      # the plain run's packs are the repository's; each add-on's run is a tree of its own beside it
+      - name: Unpack the runs
+        run: |
+          tar xzf "$RUNNER_TEMP/runs/packs-vanilla/packs.tgz"
+          for part in mega_showdown missingmons; do
+            mkdir -p "$RUNNER_TEMP/run-$part"
+            tar xzf "$RUNNER_TEMP/runs/packs-$part/packs.tgz" -C "$RUNNER_TEMP/run-$part"
+          done
+
+      - name: Cut Mega Showdown and MissingMons from their runs
+        run: |
+          for part in mega_showdown missingmons; do
+            python3 tools/split/cut_addon.py --part "$part" --run "$RUNNER_TEMP/run-$part" --vanilla .
+          done
 
       - name: Check block permutations
         run: python3 tools/check_block_permutations.py
