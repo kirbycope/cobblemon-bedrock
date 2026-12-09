@@ -42,7 +42,6 @@ import { DEFENDERS, PREDATORS } from "./defenders.js";
 
 
 
-
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -166,7 +165,6 @@ function stabFor(a, type, count = false) {
 // through the cobblemon-api (rule.item_lore), then the ports still in this pack
 function addonLore(typeId) {
     let lore = apiItemLore(typeId);
-
     return lore;
 }
 // Unnerve and As One: the other side's Pokemon cannot eat berries
@@ -3088,11 +3086,9 @@ function syncTms(player) {
 }
 system.runInterval(() => {
     for (const player of world.getPlayers()) {
-
-
-
-
-
+        // a party swapped for a battle's clones (battle.start's party: Trainer Battle's rental and flat-level battles) is
+        // not the player's own: those never sit in a Java player's party, so they unlock nothing
+        if (swappedParties.has(player.id)) continue;
         syncTms(player);
     }
 }, 200);
@@ -5447,7 +5443,6 @@ function gymDamage(battle, a, d, move) {
 function gymFoeAction(battle) {
     const g = battle.gym;
     if (g.actor) return actorAction(battle, battle.foe);   // the add-on a battle.start named its actor (battle.choose)
-
     return strongFoeMove(battle, g.skill);
 }
 // The battle extension's actors (api/REFERENCE.md, "Battles"): a trainer battle started by battle.start names the add-on
@@ -5683,7 +5678,40 @@ function apiTeamSpec(s) {
     if (s.ball) spec.ball = String(s.ball);
     return spec;
 }
-function apiStartBattle({ player, foe, team, trainer }) {
+// a trainer's side with no entity: a point 4 blocks ahead of the player, where its Pokemon come out
+function trainerStandIn(player) {
+    const v = player.getViewDirection(), len = Math.hypot(v.x, v.z) || 1, at = player.location;
+    const location = { x: at.x + (v.x / len) * 4, y: at.y, z: at.z + (v.z / len) * 4 };
+    return { id: `standin:${player.id}`, isValid: true, location, dimension: player.dimension, standIn: true, getHeadLocation: () => ({ ...location, y: location.y + 1.6 }) };
+}
+// a team spec as a party record: its species, look, level, moves, IVs, EVs, nature, ability, held item
+function specRecord(spec) {
+    const looks = VARIANT_LOOKS[spec.t], female = spec.female && looks?.some((l) => l[1]);
+    const v = looks ? Math.max(0, looks.findIndex(([form, f, shiny]) => (form ?? null) === (spec.form ?? null) && !!f === !!female && !!shiny === spec.shiny)) : 0;
+    const rec = recordFor(spec.t, { level: spec.lv, shiny: spec.shiny, gender: (POKEMON[spec.t]?.maleRatio ?? 0.5) < 0 ? "genderless" : spec.female ? "female" : "male" });
+    rec.v = v; rec.mv = JSON.stringify(spec.moves.filter((m) => MOVES[m]).slice(0, 4));
+    rec.k = { ...(rec.k ?? {}) };
+    if (spec.ivs) rec.k["cobblemon:ivs"] = JSON.stringify(spec.ivs);
+    if (spec.evs) rec.k["cobblemon:evs"] = JSON.stringify(spec.evs);
+    if (spec.nature) rec.k["cobblemon:nature"] = spec.nature;
+    if (spec.ability) rec.k["cobblemon:ability"] = spec.ability;
+    if (spec.held) rec.k["cobblemon:held"] = spec.held;
+    return rec;
+}
+// battle.start's party: { level } the player's own party cloned at that level and healed, { team } a team of specs (both
+// clones, put back when the battle ends); the records, or an error
+function apiPartyRecords(p, party) {
+    if (party === undefined || party === null) return null;
+    if (Number.isInteger(party.level) && party.level >= 1 && party.level <= 100 && party.team === undefined) {
+        const recs = summaryParty(p).map((e) => cloneRecord(e.isProxy ? e.slot.rec : partySnapshot(e), party.level));
+        if (!recs.length) throw apiError("refused", "that player has no Pokemon");
+        return recs;
+    }
+    if (Array.isArray(party.team) && party.team.length >= 1 && party.team.length <= 6 && party.level === undefined)
+        return party.team.map(apiTeamSpec).map((spec) => cloneRecord(specRecord(spec), spec.lv));
+    throw apiError("bad_args", "party: { level } (1 to 100) or { team } (1 to 6 Pokemon)");
+}
+function apiStartBattle({ player, foe, team, trainer, party }) {
     const p = world.getPlayers().find((x) => x.id === String(player));
     if (!p) throw apiError("not_found", `no player ${player}`);
     if (battles.has(p.id)) throw apiError("busy", "that player is in a battle");
@@ -5694,12 +5722,15 @@ function apiStartBattle({ player, foe, team, trainer }) {
         if (!battles.has(p.id)) throw apiError("refused", "the battle did not start");
         return { battle: battles.get(p.id).apiId ?? null };
     }
-    const npc = trainer?.entity ? world.getEntity(String(trainer.entity)) : undefined;
+    if (!trainer || typeof trainer !== "object") throw apiError("bad_args", "a foe, or a trainer and its team");
+    const npc = trainer.entity !== undefined && trainer.entity !== null ? world.getEntity(String(trainer.entity)) : trainerStandIn(p);
     if (!npc?.isValid) throw apiError("bad_args", "trainer.entity must be an entity in the world");
     const specs = (Array.isArray(team) ? team : []).map(apiTeamSpec);
     if (!specs.length) throw apiError("bad_args", "the team is empty");
     const n = API_FORMATS[trainer.format ?? "singles"];
     if (!n) throw apiError("bad_args", `no format ${trainer.format}`);
+    const recs = apiPartyRecords(p, party);
+    if (recs && !swapPartyIn(p, recs)) throw apiError("refused", "that player's party is already swapped");
     const t = { name: String(trainer.name ?? "Trainer"), skill: Math.max(0, Math.min(5, Math.floor(Number(trainer.skill ?? 5)))), data: trainer.data ?? null };
     if (trainer.actor) t.actor = String(trainer.actor);
     if (Number.isFinite(trainer.cooldown)) t.cooldown = trainer.cooldown;
@@ -5707,7 +5738,9 @@ function apiStartBattle({ player, foe, team, trainer }) {
     // both start their battle five ticks on, once the trainer's Pokemon are out
     return new Promise((resolve, reject) => system.runTimeout(() => {
         const b = battles.get(p.id);
-        if (b?.gym?.npc === npc) resolve({ battle: realBattle(b).apiId ?? null }); else reject(apiError("refused", "the battle did not start"));
+        if (b?.gym?.npc === npc) return resolve({ battle: realBattle(b).apiId ?? null });
+        if (recs) swapPartyOut(p.id);   // a battle that did not start leaves the player's own party in place
+        reject(apiError("refused", "the battle did not start"));
     }, 6));
 }
 function gymNextPokemon(battle, swap) {
@@ -5734,7 +5767,6 @@ function gymNextPokemon(battle, swap) {
         }).catch((e) => battleFailed(battle, e));
         return true;
     }
-
     return bring(pick ?? best());
     function bring([next, index]) {
         const entity = spawnGymPokemon(g.npc.isValid ? g.npc : battle.foe.entity, next.spec, battle.player);
@@ -5769,7 +5801,7 @@ function gymWon(battle) {
 // the battle is over, won or lost: the trainer's Pokemon still out goes, and the trainer rests
 function gymEnded(battle) {
     const g = battle.gym;
-    if (g.npc?.isValid) {
+    if (g.npc?.isValid && !g.npc.standIn) {
         // TrainerMob.finishBattle: the rest is the cooldown plus the extra so far, and the extra grows by the rest (240,
         // 480, 960 ticks for battles in a row), the extra wearing off a tick at a time once the rest is over
         const rest = gymRest.get(g.npc.id) ?? { until: 0, extra: 0 }, now = system.currentTick;
@@ -5779,7 +5811,7 @@ function gymEnded(battle) {
     for (const foe of battle.doubles ? battle.slots.b.filter(Boolean).map((f) => f.entity) : [battle.foe?.entity]) {
         if (foe?.isValid) system.runTimeout(() => { try { if (foe.isValid) foe.triggerEvent("cobblemon:vanish"); } catch (e) { } }, g.won ? 30 : 0);
     }
-
+    swapPartyOut(battle.playerId ?? battle.player.id);   // a battle.start party's clones out, the player's own party back
 }
 
 
@@ -6977,13 +7009,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         try { for (const id of source.getDynamicPropertyIds()) props[id] = source.getDynamicProperty(id); } catch (e) { }
         let shown; try { shown = source.getProperty("cobblemon:intrinsic"); } catch (e) { }
         console.warn(`[cobblemon] ${source.typeId} variant ${variantOf(source)} intrinsic ${shown} ${JSON.stringify(props).slice(0, 600)}`);
-
-
-
-
-
-
-
 
 
 
@@ -13235,8 +13260,8 @@ function partyOf(playerId) {
     return slots;
 }
 function saveParty(playerId) { if (!partyLocked.has(playerId)) partyDirty.add(playerId); }
-// Trainer Battle's rental and flat-level battles (trainerbattle.js): the player's own party saved and put aside, clones in
-// its place for the battle, and nothing saved while they are; then the party put back as it was
+// battle.start's party (Trainer Battle's rental and flat-level battles): the player's own party saved and put aside, clones
+// in its place for the battle, and nothing saved while they are; then the party put back as it was
 const partyLocked = new Set();
 function swapParty(playerId, slots) {
     try { world.setDynamicProperty(`cobblemon:party_${playerId}`, JSON.stringify(partyOf(playerId))); } catch (e) { console.warn(`[cobblemon] party save: ${e}`); }
@@ -13246,6 +13271,33 @@ function swapParty(playerId, slots) {
     return own;
 }
 function restoreParty(playerId, own) { partyCache.set(playerId, own); partyLocked.delete(playerId); }
+const RENTAL_TAG = "cobblemon:tb_rental";   // a clone sent out in such a battle
+const swappedParties = new Map();   // player id -> the party slots put aside
+// a party record as a clone: at the level, its experience to match, healed and its status gone
+function cloneRecord(rec, level) {
+    const r = JSON.parse(JSON.stringify(rec));
+    r.lv = level; r.xp = expFor(POKEMON[r.t]?.expGroup ?? "medium_fast", level); r.hp = 1; r.f = false;
+    r.k ??= {};
+    delete r.k[STATUS];
+    return r;
+}
+function swapPartyIn(player, recs) {
+    if (swappedParties.has(player.id) || !recs.length) return false;
+    for (const slot of partyOf(player.id)) if (slot.out) recallMember(player, slot, false);
+    swappedParties.set(player.id, swapParty(player.id, recs.map((rec) => ({ pid: `tb${newPid()}`, rec, out: null }))));
+    return true;
+}
+function swapPartyOut(playerId) {
+    const own = swappedParties.get(playerId);
+    if (!own) return;
+    swappedParties.delete(playerId);
+    // the clones still out go, and the player's own party comes back as it was
+    for (const slot of partyOf(playerId)) {
+        if (!slot.out) continue;
+        try { const e = world.getEntity(slot.out); if (e?.isValid) e.remove(); } catch (err) { }
+    }
+    restoreParty(playerId, own);
+}
 system.runInterval(() => {
     for (const id of partyDirty) { if (partyLocked.has(id)) continue; try { world.setDynamicProperty(`cobblemon:party_${id}`, JSON.stringify(partyCache.get(id) ?? [])); } catch (e) { console.warn(`[cobblemon] party save: ${e}`); } }
     partyDirty.clear();
@@ -13425,7 +13477,7 @@ function sendOutMember(player, slot, at, effect = true) {
     for (const [key, value] of Object.entries(props)) setProp(entity, key, value);
     pendingVariant.set(entity.id, rec.v ?? 0);
     slot.out = entity.id; saveParty(player.id);
-
+    if (swappedParties.has(player.id)) try { entity.addTag(RENTAL_TAG); } catch (e) { }   // a battle.start party's clone
     const health = () => { try { const h = entity.getComponent(EntityComponentTypes.Health); if (h) h.setCurrentValue(Math.max(1, Math.round(h.effectiveMax * (rec.hp ?? 1)))); } catch (e) { } };
     health();
     system.run(() => {
@@ -13587,10 +13639,14 @@ system.runInterval(() => {
         for (const e of owned) if (prop(e, OWNER) === player.id) tidyOwned(e);
     }
 }, 40);
-world.afterEvents.entityLoad.subscribe(({ entity }) => { system.run(() => tidyOwned(entity)); });
+world.afterEvents.entityLoad.subscribe(({ entity }) => {
+    // a battle.start party's clone left in the world by a reload mid-battle goes
+    if (entity?.hasTag?.(RENTAL_TAG)) { system.run(() => { try { if (entity.isValid) entity.remove(); } catch (e) { } }); return; }
+    system.run(() => tidyOwned(entity));
+});
 // a trainer who leaves takes their Pokemon with them, in their balls
 world.afterEvents.playerLeave.subscribe(({ playerId }) => {
-
+    swapPartyOut(playerId);   // a battle.start party's clones out, the player's own party back
     const slots = partyOf(playerId);
     for (const slot of slots) {
         const e = memberEntity(slot);
@@ -14193,62 +14249,6 @@ function registerCommands(registry) {
         });
         return ok();
     });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
     // CobblemonInfoCommand
@@ -17138,7 +17138,8 @@ function lookShiny(typeId, variant, shiny) {
     return (looks ?? []).findIndex(([f, g, sh]) => (f ?? null) === (form ?? null) && g === female && !!sh === shiny);
 }
 const EDITABLE = ["moves", "benchedMoves", "teraType", "dmaxLevel", "gmaxFactor", "form", "heldItem", "tradeable", "ability", "ivs", "shiny", "marks", "activeMark", "size", "alpha",
-    "friendship", "evs", "nature", "hp", "feed", "pp", "ppUps"];   // what pokemon.edit sets so far
+    "friendship", "evs", "nature", "hp", "feed", "pp", "ppUps", "status"];   // what pokemon.edit sets so far
+const API_STATUSES = ["par", "brn", "frz", "slp", "psn", "tox"];
 startApiHost({ version: CORE_VERSION, ops: {
     "item.name": ({ item }) => itemName(String(item)),
     // a result seasoned as the campfire pot seasons it (its processors: ride_boosts, mob_effects, food, flavour, ingredient,
@@ -17204,6 +17205,24 @@ startApiHost({ version: CORE_VERSION, ops: {
     "catch.chance": apiCatchChance,
     "pokemon.matches": ({ properties, ...ref }) => recordMatches(entityRecord(apiPokemon(ref)), properties ?? ""),
     "battle.start": apiStartBattle,
+    // a battle ended now, lost by the player: { player } or { battle }, and a line for its players; a trainer battle only
+    // by the add-on its battle.start named the actor
+    "battle.end": ({ player, battle, text }, from) => {
+        const b = player !== undefined ? battles.get(String(player)) : [...battles.values()].find((x) => realBattle(x).apiId === battle);
+        if (!b || b.over) throw apiError("not_found", "no such battle");
+        const g = realBattle(b).gym;
+        if (g?.actor && g.actor !== from) throw apiError("denied", "another add-on's battle");
+        realBattle(b).playerWiped = true;
+        endBattle(realBattle(b), text === undefined ? undefined : String(text));
+        return { ended: true };
+    },
+    // a toast on the player's HUD, as an advancement's: { player, icon (a texture path), title, description, ticks (100) }
+    "hud.toast": ({ player, icon, title, description, ticks }) => {
+        const p = world.getPlayers().find((x) => x.id === String(player));
+        if (!p) throw apiError("not_found", `no player ${player}`);
+        hudToast(p, String(icon ?? ""), String(title ?? ""), String(description ?? ""), Number.isInteger(ticks) && ticks > 0 ? Math.min(ticks, 1200) : 100);
+        return { shown: true };
+    },
     // a move's name, type, category, power, accuracy (true: it never misses) and PP: { move } for one, { moves } for a
     // list, answered { moves: { id: data } } with the ones Cobblemon does not have left out
     "move.get": ({ move, moves }) => {
@@ -17242,6 +17261,9 @@ startApiHost({ version: CORE_VERSION, ops: {
         if ("evs" in edits && !(evsAfter && Object.entries(edits.evs).every(([k, v]) => STAT_KEYS.includes(k) && Number.isInteger(v) && v >= 0 && v <= 252)
             && Object.values(evsAfter).reduce((a, b) => a + b, 0) <= 510)) throw apiError("bad_args", `evs: any of ${STAT_KEYS.join(", ")}, each 0 to 252, 510 in all`);
         if ("nature" in edits && !NATURES[edits.nature]) throw apiError("bad_args", "nature: one of Cobblemon's natures");
+        if ("status" in edits && !(edits.status === null || API_STATUSES.includes(edits.status))) throw apiError("bad_args", `status: one of ${API_STATUSES.join(", ")}, or null`);
+        if ("status" in edits && edits.status && prop(e, FAINTED)) throw apiError("denied", "that Pokemon has fainted");
+        if ("status" in edits && battling(e)) throw apiError("denied", "that Pokemon is in a battle");
         const cond = "hp" in edits || "pp" in edits || "ppUps" in edits ? apiCondition(e) : null;
         if ("hp" in edits && !(Number.isInteger(edits.hp) && edits.hp >= 1 && edits.hp <= cond.maxHp)) throw apiError("bad_args", `hp: 1 to its ${cond.maxHp}`);
         if ("hp" in edits && prop(e, FAINTED)) throw apiError("denied", "that Pokemon has fainted");
@@ -17277,6 +17299,7 @@ startApiHost({ version: CORE_VERSION, ops: {
         if ("friendship" in edits) setProp(e, "cobblemon:friendship", edits.friendship);
         if ("evs" in edits) { setProp(e, "cobblemon:evs", JSON.stringify(evsAfter)); refreshHealth(e); }
         if ("nature" in edits) setProp(e, "cobblemon:nature", edits.nature);
+        if ("status" in edits) keepStatus(e, edits.status);   // as a battle leaves it, wearing off out of battle
         if ("hp" in edits) try { const h = e.getComponent(EntityComponentTypes.Health); if (h) h.setCurrentValue(Math.max(1, Math.round((edits.hp * h.effectiveMax) / cond.maxHp))); } catch (err) { }
         if ("feed" in edits) feedPokemon(e, edits.feed);   // as a berry feeds it: the sound, then up to its most
         if ("ppUps" in edits) setProp(e, PP_UPS, JSON.stringify({ ...storedObject(e, PP_UPS, () => ({})), ...edits.ppUps }));
@@ -17349,8 +17372,7 @@ startApiHost({ version: CORE_VERSION, ops: {
         return { gained: Math.max(0, (prop(e, EXP) ?? 0) - before), level: prop(e, LEVEL) ?? f.level };
     },
     "party.get": ({ player }) => {
-        let rental = false;
-
+        const rental = swappedParties.has(String(player));   // a battle.start party's clones stand in
         return partyOf(String(player)).map((s) => ({ pid: s.pid, species: s.rec?.t ?? null, level: s.rec?.lv ?? null, fainted: !!s.rec?.f, entity: s.out ?? null,
             friendship: slotFriendship(s), ability: s.rec?.k?.["cobblemon:ability"] ?? null, rental }));
     },
@@ -17494,61 +17516,6 @@ function apiPokedex({ player, species }) {
     for (const t of DEX_INDEX.keys()) { const n = dexStatus(p, t); if (n > 0) out[t] = n; }
     return out;
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 

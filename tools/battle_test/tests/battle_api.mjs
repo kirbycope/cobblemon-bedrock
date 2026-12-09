@@ -154,3 +154,52 @@ function teamBattle(foeName, bench, allyName, extra = {}) {
     check("a score of 0 is no cap", M.levelCapOf(p) === 100, String(M.levelCapOf(p)));
     objective.removeParticipant(p);
 }
+
+// --- battle.start's party, battle.end, hud.toast, pokemon.edit's status (what Trainer Battle asks of the core) ------------
+{
+    const getPlayers = world.getPlayers, titles = [];
+    const p = { id: "swap-player", name: "Swapper", isValid: true, location: { x: 0, y: 64, z: 0 }, dimension: { id: "minecraft:overworld" },
+        getDynamicProperty() { }, setDynamicProperty() { }, getComponent: () => undefined, sendMessage() { }, playSound() { },
+        getViewDirection: () => ({ x: 0, y: 0, z: 1 }), onScreenDisplay: { setTitle: (t) => titles.push(t), setActionBar() { } } };
+    world.getPlayers = () => [p];
+    try {
+        const id = (name) => Object.keys(D.POKEMON).find((k) => D.POKEMON[k].name === name);
+        M.partyOf(p.id).push({ pid: "own-1", rec: { t: id("Charmander"), v: 0, lv: 12, xp: 900, hp: 0.4, k: { "cobblemon:status": JSON.stringify({ s: "brn", left: 100 }) } }, out: null },
+            { pid: "own-2", rec: { t: id("Pidgey"), v: 0, lv: 7, f: true, k: {} }, out: null });
+        const fails = (fn, code) => { try { fn(); return false; } catch (e) { return e.code === code; } };
+        const flat = M.apiPartyRecords(p, { level: 50 });
+        check("party { level }: the player's party cloned at that level, healed, the status gone", flat.length === 2 && flat.every((r) => r.lv === 50 && r.hp === 1 && !r.f && !r.k["cobblemon:status"])
+            && flat[0].xp === M.expFor(D.POKEMON[id("Charmander")].expGroup, 50) && M.partyOf(p.id)[0].rec.lv === 12, JSON.stringify(flat[0]));
+        const rentals = M.apiPartyRecords(p, { team: [{ species: "cobblemon:pikachu", level: 50, moves: ["thunderbolt"], nature: "timid", ivs: { spe: 31 } }] });
+        check("party { team }: the specs as records at their levels", rentals.length === 1 && rentals[0].t === id("Pikachu") && rentals[0].lv === 50 && rentals[0].mv === '["thunderbolt"]'
+            && rentals[0].k["cobblemon:nature"] === "timid", JSON.stringify(rentals[0]));
+        check("party: neither, both, or seven is refused", fails(() => M.apiPartyRecords(p, {}), "bad_args") && fails(() => M.apiPartyRecords(p, { level: 50, team: [] }), "bad_args")
+            && fails(() => M.apiPartyRecords(p, { team: Array(7).fill({ species: "cobblemon:pikachu" }) }), "bad_args") && fails(() => M.apiPartyRecords(p, { level: 101 }), "bad_args"));
+        check("the clones swap in", M.swapPartyIn(p, flat) && M.partyOf(p.id).length === 2 && M.partyOf(p.id).every((s) => s.rec.lv === 50 && s.pid.startsWith("tb")));
+        check("only once", !M.swapPartyIn(p, rentals));
+        const shown = await core.request("test_actor", "party.get", { player: p.id });
+        check("party.get says they are rentals", shown.length === 2 && shown.every((s) => s.rental && s.level === 50), JSON.stringify(shown));
+        M.swapPartyOut(p.id);
+        const back = await core.request("test_actor", "party.get", { player: p.id });
+        check("and the player's own party comes back as it was", back.length === 2 && back[0].pid === "own-1" && back[0].level === 12 && back[1].fainted && !back[0].rental, JSON.stringify(back));
+        const standIn = M.trainerStandIn(p);
+        check("a trainer with no entity stands 4 blocks ahead of the player", standIn.isValid && standIn.standIn && standIn.location.z === 4 && standIn.dimension === p.dimension);
+
+        const refused = async (op, args, from = "test_actor") => { try { await core.request(from, op, args); return null; } catch (e) { return e.code; } };
+        check("battle.end: no battle is not found", await refused("battle.end", { player: p.id }) === "not_found");
+        await core.request("test_actor", "hud.toast", { player: p.id, icon: "textures/items/apple", title: "Advancement Made!", description: "My Queen", ticks: 100 });
+        check("hud.toast puts the toast on the player's HUD", titles.some((t) => t.startsWith("cbm:toasty") && t.includes("Advancement Made!") && t.includes("My Queen")), JSON.stringify(titles));
+        check("hud.toast: an unknown player is not found", await refused("hud.toast", { player: "nobody", title: "x" }) === "not_found");
+
+        const vulpix = mon("Vulpix", { level: 10 }).entity, getEntity = world.getEntity;
+        vulpix.setDynamicProperty("cobblemon:owner", p.id);
+        world.getEntity = (x) => (x === vulpix.id ? vulpix : getEntity(x));
+        try {
+            await core.request("test_actor", "pokemon.edit", { entity: vulpix.id, set: { status: "par" } });
+            check("pokemon.edit's status: set, as a battle leaves it", M.statusOf(vulpix) === "par");
+            await core.request("test_actor", "pokemon.edit", { entity: vulpix.id, set: { status: null } });
+            check("and cleared with null", M.statusOf(vulpix) === undefined);
+            check("an unknown status is refused", await refused("pokemon.edit", { entity: vulpix.id, set: { status: "sick" } }) === "bad_args");
+        } finally { world.getEntity = getEntity; }
+    } finally { world.getPlayers = getPlayers; M.partyOf(p.id).length = 0; }
+}
