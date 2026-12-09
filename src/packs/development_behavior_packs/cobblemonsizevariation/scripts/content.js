@@ -1,0 +1,3 @@
+// Written by tools/split/content_diff.mjs from a traced run: what this add-on adds to the core's tables, lists and
+// Pokedex, which main.js hands the core through content.register
+export const CONTENT = {"tables":{"ITEM_ICONS":{"cobblemonsizevariation:growth_essence":"items/cobblemonsizevariation_growth_essence","cobblemonsizevariation:huge_essence":"items/cobblemonsizevariation_huge_essence","cobblemonsizevariation:normal_essence":"items/cobblemonsizevariation_normal_essence","cobblemonsizevariation:shrink_essence":"items/cobblemonsizevariation_shrink_essence","cobblemonsizevariation:tiny_essence":"items/cobblemonsizevariation_tiny_essence"}},"lists":{}};

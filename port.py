@@ -8801,6 +8801,8 @@ def bump_pack_versions():
     with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: rp = json.load(file)
     with open(f"{behaviorPack}/manifest.json", encoding="utf-8") as file: bp = json.load(file)
     version = rp["header"]["version"]; version[2] += 1
+    if os.environ.get("PACK_VERSION"):   # a release: the tag's version (v2.0.0 is 2.0.0)
+        version = [int(n) for n in os.environ["PACK_VERSION"].lstrip("v").split(".")]
     rp["header"]["version"] = version
     for module in rp.get("modules", []): module["version"] = list(version)
     bp["header"]["version"] = list(version)
@@ -24796,9 +24798,43 @@ def check_block_permutations():
 fix_only = False   # python port.py --fix: the fixes and the generated files only, nothing copied or downloaded afresh
 
 
+def lay_sources(missing_only=False):
+    """The packs' hand-written files, which no step generates: src/packs/ (the add-ons' scripts, Cobblemon's books, pack
+    icons and manifests, and the empty lists the steps add to) at their pack paths, and api/cobblemon-api.js into every
+    pack whose scripts import it. Run first, and again before the versions are bumped for any a step's rebuilt folder
+    left out (missing_only, so the lists the steps filled and the manifests they extended stay)."""
+    root = f"{pwd}/src/packs"
+    count = 0
+    for dirpath, _, files in os.walk(root):
+        for name in files:
+            rel = os.path.relpath(os.path.join(dirpath, name), root)
+            if missing_only and os.path.exists(f"{pwd}/{rel}"): continue
+            os.makedirs(os.path.dirname(f"{pwd}/{rel}"), exist_ok=True)
+            shutil.copyfile(os.path.join(dirpath, name), f"{pwd}/{rel}")
+            count += 1
+    api = 0
+    for scripts in glob.glob(f"{pwd}/development_behavior_packs/*/scripts"):
+        for js in glob.glob(f"{scripts}/*.js"):
+            if os.path.basename(js) == "cobblemon-api.js": continue
+            with open(js, encoding="utf-8") as file:
+                if "./cobblemon-api.js" in file.read():
+                    shutil.copyfile(f"{pwd}/api/cobblemon-api.js", f"{scripts}/cobblemon-api.js")
+                    api += 1
+                    break
+    print(f"Hand-written files laid: {count} from src/packs, cobblemon-api.js into {api} packs.")
+
+
+def write_core_scripts():
+    """Cobblemon's hand-written scripts: src/scripts with the add-ons' code stripped (tools/split/build_vanilla.py)."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "split"))
+    import build_vanilla
+    if not build_vanilla.build_scripts(pwd): raise RuntimeError("Cobblemon's scripts: the problems above")
+
+
 def main():
     global pokemons, fix_only
     fix_only = "--fix" in sys.argv
+    lay_sources()
     get_cobblemon()
     fetch_bedrock_samples()
     if not fix_only:
@@ -24997,6 +25033,8 @@ def main():
     check_structure_blocks()
     check_block_permutations()
     write_flipbooks()   # after every block's textures
+    lay_sources(missing_only=True)
+    write_core_scripts()
     bump_pack_versions()
 
 

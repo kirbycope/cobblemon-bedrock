@@ -1,0 +1,70 @@
+{
+    "format_version": 2,
+    "header": {
+        "name": "Cobblemon",
+        "description": "Cobblemon for Bedrock 2.0.0",
+        "uuid": "be9be28e-240c-43ba-b1f9-07d309f21f93",
+        "version": [
+            2,
+            0,
+            0
+        ],
+        "min_engine_version": [
+            1,
+            16,
+            0
+        ]
+    },
+    "metadata": {
+        "authors": [
+            "Kirbycope"
+        ],
+        "generated_with": {
+            "blockbench_entity_wizard": [
+                "1.1.1"
+            ]
+        }
+    },
+    "modules": [
+        {
+            "description": "Behavior",
+            "version": [
+                2,
+                0,
+                0
+            ],
+            "uuid": "6684cf4b-a119-4281-a713-75873e66e99f",
+            "type": "data"
+        },
+        {
+            "description": "Battles",
+            "type": "script",
+            "language": "javascript",
+            "uuid": "ed0d0807-02b8-44d0-80bd-0cce913af03d",
+            "entry": "scripts/main.js",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        }
+    ],
+    "dependencies": [
+        {
+            "uuid": "67cb05cc-f10f-4abd-bd1e-ec8c2be4cbca",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "module_name": "@minecraft/server",
+            "version": "2.6.0"
+        },
+        {
+            "module_name": "@minecraft/server-ui",
+            "version": "2.0.0"
+        }
+    ]
+}
