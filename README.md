@@ -10,7 +10,6 @@ Since 2.0.0 it comes in three forms:
 | Download | What it is |
 | --- | --- |
 | [cobblemon-bedrock.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-bedrock.mcaddon) | Cobblemon on its own: Pokemon in the world, battles, Poke Balls, the party and the PC, the Pokedex, evolution, pastures, berries, apricorns and fossils |
-| one per add-on, in the [table below](#add-ons) | one Java mod or datapack, ported as a pack pair of its own that works with Cobblemon |
 | [cobblemon-ex.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-ex.mcaddon) | Cobblemon EX: Cobblemon with every add-on in one pack pair. It is what the 1.x releases were, and it keeps their pack ids, so a world made before 2.0.0 opens in EX with its party, PC, money and progress |
 
 ## Installing
