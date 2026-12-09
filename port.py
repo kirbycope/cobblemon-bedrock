@@ -24808,6 +24808,26 @@ def check_block_permutations():
 fix_only = False   # python port.py --fix: the fixes and the generated files only, nothing copied or downloaded afresh
 
 
+# the folders Cobblemon's packs have always had, which the steps write into: made first, as on an empty tree nothing
+# else does (a run from the committed packs found them there)
+CORE_BP_FOLDERS = ("animation_controllers", "blocks", "dialogue", "entities", "feature_rules", "features", "items",
+    "items/apricorns", "items/balls", "items/berries", "items/evolution", "items/fossils", "items/general",
+    "items/pokedex", "items/rods", "items/tms", "items/wood", "loot_tables", "loot_tables/alpha",
+    "loot_tables/blocks", "loot_tables/chests", "loot_tables/entities", "loot_tables/fossils",
+    "loot_tables/gameplay", "loot_tables/interactions", "loot_tables/pots", "loot_tables/ruins", "loot_tables/sets",
+    "loot_tables/shipwreck_coves", "loot_tables/slots", "loot_tables/villages", "recipes", "scripts", "spawn_rules",
+    "structures", "structures/cobblemon", "trading", "trading/economy_trades")
+CORE_RP_FOLDERS = ("animation_controllers", "animations", "animations/alpha_eyes", "animations/fossils",
+    "animations/gilded_chest", "animations/npcs", "animations/poke_ball", "animations/pokedex", "animations/special",
+    "animations/wearable", "attachables", "entity", "font", "models", "models/blocks", "models/entity", "particles",
+    "particles/activates", "particles/aspects", "particles/balls", "particles/cooking", "particles/fishing",
+    "particles/generic", "particles/misc", "particles/moves", "particles/pokemon", "render_controllers", "sounds",
+    "sounds/animation", "sounds/block", "sounds/entity", "sounds/evolution", "sounds/fishing", "sounds/gui",
+    "sounds/item", "sounds/move", "sounds/pc", "sounds/poke_ball", "sounds/pokemon", "sounds/ride", "sounds/shiny",
+    "sounds/status", "sounds/stepsound", "texts", "textures", "textures/blocks", "textures/entity", "textures/items",
+    "textures/particles", "textures/ui", "ui")
+
+
 def lay_sources(missing_only=False):
     """The packs' hand-written files, which no step generates: src/packs/ (the add-ons' scripts, Cobblemon's books, pack
     icons and manifests, and the empty lists the steps add to) at their pack paths, and api/cobblemon-api.js into every
@@ -24815,7 +24835,8 @@ def lay_sources(missing_only=False):
     left out (missing_only, so the lists the steps filled and the manifests they extended stay)."""
     root = f"{pwd}/src/packs"
     count = 0
-    for folder in (f"{behaviorPack}/scripts", f"{resourcePack}/textures"): os.makedirs(folder, exist_ok=True)   # the steps write into them
+    for base, folders in ((behaviorPack, CORE_BP_FOLDERS), (resourcePack, CORE_RP_FOLDERS)):
+        for folder in folders: os.makedirs(f"{base}/{folder}", exist_ok=True)
     for dirpath, _, files in os.walk(root):
         for name in files:
             rel = os.path.relpath(os.path.join(dirpath, name), root)
