@@ -3,8 +3,9 @@
 // (store.js), with the Counter item that shows them and the /cobbled_counter command. Cobblemon runs in another pack and
 // tells this one through the cobblemon-api (api/REFERENCE.md): pokemon.captured, pokemon.fainted (a wild one, on the
 // foe's side) and pokemon.spawned (a fossil revived, a Pokemon fished up, one drawn by a snack), each with the Pokemon's
-// form name. In Cobblemon EX, the same pack as Cobblemon, Cobblemon records in place instead (store.record), at the moment
-// each of Java's events comes, so Unchained's boosters after it read the record, and an egg hatching is recorded too.
+// form name, and answers Unchained's "scores" and "break_streak". In Cobblemon EX, the same pack as Cobblemon, Cobblemon
+// records in place instead (store.record), at the moment each of Java's events comes, so Unchained's boosters after it
+// read the record, and an egg hatching is recorded too.
 import { world, system, CommandPermissionLevel, CustomCommandParamType as P, CustomCommandStatus } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
 import * as counter from "./counter.js";
@@ -33,6 +34,24 @@ if (!inPack) {
     });
 }
 system.run(() => { try { counter.loadSettings(); } catch (e) { } });   // the saved settings
+
+// for Unchained's boosters: a player's scores for one species and form (every counter type's count and streak), and their
+// streaks broken when a booster says so
+const online = (id) => {
+    const p = playerOf(id);
+    if (!p) throw Object.assign(new Error(`${id} is not online`), { code: "not_found" });
+    return p;
+};
+api.answer("scores", ({ player, species, form }) => {
+    const data = store.data(online(player)), sp = counter.speciesOf(species), f = form ?? "Normal";
+    return Object.fromEntries(counter.COUNTER_TYPES.map((t) => [t, Object.fromEntries(counter.SCORE_TYPES.map((st) => [st, counter.score(data, t, st, sp, f)]))]));
+});
+api.answer("break_streak", ({ player, types }) => {
+    const p = online(player), data = store.data(p), list = (Array.isArray(types) ? types : [types]).filter((t) => counter.COUNTER_TYPES.includes(t));
+    for (const t of list) counter.breakStreak(data, t);
+    if (list.length) { store.save(p); store.lore(p); }
+    return list;
+});
 
 // CounterItem: used on a Pokemon it shows that species and form's counts (Count Mode); used in the air, the streaks. A
 // usable item's right press reaches the scripts as a use, on a Pokemon or not, so the use looks where the player does: a

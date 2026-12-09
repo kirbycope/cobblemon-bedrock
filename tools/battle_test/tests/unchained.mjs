@@ -1,18 +1,27 @@
-// scripts/unchained.js (Cobblemon Unchained, which reads the Counter add-on's records, tests/counter.mjs, and uses Tim
-// Core's matcher and reservations, tests/tim_core.mjs): the boosters' points, rolls and boosts, main.js's hooks and views,
-// the object settings, and what port.py writes for it
-import { M, D, check, mod, flush } from "../harness.mjs";
-import { readFileSync } from "node:fs";
+// Cobblemon Unchained, an add-on in its own packs (development_*_packs/unchained): the boosters' points, rolls and boosts
+// (unchained.js), the object settings, and main.js running them on the Pokemon Cobblemon tells of through the cobblemon-api:
+// the Pokemon and its species from Cobblemon, the player's scores from the Counter add-on, the whitelist and blacklist from
+// Tim Core's matchers, and the boost made with pokemon.edit (ability, IVs, shiny) on a wild Pokemon, a party member or one
+// in a PC box, Counter's streaks broken and a reservation through Tim Core; and what port.py writes for it
+import { M, check, mod, addonMod, startAddon } from "../harness.mjs";
+import { world } from "@minecraft/server";
+import { readFileSync, existsSync } from "node:fs";
 
-const C = await mod("addons/cobbled_counter/counter.js");   // Cobblemon EX's copy, which main.js records into
-const St = await mod("addons/cobbled_counter/store.js");
-const U = await mod("unchained.js");
-const { makeSettings } = await mod("settings.js");
+const EX = !!process.env.COBBLEMON_EX;   // run.mjs --ex: the scripts are build/ex's, the add-ons' under scripts/addons
+const own = (id, name) => (EX ? mod(`addons/${id}/${name}`) : addonMod(id, name));
+if (!EX) for (const id of ["tim_core", "cobbled_counter", "unchained"]) await startAddon(id);   // in EX, Cobblemon's main.js starts them
+const U = await own("unchained", "unchained.js");
+const UM = await own("unchained", "main.js");
+const St = await own("cobbled_counter", "store.js");
+const C = await own("cobbled_counter", "counter.js");
+const { makeSettings } = await own("unchained", "settings.js");
+const { VARIANT_LOOKS } = await mod("variants.js");
 const root = new URL("../../../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf-8");
+const json = (path) => JSON.parse(read(path));
 const seq = (...values) => { let i = 0; return () => values[Math.min(i++, values.length - 1)]; };
 
-// --- Unchained: the boosters -------------------------------------------------------------------------------------------
+// --- the boosters -------------------------------------------------------------------------------------------
 check("18 boosters: hidden, iv and shiny, for spawn, egg, resurrection, fish, capture and snack", Object.keys(U.BOOSTERS).length === 18
     && U.boostersFor("spawn").join() === "hiddenSpawnBooster,ivSpawnBooster,shinySpawnBooster" && U.boostersFor("egg").join() === "hiddenEggBooster,ivEggBooster,shinyEggBooster");
 check("the defaults are the mod's", JSON.stringify(U.SETTINGS.shinySpawnBooster.thresholds) === '{"100":1,"300":2,"500":3}' && U.SETTINGS.hiddenSpawnBooster.marbles === 5
@@ -94,53 +103,123 @@ const scores = (ko = 0, capture = 0) => (ct, st) => (ct === "ko" ? (st === "stre
     check("an object saved before a field was added keeps that field's default", t.values.obj.a === 9 && t.values.obj.b.c === 2);
 }
 
-// --- main.js --------------------------------------------------------------------------------------------------------------
-// stand-ins: a player whose dynamic properties, messages and inventory are kept, and a Pokemon with a look
-const fakePlayer = (id = "p1") => {
+// --- main.js: the boosters on Cobblemon's Pokemon --------------------------------------------------------------------------
+// stand-ins: a player online whose dynamic properties (Counter's records, the PC) and messages are kept, and a wild
+// Pokemon whose look follows its set_variant events
+const fakePlayer = (id) => {
     const props = new Map(), said = [];
-    return { id, name: "Ash", isValid: true, said, props, getDynamicProperty: (k) => props.get(k), setDynamicProperty: (k, v) => (v === undefined ? props.delete(k) : props.set(k, v)),
+    return { id, name: "Ash", isValid: true, said, props, location: { x: 0, y: 64, z: 0 }, dimension: { id: "minecraft:overworld" },
+        getDynamicProperty: (k) => props.get(k), setDynamicProperty: (k, v) => (v === undefined ? props.delete(k) : props.set(k, v)),
         sendMessage: (t) => said.push(String(t)), getComponent: () => undefined, onScreenDisplay: { setActionBar: (t) => said.push(`bar:${t}`) } };
 };
 const fakeMon = (typeId, variant = 0) => {
-    const props = new Map(), tags = new Set(), e = { typeId, id: `m-${Math.random()}`, isValid: true, variant, props, tags,
+    const props = new Map(), tags = new Set(), e = { typeId, id: `un-${Math.random()}`, isValid: true, isProxy: false, variant, props, tags,
+        location: { x: 1, y: 64, z: 1 }, dimension: { id: "minecraft:overworld" },
         getTags: () => [...tags], hasTag: (t) => tags.has(t), addTag: (t) => { tags.add(t); return true; }, removeTag: (t) => tags.delete(t),
         getDynamicProperty: (k) => props.get(k), setDynamicProperty: (k, v) => (v === undefined ? props.delete(k) : props.set(k, v)), getDynamicPropertyIds: () => [...props.keys()],
-        getComponent: (c) => (c === "minecraft:variant" ? { value: e.variant } : undefined), triggerEvent: (ev) => { const m = /set_variant_(\d+)/.exec(ev); if (m) e.variant = Number(m[1]); } };
+        getComponent: (c) => (/variant$/.test(c) ? { value: e.variant } : undefined), triggerEvent: (ev) => { const m = /set_variant_(\d+)/.exec(ev); if (m) e.variant = Number(m[1]); } };
     return e;
 };
-const PIKACHU = "cobblemon:p0025_pikachu", VULPIX = "cobblemon:p0037_vulpix";
+const PIKACHU = "cobblemon:p0025_pikachu", VULPIX = "cobblemon:p0037_vulpix", MAGIKARP = "cobblemon:p0129_magikarp";
+const getEntity = world.getEntity, getPlayers = world.getPlayers;
+const players = [], wilds = new Map();
+world.getPlayers = () => players;
+world.getEntity = (id) => wilds.get(String(id));
+const wild = (typeId, variant) => { const e = fakeMon(typeId, variant); wilds.set(e.id, e); return e; };
+const online = (id) => { const p = fakePlayer(id); players.push(p); return p; };
+// one booster's settings for a while
+async function withSetting(name, over, fn) {
+    const keep = U.SETTINGS[name];
+    U.SETTINGS[name] = { ...keep, ...over };
+    try { await fn(); } finally { U.SETTINGS[name] = keep; }
+}
+const perfect = (ivs) => Object.values(ivs).filter((v) => v === 31).length;
+const alolan = VARIANT_LOOKS[VULPIX].findIndex(([f, , sh]) => f === "alolan" && !sh);
 {
-    const keep = JSON.parse(JSON.stringify(U.SETTINGS.shinySpawnBooster));
-    U.SETTINGS.shinySpawnBooster = { ...keep, thresholds: { 0: 8192 } };   // a boost of 8192 in 8192: always shiny
-    const player = fakePlayer("boost1"), wild = fakeMon(VULPIX, 2);
-    M.unchainedBoost(player, M.entityView(wild), "spawn");
-    const look = (await mod("variants.js")).VARIANT_LOOKS[VULPIX][wild.variant];
-    check("a boosted spawn turns the shiny look of its own form", look[0] === "alolan" && look[2] === 1 && player.said.some((t) => t === "Your hunt draws out a shiny Alola Vulpix!"), `${JSON.stringify(look)} ${player.said.join(" | ")}`);
-    U.SETTINGS.shinySpawnBooster = keep;
-    const eggPlayer = fakePlayer("egg1"), d = St.data(eggPlayer);
-    C.setScore(d, "hatch", "streak", "pikachu", "Normal", 120);
-    const rec = { t: PIKACHU, v: 0, lv: 1, k: {} };
-    M.unchainedBoost(eggPlayer, M.recordView(rec), "egg");
-    check("a hatch streak of 120 perfects four of a hatched record's IVs", Object.values(JSON.parse(rec.k["cobblemon:ivs"])).filter((v) => v === 31).length >= 4
-        && eggPlayer.said.includes("Your nurturing aura coaxed out perfect IVs in your Normal Pikachu!"), eggPlayer.said.join(" | "));
-    const r = M.recordView({ t: PIKACHU, v: 0, k: { "cobblemon:ability": "static" } });
-    check("a record's view reads its ability and sets a new one on it", r.ability() === "static");
+    const player = online("un-spawn"), vulpix = wild(VULPIX, alolan);
+    await withSetting("shinySpawnBooster", { thresholds: { 0: 8192 } }, () => UM.boost(player, { entity: vulpix.id }, "spawn", vulpix.id));   // a boost of 8192 in 8192
+    const look = VARIANT_LOOKS[VULPIX][vulpix.variant];
+    check("un: a boosted spawn turns the shiny look of its own form (pokemon.edit's shiny)", look[0] === "alolan" && look[2] === 1 && player.said.includes("Your hunt draws out a shiny Alola Vulpix!"),
+        `${JSON.stringify(look)} ${player.said.join(" | ")}`);
+    const plain = wild(PIKACHU, 0);
+    await withSetting("shinySpawnBooster", { thresholds: { 0: 8192 }, whitelist: ["charmander"] }, () => UM.boost(player, { entity: plain.id }, "spawn", plain.id));
+    check("un: a whitelist is asked of Tim Core's matchers, and leaves out a Pokemon it does not match", plain.variant === 0 && !player.said.some((t) => /Pikachu/.test(t)));
+    await withSetting("shinySpawnBooster", { thresholds: { 0: 8192 }, whitelist: ["pikachu"], lockToPlayer: true }, () => UM.boost(player, { entity: plain.id }, "spawn", plain.id));
+    check("un: and one it matches is boosted, and lockToPlayer reserves it for the player through Tim Core", VARIANT_LOOKS[PIKACHU][plain.variant][2] === 1
+        && plain.hasTag("cobblemon:reserved:un-spawn") && M.reservedForOther(plain, fakePlayer("someone"), "ball"), [...plain.tags].join());
 }
 {
-    const holder = fakePlayer("holder"), other = fakePlayer("other"), wild = fakeMon(PIKACHU);
-    M.entityView(wild).reserve("holder");
-    check("a booster's lockToPlayer reserves a wild Pokemon with Cobblemon's tag, which Cobblemon enforces",
-        wild.hasTag("cobblemon:reserved:holder") && M.reservedForOther(wild, other, "ball") && !M.reservedForOther(wild, holder, "ball"));
+    // the hidden ability: one that has not been in battle yet is rolled one first, as fighter() would
+    const player = online("un-hidden"), vulpix = wild(VULPIX, 0), d = St.data(player);
+    C.setScore(d, "ko", "streak", "vulpix", "Normal", 1); St.save(player);
+    await withSetting("hiddenSpawnBooster", { marbles: 1 }, () => UM.boost(player, { entity: vulpix.id }, "spawn", vulpix.id));
+    check("un: a KO streak read from Counter (scores) unlocks the hidden ability, set with pokemon.edit", vulpix.getDynamicProperty("cobblemon:ability") === "drought"
+        && player.said.includes("Your hunt draws out a Normal Vulpix with its hidden ability!"), `${vulpix.getDynamicProperty("cobblemon:ability")} ${player.said.join(" | ")}`);
 }
-flush();
+{
+    // a hatched egg in the party, and its streak broken in Counter's records (break_streak)
+    const player = online("un-egg"), d = St.data(player);
+    C.setScore(d, "hatch", "streak", "pikachu", "Normal", 120); St.save(player);
+    M.partyOf(player.id).push({ pid: "un-egg-1", rec: { t: PIKACHU, v: 0, lv: 1, k: { "cobblemon:ivs": JSON.stringify({ hp: 1, atk: 2, def: 3, spa: 4, spd: 5, spe: 6 }) } }, out: null });
+    await withSetting("ivEggBooster", { breakStreakOnSuccess: ["hatch"] }, () => UM.boost(player, { owner: player.id, pid: "un-egg-1" }, "egg"));
+    const rec = M.partyOf(player.id).find((s) => s.pid === "un-egg-1").rec, ivs = JSON.parse(rec.k["cobblemon:ivs"]);
+    check("un: a hatch streak of 120 perfects four of a party member's IVs", perfect(ivs) >= 4 && player.said.includes("Your nurturing aura coaxed out perfect IVs in your Normal Pikachu!"),
+        `${JSON.stringify(ivs)} ${player.said.join(" | ")}`);
+    check("un: breakStreakOnSuccess breaks Counter's hatch streak", C.streakScore(St.data(player), "hatch", "pikachu", "Normal") === 0);
+}
+{
+    // a capture sent to the PC: Cobblemon answers for it by owner, box and slot
+    const player = online("un-pc"), d = St.data(player);
+    C.setScore(d, "capture", "streak", "magikarp", "Normal", 30); St.save(player);
+    const contents = M.box(player, 1);
+    contents[4] = { t: MAGIKARP, v: 0, lv: 5, k: { "cobblemon:ivs": JSON.stringify({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }) } };
+    M.saveBox(player, 1, contents);
+    await withSetting("ivCaptureBooster", { points: { capture: { streak: 1 } }, thresholds: { 30: 3 } }, () => UM.boost(player, { owner: player.id, box: 1, slot: 4 }, "capture"));
+    const kept = M.box(player, 1)[4], ivs = JSON.parse(kept.k["cobblemon:ivs"]);
+    check("un: a capture in a PC box is boosted there, and kept in its box", perfect(ivs) === 3 && kept.t === MAGIKARP, JSON.stringify(kept));
+    let refused = null;
+    try { await globalThis[Symbol.for("cobblemon-api")].request("unchained", "pokemon.get", { owner: player.id, box: 1, slot: 5 }); } catch (e) { refused = e.code; }
+    check("un: an empty PC slot is not_found", refused === "not_found");
+}
+{
+    // fishing: Java boosts before Counter records the Pokemon, so the record Counter has just made comes off its scores
+    const player = online("un-fish"), d = St.data(player), cfg = { points: { fish: { count: 1 } }, thresholds: { 2: 1 } };
+    C.setScore(d, "fish", "count", "magikarp", "Normal", 2); St.save(player);
+    const a = wild(MAGIKARP, 0);
+    await withSetting("ivFishBooster", cfg, () => UM.boost(player, { entity: a.id }, "fish", a.id));
+    check("un: a fishing booster reads Counter's fish count less the one just made (2 is 1 before it)", perfect(JSON.parse(a.getDynamicProperty("cobblemon:ivs") ?? "{}")) === 0 || !player.said.length,
+        player.said.join(" | "));
+    C.setScore(d, "fish", "count", "magikarp", "Normal", 3); St.save(player);
+    const b = wild(MAGIKARP, 0);
+    await withSetting("ivFishBooster", cfg, () => UM.boost(player, { entity: b.id }, "fish", b.id));
+    check("un: and 3 is the 2 that unlocks it", player.said.some((t) => /perfect IVs/.test(t)), player.said.join(" | "));
+}
+{
+    // pokemon.edit's new fields refuse what a Pokemon cannot have
+    const core = globalThis[Symbol.for("cobblemon-api")], mon = wild(PIKACHU, 0);
+    const code = async (set) => { try { await core.request("unchained", "pokemon.edit", { entity: mon.id, set }); return "ok"; } catch (e) { return e.code; } };
+    check("un: pokemon.edit refuses an ability not of the form, IVs out of range, a shiny that is not true or false",
+        await code({ ability: "drought" }) === "bad_args" && await code({ ivs: { hp: 32 } }) === "bad_args" && await code({ ivs: { luck: 3 } }) === "bad_args" && await code({ shiny: "yes" }) === "bad_args");
+    check("un: and sets an ability its form has, some IVs (the rest kept) and shiny", await code({ ability: "lightningrod", ivs: { spe: 31 }, shiny: true }) === "ok"
+        && mon.getDynamicProperty("cobblemon:ability") === "lightningrod" && JSON.parse(mon.getDynamicProperty("cobblemon:ivs")).spe === 31
+        && Object.keys(JSON.parse(mon.getDynamicProperty("cobblemon:ivs"))).length === 6 && VARIANT_LOOKS[PIKACHU][mon.variant][2] === 1);
+}
+world.getEntity = getEntity; world.getPlayers = getPlayers;
 
-// --- the hooks, the commands and the pack -----------------------------------------------------------------------------
+// --- what Cobblemon tells it, the settings event and the packs ---------------------------------------------------------------
 {
-    const main = read("development_behavior_packs/cobblemon/scripts/main.js");
-    check("every context records and boosts", ["\"capture\");", "\"resurrection\");", "\"hatch\");", "\"fish\");", "\"snack\");", "\"ko\");"].every((s) => main.includes(`ctrRecord(`) && main.includes(s))
-        && ["\"capture\");", "\"resurrection\");", "\"egg\");", "\"fish\");", "\"snack\");", "\"spawn\");"].every((s) => main.includes(`unchainedBoost(`) && main.includes(s)));
-    check("the settings event and the reservations are wired", main.includes('"cobblemon:unchained_config"') && main.includes("unchained.loadSettings();")
-        && main.includes('reservedForOther(target, player, "ball")'));
-    check("Unchained's text is its own generated module", (await mod("unchained_data.js")).UNCHAINED_TEXT["unchained.notification.hidden.spawn"] !== undefined);
-    check("the three mods' licences ship with the pack", ["UNCHAINED_LICENSE.txt", "COUNTER_LICENSE.txt", "TIM_CORE_LICENSE.txt"].every((f) => /MIT License/.test(read(`development_behavior_packs/cobblemon/${f}`))));
+    const core = read("development_behavior_packs/cobblemon/scripts/main.js"), main = read("development_behavior_packs/unchained/scripts/main.js");
+    check("un: Cobblemon tells of a habitat's spawn with the player it came about, and of a capture or hatch in a PC box with its slot",
+        core.includes('cause: "habitat", player: player?.id ?? null') && /apiEmit\("pokemon\.captured", \{[^}]*slot: kept\?\.index/.test(core) && /apiEmit\("pokemon\.hatched", \{[^}]*slot: where\.index/.test(read("src/scripts/main.js")));   // hatching is Cobbreeding's, in EX only
+    check("un: main.js boosts each context it hears of: natural, habitat, fossil, fished and snack spawns, captures and hatches",
+        main.includes('natural: "spawn", habitat: "spawn", fossil: "resurrection", fished: "fish", snack: "snack"') && main.includes('"pokemon.captured"') && main.includes('"pokemon.hatched"')
+        && main.includes("boostActivatedHabitatSpawns") && main.includes("`${ns}:unchained_config`") && main.includes("un.loadSettings()"));
+    check("un: Cobblemon alone runs none of Unchained", EX || (!core.includes("unchainedBoost") && !core.includes("unchained.js") && !core.includes("cobblemon:unchained_config")));
+    check("un: Unchained's text is its own generated module", (await own("unchained", "unchained_data.js")).UNCHAINED_TEXT["unchained.notification.hidden.spawn"] !== undefined);
+    const parts = json("tools/split/parts.json").parts.unchained;
+    const bp = json("development_behavior_packs/unchained/manifest.json"), rp = json("development_resource_packs/unchained/manifest.json");
+    check("un: its own packs, on parts.json's UUIDs", parts.extracted && bp.header.uuid === parts.uuids.behavior_header && rp.header.uuid === parts.uuids.resource_header
+        && bp.modules.some((m) => m.type === "script" && m.entry === "scripts/main.js"));
+    check("un: its cobblemon-api library is the one in api/", read("development_behavior_packs/unchained/scripts/cobblemon-api.js") === read("api/cobblemon-api.js"));
+    check("un: its licence notice", /MIT License/.test(read("development_behavior_packs/unchained/UNCHAINED_LICENSE.txt")) && read("development_behavior_packs/unchained/UNCHAINED_LICENSE.txt").includes("Timothy Metcalfe"));
 }

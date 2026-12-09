@@ -17,7 +17,8 @@ export const bucketKey = (bucket) => BUCKET_KEYS[bucket] ?? "tim_core.buckets.un
 function pokemonRef(args) {
     if (args?.entity !== undefined) return { entity: String(args.entity) };
     if (args?.owner !== undefined && args?.pid !== undefined) return { owner: String(args.owner), pid: args.pid };
-    const error = new Error("match needs a Pokemon: entity, or owner and pid");
+    if (args?.owner !== undefined && args?.box !== undefined && args?.slot !== undefined) return { owner: String(args.owner), box: args.box, slot: args.slot };
+    const error = new Error("match needs a Pokemon: entity, owner and pid, or owner, box and slot");
     error.code = "bad_args";
     throw error;
 }

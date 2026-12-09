@@ -1,7 +1,7 @@
 // Unchained: a modified version of Cobblemon Unchained by timinc (Timothy Metcalfe), MIT
-// (https://github.com/timinc-cobble/cobblemon-unchained; licence in UNCHAINED_LICENSE.txt), with the parts of Cobblemon
-// Tim Core it uses (its Pokemon matcher and spawn reservations, MIT, TIM_CORE_LICENSE.txt). A player's Counter records
-// (counter.js) unlock better chances of a hidden ability, perfect IVs and shininess for the Pokemon they meet.
+// (https://github.com/timinc-cobble/cobblemon-unchained; licence in UNCHAINED_LICENSE.txt). A player's Counter records
+// (the Counter add-on's) unlock better chances of a hidden ability, perfect IVs and shininess for the Pokemon they meet;
+// Tim Core's matchers (the Tim Core add-on's) limit which. main.js runs the boosters on the Pokemon Cobblemon tells of.
 //
 // Each booster is one kind of boost in one context: a Pokemon spawning in the wild near the player (spawn; one from a
 // Habitat Block too while boostActivatedHabitatSpawns is on), fished up by them (fish), drawn by a Poke Snack near them
@@ -19,15 +19,17 @@
 // species, 99 points each plus 1 for each KO ever, unlocks a hidden ability at 99, a capture streak of 5, 10, 20 and
 // 30 gives 1 to 4 perfect IVs, and a KO streak of 100, 300 and 500 (75, 150, 300 fishing) a shiny boost of 1 to 3;
 // hatches and revivals count their own streaks and counts; captures unlock nothing until set.
-// The settings are the mod's config files, a world property of the changes: "/scriptevent cobblemon:unchained_config"
-// lists them, "shinySpawnBooster.thresholds {\"50\":1}" sets one field of a booster, "reset" puts them back.
+// The settings are the mod's config files, a world property of the changes: "/scriptevent unchained:unchained_config"
+// ("cobblemon:unchained_config" in Cobblemon EX) lists them, "shinySpawnBooster.thresholds {\"50\":1}" sets one field
+// of a booster, "reset" puts them back.
 import { makeSettings } from "./settings.js";
-import { COUNTER_TYPES, SCORE_TYPES } from "./addons/cobbled_counter/counter.js";   // the Counter add-on's, which Cobblemon EX carries
 import { UNCHAINED_TEXT } from "./unchained_data.js";
 
 export const SHINY_RATE = 8192;                      // Cobblemon.config.shinyRate
-export const RESERVED_FOR = "cobblemon:reserved_for"; // a record's reservation (a Pokemon in the world is tagged instead)
 export const TEXT = UNCHAINED_TEXT;
+// Counter's counter and score types (CounterType, ScoreType), which a booster's points name
+export const COUNTER_TYPES = ["capture", "ko", "resurrection", "fish", "hatch", "snack"];
+export const SCORE_TYPES = ["count", "streak"];
 
 // AbstractBoosterConfig's fields, then each config class's points, thresholds and streaks to break
 const booster = (points, thresholds, extra = {}) => ({
@@ -177,7 +179,3 @@ export function runBooster(name, pokemon, scoreOf, rand = Math.random, settings 
     if (cfg.notifyPlayer) out.notify = (TEXT[`unchained.notification.${key}`] ?? key).replace("%1$s", pokemon.form).replace("%2$s", pokemon.speciesName);
     return out;
 }
-
-// Tim Core's PokemonMatcher, for a booster's whitelist and blacklist: Tim Core's pack's (scripts/addons/tim_core in
-// Cobblemon EX), on a view main.js builds (matchViewOf)
-export { matcherMatches } from "./addons/tim_core/matcher.js";

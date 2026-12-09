@@ -64,7 +64,6 @@ import { DEFENDERS, PREDATORS } from "./defenders.js";
 
 
 
-
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -7445,13 +7444,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 
 
 
-
-
-
-
-
-
-
     } else if (event.id === "cobblemon:biome") {
         // testing: "/execute as <player> run scriptevent cobblemon:biome" logs the biome the wallpaper unlocks read there
         let id = "?";
@@ -8023,7 +8015,6 @@ function useMachine(block, player) {
 
 
                 apiEmit("pokemon.spawned", { entity: pokemon.id, species: pokemon.typeId, ...apiLook(pokemon.typeId, variantOf(pokemon)), cause: "fossil", player: player.id, bucket: null, spawn: null });
-
                 // callbacks/fossil_revived/apply_marks: its potential marks are the rare, uncommon and personality marks and
                 // the Revival Mark (1 in 25), rolled as it is handed over
                 setProp(pokemon, POTENTIAL_MARKS, JSON.stringify(revivalPotentialMarks())); applyPotentialMarks(pokemon);
@@ -9254,15 +9245,12 @@ function activateHabitat(key, h, block) {
                 setProp(pokemon, LEVEL, level); setProp(pokemon, EXP, expFor(POKEMON[typeId].expGroup, level));
                 setProp(pokemon, MOVESET, JSON.stringify(movesAt(formInfo(typeId, sp[8] ? variantFor(typeId, { form: sp[8] }) : 0), level)));
                 if (sp[8]) applyProps(pokemon, { form: sp[8] });
-
-
-
-
-
-
-
-
-
+                // the player a habitat's spawn came about (ActivatedHabitatSpawning's cause): the nearest within 64 blocks who
+                // is not in creative or spectator; Unchained boosts it for them while its boostActivatedHabitatSpawns is on
+                const d2 = (a) => (a.x - block.location.x) ** 2 + (a.y - block.location.y) ** 2 + (a.z - block.location.z) ** 2;
+                const player = block.dimension.getPlayers({ location: block.location, maxDistance: 64 }).filter((p) => !["Creative", "Spectator", "creative", "spectator"].includes(p.getGameMode()))
+                    .sort((a, b) => d2(a.location) - d2(b.location))[0];
+                apiEmit("pokemon.spawned", { entity: pokemon.id, species: pokemon.typeId, ...apiLook(pokemon.typeId, variantOf(pokemon)), cause: "habitat", player: player?.id ?? null, bucket: sp[1] ?? null, spawn: null });
             } catch (e) { }
         });
     }
@@ -10408,10 +10396,6 @@ function snackTick(block) {
             setProp(pokemon, SNACK_CRUMBED, true);   // PokeSnackBlockEntity.affectSpawn's poke_snack_crumbed
 
 
-
-
-
-
             apiEmit("pokemon.spawned", { entity: pokemon.id, species: pokemon.typeId, ...apiLook(pokemon.typeId, variantOf(pokemon)), cause: "snack", player: snacker?.id ?? null, bucket: plan.spawn.bucket ?? null, spawn: plan.spawn.id ?? null });
             markEntryDrops(pokemon, plan.spawn);
 
@@ -11102,10 +11086,6 @@ function reel(cast) {
             try {
                 setProp(pokemon, LEVEL, level); setProp(pokemon, "cobblemon:fished", true); markEntryDrops(pokemon, spawn);
                 applyBait(pokemon, cast);
-
-
-
-
 
                 apiEmit("pokemon.spawned", { entity: pokemon.id, species: pokemon.typeId, ...apiLook(pokemon.typeId, variantOf(pokemon)), cause: "fished", player: player.id, bucket: spawn.bucket ?? null, spawn: spawn.id ?? null });
 
@@ -13731,17 +13711,19 @@ function evolvedAbility(from, to, ability) {
 }
 // a party member in its ball, as an entity
 const REC_FIELDS = { [LEVEL]: "lv", [EXP]: "xp", [MOVESET]: "mv", [NICK]: "n" };
-function ballProxy(player, slot) {
+// store: where the record is kept, for one in a PC box (pcProxy); a party slot's by default
+function ballProxy(player, slot, store) {
     const playerId = player.id, none = () => undefined;
+    store ??= { save: () => saveParty(playerId), valid: () => partyOf(playerId).includes(slot) };
     const health = {
         get currentValue() { return Math.max(0, (slot.rec.hp ?? 1) * 100); }, effectiveMax: 100, defaultValue: 100,
-        setCurrentValue(v) { slot.rec.hp = Math.min(1, Math.max(0, v / 100)); saveParty(playerId); return true; },
-        resetToMaxValue() { slot.rec.hp = 1; saveParty(playerId); },
+        setCurrentValue(v) { slot.rec.hp = Math.min(1, Math.max(0, v / 100)); store.save(); return true; },
+        resetToMaxValue() { slot.rec.hp = 1; store.save(); },
     };
     return {
         isProxy: true, slot, nameTag: "",
         get id() { return slot.pid; }, get typeId() { return slot.rec.t; },
-        get isValid() { return partyOf(playerId).includes(slot); },
+        get isValid() { return store.valid(); },
         get location() { try { return { ...player.location }; } catch (e) { return { x: 0, y: 0, z: 0 }; } },
         get dimension() { return player.dimension; },
         getHeadLocation() { try { return player.getHeadLocation(); } catch (e) { return this.location; } },
@@ -13757,7 +13739,7 @@ function ballProxy(player, slot) {
             if (key === FAINTED) slot.rec.f = !!value;
             else if (REC_FIELDS[key]) slot.rec[REC_FIELDS[key]] = value ?? null;
             else { slot.rec.k ??= {}; if (value === undefined) delete slot.rec.k[key]; else slot.rec.k[key] = value; }
-            saveParty(playerId);
+            store.save();
         },
         getDynamicPropertyIds() {
             const ids = [LEVEL, EXP, ...Object.keys(slot.rec.k ?? {})];
@@ -13775,7 +13757,7 @@ function ballProxy(player, slot) {
         // an evolution while it is in its ball becomes its evolution there, as the transformation would make it
         triggerEvent(event) {
             const v = /^cobblemon:set_variant_(\d+)$/.exec(event);
-            if (v) { slot.rec.v = Number(v[1]); saveParty(playerId); return; }
+            if (v) { slot.rec.v = Number(v[1]); store.save(); return; }
             const m = /^cobblemon:evolve(?:_to)?_(\d{4}_\w+)$/.exec(event), to = m && `cobblemon:p${m[1]}`;
             if (!to || !POKEMON[to]) return;
             const from = slot.rec.t, form = slot.rec.k?.[EVO_FORM], looks = VARIANT_LOOKS[to], [, female, shiny] = VARIANT_LOOKS[from]?.[slot.rec.v ?? 0] ?? [null, 0, 0];
@@ -13786,7 +13768,7 @@ function ballProxy(player, slot) {
             (slot.rec.k ??= {})[TERA_TYPE] ??= rollTeraType(formInfo(from, slot.rec.v ?? 0)?.types);   // the Tera Type it had before stays
             slot.rec.t = to; slot.rec.v = Math.max(0, n);
             if (ability) (slot.rec.k ??= {})["cobblemon:ability"] = ability;
-            saveParty(playerId);
+            store.save();
 
             try { register(player, to, 2, slot.rec.v); player.sendMessage(`§a${slot.rec.n || POKEMON[from]?.name} evolved into ${POKEMON[to].name}!`); } catch (e) { }
         },
@@ -13795,6 +13777,15 @@ function ballProxy(player, slot) {
     };
 }
 function partyMember(player, slot) { return memberEntity(slot) ?? ballProxy(player, slot); }
+// a Pokemon in a PC box (box n, position i) as its ball stand-in, kept back in its box when it changes
+function pcProxy(player, n, i) {
+    const rec = box(player, n)[i];
+    if (!rec) return null;
+    return ballProxy(player, { pid: undefined, rec, out: null }, {
+        save: () => { const contents = box(player, n); contents[i] = rec; saveBox(player, n, contents); },
+        valid: () => box(player, n)[i] !== null,
+    });
+}
 function summaryParty(player) {
     try { return partyOf(player.id).map((slot) => partyMember(player, slot)); } catch (e) { return []; }
 }
@@ -13818,7 +13809,7 @@ function addRecord(player, rec) {
         contents[i] = rec;
         // a box that will not take the write is passed over, so a catch never stops halfway with the Pokemon in neither place
         try { saveBox(player, n, contents); } catch (e) { console.warn(`[cobblemon] box ${n + 1} save: ${e}`); continue; }
-        return { box: n };
+        return { box: n, index: i };
     }
     return null;
 }
@@ -15464,7 +15455,6 @@ world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
 
 
 
-
         } catch (e) { }
     }, 3);
 });
@@ -16174,12 +16164,11 @@ function caught(ball, pos, player, pokemon, ballId, gone) {
 
 
 
-
             const species = pokemon.typeId, look = apiLook(species, variantOf(pokemon)), caughtId = pokemon.id, caughtAt = { ...pokemon.location };
             const kept = keepCaught(player, pokemon, ballId, battle?.foe);   // first, so the battle's end does not heal it as a wild one
             // the caught Pokemon's entity leaves the world: it answers by its id a while yet (rememberGone)
             if (kept?.rec && apiWants("pokemon.captured")) rememberGone(caughtId, kept.rec, player.dimension, caughtAt, [], { [OWNER]: player.id, [PID]: kept.slot?.pid });
-            apiEmit("pokemon.captured", { player: player.id, pid: kept?.slot?.pid ?? null, box: kept?.box ?? null, entity: caughtId, species, ...look, ball: ballId, battle: battle ? realBattle(battle).apiId ?? null : null });
+            apiEmit("pokemon.captured", { player: player.id, pid: kept?.slot?.pid ?? null, box: kept?.box ?? null, slot: kept?.index ?? null, entity: caughtId, species, ...look, ball: ballId, battle: battle ? realBattle(battle).apiId ?? null : null });
             if (battle) battle.captured = true;   // a win, which battle.ended tells (CobbleDollars, PlayerXP)
 
 
@@ -17770,7 +17759,6 @@ system.runInterval(tickStorageNpc, 20);
 
 
 
-
 initGimmicks({ MOVES, stage, syncHealth, changeForm, say, opponentsOf, livingIn, setWeather, setTerrain, boost, sideOf, inflict, confuse, held, attract, setProp,
     itemName, HAZARDS, realBattle, trap, hurt, terrainOf, lookFormOf: (e) => VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null,
     clearTerrain: (battle) => { say(battle, `§7${TERRAIN_TEXT[terrainOf(battle)][1]}`); realBattle(battle).terrain = null; } });
@@ -17864,7 +17852,7 @@ world.afterEvents.entityDie.subscribe(({ deadEntity: e }) => {
     try { if (POKEMON[e?.typeId]) rememberGone(e.id, entityRecord(e), e.dimension, e.location, e.getTags()); } catch (err) { }
 });
 // the entity or ball stand-in for a Pokemon the arguments name, and its owner's player when they are online
-function apiPokemon({ entity, owner, pid }) {
+function apiPokemon({ entity, owner, pid, box: boxN, slot: at }) {
     if (entity !== undefined) {
         let e;
         try { e = world.getEntity(String(entity)); } catch (err) { }
@@ -17872,6 +17860,13 @@ function apiPokemon({ entity, owner, pid }) {
         const g = gone.get(String(entity));
         if (g && g.until >= system.currentTick) return goneProxy(g);
         throw apiError("not_found", `no Pokemon with the id ${entity}`);
+    }
+    if (owner !== undefined && boxN !== undefined && at !== undefined) {
+        const player = world.getPlayers().find((p) => p.id === String(owner));
+        if (!player) throw apiError("not_found", `${owner} is not online`);
+        const proxy = Number.isInteger(boxN) && Number.isInteger(at) && boxN >= 0 && boxN < pcBoxes(player) && at >= 0 && at < PER_BOX ? pcProxy(player, boxN, at) : null;
+        if (!proxy) throw apiError("not_found", `no Pokemon in ${owner}'s box ${boxN} at ${at}`);
+        return proxy;
     }
     const slot = owner !== undefined && partyOf(String(owner)).find((s) => s.pid === pid);
     if (!slot) throw apiError("not_found", `no Pokemon ${pid} in ${owner}'s party`);
@@ -18030,7 +18025,12 @@ function apiContent({ tables, lists, dex }) {
     for (const id of HELD_ITEMS) HELD_SET.add(id);
     return { registered: counts, species: NATIONAL.length };
 }
-const EDITABLE = ["moves", "benchedMoves", "teraType", "dmaxLevel", "gmaxFactor", "form", "heldItem", "tradeable"];   // what pokemon.edit sets so far
+// the look with the same form and gender as a Pokemon's, shiny or not
+function lookShiny(typeId, variant, shiny) {
+    const looks = VARIANT_LOOKS[typeId], [form, female] = looks?.[variant] ?? [null, 0];
+    return (looks ?? []).findIndex(([f, g, sh]) => (f ?? null) === (form ?? null) && g === female && !!sh === shiny);
+}
+const EDITABLE = ["moves", "benchedMoves", "teraType", "dmaxLevel", "gmaxFactor", "form", "heldItem", "tradeable", "ability", "ivs", "shiny"];   // what pokemon.edit sets so far
 startApiHost({ version: CORE_VERSION, ops: {
     "item.name": ({ item }) => itemName(String(item)),
     // a Display Case's item, as a player puts one in: { dimension, location, item (an id, or none to empty it) } ->
@@ -18074,6 +18074,15 @@ startApiHost({ version: CORE_VERSION, ops: {
         if ("form" in edits && battling(e)) throw apiError("denied", "that Pokemon is in a battle");
         if ("heldItem" in edits && !(edits.heldItem === null || typeof edits.heldItem === "string")) throw apiError("bad_args", "heldItem: an item id, or null for none");
         if ("tradeable" in edits && typeof edits.tradeable !== "boolean") throw apiError("bad_args", "tradeable: true or false");
+        const variant = "ability" in edits || "shiny" in edits ? (e.isProxy && e.slot ? e.slot.rec.v ?? 0 : variantOf(e)) : 0, info = formInfo(e.typeId, variant);
+        if ("ability" in edits && ![...(info?.abilities ?? []), ...(info?.hidden ?? []), info?.ability].includes(edits.ability)) throw apiError("bad_args", `ability: one of its form's abilities`);
+        if ("ivs" in edits && !(edits.ivs && typeof edits.ivs === "object" && Object.entries(edits.ivs).every(([k, v]) => STAT_KEYS.includes(k) && Number.isInteger(v) && v >= 0 && v <= 31))) throw apiError("bad_args", `ivs: any of ${STAT_KEYS.join(", ")}, each 0 to 31`);
+        if ("shiny" in edits && typeof edits.shiny !== "boolean") throw apiError("bad_args", "shiny: true or false");
+        const shinyLook = "shiny" in edits ? lookShiny(e.typeId, variant, edits.shiny) : -1;
+        if ("shiny" in edits && shinyLook < 0) throw apiError("bad_args", `${e.typeId} has no ${edits.shiny ? "shiny" : "plain"} look of its form`);
+        if ("ability" in edits) setProp(e, "cobblemon:ability", edits.ability);
+        if ("ivs" in edits) setProp(e, "cobblemon:ivs", JSON.stringify({ ...ivsOf(e), ...edits.ivs }));
+        if ("shiny" in edits && shinyLook !== variant) try { e.triggerEvent(`cobblemon:set_variant_${shinyLook}`); } catch (err) { }
         if ("form" in edits) setFormOutOfBattle(e, edits.form ?? null);
         if ("moves" in edits) setProp(e, MOVESET, JSON.stringify(edits.moves.map(String)));
         if ("benchedMoves" in edits) setProp(e, BENCHED, JSON.stringify(edits.benchedMoves.map(String)));
@@ -18104,66 +18113,6 @@ startApiHost({ version: CORE_VERSION, ops: {
     "type.chart": () => ({ types: Object.keys(TYPES), chart: Object.fromEntries(Object.keys(TYPES).map((at) => [at, Object.fromEntries(Object.keys(TYPES).map((dt) => [dt, effectiveness(at, [dt])]))])) }),
     "party.get": ({ player }) => partyOf(String(player)).map((s) => ({ pid: s.pid, species: s.rec?.t ?? null, level: s.rec?.lv ?? null, fainted: !!s.rec?.f, entity: s.out ?? null })),
 } });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 

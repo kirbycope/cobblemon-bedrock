@@ -5,7 +5,8 @@ each port has in the core's scripts today. Entries marked 2.0 are designed with 
 not in 1.0.
 
 Pokemon are named as [PROTOCOL.md](PROTOCOL.md) says: `entity` (an entity id) for one in the world, `owner` and `pid`
-for one in a party or the PC. A request that takes a Pokemon accepts either.
+for one in a party, `owner`, `box` and `slot` (both from 0) for one in a PC box while its owner is online. A request that
+takes a Pokemon accepts any of them.
 
 ## Events
 
@@ -14,10 +15,10 @@ Sent by the core to every add-on that asks for them in its hello.
 | Event | When | Data | Needed by |
 | --- | --- | --- | --- |
 | `pokemon.spawned` | the core puts a wild Pokemon in the world: a natural spawn kept, a habitat, a Poke Snack, a rod, a herd member, a fossil machine, a command | `entity`, `species`, `form` and `formName` (its look, below), `cause` (`natural`, `habitat`, `snack`, `fished`, `herd`, `fossil`, `command`), `player` (the player it came about, when there is one), `bucket`, `spawn` (the spawn entry's id) | Tim Core, Unchained, Counter, Spawn Notification, PokeNav, Size Variations, CobbleCuisine, Myths and Legends, Research Tasks |
-| `pokemon.captured` | a ball catches a Pokemon, after it is the player's | `player`, `pid` (its party slot's) or `box` (the PC box it went to), `entity` (the wild Pokemon's id, which still answers for it a while), `species`, `form`, `formName`, `ball`, `battle` (the battle's id, or none) | Counter, Research Tasks, Unchained, Spawn Notification, Capture XP, PlayerXP, Alpha Project |
+| `pokemon.captured` | a ball catches a Pokemon, after it is the player's | `player`, `pid` (its party slot's) or `box` and `slot` (the PC box it went to, and where in it), `entity` (the wild Pokemon's id, which still answers for it a while), `species`, `form`, `formName`, `ball`, `battle` (the battle's id, or none) | Counter, Research Tasks, Unchained, Spawn Notification, Capture XP, PlayerXP, Alpha Project |
 | `pokemon.fainted` | a Pokemon faints in a battle | `battle`, `species`, `form`, `formName`, `side` (`ally` or `foe`, from the battle's player), `wild` (no owner and no trainer), `entity`, `by` (the pids that faced it), `players` (the battle's players) | Counter, Research Tasks, Spawn Notification, SimpleTMs |
 | `pokemon.despawned` | the core's despawner takes a wild Pokemon out of the world | `entity` (its id, which still answers for it a while), `species`, `form`, `formName`, `dimension`, `location` | Spawn Notification |
-| `pokemon.hatched` | an egg hatches (Cobblemon EX only: Cobbreeding is part of it) | `player`, `pid` or `box`, `entity` (an id that answers for the new Pokemon a while, though it has no entity), `species`, `form`, `formName` | Spawn Notification |
+| `pokemon.hatched` | an egg hatches (Cobblemon EX only: Cobbreeding is part of it) | `player`, `pid` or `box` and `slot`, `entity` (an id that answers for the new Pokemon a while, though it has no entity), `species`, `form`, `formName` | Spawn Notification, Unchained |
 | `pokemon.leveled_up` | a Pokemon gains levels | `owner`, `pid`, `from`, `to` | Research Tasks |
 | `pokemon.evolved` | a Pokemon evolves | `owner`, `pid`, `from`, `to` | Research Tasks |
 | `pokemon.held_item_changed` | a held item is given or taken | `player`, `entity` (none for one in its ball), `owner`, `pid`, `old`, `new` (item ids, or none) | Mega Showdown, Myths and Legends |
@@ -124,6 +125,8 @@ An add-on's requests to another add-on go to it by its id (`api.request(op, args
 | `tim_core` | `match` | a Pokemon, and `matcher` (one Tim Core matcher: `labels=legendary any_label shiny`) or `matchers` (a list), `bucket` (to use instead of the one kept) | whether it matches, or a list of answers in the order of `matchers` | Unchained, Spawn Notification |
 | `tim_core` | `reserve` | `entity`, `player` (an id, or none to free it) | | Unchained |
 | `tim_core` | `bucket` | `entity` | `bucket`: the one it spawned from, or null | Spawn Notification |
+| `cobbled_counter` | `scores` | `player`, `species`, `form` (its form name, `Normal` for the species') | each counter type (`capture`, `ko`, `resurrection`, `fish`, `hatch`, `snack`) with its `count` and `streak` for that species and form | Unchained |
+| `cobbled_counter` | `break_streak` | `player`, `types` (counter types) | the types whose streak was broken | Unchained |
 | `cobbledollars` | `earn` | `player`, `amount` (whole CobbleDollars) | `balance`: the player's new balance, as a string | Raid Dens |
 | `rctmod` | `trainer.spawn` | `dimension`, `location`, `trainer` (an RCT trainer id), `replace` (blocks: the same trainer within it is removed first) | `entity` | Radical Gyms |
 | `rctmod` | `trainer.sites` | `sites`: trainer id to a list of `[dimension, x, y, z]` where that trainer stands before it is called out, replacing what was told before | | Radical Gyms |
@@ -270,7 +273,8 @@ are empty until Mega Showdown's resource pack fills them.
 ## Built so far
 
 The core answers `core.info`, `item.name`, `species.get`, `move.get`, `pokemon.get`, `pokemon.matches`, `pokemon.edit`
-(the moves, benched moves, Tera Type, Dynamax Level, Gigantamax Factor, form, held item and trade lock so far; any other
+(the moves, benched moves, Tera Type, Dynamax Level, Gigantamax Factor, form, held item, trade lock, ability, IVs and
+shiny so far; any other
 field is refused as `bad_args`), `party.get` and every `rule.` request, applies `rule.item_lore` and `rule.spawn_exclusion` (Repel, the first add-on out of the core's packs,
 uses both), enforces the reservation tag, and sends `pokemon.captured`, `pokemon.spawned` (natural spawns, with the
 bucket and spawn the core draws for them, fossils revived, Pokemon fished up and drawn by a snack), `pokemon.fainted`, `pokemon.despawned`, `pokemon.hatched` (in Cobblemon EX), `pokemon.reservation_refused`, `battle.started`
@@ -301,4 +305,9 @@ registers `rule.held_locked`, `rule.item_use`, `rule.wheel`, `rule.battle_items`
 `wheel.use`, changes Pokemon out of battle with `pokemon.edit`'s form, held item and trade lock, `pokemon.data`,
 `party.take`, `party.give` and `pokemon.spawn`, listens for `pokemon.held_item_changed`, `party.healed`,
 `pokemon.loot_dropped` and `pokemon.spawned`, and draws its Pedestal's item with `display.icon`.
+Unchained, the twelfth, boosts from `pokemon.spawned` (the core now tells of a habitat's spawn too, with the player it
+came about), `pokemon.captured` and `pokemon.hatched`, which give a Pokemon sent to the PC by its `box` and `slot`; it
+reads `pokemon.get` and `species.get`, Counter's `scores` and Tim Core's `match`, and changes the Pokemon with
+`pokemon.edit`'s ability, IVs and shiny (on a wild Pokemon, a party member or one in a PC box), then Counter's
+`break_streak` and Tim Core's `reserve`.
 The rest of this reference is built as the add-ons that need it move onto the API, in the order of the split plan.
