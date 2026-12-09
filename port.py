@@ -24805,6 +24805,7 @@ def lay_sources(missing_only=False):
     left out (missing_only, so the lists the steps filled and the manifests they extended stay)."""
     root = f"{pwd}/src/packs"
     count = 0
+    for folder in (f"{behaviorPack}/scripts", f"{resourcePack}/textures"): os.makedirs(folder, exist_ok=True)   # the steps write into them
     for dirpath, _, files in os.walk(root):
         for name in files:
             rel = os.path.relpath(os.path.join(dirpath, name), root)
