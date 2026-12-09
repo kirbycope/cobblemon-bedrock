@@ -188,6 +188,8 @@ api.onReady(async () => {
     } catch (e) { warn("welcome")(e); }
     welcome.resolve();
 });
+// the species again whenever an add-on registers some (MissingMons'), which may connect after this one
+api.on("content.registered", ({ species }) => { if (species?.length) api.request("species.list").then((list) => useSpecies(list)).catch(warn("species.list")); });
 api.on("battle.started", ({ players, foe }) => {
     for (const p of players ?? []) battling.add(p);
     if (foe) fof.calm(String(foe));

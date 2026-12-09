@@ -31,6 +31,8 @@ api.onReady(async () => {
     } catch (e) { warn("welcome")(e); }
     welcome.resolve();
 });
+// the species again whenever an add-on registers some (MissingMons'), which may connect after this one
+api.on("content.registered", ({ species }) => { if (species?.length) api.request("species.list").then((list) => mal.useSpecies(list)).catch(warn("species.list")); });
 
 // --- spawns, held items, the wheel --------------------------------------------------------------------------------------
 api.on("pokemon.spawned", (r) => { try { mal.onSpawned(r); } catch (e) { warn("pokemon.spawned")(e); } });

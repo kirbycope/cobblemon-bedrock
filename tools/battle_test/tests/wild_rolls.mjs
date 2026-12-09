@@ -1,7 +1,7 @@
 // A wild Pokemon's rolls: its level (PokemonSpawnAction.createEntity), its look by its species features
 // (ChoiceSpeciesFeatureProvider, port.py's add_variants) and the mark it takes when caught (Pokemon.applyPotentialMarks)
-import { readFileSync } from "node:fs";
-import { M, D, mon, mod, check } from "../harness.mjs";
+import { readFileSync, existsSync } from "node:fs";
+import { M, D, mon, mod, check, addonMod } from "../harness.mjs";
 
 const rolled = (roll, fn) => { const random = Math.random; Math.random = () => roll; try { return fn(); } finally { Math.random = random; } };
 
@@ -20,8 +20,12 @@ const rolled = (roll, fn) => { const random = Math.random; Math.random = () => r
 // they pass once port.py has written them again
 {
     const { VARIANT_LOOKS } = await mod("variants.js");
+    const MM_LOOKS = existsSync(new URL("../../../development_behavior_packs/missingmons/scripts/content.js", import.meta.url))
+        ? (await addonMod("missingmons", "content.js")).CONTENT.tables?.VARIANT_LOOKS ?? {} : {};
     const shares = (file, typeId) => {
-        const events = JSON.parse(readFileSync(new URL(`../../../development_behavior_packs/cobblemon/entities/${file}.behavior.json`, import.meta.url), "utf-8"))["minecraft:entity"].events;
+        // the entity of the pack whose looks the core has: MissingMons' own Minior and Lycanroc once it has registered them
+        const pack = MM_LOOKS[typeId] && JSON.stringify(MM_LOOKS[typeId]) === JSON.stringify(VARIANT_LOOKS[typeId]) ? "missingmons" : "cobblemon";
+        const events = JSON.parse(readFileSync(new URL(`../../../development_behavior_packs/${pack}/entities/${file}.behavior.json`, import.meta.url), "utf-8"))["minecraft:entity"].events;
         const spawned = events["minecraft:entity_spawned"], roll = (spawned.sequence ?? [spawned]).find((s) => s.randomize?.some((r) => /variant_/.test(r.add?.component_groups?.[0] ?? "")))?.randomize ?? [];
         const total = roll.reduce((s, r) => s + r.weight, 0), out = {};
         for (const r of roll) { const n = Number(r.add.component_groups[0].split("_").pop()), form = VARIANT_LOOKS[typeId]?.[n]?.[0] ?? "base"; out[form] = (out[form] ?? 0) + r.weight / total; }

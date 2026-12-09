@@ -46,6 +46,19 @@ export function rctDefeats(player) { return jsonProp(player, RCT_DEFEATS, {}); }
 const rctDoneIn = (d, id) => (RCT_SIBLINGS.get(id) ?? [id]).some((s) => (d[s] ?? 0) > 0);
 export function rctDone(player, id) { return rctDoneIn(rctDefeats(player), id); }
 // TrainerMobData.isOfSeries: a trainer with no series belongs to every one, the empty series and Freeroam among them
+// the species this world has (species.list, asked again on content.registered): the teams name MissingMons' too, which
+// a trainer brings only with that add-on in. Each call starts again from the data's own teams, so species an add-on
+// registers later come back; a trainer whose level was its team's highest takes the highest of what is left
+const FULL_TEAMS = new Map();
+export function keepSpecies(known) {
+    for (const [id, t] of Object.entries(RCT_TRAINERS)) {
+        if (!FULL_TEAMS.has(id)) FULL_TEAMS.set(id, { team: t.team, level: t.level });
+        const full = FULL_TEAMS.get(id), team = full.team.filter((m) => known.has(m.t));
+        const top = full.team.length ? Math.max(...full.team.map((m) => m.lv)) : null;
+        t.team = team;
+        t.level = team.length && team.length < full.team.length && full.level === top ? Math.max(...team.map((m) => m.lv)) : full.level;
+    }
+}
 export function rctInSeries(id, sid) { const t = RCT_TRAINERS[id]; return !!t && (!t.series.length || (!!sid && t.series.includes(sid))); }
 // a group of required trainers is met by one of them beaten, or one not of the player's series (getMissingRequirements
 // counts only the series' trainers, so a requirement from another series never bars the way)

@@ -18,6 +18,7 @@ The pack's manifest, scripts/main.js and the add-on's other hand-written scripts
 the cut wrote last time and does not write now is removed (listed in build/cut/<part>_<pack>.json, kept for that).
 """
 import argparse
+import glob
 import json
 import os
 import re
@@ -103,6 +104,66 @@ def shared_delta(van, run, rel):
     return json.dumps(delta, indent=4) + "\n"
 
 
+def quiet_core_geometries(van, out, written):
+    """Bedrock merges an add-on's client entity with the core's of the same identifier: the geometry map is the core's
+    keys and then the add-on's, and the locators of every geometry in it are merged, each name placed once. A geometry
+    the core lists and the add-on's entity does not (Alolan Marowak's old model, MissingMons' Lycanroc Midday) is
+    never drawn under the add-on, but its locators still clash with the add-on's own models and log an error each on
+    every launch. So the add-on ships a copy of each such geometry with no locators; and since the client can still
+    resolve such an id to the core's own copy (Lycanroc Midday did, in December 2026), any locator the core's copy
+    places is placed the same way in the add-on's own models, which is where Bedrock would have put it anyway."""
+    def index(root):
+        found = {}
+        for path in glob.glob(os.path.join(root, "models", "**", "*.json"), recursive=True):
+            try: data = json.load(open(path, encoding="utf-8"))
+            except ValueError: continue
+            for geo in data.get("minecraft:geometry", []):
+                found[geo["description"]["identifier"]] = os.path.relpath(path, root).replace(os.sep, "/")
+        return found
+    ours, core = index(out), index(van)
+    def geometries(path):
+        return json.load(open(path, encoding="utf-8"))["minecraft:client_entity"]["description"].get("geometry", {})
+    def load_geo(root, rel, gid):
+        data = json.load(open(os.path.join(root, rel), encoding="utf-8"))
+        return next((g for g in data.get("minecraft:geometry", []) if g["description"]["identifier"] == gid), {})
+    quiet, align = {}, {}
+    for rel in written:
+        if not rel.startswith("entity/") or not os.path.exists(os.path.join(van, rel)): continue
+        listed = set(geometries(os.path.join(out, rel)).values())
+        placed = {}
+        for gid in geometries(os.path.join(van, rel)).values():
+            if gid in listed: continue
+            source = ours.get(gid) or core.get(gid)
+            if source: quiet.setdefault(source, set()).add(gid)
+            if gid in core:
+                for bone in load_geo(van, core[gid], gid).get("bones", []):
+                    for name, at in (bone.get("locators") or {}).items(): placed.setdefault(name, at)
+        for gid in listed:
+            if gid in ours and placed: align.setdefault(ours[gid], {}).setdefault(gid, {}).update(placed)
+    for rel, by_id in sorted(align.items()):
+        path = os.path.join(out, rel)
+        data = json.load(open(path, encoding="utf-8")); changed = False
+        for geo in data.get("minecraft:geometry", []):
+            placed = by_id.get(geo["description"]["identifier"], {})
+            for bone in geo.get("bones", []):
+                for name in [n for n in (bone.get("locators") or {}) if n in placed and bone["locators"][n] != placed[n]]:
+                    bone["locators"][name] = placed[name]; changed = True
+        if changed:
+            with open(path, "w", encoding="utf-8", newline="\n") as f: f.write(json.dumps(data, indent="\t"))
+    for rel, ids in sorted(quiet.items()):
+        source = os.path.join(out if rel in written else van, rel)
+        data = json.load(open(source, encoding="utf-8")); changed = False
+        for geo in data.get("minecraft:geometry", []):
+            if geo["description"]["identifier"] not in ids: continue
+            for bone in geo.get("bones", []):
+                if bone.pop("locators", None) is not None: changed = True
+        if not changed: continue
+        target = os.path.join(out, rel)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "w", encoding="utf-8", newline="\n") as f: f.write(json.dumps(data, indent="\t"))
+        if rel not in written: written.append(rel)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--part", required=True)
@@ -156,6 +217,7 @@ def main():
                 shutil.copyfile(src, target)
                 counts["new" if rel not in vf else "changed"] += 1
             written.append(rel)
+        if kind == "resource": quiet_core_geometries(van, out, written)
         gone = [rel for rel in dict.fromkeys(before) if rel not in written and os.path.exists(os.path.join(out, rel))]
         for rel in gone: os.remove(os.path.join(out, rel))
         with open(record, "w", encoding="utf-8", newline="\n") as f: json.dump(written, f, indent=0)

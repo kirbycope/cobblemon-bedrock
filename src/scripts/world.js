@@ -134,7 +134,9 @@ function tickRafts() {
 // a bed within 12 blocks (SwitchToSleepOnTrainerBedTaskConfig), a Pokemon of such a species that is not in battle goes to
 // the bed (follow_owner brings it to its trainer) and, once beside them, settles on the bed and sleeps
 // (SleepIfOnTrainerBedTaskConfig); it wakes when the trainer gets up or is gone (SwitchFromSleepOnTrainerBedTaskConfig)
-const BED_SLEEPER_SET = new Set(BED_SLEEPERS), BED_REACH = 3;
+// exported so content.register can add an add-on's sleepers (MissingMons' Celebi and the like)
+export const BED_SLEEPER_SET = new Set(BED_SLEEPERS);
+const BED_REACH = 3;
 const onBed = new Map();   // Pokemon id -> its trainer's id
 // the bed a sleeping player lies on, its foot piece first (Cobblemon's walk target is the block opposite the bed's facing)
 export function bedOf(dim, at) {

@@ -42,6 +42,8 @@ export async function speciesOf(id, form = null) {
     return species.get(key);
 }
 let forms = null;   // every species as the spawn powers read it ({ types, eggGroups, evYield }), from species.list
+// the species again whenever an add-on registers some (MissingMons'), which may connect after this one
+api.on("content.registered", ({ species }) => { if (species?.length) api.request("species.list").then((list) => { forms = list.map((s) => ({ types: s.types ?? [], eggGroups: s.eggGroups ?? [], evYield: s.evYield ?? {} })); }).catch(warn("species.list")); });
 const inBattle = new Set();   // player ids in a battle, from battle.started and battle.ended
 
 // --- a Pokemon as the treats change it (cobblecuisine.js's feeding view): read once, the changes gathered and sent on commit --

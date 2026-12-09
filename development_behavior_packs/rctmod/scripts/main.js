@@ -14,7 +14,7 @@
 import { system, world } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
 import { setChart } from "./rct_ai.js";
-import { initRct, choose, next, rctSyncCap, setTrainerSites, rctDefeats } from "./rct.js";
+import { initRct, choose, next, rctSyncCap, setTrainerSites, rctDefeats, keepSpecies } from "./rct.js";
 import { spawnTrainer, trainerOf, TRAINER } from "./rct_world.js";
 
 export const api = createAddon({ id: "rctmod", name: "Radical Cobblemon Trainers", version: "2.0.0" });
@@ -23,9 +23,15 @@ api.answer("battle.choose", (view) => choose(view));
 api.answer("battle.next", (view) => next(view));
 api.onReady(async () => {
     try { setChart((await api.request("type.chart")).chart); } catch (e) { console.warn(`[rctmod] type chart: ${e.message}`); }
+    await syncSpecies();
     for (const player of world.getPlayers()) rctSyncCap(player);
 });
 system.run(() => initRct(api));
+// the teams this world can field: again whenever an add-on registers species (MissingMons')
+async function syncSpecies() {
+    try { keepSpecies(new Set((await api.request("species.list")).map((s) => s.species))); } catch (e) { console.warn(`[rctmod] species.list: ${e.message}`); }
+}
+api.on("content.registered", ({ species }) => { if (species?.length) syncSpecies(); });
 
 // trainer.spawn: { dimension, location, trainer (an RCT id), replace (blocks: the same trainer within it makes way first,
 // as a rematch calls a gym's trainer back fresh) } -> { entity }

@@ -3239,7 +3239,8 @@ def _independent_layers(pokemon, raw):
             name = feature_aspects.get(a, {}).get("feature")
             if name in by_feature and by_feature[name].get(a) is not (variation.get("layers") or [None])[0]: by_feature.pop(name)
     if len(by_feature) < 2: return []
-    model = f"{modelsBedrock}/{pokemon}/{geometry_for(pokemon, pokemon[pokemon.index('_') + 1:])[len('geometry.'):]}.geo.json"
+    # Cobblemon's own models, named from pwd: inside into_addon (TMCraft asks for the looks) modelsBedrock is the add-on's
+    model = f"{pwd}/development_resource_packs/cobblemon/models/entity/{pokemon}/{geometry_for(pokemon, pokemon[pokemon.index('_') + 1:])[len('geometry.'):]}.geo.json"
     with open(model, encoding="utf-8") as file: geo = json.load(file)["minecraft:geometry"][0]
     tw, th = geo["description"].get("texture_width", 64), geo["description"].get("texture_height", 64)
     bone_rects = {b["name"]: [r for c in b.get("cubes", []) for r in _cube_rects(c)] for b in geo.get("bones", [])}

@@ -78,6 +78,15 @@ const shuffle = (list, rand) => { const out = [...list]; for (let i = out.length
 export const keyOfType = (typeId) => String(typeId).slice(String(typeId).indexOf("_") + 1);
 const TYPE_BY_KEY = new Map(Object.keys(BREEDING).map((t) => [keyOfType(t), t]));
 export const typeOfKey = (key) => TYPE_BY_KEY.get(key);
+// the species this world has (species.list, asked again on content.registered): the data names MissingMons' too, which
+// breed only with that add-on in. Each call starts again from the data's own table, so species registered later come back
+const FULL_BREEDING = { ...BREEDING };
+export function keepSpecies(known) {
+    for (const [t, entry] of Object.entries(FULL_BREEDING)) {
+        if (known.has(t)) { BREEDING[t] = entry; TYPE_BY_KEY.set(keyOfType(t), t); }
+        else { delete BREEDING[t]; TYPE_BY_KEY.delete(keyOfType(t)); }
+    }
+}
 export const showdownId = (name) => String(name).toLowerCase().replace(/[^a-z0-9]+/g, "");
 const isDitto = (p) => groupsOf(p).includes("ditto");
 

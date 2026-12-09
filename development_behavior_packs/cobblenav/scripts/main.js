@@ -28,6 +28,8 @@ export async function loadSpecies() {
     return species.size;
 }
 api.onReady(() => loadSpecies().catch(warn("species.list")));
+// the species again whenever an add-on registers some (MissingMons'), which may connect after this one
+api.on("content.registered", ({ species }) => { if (species?.length) loadSpecies().catch(warn("species.list")); });
 // a species' forms as species.get gives them (learnset, egg moves), kept: they never change
 const forms = new Map();
 function formOf(typeId, form) {

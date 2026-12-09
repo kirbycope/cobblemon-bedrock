@@ -30,6 +30,8 @@ api.onReady(async () => {
     } catch (e) { warn("welcome")(e); }
     welcome.resolve();
 });
+// the species again whenever an add-on registers some (MissingMons'), which may connect after this one
+api.on("content.registered", ({ species }) => { if (species?.length) api.request("species.list").then((list) => tb.useSpecies(list)).catch(warn("species.list")); });
 
 // --- the battle ---------------------------------------------------------------------------------------------------------
 api.answer("battle.choose", (view) => ai.choose(view, view.trainer?.data?.ai));

@@ -174,6 +174,8 @@ export function loadSpecies() {
     return speciesAsked;
 }
 api.onReady(() => { loadSpecies(); });
+// the species again whenever an add-on registers some (MissingMons'), which may connect after this one
+api.on("content.registered", ({ species }) => { if (species?.length) { speciesAsked = undefined; loadSpecies(); } });
 let entryList;
 // every species with tasks, sorted by dex number: { key, dex, name, typeId, icon }
 export function entries() {

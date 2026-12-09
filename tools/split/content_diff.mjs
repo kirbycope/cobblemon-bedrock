@@ -42,8 +42,10 @@ const load = async (root, name) => {
 // what content.register takes (src/scripts/main.js CONTENT_TABLES and CONTENT_LISTS)
 const TABLES = new Set(["POKEMON", "MOVES", "VARIANT_LOOKS", "VARIANT_FORMS", "SHINY_VARIANTS", "DEX_INFO", "DEX_VARIATIONS", "DEX_EVO_TREES", "DEX_EVO_OF",
     "ABILITY_NAMES", "ABILITY_DESC", "MOVE_DESC", "HELD_INDEX", "DISPLAY_INDEX", "ITEM_ICONS", "TOOLTIPS", "MEDICINE", "COSMETICS", "TM_SPECIES", "RIDES",
-    "FX_ANIMS", "FX_BONES", "FX_PRIMARY", "SENDOUT_WATER", "SEASONINGS", "SEASONING_FILTERS", "POT_PROCESSORS", "COMPOSTABLES"]);
-const LISTS = new Set(["HELD_ITEMS", "POT_SHAPED", "POT_SHAPELESS", "CHEST_LOOT", "DEFENDERS"]);
+    "FX_ANIMS", "FX_BONES", "FX_PRIMARY", "SENDOUT_WATER", "SEASONINGS", "SEASONING_FILTERS", "POT_PROCESSORS", "COMPOSTABLES",
+    "FISH_EGG_GROUPS", "SPAWN_MULTIPLIERS", "LAYER_FEATURES"]);
+const LISTS = new Set(["HELD_ITEMS", "POT_SHAPED", "POT_SHAPELESS", "CHEST_LOOT", "DEFENDERS", "WORLD_SPAWNS", "SPECIAL_SPAWNS", "SNACK_SPAWNS",
+    "SHOULDER", "BED_SLEEPERS"]);
 
 const tables = {}, lists = {}, notes = [];
 let dex = null;
@@ -69,7 +71,9 @@ for (const name of modules) {
         if (LISTS.has(exp) && Array.isArray(value)) {
             const have = new Set((base ?? []).map((x) => JSON.stringify(x)));
             const added = value.filter((x) => !have.has(JSON.stringify(x)));
-            const gone = (base ?? []).filter((x) => !value.some((y) => isDeepStrictEqual(x, y)));
+            // an item with an id the run still has, changed, is replaced by the core (content.register); only the rest are lost
+            const ids = new Set(value.map((y) => y?.id).filter((id) => id !== undefined));
+            const gone = (base ?? []).filter((x) => !value.some((y) => isDeepStrictEqual(x, y)) && !(x?.id !== undefined && ids.has(x.id)));
             if (gone.length) notes.push(`${name} ${exp}: ${gone.length} item(s) the run lacks`);
             if (added.length) lists[exp] = added;
             continue;
@@ -77,8 +81,10 @@ for (const name of modules) {
         if (TABLES.has(exp) && value && typeof value === "object" && !Array.isArray(value)) {
             const changed = {};
             for (const [key, v] of Object.entries(value)) if (!isDeepStrictEqual(base?.[key], v)) changed[key] = v;
+            // a key the run lacks goes as null, which content.register takes out
             const gone = Object.keys(base ?? {}).filter((k) => !(k in value));
-            if (gone.length) notes.push(`${name} ${exp}: ${gone.length} key(s) the run lacks (${gone.slice(0, 5).join(", ")})`);
+            for (const k of gone) changed[k] = null;
+            if (gone.length) notes.push(`${name} ${exp}: ${gone.length} key(s) the run lacks, taken out (${gone.slice(0, 5).join(", ")})`);
             const moved = Object.keys(changed).filter((k) => base?.[k] !== undefined && typeof base[k] !== "object");
             if (moved.length) notes.push(`${name} ${exp}: ${moved.length} of Cobblemon's own value(s) differ (${moved.slice(0, 5).join(", ")}): an index that shifted?`);
             if (Object.keys(changed).length) tables[exp] = changed;

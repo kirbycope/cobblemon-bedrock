@@ -346,8 +346,15 @@ api.answer("pasture.button", toggleBreeding);
 api.answer("summary.buttons", summaryButtons);
 api.answer("summary.button", toggleNeuter);
 api.on("pasture.broken", pastureBroken);
+// the species' names, and the ones this world can breed: again whenever an add-on registers species (MissingMons')
+const syncSpecies = () => api.request("species.list").then((list) => {
+    for (const s of list) names.set(s.species, s.name);
+    cb.keepSpecies(new Set(list.map((s) => s.species)));
+    speciesList = null;   // kinds() asks again
+}).catch(warn("species.list"));
+api.on("content.registered", ({ species }) => { if (species?.length) syncSpecies(); });
 api.onReady(() => {
-    api.request("species.list").then((list) => { for (const s of list) names.set(s.species, s.name); }).catch(warn("species.list"));
+    syncSpecies();
 });
 system.runInterval(() => { tickEggs().catch(warn("eggs")); }, 20);
 system.runInterval(() => { tickPastures(); }, cb.PASTURE_TICKS);

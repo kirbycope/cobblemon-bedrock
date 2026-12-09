@@ -62,14 +62,14 @@ import { SACCHARINE_TREES } from "./saccharine.js";
 import { NATIONAL, REGIONS, DEX_INFO } from "./dex.js";
 import { DEX_V1 } from "./dex_v1.js";
 import { DEX_EVO_TREES, DEX_EVO_OF } from "./dex_evolution.js";
-import { SENDOUT_WATER } from "./world_rules.js";
+import { SENDOUT_WATER, BED_SLEEPERS } from "./world_rules.js";
 import { HELD_ITEMS, MEDICINE, CANDIES, EV_ITEMS, MINTS, EV_BERRIES, HOLD_BLACKLIST, TOOLTIPS, POKE_FOOD, HYPER_CANDIES, MOCHIS } from "./items.js";
 import { HELD_INDEX, HELD_ICONS } from "./held_display.js";
 import { DISPLAY_INDEX, DISPLAY_BLOCK } from "./display_case.js";
 import { TRADE_LAYOUT, TRADE_EVOLUTIONS } from "./trade_layout.js";
 import { COSMETICS, COSMETIC_ICONS } from "./cosmetics.js";
 import { registerRequestIcons } from "./request_icons.js";
-import { installWorld, adjustSendOut, sendOutRaft, babyScale, airAbove } from "./world.js";
+import { installWorld, adjustSendOut, sendOutRaft, babyScale, airAbove, BED_SLEEPER_SET } from "./world.js";
 // the world behaviours (scripts/world.js) run on this file's helpers, wrapped since the consts they read come later
 installWorld({ prop: (e, k) => prop(e, k), setProp: (e, k, v) => setProp(e, k, v), isAlpha: (e) => isAlpha(e), battling: (e) => battling(e),
                natureOf: (e) => natureOf(e), ivsOf: (e) => ivsOf(e), variantOf: (e) => variantOf(e) });
@@ -17212,11 +17212,14 @@ function apiSpawn({ dimension, location, properties }) {
 // content.register: an add-on's species, looks, items and moves, laid into the core's tables (docs/split_ex.md). An entry
 // replaces the core's under the same key (an add-on that changes a species, a Mega look on Venusaur, sends the species'
 // whole entry); a list gains the items it lacks; the Pokedex gains the add-on's species, each region taking them where
-// the add-on's run placed them. Only what is named here can be extended; for the same key a later add-on wins
+// the add-on's run placed them. Only what is named here can be extended; for the same key a later add-on wins. A table
+// entry given as null is taken out (an add-on whose models replace Cobblemon's drops the clips they lacked), and a list
+// item with an id replaces the core's item with that id (a spawn detail the add-on's run changed)
 const CONTENT_TABLES = { POKEMON, MOVES, VARIANT_LOOKS, VARIANT_FORMS, SHINY_VARIANTS, DEX_INFO, DEX_VARIATIONS, DEX_EVO_TREES, DEX_EVO_OF,
     ABILITY_NAMES, ABILITY_DESC, MOVE_DESC, HELD_INDEX, DISPLAY_INDEX, ITEM_ICONS, TOOLTIPS, MEDICINE, COSMETICS, TM_SPECIES, RIDES,
-    FX_ANIMS, FX_BONES, FX_PRIMARY, SENDOUT_WATER, MARKS, EV_BOOSTS , SEASONINGS, SEASONING_FILTERS, POT_PROCESSORS, COMPOSTABLES, PLAYER_SPAWNS };
-const CONTENT_LISTS = { HELD_ITEMS, POT_SHAPED, POT_SHAPELESS, CHEST_LOOT, DEFENDERS };
+    FX_ANIMS, FX_BONES, FX_PRIMARY, SENDOUT_WATER, MARKS, EV_BOOSTS , SEASONINGS, SEASONING_FILTERS, POT_PROCESSORS, COMPOSTABLES, PLAYER_SPAWNS,
+    FISH_EGG_GROUPS, SPAWN_MULTIPLIERS, LAYER_FEATURES };
+const CONTENT_LISTS = { HELD_ITEMS, POT_SHAPED, POT_SHAPELESS, CHEST_LOOT, DEFENDERS, WORLD_SPAWNS, SPECIAL_SPAWNS, SNACK_SPAWNS, SHOULDER, BED_SLEEPERS };
 function addToDex(regions) {
     const lists = REGIONS.map((r) => r.entries.map((n) => NATIONAL[n]));
     for (const id of new Set(Object.values(regions).flat())) if (POKEMON[id] && !DEX_INDEX.has(id)) NATIONAL.push(id);
@@ -17243,14 +17246,20 @@ function apiContent({ tables, lists, dex }) {
     const counts = {};
     for (const [name, entries] of Object.entries(tables ?? {})) {
         if (!entries || typeof entries !== "object") continue;
-        Object.assign(CONTENT_TABLES[name], entries);
+        for (const [key, value] of Object.entries(entries)) {
+            if (value === null) delete CONTENT_TABLES[name][key];
+            else CONTENT_TABLES[name][key] = value;
+        }
         counts[name] = Object.keys(entries).length;
         if (name === "PLAYER_SPAWNS") spawnsById = null;   // looked up again with the add-on's spawns in
     }
     for (const [name, items] of Object.entries(lists ?? {})) {
         const list = CONTENT_LISTS[name], have = new Set(list.map((x) => JSON.stringify(x)));
         const added = (Array.isArray(items) ? items : []).filter((x) => !have.has(JSON.stringify(x)));
-        list.push(...added);
+        for (const x of added) {
+            const at = x && typeof x === "object" && x.id !== undefined ? list.findIndex((y) => y?.id === x.id) : -1;
+            if (at >= 0) list[at] = x; else list.push(x);
+        }
         counts[name] = added.length;
     }
     if (dex) addToDex(dex.regions);
@@ -17260,6 +17269,12 @@ function apiContent({ tables, lists, dex }) {
     RB_ALL.sort((a, b) => (a.id < b.id ? -1 : 1));
     for (const id of DEFENDERS) DEFENDERS_SET.add(id);
     for (const id of HELD_ITEMS) HELD_SET.add(id);
+    for (const id of SHOULDER) SHOULDER_SET.add(id);
+    for (const id of BED_SLEEPERS) BED_SLEEPER_SET.add(id);
+    for (const sp of WORLD_SPAWNS) OWN_NATURAL.add(sp.entity);
+    spawnsById = spawnsByEntity = null;   // the spawn lists may have grown
+    // told to every add-on, so one whose data names another's species (RCT's teams, Cobbreeding's eggs) looks again
+    apiEmit("content.registered", { registered: counts, species: Object.keys(tables?.POKEMON ?? {}) });
     return { registered: counts, species: NATIONAL.length };
 }
 // the look with the same form and gender as a Pokemon's, shiny or not
