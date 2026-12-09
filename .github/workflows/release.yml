@@ -1,9 +1,10 @@
 name: Release
 
-# Publishes cobblemon-bedrock.mcaddon as a GitHub Release asset.
+# Publishes every .mcaddon as a GitHub Release asset: cobblemon-bedrock.mcaddon (Cobblemon), cobblemon-ex.mcaddon
+# (Cobblemon EX) and cobblemon-<add-on>.mcaddon for each add-on.
 # Trigger it by pushing a version tag, or manually from the Actions tab:
 #   git tag v1.0.337 && git push origin v1.0.337
-# The .mcaddon is built from the repo by tools/build_addon.py — never committed.
+# They are built from the repo by tools/build_addon.py --all, never committed.
 
 on:
   push:
@@ -36,8 +37,8 @@ jobs:
       - name: Check block permutations
         run: python3 tools/check_block_permutations.py
 
-      - name: Build cobblemon-bedrock.mcaddon
-        run: python3 tools/build_addon.py
+      - name: Build every .mcaddon (Cobblemon, Cobblemon EX and each add-on)
+        run: python3 tools/build_addon.py --all
 
       - name: Resolve tag
         id: tag
@@ -52,5 +53,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.value }}
-          files: cobblemon-bedrock.mcaddon
+          files: cobblemon-*.mcaddon
           generate_release_notes: true

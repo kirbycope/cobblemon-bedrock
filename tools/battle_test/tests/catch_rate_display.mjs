@@ -7,7 +7,7 @@ import { readFileSync, existsSync } from "node:fs";
 
 const EX = !!process.env.COBBLEMON_EX;   // run.mjs --ex: the scripts are build/ex's, the add-ons' under scripts/addons
 const own = (id, name) => (EX ? mod(`addons/${id}/${name}`) : addonMod(id, name));
-if (!EX) await startAddon("catchrate_display");   // in EX, Cobblemon's main.js starts it
+await startAddon("catchrate_display");
 const C = await own("catchrate_display", "catch_rate_display.js");
 const CM = await own("catchrate_display", "main.js");
 const core = globalThis[Symbol.for("cobblemon-api")];

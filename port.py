@@ -1645,6 +1645,9 @@ mmData = f"{MM_RES}/data/cobblemon"
 MM_MERGED = f"{pwd}/build/missingmons_merged"   # each MissingMons Pokemon's resolvers and posers laid over the ones it had
 MM_POOLS = f"{MM_MERGED}/spawn_pool_world"   # its spawn pools with numbers as numbers (get_missingmons)
 _mm_merged = set()
+# the process that first imported this module: its workers inherit the environment, so each knows it is not that one.
+# multiprocessing.parent_process() cannot tell: a spawned worker re-imports the main module before it is set
+os.environ.setdefault("PORT_MAIN_PID", str(os.getpid()))
 
 
 def get_missingmons():
@@ -1700,8 +1703,9 @@ def species_folder(kind, pokemon):
     merged = f"{MM_MERGED}/{kind}/{pokemon}"
     # the main process builds it; the portrait workers re-import this module and only read it (a worker that rebuilt it
     # raced the others: FileExistsError on 1017_ogerpon, 8 Dec 2026). A worker is told by its parent process, not by
-    # __name__, which is "port" in a worker of tools/split/trace_port.py (0105_marowak, 9 Dec 2026)
-    if merged not in _mm_merged and multiprocessing.parent_process() is None:
+    # __name__, which is "port" in a worker of tools/split/trace_port.py (0105_marowak, 9 Dec 2026), nor by
+    # multiprocessing.parent_process(), unset while a spawned worker re-imports port.py (1017_ogerpon again, 9 Dec 2026)
+    if merged not in _mm_merged and os.environ.get("PORT_MAIN_PID") == str(os.getpid()):
         shutil.rmtree(merged, ignore_errors=True)
         if os.path.isdir(base): shutil.copytree(base, merged)
         shutil.copytree(mm, merged, dirs_exist_ok=True)

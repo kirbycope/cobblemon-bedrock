@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const EX = !!process.env.COBBLEMON_EX;
 const own = (name) => (EX ? mod(`addons/cobblemonraiddens/${name}`) : addonMod("cobblemonraiddens", name));
-if (!EX) await startAddon("cobblemonraiddens");
+await startAddon("cobblemonraiddens");
 const R = await own("raid_dens.js");
 const RD = await own("raid_dens_data.js");
 const XM = await own("main.js");
@@ -206,7 +206,7 @@ const wish = json(`${BP}/recipes/cobblemonraiddens_wishing_piece_5_7.json`)["min
 check("rd: each Wishing Piece recipe makes the piece of its tier range", wish.result.item === "cobblemonraiddens:wishing_piece_5_7");
 check("rd: raidite smelts from its ores", existsSync(new URL(`${BP}/recipes/cobblemonraiddens_raidite_smelting_raidite_ore.json`, root)));
 check("rd: the mod's licence ships with the pack", /necro50n3/.test(read(`${BP}/RAID_DENS_LICENSE.txt`)));
-check("rd: the core's packs carry none of it", !existsSync(new URL("development_behavior_packs/cobblemon/blocks/raid_crystal.json", root))
+if (!EX) check("rd: the core's packs carry none of it", !existsSync(new URL("development_behavior_packs/cobblemon/blocks/raid_crystal.json", root))
     && !existsSync(new URL("development_behavior_packs/cobblemon/RAID_DENS_LICENSE.txt", root)));
 // a block name Bedrock does not know is a client content error ("Unknown block during Deferred BlockDescriptor
 // resolution"): Java's rooted_dirt and terracotta are dirt_with_roots and hardened_clay here

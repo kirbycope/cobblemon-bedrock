@@ -10,7 +10,9 @@ players on phones could no longer load their worlds. This is the check that woul
     python tools/check_block_permutations.py            # the total, the heaviest blocks, exit 1 over the budget
     python tools/check_block_permutations.py --top 40   # more of the heaviest
 
-port.py runs it before bumping the pack version, and the release workflow before building the add-on.
+port.py runs it before bumping the pack version, and the release workflow before building the add-on. The budget is a
+world's, so it counts every behavior pack's blocks together, Cobblemon's and every add-on's: Cobblemon EX's total,
+the most any world with these packs can hold.
 """
 import argparse
 import json
@@ -18,7 +20,7 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BLOCKS = os.path.join(ROOT, "development_behavior_packs", "cobblemon", "blocks")
+PACKS = os.path.join(ROOT, "development_behavior_packs")
 BUDGET = 65536   # Bedrock's own threshold, from the server's warning
 
 # the states a trait adds, by the value each enabled state takes
@@ -42,10 +44,12 @@ def permutations(description: dict) -> int:
     return count
 
 
-def count(folder: str = BLOCKS) -> list:
-    """[(permutations, identifier)] for every block JSON under folder, heaviest first."""
+def count(folder: str | None = None) -> list:
+    """[(permutations, identifier)] for every block JSON under folder, by default every behavior pack's blocks/,
+    heaviest first."""
     rows = []
-    for here, _, files in os.walk(folder):
+    folders = [folder] if folder else [os.path.join(PACKS, pack, "blocks") for pack in sorted(os.listdir(PACKS))]
+    for here, _, files in (step for f in folders for step in os.walk(f)):
         for name in files:
             if not name.endswith(".json"): continue
             with open(os.path.join(here, name), encoding="utf-8-sig") as file: data = json.load(file)

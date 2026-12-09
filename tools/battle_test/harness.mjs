@@ -28,7 +28,12 @@ export const mod = (name) => import(pathToFileURL(join(copy, name)).href);
 // one of an extracted add-on's scripts, copied the same way: from scripts/addons/<id> when the scripts are EX's
 // (tools/split/compose_ex.py puts each add-on's there), else from its own pack (development_behavior_packs/<id>/scripts)
 const addonCopies = new Map();
+// Cobblemon EX: scripts/ex.js beside main.js imports each add-on's main.js after it (tools/split/compose_ex.py)
+const exAddons = existsSync(join(copy, "ex.js"))
+    ? [...readFileSync(join(copy, "ex.js"), "utf-8").matchAll(/import "\.\/addons\/([^/"]+)\/main\.js"/g)].map((m) => m[1]) : null;
 export function addonMod(id, name) {
+    // in EX an add-on's modules are the ones beside Cobblemon's, one instance, as ex.js loads them
+    if (exAddons && existsSync(join(copy, "addons", id))) return mod(`addons/${id}/${name}`);
     if (!addonCopies.has(id)) {
         const to = mkdtempSync(join(tmpdir(), `cobblemon-${id}-`));
         const inEx = join(scripts, "addons", id);
@@ -57,7 +62,7 @@ export async function startAddon(id) {
 // an add-on a test file started answers and listens during that file only: run.mjs quiets every one after each file (its
 // answers, listeners and rules taken back from the core, as if it had left), and a later file's startAddon wakes it again
 // (they come back, and its onReady runs again, registering its rules)
-const RULES = ["rule.spawn_exclusion", "rule.item_lore", "rule.item_use", "rule.shop", "rule.held_locked", "rule.wheel", "rule.battle_items", "rule.crops", "rule.size_limits", "rule.size_labels", "rule.boosts"];
+const RULES = ["rule.spawn_exclusion", "rule.item_lore", "rule.item_use", "rule.shop", "rule.held_locked", "rule.wheel", "rule.battle_items", "rule.crops", "rule.size_limits", "rule.size_labels", "rule.boosts", "rule.combat"];
 const quiet = new Map();
 export async function quietAddons() {
     for (const [id, api] of started) {
@@ -75,6 +80,23 @@ function wake(id) {
     for (const [event, list] of saved.handlers) api.handlers.set(event, list);
     api.hello();
     for (const fn of api.readyFns) api.run(fn, api.core);
+}
+// in EX every add-on starts as the world starts them: ex.js's imports in its order, then the worldLoad listeners, so each
+// says hello to the core's host in this process and registers its content; then each is quieted, as on the committed
+// packs, so Cobblemon's own tests meet no add-on's hooks and a file wakes the add-on it tests with startAddon
+if (exAddons) {
+    const { world } = await import("@minecraft/server");
+    const loads = [], saved = world.afterEvents;
+    world.afterEvents = new Proxy(saved, { get: (t, k) => (k === "worldLoad" ? { subscribe: (fn) => loads.push(fn) } : t[k]) });
+    try {
+        for (const id of exAddons) {
+            const { api } = await mod(`addons/${id}/main.js`);
+            if (api) started.set(id, api);   // an add-on that exports no api object is not quieted (as startAddon cannot)
+        }
+    } finally { world.afterEvents = saved; }
+    for (const fn of loads) fn({});
+    for (let n = 0; n < 10; n++) await new Promise((r) => setImmediate(r));
+    await quietAddons();
 }
 queue.length = 0;   // what loading queued (world setup) is not the battle's
 

@@ -7,7 +7,7 @@ import { readFileSync, existsSync } from "node:fs";
 
 const EX = !!process.env.COBBLEMON_EX;   // run.mjs --ex: the scripts are build/ex's, the add-ons' under scripts/addons
 const own = (id, name) => (EX ? mod(`addons/${id}/${name}`) : addonMod(id, name));
-if (!EX) await startAddon("capture_xp");   // in EX, Cobblemon's main.js starts it
+await startAddon("capture_xp");
 const X = await own("capture_xp", "capture_xp.js");
 const XM = await own("capture_xp", "main.js");
 const root = new URL("../../../", import.meta.url);

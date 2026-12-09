@@ -93,6 +93,62 @@ class Lay(unittest.TestCase):
         with open(target, encoding="utf-8") as file:
             self.assertEqual(set(json.load(file)["texture_data"]), {"a", "b"})
 
+    def test_an_add_ons_copy_of_a_vanilla_file_wins(self):
+        target = self.write("out/entities/a.json", '{"from": "vanilla"}')
+        owners = {target: compose_ex.VANILLA}
+        compose_ex.lay(target, self.write("b.json", '{"from": "addon"}'), "entities/a.json", "x", owners)
+        with open(target, encoding="utf-8") as file:
+            self.assertEqual(json.load(file), {"from": "addon"})
+        self.assertEqual(owners[target], "x")
+
+    def test_two_add_ons_differing_is_a_conflict_unless_overlaid(self):
+        target = self.write("out/development_behavior_packs/cobblemon/entities/a.json", '{"from": "x"}')
+        owners = {target: "x"}
+        with self.assertRaises(compose_ex.Conflict):
+            compose_ex.lay(target, self.write("b.json", '{"from": "y"}'), "entities/a.json", "y", owners)
+        compose_ex.OVERLAID.add("development_behavior_packs/cobblemon/entities/a.json")
+        try:
+            compose_ex.lay(target, self.write("b.json", '{"from": "y"}'), "entities/a.json", "y", owners)
+        finally:
+            compose_ex.OVERLAID.clear()
+        with open(target, encoding="utf-8") as file:   # the later add-on's copy, for the overlay's patch to go over
+            self.assertEqual(json.load(file), {"from": "y"})
+
+    def test_lenient_lays_the_later_add_on_and_records_the_clash(self):
+        target = self.write("out/entities/a.json", '{"from": "x"}')
+        compose_ex.LENIENT[0] = True
+        compose_ex.CLASHES.clear()
+        try:
+            compose_ex.lay(target, self.write("b.json", '{"from": "y"}'), "entities/a.json", "y", {target: "x"})
+        finally:
+            compose_ex.LENIENT[0] = False
+        self.assertEqual(compose_ex.CLASHES, [("entities/a.json", "x", "y")])
+        with open(target, encoding="utf-8") as file:
+            self.assertEqual(json.load(file), {"from": "y"})
+
+
+class Patches(unittest.TestCase):
+    def test_json_ops_set_add_and_delete(self):
+        data = {"a": {"b": 1, "c": 2}, "list": [1]}
+        ops = [[["a", "b"], 5], [["a", "c"]], [["a", "d", "e"], True], [["list"], [2, 3]]]
+        self.assertEqual(compose_ex.apply_patch(data, ops), {"a": {"b": 5, "d": {"e": True}}, "list": [2, 3]})
+
+    def test_an_empty_path_replaces_the_whole(self):
+        self.assertEqual(compose_ex.apply_patch([1], [[[], {"x": 1}]]), {"x": 1})
+
+    def test_lang_sets_drops_and_adds(self):
+        text = "## header\na=1\nb=2\nc=3\nb=old\n"
+        out = compose_ex.apply_lang(text, {"lang": {"b": "two", "d": "4"}, "drop": ["c"]})
+        self.assertEqual(out, "## header\na=1\nb=two\nb=two\nd=4\n")
+
+    def test_the_overlay_diff_round_trips(self):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import ex_overlay
+        a = {"components": {"health": {"value": 10, "max": 10}, "gone": 1}, "events": [1, 2]}
+        b = {"components": {"health": {"value": 40, "max": 40}, "new": {"x": 1}}, "events": [1, 2, 3]}
+        ops = ex_overlay.diff(a, b)
+        self.assertEqual(compose_ex.apply_patch(json.loads(json.dumps(a)), ops), b)
+        self.assertEqual(ex_overlay.diff(a, a), [])
 
 
 class BuildNumber(unittest.TestCase):

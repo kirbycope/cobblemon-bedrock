@@ -8,7 +8,7 @@ import { readFileSync, existsSync, readdirSync } from "node:fs";
 
 const EX = !!process.env.COBBLEMON_EX;
 const own = (id, name) => (EX ? mod(`addons/${id}/${name}`) : addonMod(id, name));
-if (!EX) await startAddon("tmcraft");
+await startAddon("tmcraft");
 const T = await own("tmcraft", "tmcraft.js");
 const XM = await own("tmcraft", "main.js");
 const { TC_MOVES, TC_SPECIES } = await own("tmcraft", "tmcraft_data.js");

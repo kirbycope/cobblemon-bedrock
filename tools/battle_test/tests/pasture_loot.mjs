@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 
 const EX = !!process.env.COBBLEMON_EX;
 const own = (id, name) => (EX ? mod(`addons/${id}/${name}`) : addonMod(id, name));
-const started = EX ? null : await startAddon("pastureloot");
+const started = await startAddon("pastureloot");
 const P = await own("pastureloot", "pasture_loot.js");
 const XM = await own("pastureloot", "main.js");
 const api = started ?? XM.api;
@@ -81,4 +81,4 @@ const fake = (states, drops) => ({ connected: true, request: async (op, args) =>
     check("pokemon.drops refuses a Pokemon it cannot find", out?.code === "not_found" || /not/i.test(String(out?.message)), String(out?.code ?? out?.message));
 }
 check("Cobblemon answers pokemon.drops and pokemon.get gives the pasture", /"pokemon\.drops": apiDrops/.test(readFileSync(new URL("src/scripts/main.js", root), "utf-8")) && /pasture: apiPasture\(e\)/.test(readFileSync(new URL("src/scripts/main.js", root), "utf-8")));
-check("the licence notice sits in the add-on's pack", existsSync(new URL("development_behavior_packs/pastureloot/PASTURE_LOOT_LICENSE.txt", root)) && !existsSync(new URL("development_behavior_packs/cobblemon/PASTURE_LOOT_LICENSE.txt", root)));
+if (!EX) check("the licence notice sits in the add-on's pack", existsSync(new URL("development_behavior_packs/pastureloot/PASTURE_LOOT_LICENSE.txt", root)) && !existsSync(new URL("development_behavior_packs/cobblemon/PASTURE_LOOT_LICENSE.txt", root)));

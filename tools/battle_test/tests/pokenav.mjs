@@ -9,7 +9,7 @@ import { readFileSync, existsSync, readdirSync } from "node:fs";
 
 const EX = !!process.env.COBBLEMON_EX;   // run.mjs --ex: the scripts are build/ex's, the add-ons' under scripts/addons
 const own = (id, name) => (EX ? mod(`addons/${id}/${name}`) : addonMod(id, name));
-const started = EX ? null : await startAddon("cobblenav");   // in EX, Cobblemon's main.js starts it
+const started = await startAddon("cobblenav");
 const N = await own("cobblenav", "pokenav.js");
 const XM = await own("cobblenav", "main.js");
 const api = started ?? XM.api;
@@ -252,7 +252,7 @@ check("chances shown to a sensible number of places", N.percent(50) === "50.0%" 
     const recipes = readdirSync(new URL(`${bp}/recipes`, root)).filter((f) => f.startsWith("cobblenav_"));
     check("every recipe of the mod's but the two mirrored ones, which Bedrock matches anyway", recipes.length === 28, `${recipes.length}`);
     const treasure = json("development_behavior_packs/cobblemon/loot_tables/gameplay/fishing/treasure.json");
-    check("Cobblemon's fishing treasure names PokeNav's slot, empty in its own pack", treasure.pools.some((p) => p.entries.some((e) => e.name === "loot_tables/slots/cobblenav/gameplay/fishing/treasure.json"))
+    if (!EX) check("Cobblemon's fishing treasure names PokeNav's slot, empty in its own pack", treasure.pools.some((p) => p.entries.some((e) => e.name === "loot_tables/slots/cobblenav/gameplay/fishing/treasure.json"))
         && json("development_behavior_packs/cobblemon/loot_tables/slots/cobblenav/gameplay/fishing/treasure.json").pools.length === 0
         && !treasure.pools.some((p) => p.entries.some((e) => e.name === "cobblenav:pokenav_item_old")));
     const slot = json(`${bp}/loot_tables/slots/cobblenav/gameplay/fishing/treasure.json`);
@@ -270,7 +270,7 @@ check("chances shown to a sensible number of places", N.percent(50) === "50.0%" 
     const licence = read(`${bp}/POKENAV_LICENSE.txt`);
     check("the licence notice and the MPL's text", licence.includes("gatekeep06") && licence.includes("Mozilla Public License Version 2.0")
         && read(`${bp}/scripts/pokenav.js`).startsWith("/* This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0."));
-    check("Cobblemon's packs carry none of it", !existsSync(new URL("development_behavior_packs/cobblemon/items/pokenav", root))
+    if (!EX) check("Cobblemon's packs carry none of it", !existsSync(new URL("development_behavior_packs/cobblemon/items/pokenav", root))
         && !/cobblenav/.test(read("development_resource_packs/cobblemon/texts/en_US.lang")) && !existsSync(new URL("development_behavior_packs/cobblemon/POKENAV_LICENSE.txt", root)));
     const m = json(`${bp}/manifest.json`);
     check("the manifests: the add-on's own uuids, its scripts with the forms module", m.header.uuid === "dd4241af-1007-4fd4-9ad1-738d89571b34"

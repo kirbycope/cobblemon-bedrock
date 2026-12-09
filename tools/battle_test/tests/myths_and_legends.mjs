@@ -10,7 +10,7 @@ import { readFileSync, existsSync, readdirSync } from "node:fs";
 
 const EX = !!process.env.COBBLEMON_EX;
 const own = (name) => (EX ? mod(`addons/mythsandlegends/${name}`) : addonMod("mythsandlegends", name));
-if (!EX) await startAddon("mythsandlegends");
+await startAddon("mythsandlegends");
 const XM = await own("main.js");
 await XM.welcome.done;
 const L = await own("myths_and_legends.js");
@@ -203,16 +203,16 @@ check("mal: seven wheel options, Fuse and Change Form, each on its species with 
 const main = read("development_behavior_packs/cobblemon/scripts/main.js");
 check("mal: the core names none of its module, and offers PLAYER_SPAWNS, spawn.force and the tag", !/myths_and_legends|\bmal\./.test(main) && /PLAYER_SPAWNS/.test(main) && /"spawn\.force"/.test(main) && /cobblemon:no_legendary_spawns/.test(main)
     && /o\.hand/.test(main));
-check("mal: the core's packs carry none of it", !existsSync(new URL("development_behavior_packs/cobblemon/items/myths_and_legends/zygarde_cube.json", root))
+if (!EX) check("mal: the core's packs carry none of it", !existsSync(new URL("development_behavior_packs/cobblemon/items/myths_and_legends/zygarde_cube.json", root))
     && !read("development_resource_packs/cobblemon/texts/en_US.lang").includes("item.mythsandlegends:") && !existsSync(new URL("development_behavior_packs/cobblemon/MYTHS_AND_LEGENDS_LICENSE.txt", root)));
-check("mal: the core's item list names none of its icons", !read("development_resource_packs/cobblemon/textures/item_texture.json").includes("mythsandlegends_"));
+if (!EX) check("mal: the core's item list names none of its icons", !read("development_resource_packs/cobblemon/textures/item_texture.json").includes("mythsandlegends_"));
 
 // --- chest loot: each table the mod names carries a slot, held empty by the core and filled by the add-on -------------------------
 const SLOTS = "loot_tables/slots/mythsandlegends", CORE_BP = "development_behavior_packs/cobblemon";
 const slotFiles = (base) => readdirSync(new URL(`${base}/${SLOTS}/`, root), { recursive: true }).map((f) => String(f).replace(/\\/g, "/")).filter((f) => f.endsWith(".json")).sort();
 const filled = slotFiles(BP), empty = slotFiles(CORE_BP);
 const slot = (base, f) => JSON.parse(read(`${base}/${SLOTS}/${f}`));
-check("mal: 44 slots, the core holding each one empty and the add-on filling it", filled.length === 44 && filled.join() === empty.join()
+if (!EX) check("mal: 44 slots, the core holding each one empty and the add-on filling it", filled.length === 44 && filled.join() === empty.join()
     && empty.every((f) => slot(CORE_BP, f).pools.length === 0), `${filled.length} filled, ${empty.length} empty`);
 const naming = (f) => JSON.parse(read(`${CORE_BP}/loot_tables/${f}`)).pools.filter((p) => p.entries?.some((e) => e.name === `${SLOTS}/${f}`)).length;
 check("mal: each of the core's tables names its slot once", empty.every((f) => naming(f) === 1), empty.filter((f) => naming(f) !== 1).join(", "));

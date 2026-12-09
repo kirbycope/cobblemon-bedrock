@@ -9,7 +9,7 @@ import { world } from "@minecraft/server";
 
 const EX = !!process.env.COBBLEMON_EX;
 const own = (id, name) => (EX ? mod(`addons/${id}/${name}`) : addonMod(id, name));
-if (!EX) await startAddon("cobblemonalphas");
+await startAddon("cobblemonalphas");
 const A = await own("cobblemonalphas", "alpha_project.js");
 const XM = await own("cobblemonalphas", "main.js");
 const root = new URL("../../../", import.meta.url);
@@ -229,6 +229,6 @@ Object.assign(world, saved);
     check("the mod's licence notice ships with the pack", read(bp + "ALPHA_PROJECT_LICENSE.txt").includes("Cudzer") && read(bp + "ALPHA_PROJECT_LICENSE.txt").includes("MIT License"));
     const manifest = JSON.parse(read(bp + "manifest.json"));
     check("its manifests: the script module and a version", manifest.modules.some((m) => m.type === "script" && m.entry === "scripts/main.js") && JSON.parse(read(rp + "manifest.json")).header.version);
-    check("the core's packs have none of it", !existsSync(new URL("development_behavior_packs/cobblemon/blocks/alpha_spawner.json", root))
+    if (!EX) check("the core's packs have none of it", !existsSync(new URL("development_behavior_packs/cobblemon/blocks/alpha_spawner.json", root))
         && !existsSync(new URL("development_behavior_packs/cobblemon/structures/cobblemon/alpha_project_plains_den.mcstructure", root)));
 }

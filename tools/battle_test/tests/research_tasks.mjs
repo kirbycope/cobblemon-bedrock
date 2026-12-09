@@ -9,7 +9,7 @@ import { readFileSync, existsSync } from "node:fs";
 
 const EX = !!process.env.COBBLEMON_EX;   // run.mjs --ex: the scripts are build/ex's, the add-ons' under scripts/addons
 const own = (id, name) => (EX ? mod(`addons/${id}/${name}`) : addonMod(id, name));
-const api = EX ? null : await startAddon("cobblemonresearchtasks");   // in EX, Cobblemon's main.js starts it
+const api = await startAddon("cobblemonresearchtasks");
 const R = await own("cobblemonresearchtasks", "research_tasks.js");
 const data = await own("cobblemonresearchtasks", "research_tasks_data.js");
 const XM = await own("cobblemonresearchtasks", "main.js");
@@ -288,7 +288,7 @@ check("its name and icon, in the add-on's resource pack", /item\.cobblemonresear
     && existsSync(new URL(`${rp}/textures/items/cobblemonresearchtasks_research_book.png`, root)) && /cobblemonresearchtasks_research_book/.test(read(`${rp}/textures/item_texture.json`)));
 check("the book's checkmark and gift icons", existsSync(new URL(`${rp}/${R.ICON_DONE}.png`, root)) && existsSync(new URL(`${rp}/${R.ICON_GIFT}.png`, root)));
 check("the licence notice follows Modrinth's MIT and records the jar's MPL-2.0", /MIT/.test(read(`${bp}/RESEARCH_TASKS_LICENSE.txt`)) && /MPL-2\.0/.test(read(`${bp}/RESEARCH_TASKS_LICENSE.txt`)));
-check("Cobblemon's packs carry none of it", !existsSync(new URL("development_behavior_packs/cobblemon/items/research_tasks/research_book.json", root))
+if (!EX) check("Cobblemon's packs carry none of it", !existsSync(new URL("development_behavior_packs/cobblemon/items/research_tasks/research_book.json", root))
     && !/research_book/.test(read("development_resource_packs/cobblemon/texts/en_US.lang")));
 {
     const m = JSON.parse(read(`${bp}/manifest.json`));

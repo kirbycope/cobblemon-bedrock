@@ -8,7 +8,7 @@ import { readFileSync, existsSync } from "node:fs";
 
 const EX = !!process.env.COBBLEMON_EX;   // run.mjs --ex: the scripts are build/ex's, the add-ons' under scripts/addons
 const own = (id, name) => (EX ? mod(`addons/${id}/${name}`) : addonMod(id, name));
-if (!EX) await startAddon("pokerus");   // in EX, Cobblemon's main.js starts it
+await startAddon("pokerus");
 const P = await own("pokerus", "pokerus.js");
 const PM = await own("pokerus", "main.js");
 const PD = await own("pokerus", "pokerus_data.js");

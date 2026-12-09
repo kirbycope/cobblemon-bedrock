@@ -2,13 +2,13 @@
 // rule (a preset's condition, its biomes), the light a rule asks for (Cobblemon's sky light against Bedrock's brightness),
 // the weather a rule tests, and the weights, each a share of the pool at a spot as Cobblemon's bucket roll gives it
 import { readFileSync, readdirSync, existsSync } from "node:fs";
-import { check } from "../harness.mjs";
+import { check, mod } from "../harness.mjs";
 
 const pack = (path) => new URL(`../../../development_behavior_packs/cobblemon/${path}`, import.meta.url);
 const rules = (name) => existsSync(pack(`spawn_rules/${name}.json`)) ? JSON.parse(readFileSync(pack(`spawn_rules/${name}.json`), "utf-8"))["minecraft:spawn_rules"] : null;
 const ALL = readdirSync(pack("spawn_rules")).filter((f) => /^\d{4}_/.test(f)).map((f) => rules(f.slice(0, -5)));
 const TAGS = JSON.parse(readFileSync(new URL("../../bedrock_biome_tags.json", import.meta.url), "utf-8"));
-const MULT = JSON.parse(readFileSync(pack("scripts/spawn_multipliers.js"), "utf-8").match(/SPAWN_MULTIPLIERS = (.*);/)[1]);
+const MULT = (await mod("spawn_multipliers.js")).SPAWN_MULTIPLIERS;
 const event = (c) => c["minecraft:herd"]?.event ?? "";
 // what vanilla's own rules weigh in a biome (tools/vanilla_spawn_weights.json): the Pokemon's rules there add up to as
 // much, at least SPAWN_POOL_FLOOR, so vanilla keeps about half the picks (issue 79), and no condition passes a fifth of

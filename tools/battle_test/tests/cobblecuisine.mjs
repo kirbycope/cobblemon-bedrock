@@ -10,7 +10,7 @@ import { readFileSync, existsSync } from "node:fs";
 
 const EX = !!process.env.COBBLEMON_EX;
 const own = (name) => (EX ? mod(`addons/cobblecuisine/${name}`) : addonMod("cobblecuisine", name));
-if (!EX) await startAddon("cobblecuisine");
+await startAddon("cobblecuisine");
 const C = await own("cobblecuisine.js");
 const XM = await own("main.js");
 const MX = await own("mixer.js");
@@ -275,5 +275,5 @@ check("cc: the Mixers have inventory icons", ["red", "blue", "green", "yellow", 
 const form = JSON.parse(read(`${RP}/ui/server_form.json`));
 check("cc: the Mixer's screen is this pack's, put among Cobblemon's forms", !!form.cobblemon_mixer && JSON.stringify(form.cobblemon_forms?.modifications ?? []).includes("mixer@server_form.cobblemon_mixer")
     && !form.cobblemon_forms?.controls, JSON.stringify(form.cobblemon_forms));
-check("cc: Cobblemon's own forms carry no Mixer", !read("development_resource_packs/cobblemon/ui/server_form.json").includes("cobblemon_mixer"));
+if (!EX) check("cc: Cobblemon's own forms carry no Mixer", !read("development_resource_packs/cobblemon/ui/server_form.json").includes("cobblemon_mixer"));
 check("cc: Cobblemon's scripts carry no CobbleCuisine", !/\bcc\.|cobblecuisine\.js|mixer_layout/.test(read("development_behavior_packs/cobblemon/scripts/main.js")));

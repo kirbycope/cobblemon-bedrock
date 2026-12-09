@@ -1,22 +1,29 @@
 """Composes Cobblemon EX: Cobblemon and every add-on in one pair of packs, on today's UUIDs (docs/split_ex.md).
 
-    python tools/split/compose_ex.py [--legacy <dir>] [--out build/ex]
+    python tools/split/compose_ex.py [--out build/ex]                  from Cobblemon Vanilla, the add-ons and src/ex_overlay
+    python tools/split/compose_ex.py --legacy <dir> [--out build/ex]   from a run of port.py with every part
 
-The legacy run lives in its own worktree, C:\GitHub\cobblemon-legacy by default (beside this repository), made with
-    git worktree add ../cobblemon-legacy HEAD   then, in it,   PORT_PARTS=all python port.py
-and run again there whenever port.py or a generated add-on changes; this prints how far behind it is.
+Every add-on is extracted, so EX is the committed Vanilla packs (the files git tracks, as the release has them), every
+add-on's packs, and src/ex_overlay/: what a run of port.py with every part has that those packs together cannot give,
+since two add-ons change the same file (Mega Showdown's and MissingMons' Ogerpon) or a step is EX's alone (Fight or
+Flight's health curve on every Pokemon). tools/split/ex_overlay.py writes the overlay from such a run, which is the
+legacy run:
+    git worktree add --detach ../cobblemon-ex-run HEAD   then, in it,   PORT_PARTS=all python port.py
+With --legacy, EX is composed from that run instead, as it was while add-ons were still being extracted; this prints
+how far behind it is.
 
 The sources, merged in this order:
-- the legacy run: a tree holding development_*_packs/cobblemon made by port.py with Cobblemon and every add-on not yet
-  extracted (the committed packs are Cobblemon Vanilla, so this is a worktree);
+- the base: the committed Vanilla packs, or with --legacy the run's development_*_packs/cobblemon;
 - src/static/ and src/scripts/, when they exist: what EX needs that the committed Vanilla packs lack and no step of
   port.py makes, and the scripts unstripped;
-- every add-on parts.json marks "extracted", from development_*_packs/<id>, its scripts under scripts/addons/<id>/.
+- every add-on parts.json marks "extracted", from development_*_packs/<id>, its scripts under scripts/addons/<id>/;
+- src/ex_overlay/, without --legacy, over everything else.
 
 A file at a path only one source has is copied. The same path in two sources must hold the same bytes, except the
-shared lists (SHARED), which merge by key, the same key with another value being an error, and a cut
-add-on's file (parts.json "cut": its packs were cut from a traced run of port.py) at a path the legacy run also has,
-where the legacy run's copy stands, since it merges every add-on. The manifests get the
+shared lists (SHARED), which merge by key, the same key with another value being an error; an add-on's file at a path
+Vanilla also has, where the add-on's stands, as a pack above Vanilla's would; a path the overlay has, which two
+add-ons may both change (the later one's copy is laid, and the overlay's whole file or patch goes over it); and with --legacy, a cut add-on's file (parts.json "cut": its packs were cut from a traced run
+of port.py) at a path the run also has, where the run's copy stands, since it merges every add-on. The manifests get the
 "ex" entry of parts.json: today's UUIDs, the name Cobblemon EX and its version, the patch raised by one more on every
 compose (build/ex_build.txt) so the client never keeps an older compose it cached. The entry becomes scripts/ex.js, which
 imports main.js and then each extracted add-on's entry. It fails on a conflict, and when refs.py finds something the
@@ -45,6 +52,47 @@ LIST_KEYS = ("flipbook_texture", "category", "name")   # what names an object in
 
 
 CUT = set()   # the extracted add-ons whose packs were cut from a traced run (parts.json "cut"): compose() fills it
+VANILLA = "Cobblemon Vanilla"   # the base's name in owners, when it is the committed packs
+OVERLAID = set()   # pack-relative paths (with the pack folder) src/ex_overlay has: compose() fills it
+OVERLAY = os.path.join(ROOT, "src", "ex_overlay")
+PATCHES = "patches.json"   # in OVERLAY: {path with the pack folder: {"json": [op, ...]} or {"lang": {key: text}, "drop": [key]}}
+
+
+def apply_patch(data, ops):
+    """A JSON patch of src/ex_overlay/patches.json: each op is [path, value] to set or [path] to delete, a path being
+    the object keys down to the value (lists are replaced whole). Returns the patched data."""
+    for op in ops:
+        path = op[0]
+        if not path:
+            data = op[1]
+            continue
+        node = data
+        for key in path[:-1]:
+            node = node.setdefault(key, {})
+        if len(op) == 2:
+            node[path[-1]] = op[1]
+        else:
+            node.pop(path[-1], None)
+    return data
+
+
+def apply_lang(text, patch):
+    """A .lang patch: every line of a key in patch["lang"] takes its text, keys in patch["drop"] go, new keys are added."""
+    sets, drop = patch.get("lang", {}), set(patch.get("drop", []))
+    lines, seen = [], set()
+    for line in text.splitlines():
+        key = line.split("=", 1)[0] if "=" in line and not line.lstrip().startswith("#") else None
+        if key in drop:
+            continue
+        if key in sets:
+            line = f"{key}={sets[key]}"
+            seen.add(key)
+        lines.append(line)
+    lines += [f"{key}={value}" for key, value in sets.items() if key not in seen]
+    return "\n".join(lines) + "\n"
+CLASHES = []   # with lenient compose(), the paths two add-ons both change, the later one's copy laid: ex_overlay.py reads it
+LENIENT = [False]
+RUN_WINS = [False]   # with the legacy run as the base, its copy stands against every add-on's (ex_overlay.py's reference)
 
 
 class Conflict(Exception):
@@ -142,9 +190,22 @@ def lay(target, source_file, pack_relative, origin, owners):
         if f1.read() != f2.read():
             if pack_relative.endswith(".json") and refs.load(target) is not None and refs.load(target) == refs.load(source_file):
                 return   # the same JSON written another way (line endings, indent): the legacy run's and an add-on's copy of a table
-            if origin in CUT and owners.get(target) == "the legacy run":
+            if (origin in CUT or RUN_WINS[0]) and owners.get(target) == "the legacy run":
                 # a cut add-on (parts.json "cut") carries whole species files its own run wrote; the legacy run's copy
                 # of the same file merges every add-on's changes to it, so that one stands
+                return
+            if owners.get(target) == VANILLA:
+                # an add-on's copy of one of Vanilla's files stands, as it does with the add-on's pack above Vanilla's
+                shutil.copyfile(source_file, target)
+                owners[target] = origin
+                return
+            if LENIENT[0] or any(target.replace(os.sep, "/").endswith("/" + rel) for rel in OVERLAID):
+                # two add-ons change it: the later one's copy is laid, and the overlay (a patch over that copy, or the
+                # whole file) gives what merges both
+                if LENIENT[0]:
+                    CLASHES.append((pack_relative, owners.get(target), origin))
+                shutil.copyfile(source_file, target)
+                owners[target] = origin
                 return
             raise Conflict(f"{pack_relative}: {owners.get(target)} and {origin} both have it, differently")
 
@@ -195,7 +256,23 @@ def files_under(base):
             yield full, os.path.relpath(full, base).replace(os.sep, "/")
 
 
-def compose(legacy, out, root=ROOT):
+def tracked(root, rel):
+    """The files git tracks under a folder of the repository, as (full path, path relative to the folder)."""
+    out = subprocess.run(["git", "-C", root, "ls-files", "-z", "--", rel], check=True, capture_output=True).stdout.decode("utf-8")
+    for path in sorted(p for p in out.split("\0") if p):
+        full = os.path.join(root, path)
+        if os.path.isfile(full):
+            yield full, path[len(rel) + 1:]
+
+
+def compose(legacy, out, root=ROOT, overlay=True, lenient=False, version=None, run_wins=False):
+    """EX in out: from the legacy run's tree when legacy is given, else from Vanilla and, with overlay, src/ex_overlay.
+    lenient lays the later add-on's copy where two differ, in CLASHES, rather than failing. version, when given, is the
+    manifests' (a release's, the shared one), in place of a new patch number for a local compose. run_wins, with legacy,
+    keeps the run's copy of any file an add-on also has: the run merges every part's changes to it."""
+    LENIENT[0] = lenient
+    RUN_WINS[0] = run_wins
+    CLASHES.clear()
     data = parts.load()
     ex = data.get("ex")
     if not ex:
@@ -206,12 +283,21 @@ def compose(legacy, out, root=ROOT):
     CUT.update(pid for pid in extracted if data["parts"][pid].get("cut"))
     if os.path.isdir(out):
         shutil.rmtree(out)
+    overlay_dir = os.path.join(root, "src", "ex_overlay")
+    OVERLAID.clear()
+    patches = {}
+    if legacy is None and overlay and os.path.isdir(overlay_dir):
+        if os.path.exists(os.path.join(overlay_dir, PATCHES)):
+            with open(os.path.join(overlay_dir, PATCHES), encoding="utf-8") as file:
+                patches = json.load(file)
+        OVERLAID.update(patches)
+        OVERLAID.update(rel for _, rel in files_under(overlay_dir) if rel != PATCHES)
     owners, count = {}, 0
     try:
-        # the legacy run first, every file as it is
+        # the base first, every file as it is: the legacy run's, or the committed Vanilla packs
         for kind, rel in PACKS.items():
-            for full, pack_rel in files_under(os.path.join(legacy, rel)):
-                lay(os.path.join(out, rel, pack_rel), full, pack_rel, "the legacy run", owners)
+            for full, pack_rel in (files_under(os.path.join(legacy, rel)) if legacy else tracked(root, rel)):
+                lay(os.path.join(out, rel, pack_rel), full, pack_rel, "the legacy run" if legacy else VANILLA, owners)
                 count += 1
         # src/: its scripts replace the run's (they are the unstripped sources), its static files are added
         scripts = os.path.join(root, "src", "scripts")
@@ -243,6 +329,33 @@ def compose(legacy, out, root=ROOT):
                     count += 1
             if os.path.exists(os.path.join(root, PACKS["behavior"].replace("/cobblemon", f"/{pid}"), "scripts", "main.js")):
                 entries.append(f"./addons/{pid}/main.js")   # an add-on of items only (Badges) has no scripts
+        # the overlay last, over everything: what two add-ons both change, and what is EX's alone; whole files, then the
+        # patches of patches.json over the files the steps before laid
+        for full, rel in sorted(files_under(overlay_dir)) if OVERLAID else []:
+            if rel == PATCHES:
+                continue
+            if not any(rel.startswith(r + "/") for r in PACKS.values()):
+                raise Conflict(f"src/ex_overlay/{rel} is in neither pack")
+            os.makedirs(os.path.dirname(os.path.join(out, rel)), exist_ok=True)
+            shutil.copyfile(full, os.path.join(out, rel))
+            owners[os.path.join(out, rel)] = "src/ex_overlay"
+            count += 1
+        for rel, patch in sorted(patches.items()):
+            target = os.path.join(out, rel)
+            if not os.path.exists(target):
+                raise Conflict(f"src/ex_overlay/{PATCHES} patches {rel}, which EX does not have")
+            if "lang" in patch or "drop" in patch:
+                with open(target, encoding="utf-8-sig") as file:
+                    text = apply_lang(file.read(), patch)
+            elif patch.get("json"):
+                data = refs.load(target)
+                if data is None:
+                    raise Conflict(f"src/ex_overlay/{PATCHES} patches {rel}, which is not JSON in EX")
+                text = json.dumps(apply_patch(data, patch["json"]), indent=4, ensure_ascii=False) + "\n"
+            else:
+                continue   # a path two add-ons both change where the later one's copy is EX's: nothing to patch
+            with open(target, "w", encoding="utf-8", newline="\n") as file:
+                file.write(text)
     except Conflict as e:
         print(f"compose_ex: {e}")
         return False
@@ -252,16 +365,17 @@ def compose(legacy, out, root=ROOT):
         file.write("".join(f'import "{module}";\n' for module in ["./main.js"] + entries))
     # each compose a new patch version, counted in build/ex_build.txt: the client caches a pack by version, so a world
     # pointed at a second compose under the same version would go on showing the first
-    ex = {**ex, "version": [*ex["version"][:2], ex["version"][2] + next_build(os.path.join(os.path.dirname(out), "ex_build.txt"))]}
+    ex = {**ex, "version": list(version) if version else [*ex["version"][:2], ex["version"][2] + next_build(os.path.join(os.path.dirname(out), "ex_build.txt"))]}
     for kind, rel in PACKS.items():
         write_manifest(os.path.join(out, rel, "manifest.json"), kind, ex, "scripts/ex.js")
-    print(f"Cobblemon EX: {count} files from the legacy run, src/ and {len(extracted)} extracted add-on(s) in "
-          f"{os.path.relpath(out, root)}.")
-    missing = refs.dangling(out, legacy)
+    base = "the legacy run" if legacy else "Cobblemon Vanilla"
+    print(f"Cobblemon EX: {count} files from {base}, src/ and {len(extracted)} extracted add-on(s)"
+          f"{f' and {len(OVERLAID)} overlaid' if OVERLAID else ''} in {os.path.relpath(out, root)}.")
+    missing = refs.dangling(out, legacy or root)
     if missing:
         for kind, ident in sorted({(k, i) for _, k, i in missing})[:40]:
             print(f"  {kind} {ident}")
-        print(f"Cobblemon EX: {len(missing)} reference(s) the legacy run defines and EX does not (tools/split/refs.py).")
+        print(f"Cobblemon EX: {len(missing)} reference(s) {base} defines and EX does not (tools/split/refs.py).")
         return False
     return True
 
@@ -281,12 +395,13 @@ def staleness(legacy):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--legacy", default=os.path.join(os.path.dirname(ROOT), "cobblemon-legacy"),
-                        help="the tree holding the legacy run's packs (default: the cobblemon-legacy worktree beside this one)")
+    parser.add_argument("--legacy", help="compose from this tree's run of port.py with every part (PORT_PARTS=all) "
+                        "instead of Vanilla, the add-ons and src/ex_overlay")
     parser.add_argument("--out", default=os.path.join(ROOT, "build", "ex"))
     args = parser.parse_args()
-    staleness(os.path.abspath(args.legacy))
-    return 0 if compose(os.path.abspath(args.legacy), os.path.abspath(args.out)) else 1
+    if args.legacy:
+        staleness(os.path.abspath(args.legacy))
+    return 0 if compose(os.path.abspath(args.legacy) if args.legacy else None, os.path.abspath(args.out)) else 1
 
 
 if __name__ == "__main__":

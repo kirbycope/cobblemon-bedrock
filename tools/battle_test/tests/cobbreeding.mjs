@@ -8,7 +8,7 @@ import { world, clock } from "@minecraft/server";
 
 const EX = !!process.env.COBBLEMON_EX;
 const own = (id, name) => (EX ? mod(`addons/${id}/${name}`) : addonMod(id, name));
-const started = EX ? null : await startAddon("cobbreeding");
+const started = await startAddon("cobbreeding");
 const C = await own("cobbreeding", "cobbreeding.js");
 const B = await own("cobbreeding", "cobbreeding_data.js");
 const XM = await own("cobbreeding", "main.js");
@@ -231,6 +231,6 @@ check("five egg moves for four slots fill all four", C.applyEggMoves(["a"], ["b"
     check("drawn by the mod's three egg cubes", JSON.parse(read(`${rp}/models/entity/pasture_egg.geo.json`))["minecraft:geometry"][0].bones[0].cubes.length === 3);
     check("the toggle textures and their hovers are in the add-on's resource pack", ["breed_y", "breed_n", "neuter_y", "neuter_n"].every((n) =>
         existsSync(new URL(`${rp}/textures/ui/cobbreeding/${n}.png`, root)) && existsSync(new URL(`${rp}/textures/ui/cobbreeding/${n}_hover.png`, root))));
-    check("the mod's licence ships with the add-on, whole", read(`${bp}/COBBREEDING_LICENSE.txt`).includes("may NOT be used for the purpose of training")
+    if (!EX) check("the mod's licence ships with the add-on, whole", read(`${bp}/COBBREEDING_LICENSE.txt`).includes("may NOT be used for the purpose of training")
         && !existsSync(new URL("development_behavior_packs/cobblemon/COBBREEDING_LICENSE.txt", root)));
 }

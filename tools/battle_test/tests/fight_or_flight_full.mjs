@@ -126,7 +126,7 @@ check("the egg is an egg and an Oran Berry", eggRecipe.ingredients.map((i) => i.
 const lang = read(`${RP}/texts/en_US.lang`);
 check("both have their English names, once", (lang.match(/^item\.fightorflight:pokestaff\.name=Poke Staff$/gm) ?? []).length === 1 && /^item\.fightorflight:oran_lucky_egg\.name=Oran Lucky Egg$/m.test(lang));
 check("and their icons", existsSync(new URL(`${RP}/textures/items/fightorflight_pokestaff.png`, root)) && /fightorflight_oran_lucky_egg/.test(read(`${RP}/textures/item_texture.json`)));
-check("the core's packs carry none of it", !existsSync(new URL("development_behavior_packs/cobblemon/items/fight_or_flight/pokestaff.json", root))
+if (!EX) check("the core's packs carry none of it", !existsSync(new URL("development_behavior_packs/cobblemon/items/fight_or_flight/pokestaff.json", root))
     && !existsSync(new URL("development_behavior_packs/cobblemon/scripts/fight_or_flight.js", root)) && !/fightorflight:pokestaff/.test(read("development_resource_packs/cobblemon/texts/en_US.lang")));
 
 // FoF's health curve, which only Cobblemon EX writes into the species' entities (a separate pack cannot change another's
@@ -153,7 +153,7 @@ for (const file of readdirSync(dir).filter((f) => /^\d{4}_.*\.behavior\.json$/.t
     const suff = (entity.components["minecraft:damage_sensor"]?.triggers ?? []).find((t) => t.cause === "suffocation");
     if (!suff || suff.on_damage || (suff.deals_damage !== false && suff.deals_damage !== "no")) open.push(file);
 }
-check("every species' entity health is Cobblemon's own, its HP stat at its spawn level", checked > 800 && wrong.length === 0, `${checked} checked; ${wrong.slice(0, 5).join(", ")}`);
+if (!EX) check("every species' entity health is Cobblemon's own, its HP stat at its spawn level", checked > 800 && wrong.length === 0, `${checked} checked; ${wrong.slice(0, 5).join(", ")}`);
 check("every species carries the scripted combat hook: the property, its sensor and event, and the run's group", hooks.length === 0, hooks.slice(0, 5).join(", "));
 check("every Pokemon is immune to suffocation, wild ones too", open.length === 0, open.slice(0, 5).join(", "));
 

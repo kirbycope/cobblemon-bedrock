@@ -1,4 +1,4 @@
-"""Builds cobblemon-bedrock.mcaddon from the repository, so nothing is copied into a zip by hand.
+"""Builds the .mcaddon downloads from the repository, so nothing is copied into a zip by hand.
 
 The archive is what Minecraft imports when the file is double-clicked: the behavior pack and the resource pack,
 each in a folder of its own at the root with its manifest.json directly inside. Only files git tracks go in, so
@@ -6,8 +6,15 @@ what the repository leaves out stays out of the add-on too: the battle music too
 downloads (the games' own tracks), the hub's functions tools/build_hub.py writes for one location, and anything
 else ignored; sound_definitions.json loses the sounds left out with them (present_sounds).
 
-    python tools/build_addon.py            # writes cobblemon-bedrock.mcaddon
-    python tools/build_addon.py --check    # exits 1 if the archive on disk differs from what a build would produce
+    python tools/build_addon.py                    # writes cobblemon-bedrock.mcaddon: Cobblemon (Vanilla)
+    python tools/build_addon.py --part ex          # cobblemon-ex.mcaddon: Cobblemon EX, composed afresh into build/ex
+    python tools/build_addon.py --part repel       # cobblemon-repel.mcaddon: one add-on, by its id or its file's name
+    python tools/build_addon.py --all              # every one of them: Vanilla, EX and the 33 add-ons
+    python tools/build_addon.py --all --check      # exits 1 if an archive on disk differs from what a build would produce
+
+An add-on's archive is cobblemon-<slug>.mcaddon, the slug its parts.json name in lower case with a leading
+"Cobblemon" dropped (Mega Showdown is cobblemon-mega-showdown.mcaddon), and holds its two packs as
+<id>_behavior_pack/ and <id>_resource_pack/. EX's version is Vanilla's: every pack carries the one shared version.
 
 What Minecraft requires of the zip (tools/build_template.py in one-block-bedrock found it out): forward slashes
 in entry names, Deflate or Store, no zip64. PowerShell's Compress-Archive writes backslashes in entry names and
@@ -36,6 +43,10 @@ import sys
 import re
 import zipfile
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "split"))
+import compose_ex  # noqa: E402
+import parts as parts_json  # noqa: E402
+
 try:
     from PIL import Image
 except ImportError:   # without Pillow the PNGs go in as they are
@@ -53,12 +64,33 @@ STORED = {".png", ".jpg", ".jpeg", ".ogg", ".fsb"}
 LIMIT = 100 * 1024 * 1024   # GitHub refuses a file over 100 MB
 
 
+def slug(name: str) -> str:
+    """An add-on's archive name from its parts.json name: "Mega Showdown" is mega-showdown, "Cobblemon Pokemon Badges"
+    pokemon-badges."""
+    words = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    return words[len("cobblemon-"):] if words.startswith("cobblemon-") else words
+
+
+def archives() -> dict[str, tuple[str, str | None, dict[str, str]]]:
+    """Every download: its key (vanilla, ex, or an add-on's id) to its file, the root its packs are read from in full
+    (None for what git tracks here) and its folders in the archive to its packs."""
+    found = {"vanilla": ("cobblemon-bedrock.mcaddon", None, PACKS),
+             "ex": ("cobblemon-ex.mcaddon", os.path.join(ROOT, "build", "ex"),
+                    {"cobblemon_ex_behavior_pack": PACKS["cobblemon_behavior_pack"], "cobblemon_ex_resource_pack": PACKS["cobblemon_resource_pack"]})}
+    for pid, part in sorted(parts_json.load()["parts"].items(), key=lambda item: item[1]["order"]):
+        if not part.get("extracted"): continue
+        found[pid] = (f"cobblemon-{slug(part['name'])}.mcaddon", None,
+                      {f"{pid}_{kind}_pack": f"development_{kind}_packs/{pid}" for kind in ("behavior", "resource")})
+    return found
+
+
 def tracked(pack: str) -> list[str]:
     """The files git tracks under a pack, as paths relative to it, sorted, those deleted from the working tree left out;
     with --from, every file under that root's pack."""
     if SOURCE != ROOT:
         base = os.path.join(SOURCE, pack)
         return sorted(os.path.relpath(os.path.join(d, f), base).replace(os.sep, "/") for d, _, fs in os.walk(base) for f in fs)
+    if not os.path.isdir(os.path.join(ROOT, pack)): return []
     out = subprocess.run(["git", "-C", ROOT, "ls-files", "-z", "--", pack], check=True, capture_output=True).stdout.decode("utf-8")
     return sorted(p[len(pack) + 1:] for p in out.split("\0") if p and os.path.isfile(os.path.join(ROOT, p)))
 
@@ -135,7 +167,10 @@ def smaller_png(data: bytes) -> bytes:
         return data
 
 
-def build() -> bytes:
+def build(packs: dict[str, str] = PACKS, names_from: dict[str, list[str]] | None = None) -> bytes:
+    """The archive of packs (folder in the archive to pack folder). A texture is kept when the packs, or names_from (the
+    packs an add-on's textures may be named by: Vanilla's, whose entities name a model's texture an add-on replaces),
+    name it."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED, allowZip64=False) as archive:
         seen: set[str] = set()
@@ -150,9 +185,9 @@ def build() -> bytes:
                 info.external_attr = 0o40777 << 16
                 archive.writestr(info, b"", zipfile.ZIP_STORED)
 
-        listed = {pack: tracked(pack) for pack in PACKS.values()}
-        names, starts = named_textures(listed)
-        for folder, pack in PACKS.items():
+        listed = {pack: tracked(pack) for pack in packs.values()}
+        names, starts = named_textures({**(names_from or {}), **listed})
+        for folder, pack in packs.items():
             files = listed[pack]
             for relative in files:
                 if unused_texture(relative, names, starts): continue
@@ -169,28 +204,63 @@ def build() -> bytes:
     return buffer.getvalue()
 
 
+def write(data: bytes, output: str, packs: dict[str, str], check: bool) -> bool:
+    """Writes one archive, or with check says whether the one on disk is it; False when it is not up to date."""
+    current = os.path.exists(output) and open(output, "rb").read() == data
+    if check:
+        print(f"up to date: {os.path.relpath(output, ROOT)}" if current else f"out of date: {os.path.relpath(output, ROOT)}")
+        return current
+    with open(output, "wb") as handle: handle.write(data)
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        files = [i for i in archive.infolist() if not i.is_dir()]
+        versions = {f: json.loads(archive.read(f"{f}/manifest.json"))["header"]["version"] for f in packs}
+    print(f"wrote {os.path.relpath(output, ROOT)}: {len(files)} files, {len(data) / 1024 / 1024:.1f} MB, "
+          + ", ".join(f"{f} {'.'.join(map(str, v))}" for f, v in versions.items()))
+    if len(data) > LIMIT: print(f"warning: over GitHub's {LIMIT // 1024 // 1024} MB file limit")
+    return True
+
+
+def build_part(key: str, output_dir: str, check: bool) -> bool:
+    """One download by its key: vanilla, ex (composed first, at Vanilla's version) or an add-on's id."""
+    global SOURCE
+    name, source, packs = archives()[key]
+    if key == "ex":
+        with open(os.path.join(ROOT, PACKS["cobblemon_behavior_pack"], "manifest.json"), encoding="utf-8") as handle:
+            version = json.load(handle)["header"]["version"]
+        if not compose_ex.compose(None, source, version=version): return False
+    SOURCE = source or ROOT
+    try:
+        vanilla = None
+        if key not in ("vanilla", "ex"):
+            SOURCE = ROOT
+            vanilla = {pack: tracked(pack) for pack in PACKS.values()}
+        return write(build(packs, vanilla), os.path.join(output_dir, name), packs, check)
+    finally:
+        SOURCE = ROOT
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true", help="report whether the archive is up to date instead of writing it")
+    parser.add_argument("--part", help="one download: ex, or an add-on by its parts.json id or its archive's name (repel)")
+    parser.add_argument("--all", action="store_true", help="every download: Vanilla, EX and each add-on")
+    parser.add_argument("--dir", default=ROOT, help="where --part and --all write (default: the repository's root)")
     parser.add_argument("--output", default=OUTPUT)
     parser.add_argument("--from", dest="source", help="pack another root's development_*_packs/cobblemon, every file in them")
     args = parser.parse_args()
     global SOURCE
+    if args.all or args.part:
+        known = archives()
+        keys = list(known) if args.all else [next((k for k, (name, _, _) in known.items()
+                                                   if args.part in (k, name, name[len("cobblemon-"):-len(".mcaddon")])), args.part)]
+        unknown = [k for k in keys if k not in known]
+        if unknown:
+            print(f"no download named {unknown[0]}; known: {', '.join(known)}")
+            return 2
+        results = [build_part(key, os.path.abspath(args.dir), args.check) for key in keys]
+        return 0 if all(results) else 1
     if args.source: SOURCE = os.path.abspath(args.source)
-
-    data = build()
-    current = os.path.exists(args.output) and open(args.output, "rb").read() == data
-    if args.check:
-        print("up to date" if current else f"out of date: {os.path.relpath(args.output, ROOT)}")
-        return 0 if current else 1
-    with open(args.output, "wb") as handle: handle.write(data)
-    with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        files = [i for i in archive.infolist() if not i.is_dir()]
-        versions = {f: json.loads(archive.read(f"{f}/manifest.json"))["header"]["version"] for f in PACKS}
-    print(f"wrote {os.path.relpath(args.output, ROOT)}: {len(files)} files, {len(data) / 1024 / 1024:.1f} MB, "
-          + ", ".join(f"{f} {'.'.join(map(str, v))}" for f, v in versions.items()))
-    if len(data) > LIMIT: print(f"warning: over GitHub's {LIMIT // 1024 // 1024} MB file limit")
-    return 0
+    return 0 if write(build(), args.output, PACKS, args.check) else 1
 
 
 if __name__ == "__main__":

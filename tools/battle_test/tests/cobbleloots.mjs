@@ -8,7 +8,7 @@ import { readFileSync, existsSync } from "node:fs";
 
 const EX = !!process.env.COBBLEMON_EX;
 const own = (name) => (EX ? mod(`addons/cobbleloots/${name}`) : addonMod("cobbleloots", name));
-if (!EX) await startAddon("cobbleloots");
+await startAddon("cobbleloots");
 const L = await own("cobbleloots.js");
 const XM = await own("main.js");
 const host = await mod("api_host.js");

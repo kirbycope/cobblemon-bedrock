@@ -7,7 +7,7 @@ import { readFileSync, readdirSync } from "node:fs";
 
 const EX = !!process.env.COBBLEMON_EX;   // run.mjs --ex: the scripts are build/ex's, the add-ons' under scripts/addons
 const own = (id, name) => (EX ? mod(`addons/${id}/${name}`) : addonMod(id, name));
-if (!EX) await startAddon("safepastures");   // in EX, Cobblemon's main.js starts it
+await startAddon("safepastures");
 const P = await own("safepastures", "safe_pastures.js");
 const root = new URL("../../../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf-8");

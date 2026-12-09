@@ -7,7 +7,7 @@ import { readFileSync, existsSync } from "node:fs";
 
 const EX = !!process.env.COBBLEMON_EX;   // run.mjs --ex: the scripts are build/ex's, the add-ons' under scripts/addons
 const own = (id, name) => (EX ? mod(`addons/${id}/${name}`) : addonMod(id, name));
-if (!EX) for (const id of ["rctmod", "rct_badges"]) await startAddon(id);   // in EX, Cobblemon's main.js starts them
+for (const id of ["rctmod", "rct_badges"]) await startAddon(id);
 const RB = await own("rct_badges", "main.js");
 const { RCT_BADGES } = await own("rct_badges", "rct_badges_data.js");
 const root = new URL("../../../", import.meta.url);

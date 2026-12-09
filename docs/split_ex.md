@@ -12,11 +12,17 @@ moves, and EX is today's single pack under its new name.
 | --- | --- | --- | --- |
 | Vanilla | `development_*_packs/cobblemon`, committed | Vanilla's (`parts.json` "vanilla") | `PORT_PARTS=vanilla python port.py`, then `build_vanilla.py scripts --out .` writes the stripped scripts from `src/` |
 | An extracted add-on | `development_*_packs/<id>`, committed | its own | cut from a traced full run (below); its scripts are hand-written in its own pack's `scripts/` |
-| The legacy run | the worktree `C:\GitHub\cobblemon-legacy`, never committed | whatever the run writes | `git worktree add ../cobblemon-legacy HEAD`, then `PORT_PARTS=all python port.py` there (an extracted add-on's step writes into its own pack, so the run holds Cobblemon and every add-on not yet extracted) |
-| Cobblemon EX | `build/ex`, git-ignored | today's (`parts.json` "ex") | `tools/split/compose_ex.py`: the legacy run, `src/`, and every extracted add-on's pack, merged |
+| The legacy run | a worktree (`C:\GitHub\cobblemon-ex-run` since 9 Dec 2026), never committed | whatever the run writes | `git worktree add --detach ../cobblemon-ex-run HEAD`, then `PORT_PARTS=all python port.py` there (an extracted add-on's step writes into its own pack; a cut add-on's steps write into Cobblemon's, merged with every other part's) |
+| EX's overlay | `src/ex_overlay/`, committed | | `tools/split/ex_overlay.py --run <the legacy run>`: what the legacy run's EX has that Vanilla and the add-ons do not give, as patches (`patches.json`) and a few whole files |
+| Cobblemon EX | `build/ex`, git-ignored | today's (`parts.json` "ex") | `tools/split/compose_ex.py`: Vanilla, `src/`, every add-on's pack and the overlay, merged |
 
-The legacy run shrinks as add-ons leave it. When the last one has left, EX is Vanilla plus every add-on's pack, and the
-legacy run is no longer needed.
+Every add-on has left the legacy run (9 Dec 2026), so EX is composed from the committed Vanilla packs and every
+add-on's, which is also what the release workflow does without the Java sources. A legacy run is still how EX's
+overlay is made: where two add-ons change the same file (Mega Showdown's and MissingMons' Ogerpon, Duraludon, Appletun
+and Flapple) or a step is EX's alone (Fight or Flight's health curve on every Pokemon entity), only a run with every
+part gives the merged file, and `ex_overlay.py` keeps the difference in `src/ex_overlay/`. Run it again after a change to
+`port.py` that touches such a file. `compose_ex.py --legacy <dir>` still composes EX from the run itself, and
+`ex_overlay.py` compares the two.
 
 The regeneration check of 7 Dec 2026 (a full `port.py` run in the worktree compared with the committed packs) was EX's
 first parity gate, and it passed: the same 58,283 files, differing only in line endings, Ogg stream serials and
@@ -114,9 +120,30 @@ From the full trace (`trace_full/steps.jsonl`, files written by Cobblemon's own 
 
 ## Composing EX
 
-`compose_ex.py` writes `build/ex` from the legacy run, `src/` and each extracted add-on's pack:
+`compose_ex.py` writes `build/ex` from the committed Vanilla packs (the files git tracks), `src/`, each add-on's pack
+and `src/ex_overlay/` (with `--legacy <dir>`, from that run in place of Vanilla, without the overlay):
 
-- Files at different paths are copied; the same path in two sources is an error unless the files are equal.
+- Files at different paths are copied; the same path in two sources is an error unless the files are equal, with
+  three exceptions: an add-on's copy of a Vanilla file wins, as the add-on's pack above Vanilla's would; at a path the
+  overlay holds, two add-ons may differ and the later one's copy is laid, for the overlay to go over; and with
+  `--legacy`, a cut add-on's file at a path the run has gives way to the run's.
+- The overlay goes in last. Its whole files are copied over what is there. `patches.json` maps a file (with its pack
+  folder) to a patch: for JSON, a list of `[path, value]` to set and `[path]` to delete, a path being the object keys
+  down to the value and lists set whole; for a `.lang` file, the keys to set (`lang`) and to remove (`drop`).
+  `ex_overlay.py` writes each patch from the difference between the run's file and the one composed without the
+  overlay, and fails unless applying it gives the run's file. Most are Fight or Flight's health on each Pokemon entity.
+  A path two add-ons both change always has an entry, an empty one when the later add-on's copy is already right, so
+  the clash is settled on purpose. Scripts are never in the overlay. The run's side takes the run's own add-on packs,
+  each written with every other part present, so a file one add-on makes only beside another (Legendary Encounters'
+  spawn rules for Mega Showdown's Reshiram, Zekrom, Kyurem, Solgaleo and Lunala) reaches EX this way. An add-on's data
+  module that names other add-ons' species (Cobbreeding's, RCT's, SimpleTMs', TMCraft's and Legendary Encounters') is
+  committed as the run writes it, since an add-on leaves out (or never meets) a species the world lacks.
+- A behavior entity is not merged across packs: an add-on's copy of one of Cobblemon's species replaces Cobblemon's
+  whole, in a separate install as in EX. So when a step of `port.py` changes every Pokemon entity, the add-ons' copies
+  (Mega Showdown's 120, MissingMons' 40) need the change too; `tools/battle_test/tests/addon_entity_override.mjs`
+  fails until they have it. Mega Showdown's were rebuilt on 9 Dec 2026 from the run's copies (where its species sit in
+  Cobblemon's folder after every step) with the add-on's own health, and MissingMons' own values left out of the four
+  species both change.
 - The shared lists merge by key; the same key with a different value is an error.
 - `src/scripts/` replaces the run's hand-written scripts, unstripped. Each add-on's scripts go to
   `scripts/addons/<id>/`, and `scripts/ex.js`, the manifest's entry, imports `main.js` and then each add-on's entry. In
@@ -125,8 +152,9 @@ From the full trace (`trace_full/steps.jsonl`, files written by Cobblemon's own 
   header UUID, so existing worlds keep the add-ons' data as well as Cobblemon's.
 - It runs `refs.py` on the result, so a merge that lost a definition fails.
 
-A legacy run takes about 39 minutes, so `compose_ex.py` reuses the worktree's last run and prints how many commits it is
-behind HEAD and whether `port.py` or `parts.json` changed since, which is when it needs running again. `src/` is read
+A legacy run takes about 40 minutes, so `ex_overlay.py` and `compose_ex.py --legacy` reuse the worktree's last run
+and print how many commits it is behind HEAD and whether `port.py` or `parts.json` changed since, which is when it needs
+running again. `ex_overlay.py --run <dir> --check` exits 1 when the overlay no longer matches the run. `src/` is read
 from this repository, so an edit to a hand-written script needs no new legacy run.
 
 ## Tests

@@ -9,7 +9,7 @@ import { readFileSync, existsSync } from "node:fs";
 
 const EX = !!process.env.COBBLEMON_EX;
 const own = (name) => (EX ? mod(`addons/cobblemontrainerbattle/${name}`) : addonMod("cobblemontrainerbattle", name));
-if (!EX) await startAddon("cobblemontrainerbattle");
+await startAddon("cobblemontrainerbattle");
 const T = await own("trainerbattle.js");
 const AI = await own("ai.js");
 const XM = await own("main.js");
@@ -289,7 +289,7 @@ check("tb: tickets are told apart", T.isTicket("cobblemontrainerbattle:leader_br
     const behavior = json(`${BP}/entities/cobblemontrainerbattle_mannequin.behavior.json`)["minecraft:entity"].components;
     check("tb: a mannequin is hurt by nothing (only /kill removes it) and stays", behavior["minecraft:damage_sensor"].triggers[0].deals_damage === false && behavior["minecraft:persistent"]);
     check("tb: the GPL text ships with the pack", readFileSync(new URL(`${BP}/TRAINER_BATTLE_LICENSE.txt`, root), "utf-8").includes("GNU GENERAL PUBLIC LICENSE"));
-    check("tb: and not with the core", !existsSync(new URL("development_behavior_packs/cobblemon/TRAINER_BATTLE_LICENSE.txt", root)));
+    if (!EX) check("tb: and not with the core", !existsSync(new URL("development_behavior_packs/cobblemon/TRAINER_BATTLE_LICENSE.txt", root)));
 }
 
 T.init(XM.api);

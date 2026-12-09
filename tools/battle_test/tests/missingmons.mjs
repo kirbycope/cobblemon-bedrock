@@ -15,7 +15,7 @@ const has = (rel) => existsSync(new URL(rel, root));
 const BP = "development_behavior_packs/missingmons", RP = "development_resource_packs/missingmons";
 const CORE_BP = "development_behavior_packs/cobblemon", CORE_RP = "development_resource_packs/cobblemon";
 const { CONTENT } = await own("content.js");
-if (!EX) await startAddon("missingmons");
+await startAddon("missingmons");
 const { LAYER_FEATURES, VARIANT_FORMS } = await mod("variants.js");
 const { POKEMON } = await mod("data.js");
 const { WORLD_SPAWNS, SNACK_SPAWNS, FISH_EGG_GROUPS } = await mod("fishing.js");
@@ -25,7 +25,7 @@ const { FX_ANIMS, FX_BONES } = await mod("move_fx.js");
 // --- the licence -------------------------------------------------------------------------------------------------------
 const licence = has(`${BP}/MISSINGMONS_LICENSE.txt`) ? read(`${BP}/MISSINGMONS_LICENSE.txt`) : "";
 check("missingmons: the licence ships in the add-on's behavior pack, crediting RedRibbon", licence.includes("RedRibbon") && licence.includes("3.6.2") && licence.length > 1000, licence.length);
-check("missingmons: the core's packs carry none of it", !has(`${CORE_BP}/MISSINGMONS_LICENSE.txt`) && !has(`${CORE_BP}/items/missingmons`) && !has(`${CORE_BP}/entities/0251_celebi.behavior.json`)
+if (!EX) check("missingmons: the core's packs carry none of it", !has(`${CORE_BP}/MISSINGMONS_LICENSE.txt`) && !has(`${CORE_BP}/items/missingmons`) && !has(`${CORE_BP}/entities/0251_celebi.behavior.json`)
     && !read(`${CORE_RP}/textures/item_texture.json`).includes("missingmons_") && !read(`${CORE_RP}/textures/item_texture.json`).includes("0251_celebi_spawn_egg"));
 
 // --- the cosmetics -----------------------------------------------------------------------------------------------------
@@ -57,7 +57,7 @@ check("missingmons: its species' egg groups, for fishing", JSON.stringify(FISH_E
 check("missingmons: Celebi rides on a shoulder", SHOULDER.includes("cobblemon:p0251_celebi"));
 check("missingmons: the move clips its models lack are taken out", !("cobblemon:p0634_zweilous" in FX_ANIMS) && !("cobblemon:p0774_minior" in FX_BONES)
     && CONTENT.tables.FX_ANIMS["cobblemon:p0634_zweilous"] === null);
-check("missingmons: its spawn rules are its own", has(`${BP}/spawn_rules/0923_pawmot.json`) && !has(`${CORE_BP}/spawn_rules/0923_pawmot.json`));
+if (!EX) check("missingmons: its spawn rules are its own", has(`${BP}/spawn_rules/0923_pawmot.json`) && !has(`${CORE_BP}/spawn_rules/0923_pawmot.json`));
 
 // --- the replaced looks ------------------------------------------------------------------------------------------------
 check("missingmons: Minior's core colours with its core form are looks", Object.values(VARIANT_FORMS["cobblemon:p0774_minior"] ?? {}).some((f) => f.includes("core-form") && f.includes("-core")),
@@ -104,13 +104,14 @@ check("missingmons: the keys go through the PC", read(`${CORE_BP}/scripts/main.j
 // their data is written with every species (a run with MissingMons on), and each leaves out what this world lacks
 const { RCT_TRAINERS } = await other("rctmod", "rct_trainers.js");
 const rct = await other("rctmod", "rct.js");
-const gian = RCT_TRAINERS["dumbass_gian_0023"];
+const gian = RCT_TRAINERS["dumbass_gian_0023"], full = gian.team.map((m) => m.t);
+const mm = ["cobblemon:p0801_magearna", "cobblemon:p0492_shaymin"];
 check("missingmons: an RCT trainer's team names its species", gian.team.some((m) => m.t === "cobblemon:p0801_magearna") && gian.level === 93, JSON.stringify(gian.team.map((m) => m.t)));
-rct.keepSpecies(new Set(Object.keys(POKEMON).filter((t) => !["cobblemon:p0801_magearna", "cobblemon:p0492_shaymin"].includes(t))));
-check("missingmons: without its species, an RCT trainer leaves them out and takes the highest level left", gian.team.length === 2 && gian.level === 92
+rct.keepSpecies(new Set(Object.keys(POKEMON).filter((t) => !mm.includes(t))));
+check("missingmons: without its species, an RCT trainer leaves them out and takes the highest level left", gian.team.length === full.filter((t) => !mm.includes(t)).length && gian.level === 92
     && gian.team.every((m) => m.t !== "cobblemon:p0801_magearna"), JSON.stringify({ level: gian.level, team: gian.team.map((m) => m.t) }));
 rct.keepSpecies(new Set(Object.keys(POKEMON)));
-check("missingmons: once its species are registered, the trainer brings them again", gian.team.length === 4 && gian.level === 93);
+check("missingmons: once its species are registered, the trainer brings them again", gian.team.length === full.length && gian.level === 93);
 // MissingMons registering after Cobbreeding started: content.registered has it ask for the species again
 if (!EX) {
     await startAddon("cobbreeding");

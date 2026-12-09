@@ -8,7 +8,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 
 const EX = !!process.env.COBBLEMON_EX;   // run.mjs --ex: the scripts are build/ex's, the add-ons' under scripts/addons
 const own = (id, name) => (EX ? mod(`addons/${id}/${name}`) : addonMod(id, name));
-const api = EX ? null : await startAddon("cobblemonsizevariation");   // in EX, Cobblemon's main.js starts it
+const api = await startAddon("cobblemonsizevariation");
 const V = await own("cobblemonsizevariation", "size_variations.js");
 const XM = await own("cobblemonsizevariation", "main.js");
 const sv = api ?? XM.api;
