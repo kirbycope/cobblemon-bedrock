@@ -546,12 +546,15 @@ formula, a catch end to end through the API, `pokemon.experience`'s checks, the 
 
 ## SafePastures
 A pastured Pokemon takes no damage at all, from a port of
-[Cobblemon: SafePastures](https://modrinth.com/mod/cobblemon-safepastures) by chadlymasterson (`scripts/safe_pastures.js`
-and a damage sensor `port.py` writes on every species; a modified version of that mod under its MIT licence, which ships
-as `SAFE_PASTURES_LICENSE.txt` in the behavior pack).
+[Cobblemon: SafePastures](https://modrinth.com/mod/cobblemon-safepastures) by chadlymasterson, the seventeenth add-on out
+of Cobblemon's packs: `development_behavior_packs/safepastures` and `development_resource_packs/safepastures` (a modified
+version of that mod under its MIT licence, which ships as `SAFE_PASTURES_LICENSE.txt` in its behavior pack). Cobblemon
+itself carries the damage sensor on every species; the add-on decides which Pokemon it covers.
 
 - **No damage in a pasture.** Lava, fire, cactus, drowning, mobs, poison: while a Pokemon is out of a pasture block every
-  hit is blocked, as the mod's mixin cancels it.
+  hit is blocked, as the mod's mixin cancels it. The add-on tags a Pokemon `cobblemon:pasture_safe` as it is pastured
+  (and, asking Cobblemon's API, any pastured Pokemon that loads without the tag), and every species' damage sensor blocks a hit on a pastured
+  Pokemon with that tag. The tag goes with the entity when the Pokemon is recalled.
 - **The hit's effects go with it.** A blocked hit puts out the Pokemon's fire and clears its status effects, as the mod
   does. Its air and frozen ticks, which the mod also resets, are not open to scripts; the drowning and freezing they lead
   to are blocked like any other hit.
@@ -560,7 +563,7 @@ as `SAFE_PASTURES_LICENSE.txt` in the behavior pack).
   effects, so the port's behaviour is the mod's either way.
 
 `node tools/battle_test/run.mjs safe_pastures` checks every species' damage sensor, that only a pastured Pokemon carries
-the component it keys on, the clean-up and the hook.
+the component it keys on, the tagging, the clean-up and the packs.
 
 ## PlayerXP
 The player earns experience alongside their Pokemon, from a port of
@@ -1477,7 +1480,7 @@ python tools/check_block_permutations.py            # the total and the heaviest
 - https://modrinth.com/mod/cobblemon-capture-xp
     - Cobblemon Capture XP by timinc (Timothy Metcalfe), MIT: experience for catches, ported in its own packs (`development_*_packs/capture_xp`) from the source in the git-ignored `java_capturexp/` (github.com/timinc-cobble/cobblemon-capture-xp). Its MIT notice ships as the behavior pack's `CAPTURE_XP_LICENSE.txt`.
 - https://modrinth.com/mod/cobblemon-safepastures
-    - Cobblemon: SafePastures by chadlymasterson, MIT: no damage to pastured Pokemon, ported in `scripts/safe_pastures.js` and `port.py`'s `add_safe_pastures` from the source in the git-ignored `java_safepastures/` (github.com/chudders1231/SafePastures). Its repository has no LICENSE file; the MIT notice ships as the behavior pack's `SAFE_PASTURES_LICENSE.txt`.
+    - Cobblemon: SafePastures by chadlymasterson, MIT: no damage to pastured Pokemon, ported in its own packs (`development_*_packs/safepastures`), with the damage sensor `port.py`'s `add_pasture_safe` writes on every species, from the source in the git-ignored `java_safepastures/` (github.com/chudders1231/SafePastures). Its repository has no LICENSE file; the MIT notice ships as the behavior pack's `SAFE_PASTURES_LICENSE.txt`.
 - https://modrinth.com/mod/cobblemon-playerxp
     - Cobblemon: PlayerXP by chadlymasterson, MIT: player experience from battles and catches, ported in its own packs (`development_*_packs/playerxp`) from the source in the git-ignored `java_playerxp/` (github.com/chudders1231/PlayerXP). Its repository has no LICENSE file; the MIT notice ships as the behavior pack's `PLAYER_XP_LICENSE.txt`.
 - https://modrinth.com/mod/cobblemon-size-variations

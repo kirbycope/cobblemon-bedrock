@@ -10496,19 +10496,23 @@ def create_capture_xp():
 
 
 # Cobblemon: SafePastures by chadlymasterson (https://modrinth.com/mod/cobblemon-safepastures): a pastured Pokemon takes
-# no damage. Read from its source cloned into the git-ignored java_safepastures/. The mod is published as MIT (Modrinth,
-# fabric.mod.json); the repository has no LICENSE file, so SAFE_PASTURES_LICENSE.txt carries the MIT text.
+# no damage. Its own add-on (development_*_packs/safepastures), all script but for the notice; what it needs of every
+# species' entity is Cobblemon's (add_pasture_safe), keyed on a tag the add-on gives. Read from its source cloned into the
+# git-ignored java_safepastures/. The mod is published as MIT (Modrinth, fabric.mod.json); the repository has no LICENSE
+# file, so SAFE_PASTURES_LICENSE.txt carries the MIT text.
 SAFE_PASTURES_REPO = "https://github.com/chudders1231/SafePastures"
 SAFE_PASTURES_COMMIT = "ed6be5e"   # 1.21.1-fabric, Cobblemon 1.8.0
 safePasturesSource = f"{pwd}/java_safepastures"
 
 
-def add_safe_pastures():
-    """PokemonEntityMixin.onDamage: a tethered (pastured) Pokemon cancels every hit. Here a damage_sensor trigger ahead of
-    the rest: a Pokemon with minecraft:home, which only the cobblemon:pastured group gives it, takes no damage, and the
-    blocked hit fires cobblemon:pasture_safe, on which scripts/safe_pastures.js puts out its fire and clears its effects
-    (handleDamageEffects)."""
-    pastured = {"test": "has_component", "subject": "self", "value": "minecraft:home"}
+def add_pasture_safe():
+    """Cobblemon's own, for SafePastures (PokemonEntityMixin.onDamage cancels every hit on a tethered Pokemon): a
+    damage_sensor trigger ahead of the rest on every species. A pastured Pokemon (minecraft:home, which only the
+    cobblemon:pastured group gives it) carrying the cobblemon:pasture_safe tag takes no damage, and the blocked hit fires
+    cobblemon:pasture_safe, on which the add-on puts out its fire and clears its effects (handleDamageEffects). The add-on
+    gives the tag as a Pokemon is pastured; the tag goes when the Pokemon is recalled, since its entity does."""
+    pastured = {"all_of": [{"test": "has_component", "subject": "self", "value": "minecraft:home"},
+                           {"test": "has_tag", "subject": "self", "value": "cobblemon:pasture_safe"}]}
     count = 0
     for path in glob.glob(f"{entitiesBedrock}/*.behavior.json"):
         if not re.match(r"\d{4}_", os.path.basename(path)): continue
@@ -10524,7 +10528,7 @@ def add_safe_pastures():
         second = text.split(chr(10))[1]
         with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(data, indent=len(second) - len(second.lstrip())))
         count += 1
-    print(f"SafePastures: {count} species.")
+    print(f"Pasture safety sensor (SafePastures): {count} species.")
 
 
 def write_mit_notice(name, preamble, holder):
@@ -10546,15 +10550,23 @@ def write_mit_notice(name, preamble, holder):
                    "SOFTWARE.\n")
 
 
-def create_safe_pastures_license():
+def create_safe_pastures():
+    """SafePastures, in its own packs (development_*_packs/safepastures; tools/split/parts.json marks it extracted): the
+    MIT notice and the manifests. It is all script (scripts/main.js, safe_pastures.js and the cobblemon-api library,
+    written by hand and kept); the damage sensor it relies on is Cobblemon's own (add_pasture_safe)."""
+    print("Creating SafePastures...")
     if not os.path.exists(f"{safePasturesSource}/README.md"):
         subprocess.run(["git", "clone", "-q", SAFE_PASTURES_REPO, safePasturesSource], check=True)
         subprocess.run(["git", "-C", safePasturesSource, "checkout", "-q", SAFE_PASTURES_COMMIT], check=True)
-    write_mit_notice("SAFE_PASTURES_LICENSE.txt",
-                     "scripts/safe_pastures.js in this behavior pack, with the pastured Pokemon's damage sensor port.py writes, is a\n"
-                     "modified version of Cobblemon: SafePastures by chadlymasterson, ported from Java to Bedrock at the mod's\n"
-                     "default settings. Official source: https://modrinth.com/mod/cobblemon-safepastures (code at commit\n"
-                     f"{SAFE_PASTURES_COMMIT} of {SAFE_PASTURES_REPO}).", "chadlymasterson")
+    with into_addon("safepastures"):
+        write_mit_notice("SAFE_PASTURES_LICENSE.txt",
+                         "scripts/main.js and scripts/safe_pastures.js in this behavior pack, with the damage sensor Cobblemon gives\n"
+                         "a pastured Pokemon that carries its tag, are a modified version of Cobblemon: SafePastures by chadlymasterson,\n"
+                         "ported from Java to Bedrock's scripting API at the mod's default settings. Official source:\n"
+                         "https://modrinth.com/mod/cobblemon-safepastures (code at commit\n"
+                         f"{SAFE_PASTURES_COMMIT} of {SAFE_PASTURES_REPO}).", "chadlymasterson")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("safepastures", version)
 
 
 # Cobblemon: PlayerXP by chadlymasterson (https://modrinth.com/mod/cobblemon-playerxp): the player earns vanilla
@@ -24458,8 +24470,7 @@ def main():
     add_pasture_conflict()
     add_wild_behaviours()
     add_world_rules()   # after the groups, on the files as written
-    if part_on("safepastures"):
-        add_safe_pastures()   # after add_owned_protection and add_world_rules, which put triggers first too, so its trigger comes first
+    add_pasture_safe()   # after add_owned_protection and add_world_rules, which put triggers first too, so its trigger comes first
     create_world_rules()
     create_campfire_blocks()
     add_decor_components()   # after every block they touch, the campfire pots the last
@@ -24516,8 +24527,8 @@ def main():
         create_raid_dens()
     if "capture_xp" in EXTRACTED:
         create_capture_xp()
-    if part_on("safepastures"):
-        create_safe_pastures_license()
+    if "safepastures" in EXTRACTED:
+        create_safe_pastures()
     if "playerxp" in EXTRACTED:
         create_player_xp()
     if part_on("cobblemonsizevariation"):

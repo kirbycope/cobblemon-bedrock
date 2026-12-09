@@ -42,7 +42,6 @@ import * as fof from "./fight_or_flight.js";
 // #end
 import * as raid from "./raid_dens.js";   // #part cobblemonraiddens
 import * as cobbreeding from "./cobbreeding.js";   // #part cobbreeding
-import { startSafePastures } from "./safe_pastures.js";   // #part safepastures
 import * as sizeVar from "./size_variations.js";   // #part cobblemonsizevariation
 import * as catchRate from "./catch_rate_display.js";   // #part catchrate_display
 import * as alphaProject from "./alpha_project.js";   // #part cobblemonalphas
@@ -17590,7 +17589,6 @@ function cbToggleBreeding(block, player) {
     setState(bottom, "cobbreeding:breeding", true);
 }
 // #end
-startSafePastures();   // SafePastures: a pastured Pokemon takes no damage (safe_pastures.js)   // #part safepastures
 system.run(() => { try { sizeVar.loadSettings(); } catch (err) { } });   // Size Variations' saved settings   // #part cobblemonsizevariation
 system.run(() => { try { alphaProject.loadSettings(); } catch (err) { } });   // Alpha Project's saved settings   // #part cobblemonalphas
 system.run(() => { try { catchRate.loadSettings(); } catch (err) { } });   // Catch Rate Display's saved settings   // #part catchrate_display
