@@ -1,9 +1,15 @@
-// scripts/capture_xp.js (Cobblemon Capture XP): who is paid for a catch in and out of battle, at what share, the
-// mod's out-of-battle formula against the port's calculator, the settings, main.js's hooks, and the licence
-import { M, D, check, mod, mon, battle } from "../harness.mjs";
+// Cobblemon Capture XP, an add-on in its own packs (development_*_packs/capture_xp): who is paid for a catch in and out of
+// battle, at what share (capture_xp.js), the mod's formula against Cobblemon's calculator, main.js paying it through the
+// cobblemon-api (pokemon.captured's level and by, party.get, pokemon.get, pokemon.experience), the settings and the packs
+import { M, D, check, mod, mon, battle, addonMod, startAddon } from "../harness.mjs";
+import { world } from "@minecraft/server";
 import { readFileSync, existsSync } from "node:fs";
 
-const X = await mod("capture_xp.js");
+const EX = !!process.env.COBBLEMON_EX;   // run.mjs --ex: the scripts are build/ex's, the add-ons' under scripts/addons
+const own = (id, name) => (EX ? mod(`addons/${id}/${name}`) : addonMod(id, name));
+if (!EX) await startAddon("capture_xp");   // in EX, Cobblemon's main.js starts it
+const X = await own("capture_xp", "capture_xp.js");
+const XM = await own("capture_xp", "main.js");
 const root = new URL("../../../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf-8");
 const S = (over = {}) => ({ ...X.SETTINGS, ...over });
@@ -43,44 +49,66 @@ function modFormula(baseXp, L, lv, share, scale) { return Math.round(((baseXp * 
     check("a scale of 1 leaves the battle experience as it was", M.battleExperience(b, lead, foe, 1) === M.battleExperience(b, lead, foe, 1, 1));
 }
 
-// --- a catch, end to end ---------------------------------------------------------------------------------------------
+// --- a catch, end to end, through the cobblemon-api ------------------------------------------------------------------------
+const getPlayers = world.getPlayers, players = [];
+world.getPlayers = () => players;
 function player(id) {
     const log = [];
-    return { id, name: "Tester", isValid: true, log, location: { x: 0, y: 64, z: 0 }, sendMessage: (t) => log.push(String(t).replace(/§./g, "")), playSound() { } };
+    const p = { id, name: "Tester", isValid: true, log, location: { x: 0, y: 64, z: 0 }, dimension: { id: "minecraft:overworld" },
+        getDynamicProperty() { }, setDynamicProperty() { }, getComponent: () => undefined, sendMessage: (t) => log.push(String(t).replace(/§./g, "")), playSound() { } };
+    players.push(p);
+    return p;
 }
 const slot = (pid, t, lv, k = {}) => ({ pid, rec: { t, v: 0, lv, k }, out: null });
 const id = (name) => Object.keys(D.POKEMON).find((k) => D.POKEMON[k].name === name);
+const RATTATA = id("Rattata");
+const core = globalThis[Symbol.for("cobblemon-api")];
 {
     const p = player("cxp-out");
-    M.partyOf(p.id).push(slot("pid-lead", id("Charmander"), 5), slot("pid-share", id("Squirtle"), 5, { "cobblemon:held": "cobblemon:exp_share" }), slot("pid-third", id("Bulbasaur"), 5));
+    M.partyOf(p.id).push(slot("pid-lead", id("Charmander"), 5), slot("pid-share", id("Squirtle"), 5, { "cobblemon:held": "cobblemon:exp_share" }),
+        slot("pid-third", id("Bulbasaur"), 5), slot("pid-caught", RATTATA, 10));
     const wild = mon("Rattata", { level: 10 });
-    const paying = M.captureXpFor(p, wild.entity, undefined);
-    check("out of battle the catch is worked out from the wild Pokemon itself", paying && !paying.inBattle && paying.foe.level === 10);
-    M.payCaptureXp(p, wild.entity, undefined, paying);
+    await XM.captured({ player: p.id, pid: "pid-caught", species: RATTATA, form: null, level: 10, battle: null, by: null });
     const lead = p.log.find((l) => l.startsWith("Charmander gained")), share = p.log.find((l) => l.startsWith("Squirtle gained"));
     const want = modFormula(wild.info.baseExp, 10, 5, 1, 1), half = modFormula(wild.info.baseExp, 10, 5, 0.5, 1);
-    check("the lead gains the mod's experience for the catch", lead === `Charmander gained ${want} Exp. Points!`, p.log.join(" | "));
-    check("the Exp. Share holder gains half the share", share === `Squirtle gained ${half} Exp. Points!`, p.log.join(" | "));
-    check("and the rest of the party nothing", !p.log.some((l) => l.startsWith("Bulbasaur")));
-    check("the experience is kept on the party record", M.summaryParty(p)[0].getDynamicProperty("cobblemon:experience") > 0 || M.partyOf(p.id)[0].rec.xp > 0, JSON.stringify(M.partyOf(p.id)[0].rec));
+    check("out of battle the lead gains the mod's experience for the catch", lead === `Charmander gained ${want} Exp. Points!`, p.log.join(" | "));
+    check("out of battle the Exp. Share holder gains half the share", share === `Squirtle gained ${half} Exp. Points!`, p.log.join(" | "));
+    check("and the rest of the party nothing, the caught Pokemon included", !p.log.some((l) => l.startsWith("Bulbasaur") || l.startsWith("Rattata")));
+    check("the experience is kept on the party record", (M.partyOf(p.id)[0].rec.xp ?? 0) > 0, JSON.stringify(M.partyOf(p.id)[0].rec));
 }
 {
     const p = player("cxp-in");
     M.partyOf(p.id).push(slot("pid-ally", id("Charmander"), 5), slot("pid-bench", id("Squirtle"), 5, { "cobblemon:held": "cobblemon:exp_share" }), slot("pid-idle", id("Bulbasaur"), 5));
-    const [allyEntity] = M.summaryParty(p), ally = M.fighter(allyEntity), foe = mon("Rattata", { level: 10 });
-    const b = { ...battle(ally, foe), player: p };
-    M.recordTurnFaced(b);
-    const paying = M.captureXpFor(p, foe.entity, b);
-    check("in battle the Pokemon that faced the foe are noted before the catch", paying?.inBattle && paying.faced.has("pid-ally") && !paying.faced.has("pid-bench"));
-    const want = M.battleExperience(b, M.fighter(M.summaryParty(p)[1]), foe, 0.5);   // at the level it had before
-    M.payCaptureXp(p, foe.entity, b, paying);
-    check("the one that faced it gains the battle experience", p.log.some((l) => /^Charmander gained \d+ Exp\. Points!$/.test(l)), p.log.join(" | "));
-    check("the Exp. Share holder on the bench half", p.log.some((l) => l === `Squirtle gained ${want} Exp. Points!`), p.log.join(" | "));
-    check("the idle one nothing", !p.log.some((l) => l.startsWith("Bulbasaur")));
-    const other = mon("Pidgey", { level: 3 });
-    check("a player in a battle who catches some other Pokemon gets nothing, as the mod's in-battle handler finds none",
-        M.captureXpFor(p, other.entity, b) === null);
+    const wild = mon("Rattata", { level: 10 });
+    const want = M.battleExperience({ player: p, log: [] }, M.fighter(M.summaryParty(p)[1]), wild, 0.5);
+    await XM.captured({ player: p.id, pid: null, box: 0, slot: 3, species: RATTATA, form: null, level: 10, battle: "b1", by: ["pid-ally"] });
+    check("in battle the one that faced it gains the battle experience", p.log.some((l) => /^Charmander gained \d+ Exp\. Points!$/.test(l)), p.log.join(" | "));
+    check("in battle the Exp. Share holder on the bench half", p.log.some((l) => l === `Squirtle gained ${want} Exp. Points!`), p.log.join(" | "));
+    check("in battle the idle one nothing", !p.log.some((l) => l.startsWith("Bulbasaur")));
+    const before = p.log.length;
+    await XM.captured({ player: p.id, pid: null, species: RATTATA, form: null, level: 10, battle: "b1", by: null });
+    check("a Pokemon caught in a battle it was not the foe of pays nothing", p.log.length === before);
+    core.emit?.("battle.started", { battle: "b2", kind: "wild", players: [p.id] });
+    XM.api.handlers.get("battle.started")?.forEach((fn) => fn({ players: [p.id] }));
+    await XM.captured({ player: p.id, pid: null, species: RATTATA, form: null, level: 10, battle: null, by: null });
+    check("a player in a battle who catches some other Pokemon gets nothing, as the mod's in-battle handler finds none", p.log.length === before);
+    XM.api.handlers.get("battle.ended")?.forEach((fn) => fn({ players: [p.id] }));
 }
+{
+    const p = player("cxp-op");
+    M.partyOf(p.id).push(slot("pid-op", id("Charmander"), 5, { "cobblemon:held": "cobblemon:power_weight" }));
+    const ask = async (args) => { try { return await core.request("capture_xp", "pokemon.experience", { owner: p.id, pid: "pid-op", ...args }); } catch (e) { return e.code; } };
+    check("pokemon.experience refuses no amount and no defeated, a bad amount, share or level",
+        await ask({}) === "bad_args" && await ask({ amount: -1 }) === "bad_args" && await ask({ amount: 1.5 }) === "bad_args"
+        && await ask({ defeated: { species: RATTATA, level: 10 }, share: -1 }) === "bad_args" && await ask({ defeated: { species: RATTATA, level: 0 } }) === "bad_args"
+        && await ask({ amount: 1, evs: { luck: 1 } }) === "bad_args");
+    const got = await ask({ amount: 100 });
+    check("pokemon.experience pays an amount as it is and answers what was gained and the level", got.gained === 100 && got.level >= 5, JSON.stringify(got));
+    const evs = () => JSON.parse(M.partyOf(p.id)[0].rec.k["cobblemon:evs"] ?? "{}");
+    await ask({ defeated: { species: id("Geodude"), level: 10 }, share: 0, evs: true });
+    check("evs: true adds the defeated one's EV yield and a power item's 8, even at a share of 0", evs().def === 1 + 8 || evs().hp === 8, JSON.stringify(evs()));
+}
+world.getPlayers = getPlayers;
 
 // --- the settings -----------------------------------------------------------------------------------------------------
 {
@@ -92,13 +120,18 @@ const id = (name) => Object.keys(D.POKEMON).find((k) => D.POKEMON[k].name === na
     check("reset puts everything back", X.configure("reset", { ...saved }, save).includes("back to its default") && X.SETTINGS.outOfBattleExpMultiplier === 1);
 }
 
-// --- main.js and the pack ---------------------------------------------------------------------------------------------
+// --- the packs -------------------------------------------------------------------------------------------------------
 {
-    const main = read("development_behavior_packs/cobblemon/scripts/main.js");
-    const caughtAt = main.indexOf("function caught("), body = main.slice(caughtAt, main.indexOf("\n}\n", caughtAt));
-    check("a catch is worked out before the Pokemon becomes the player's and paid after", body.indexOf("captureXpFor(") > 0 && body.indexOf("captureXpFor(") < body.indexOf("keepCaught(")
-        && body.indexOf("payCaptureXp(") > body.indexOf("keepCaught(") && body.indexOf("payCaptureXp(") < body.indexOf("endBattle("));
-    check("the settings answer /scriptevent cobblemon:capture_xp_config and load with the world", main.includes('"cobblemon:capture_xp_config"') && main.includes("captureXp.loadSettings()"));
-    check("the mod's licence ships with the pack", existsSync(new URL("development_behavior_packs/cobblemon/CAPTURE_XP_LICENSE.txt", root))
-        && read("development_behavior_packs/cobblemon/CAPTURE_XP_LICENSE.txt").includes("Timothy Metcalfe"));
+    const main = read("development_behavior_packs/cobblemon/scripts/main.js"), src = read("src/scripts/main.js");
+    const caughtAt = src.indexOf("function caught("), body = src.slice(caughtAt, src.indexOf("\n}\n", caughtAt));
+    check("the core reads the caught Pokemon's level and who faced it before it is the player's, and tells them in pokemon.captured",
+        body.indexOf("const by = ") > 0 && body.indexOf("const by = ") < body.indexOf("keepCaught(") && /apiEmit\("pokemon\.captured", \{[^}]*level, by \}/.test(body));
+    check("the core holds none of Capture XP", !/captureXp|capture_xp/.test(src) && !/captureXp|capture_xp/.test(main));
+    if (!EX) {
+        const parts = JSON.parse(read("tools/split/parts.json")).parts.capture_xp, bp = JSON.parse(read("development_behavior_packs/capture_xp/manifest.json"));
+        check("its own packs, on parts.json's UUIDs, with a script module", parts.extracted && bp.header.uuid === parts.uuids.behavior_header && bp.modules.some((m) => m.type === "script"));
+        check("the mod's licence ships with the pack", read("development_behavior_packs/capture_xp/CAPTURE_XP_LICENSE.txt").includes("Timothy Metcalfe"));
+    }
+    const xmain = read(EX ? "development_behavior_packs/cobblemon/scripts/addons/capture_xp/main.js" : "development_behavior_packs/capture_xp/scripts/main.js");
+    check("the settings answer /scriptevent <namespace>:capture_xp_config and load with the world", xmain.includes("${ns}:capture_xp_config") && xmain.includes("X.loadSettings()"));
 }

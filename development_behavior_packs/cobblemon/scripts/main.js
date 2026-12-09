@@ -58,7 +58,6 @@ import { DEFENDERS, PREDATORS } from "./defenders.js";
 
 
 
-
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -7286,13 +7285,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         try { for (const id of source.getDynamicPropertyIds()) props[id] = source.getDynamicProperty(id); } catch (e) { }
         let shown; try { shown = source.getProperty("cobblemon:intrinsic"); } catch (e) { }
         console.warn(`[cobblemon] ${source.typeId} variant ${variantOf(source)} intrinsic ${shown} ${JSON.stringify(props).slice(0, 600)}`);
-
-
-
-
-
-
-
 
 
 
@@ -16138,8 +16130,10 @@ function caught(ball, pos, player, pokemon, ballId, gone) {
             setProp(pokemon, "cobblemon:honey_drenched", undefined); setProp(pokemon, SNACK_CRUMBED, undefined);
             const battle = captureBattles.get(pokemon.id);
             captureBattles.delete(pokemon.id);
-
-
+            // its level and, when it was the battle's foe, the party members that faced it (their pids), read before it
+            // is the player's, since that changes who it is and one sent to the PC leaves the world
+            const level = prop(pokemon, LEVEL) ?? fighter(pokemon)?.level ?? 1;
+            const by = battle && realBattle(battle).foe?.entity?.id === pokemon.id ? facedBy(battle, realBattle(battle).foe) : null;
 
 
 
@@ -16149,55 +16143,14 @@ function caught(ball, pos, player, pokemon, ballId, gone) {
             const kept = keepCaught(player, pokemon, ballId, battle?.foe);   // first, so the battle's end does not heal it as a wild one
             // the caught Pokemon's entity leaves the world: it answers by its id a while yet (rememberGone)
             if (kept?.rec && apiWants("pokemon.captured")) rememberGone(caughtId, kept.rec, player.dimension, caughtAt, [], { [OWNER]: player.id, [PID]: kept.slot?.pid });
-            apiEmit("pokemon.captured", { player: player.id, pid: kept?.slot?.pid ?? null, box: kept?.box ?? null, slot: kept?.index ?? null, entity: caughtId, species, ...look, ball: ballId, battle: battle ? realBattle(battle).apiId ?? null : null });
+            apiEmit("pokemon.captured", { player: player.id, pid: kept?.slot?.pid ?? null, box: kept?.box ?? null, slot: kept?.index ?? null, entity: caughtId, species, ...look, ball: ballId, battle: battle ? realBattle(battle).apiId ?? null : null, level, by });
             if (battle) battle.captured = true;   // a win, which battle.ended tells (CobbleDollars, PlayerXP)
-
 
             if (battle && battles.has(battle.player.id)) endBattle(battle);
         }
         gone();
     }, BALLS[ballId]?.ancient ? 36 : 20);
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 // A caught Pokemon becomes the player's, as Cobblemon's party.add does, and joins the party in its ball; with six
 // already there it goes to the first free PC slot. The ball's capture effects apply (CaptureEffects): the Friend Ball
@@ -17739,7 +17692,6 @@ system.runInterval(tickStorageNpc, 20);
 
 
 
-
 initGimmicks({ MOVES, stage, syncHealth, changeForm, say, opponentsOf, livingIn, setWeather, setTerrain, boost, sideOf, inflict, confuse, held, attract, setProp,
     itemName, HAZARDS, realBattle, trap, hurt, terrainOf, lookFormOf: (e) => VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null,
     clearTerrain: (battle) => { say(battle, `§7${TERRAIN_TEXT[terrainOf(battle)][1]}`); realBattle(battle).terrain = null; } });
@@ -18092,6 +18044,37 @@ startApiHost({ version: CORE_VERSION, ops: {
     // its cube, 0 for none; an add-on's own stand (Mega Showdown's Pedestal) sets the holder's two properties from it
     "display.icon": ({ item }) => { const id = String(item ?? ""), block = DISPLAY_BLOCK[id] ?? 0; return { index: block ? 0 : DISPLAY_INDEX[id] ?? 0, block }; },
     "type.chart": () => ({ types: Object.keys(TYPES), chart: Object.fromEntries(Object.keys(TYPES).map((at) => [at, Object.fromEntries(Object.keys(TYPES).map((dt) => [dt, effectiveness(at, [dt])]))])) }),
+    // experience for a Pokemon as a battle pays it: { a Pokemon, amount } as it is, or { a Pokemon, defeated: { species,
+    // form, level }, share, scale } worked out by StandardExperienceCalculator (share its participation term, 1 for one
+    // that faced the foe and 0.5 for an Exp. Share's; scale multiplies the result); evs: true adds the defeated one's EV
+    // yield (and a power item's 8), or a yield of its own ({ hp: 1 }). The levels, moves and evolutions follow, said to
+    // the owner; answered { gained, level }
+    "pokemon.experience": ({ amount, defeated, share = 1, scale = 1, evs, ...ref }) => {
+        const e = apiPokemon(ref), owner = prop(e, OWNER) ?? ref.owner, player = world.getPlayers().find((p) => p.id === String(owner));
+        if (!player) throw apiError("not_found", "its owner is not online");
+        const f = fighter(e);
+        if (!f) throw apiError("not_found", "not a Pokemon");
+        let foe = null;
+        if (defeated !== undefined) {
+            if (!defeated || typeof defeated !== "object" || !Number.isInteger(defeated.level) || defeated.level < 1 || defeated.level > 100) throw apiError("bad_args", "defeated is { species, form, level }");
+            const typeId = apiSpecies(defeated).species, variant = defeated.form ? Math.max(0, (VARIANT_LOOKS[typeId] ?? []).findIndex(([fm]) => fm === defeated.form)) : 0;
+            foe = { level: defeated.level, info: formInfo(typeId, variant) };
+        }
+        for (const [k, v] of [["share", share], ["scale", scale]]) if (typeof v !== "number" || !(v >= 0)) throw apiError("bad_args", `${k} is a number, 0 or more`);
+        if (amount !== undefined && (!Number.isInteger(amount) || amount < 0)) throw apiError("bad_args", "amount is a whole number, 0 or more");
+        if (amount === undefined && !foe) throw apiError("bad_args", "amount or defeated");
+        const view = { player, log: [] }, yields = evs === true ? foe?.info.evYield ?? {} : evs && typeof evs === "object" ? evs : {};
+        for (const [stat, n] of Object.entries(yields)) {
+            if (!STAT_KEYS.includes(stat) || !Number.isInteger(n) || n < 0) throw apiError("bad_args", `evs: ${stat} ${n}`);
+            addEvs(e, stat, n);
+        }
+        if (evs === true && foe && POWER_ITEMS[held(f)]) addEvs(e, POWER_ITEMS[held(f)], 8);
+        const before = Math.max(prop(e, EXP) ?? 0, expFor(f.info.expGroup, Math.max(f.level, prop(e, LEVEL) ?? f.level)));   // as gainExperience counts it
+        const gain = amount ?? (share > 0 && scale > 0 ? battleExperience(view, f, foe, share, scale) : 0);   // a share or scale of 0 pays nothing
+        if (gain > 0) gainExperience(view, f, null, gain);
+        if (!battles.has(player.id)) offerLevelEvolutions(player);
+        return { gained: Math.max(0, (prop(e, EXP) ?? 0) - before), level: prop(e, LEVEL) ?? f.level };
+    },
     "party.get": ({ player }) => partyOf(String(player)).map((s) => ({ pid: s.pid, species: s.rec?.t ?? null, level: s.rec?.lv ?? null, fainted: !!s.rec?.f, entity: s.out ?? null })),
 } });
 

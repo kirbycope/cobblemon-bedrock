@@ -13,7 +13,7 @@
 //   Core's forceExpAll setting.
 //
 // The settings are the mod's config (and Tim Core's forceExpAll), kept as a world property of the changes:
-// "/scriptevent cobblemon:capture_xp_config" lists what was changed, "<setting>" shows one, "<setting> <value>" sets it,
+// "/scriptevent <namespace>:capture_xp_config" (capture_xp beside Cobblemon, cobblemon inside Cobblemon EX) lists what was changed, "<setting>" shows one, "<setting> <value>" sets it,
 // "reset [setting]" puts one or all back.
 import { makeSettings } from "./settings.js";
 

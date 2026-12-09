@@ -10476,19 +10476,23 @@ captureXpSource = f"{pwd}/java_capturexp"
 
 
 def create_capture_xp():
-    """CAPTURE_XP_LICENSE.txt: Capture XP is all script (scripts/capture_xp.js and its hooks in main.js), with its config
-    as world settings, so the mod's source is read for the notice and nothing is generated from it."""
+    """Capture XP, in its own packs (development_*_packs/capture_xp; tools/split/parts.json marks it extracted): the
+    licence notice and the manifests. It is all script (scripts/main.js, capture_xp.js, settings.js and the cobblemon-api
+    library, written by hand and kept), with its config as world settings, so the mod's source is read for the notice and
+    nothing is generated from it."""
     print("Creating Capture XP...")
     if not os.path.exists(f"{captureXpSource}/LICENSE"):
         subprocess.run(["git", "clone", "-q", CAPTURE_XP_REPO, captureXpSource], check=True)
         subprocess.run(["git", "-C", captureXpSource, "checkout", "-q", CAPTURE_XP_COMMIT], check=True)
     with open(f"{captureXpSource}/LICENSE", encoding="utf-8") as file: licence = file.read()
-    with open(f"{behaviorPack}/CAPTURE_XP_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
-        file.write("scripts/capture_xp.js in this behavior pack, with its hooks in scripts/main.js, is a modified version of\n"
+    with into_addon("capture_xp"), open(f"{behaviorPack}/CAPTURE_XP_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+        file.write("scripts/main.js and scripts/capture_xp.js in this behavior pack are a modified version of\n"
                    "Cobblemon Capture XP by timinc (Timothy Metcalfe), ported from Java to Bedrock's scripting API at the mod's\n"
                    "default settings. Official source: https://modrinth.com/mod/cobblemon-capture-xp (code at commit\n"
                    f"{CAPTURE_XP_COMMIT} of {CAPTURE_XP_REPO}).\n"
-                   "It is not the official mod, and that part of this add-on is published under the licence below.\n\n" + licence)
+                   "It is not the official mod, and this add-on is published under the licence below.\n\n" + licence)
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("capture_xp", version)
 
 
 # Cobblemon: SafePastures by chadlymasterson (https://modrinth.com/mod/cobblemon-safepastures): a pastured Pokemon takes
@@ -24488,7 +24492,7 @@ def main():
         create_fight_or_flight()
     if part_on("cobblemonraiddens"):
         create_raid_dens()
-    if part_on("capture_xp"):
+    if "capture_xp" in EXTRACTED:
         create_capture_xp()
     if part_on("safepastures"):
         create_safe_pastures_license()

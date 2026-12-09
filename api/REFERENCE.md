@@ -15,7 +15,7 @@ Sent by the core to every add-on that asks for them in its hello.
 | Event | When | Data | Needed by |
 | --- | --- | --- | --- |
 | `pokemon.spawned` | the core puts a wild Pokemon in the world: a natural spawn kept, a habitat, a Poke Snack, a rod, a herd member, a fossil machine, a command | `entity`, `species`, `form` and `formName` (its look, below), `cause` (`natural`, `habitat`, `snack`, `fished`, `herd`, `fossil`, `command`), `player` (the player it came about, when there is one), `bucket`, `spawn` (the spawn entry's id) | Tim Core, Unchained, Counter, Spawn Notification, PokeNav, Size Variations, CobbleCuisine, Myths and Legends, Research Tasks |
-| `pokemon.captured` | a ball catches a Pokemon, after it is the player's | `player`, `pid` (its party slot's) or `box` and `slot` (the PC box it went to, and where in it), `entity` (the wild Pokemon's id, which still answers for it a while), `species`, `form`, `formName`, `ball`, `battle` (the battle's id, or none) | Counter, Research Tasks, Unchained, Spawn Notification, Capture XP, PlayerXP, Alpha Project |
+| `pokemon.captured` | a ball catches a Pokemon, after it is the player's | `player`, `pid` (its party slot's) or `box` and `slot` (the PC box it went to, and where in it), `entity` (the wild Pokemon's id, which still answers for it a while), `species`, `form`, `formName`, `ball`, `battle` (the battle's id, or none), `level` (its level when caught), `by` (when it was the battle's foe, the pids of the catcher's party that faced it; else none) | Counter, Research Tasks, Unchained, Spawn Notification, Capture XP, PlayerXP, Alpha Project |
 | `pokemon.fainted` | a Pokemon faints in a battle | `battle`, `species`, `form`, `formName`, `side` (`ally` or `foe`, from the battle's player), `wild` (no owner and no trainer), `entity`, `by` (the pids that faced it), `players` (the battle's players) | Counter, Research Tasks, Spawn Notification, SimpleTMs |
 | `pokemon.despawned` | the core's despawner takes a wild Pokemon out of the world | `entity` (its id, which still answers for it a while), `species`, `form`, `formName`, `dimension`, `location` | Spawn Notification |
 | `pokemon.hatched` | an egg hatches (Cobblemon EX only: Cobbreeding is part of it) | `player`, `pid` or `box` and `slot`, `entity` (an id that answers for the new Pokemon a while, though it has no entity), `species`, `form`, `formName` | Spawn Notification, Unchained |
@@ -23,7 +23,7 @@ Sent by the core to every add-on that asks for them in its hello.
 | `pokemon.evolved` | a Pokemon evolves | `owner`, `pid`, `from`, `to` | Research Tasks |
 | `pokemon.held_item_changed` | a held item is given or taken | `player`, `entity` (none for one in its ball), `owner`, `pid`, `old`, `new` (item ids, or none) | Mega Showdown, Myths and Legends |
 | `pokemon.sent_out` | a party member is sent out | `owner`, `pid`, `entity` | Trainer Battle |
-| `battle.started` | a battle begins | `battle`, `kind` (`wild`, `npc`, `pvp`), `players`, `foe` (an entity: the first one out) | PokeNav, Raid Dens |
+| `battle.started` | a battle begins | `battle`, `kind` (`wild`, `npc`, `pvp`), `players`, `foe` (an entity: the first one out) | PokeNav, Raid Dens, Capture XP |
 | `battle.ended` | a battle ends | `battle`, `kind`, `players`, `winners` (player ids), `defeated` (the levels of the losing side's Pokemon), `captured`, `capturedLevel` (the level of the wild Pokemon caught, or none), `wiped` (the sides with none left), `trainer` (`name`, `entity`, `actor`, `data` as `battle.start` gave them; none in a wild or player battle) | CobbleDollars, PlayerXP, Pokerus, Trainer Battle, RCT, RCT Badges |
 | `fishing.reeled` | a rod reels in with a bite | `player`, `rod`, `luck`, `at`, `caught` (a species or an item) | Cobbleloots |
 | `party.healed` | a party is healed fully | `player` | Mega Showdown |
@@ -52,7 +52,7 @@ about it; `entity` in `pokemon.get`'s answer is then none. A hatched Pokemon's i
 | `pokemon.edit` | a Pokemon, `set` (any of: level, IVs, EVs, nature, ability, shiny, `form` (a look's aspect, null for the species' own: the look with that form and the same gender and shininess, its ability keeping its slot; refused in battle), `heldItem` (an item id, or null), moves, benched moves, friendship, nickname, marks, size, `teraType`, `dmaxLevel`, `gmaxFactor`, `tradeable` (false keeps it from trades)) | the Pokemon after | Unchained, SimpleTMs, TMCraft, Size Variations, Alpha Project, Pokerus, Mega Showdown |
 | `pokemon.data.get` | a Pokemon, `key` | the add-on's value (null for none); each add-on's keys are its own, and kept with the Pokemon through its ball, the PC and trades | Pokerus, Cobbreeding, Size Variations |
 | `pokemon.data.set` | a Pokemon, `key`, `value` (JSON, or none to clear) | | Pokerus, Cobbreeding, Size Variations |
-| `pokemon.experience` | a Pokemon, `amount`, `evs` (a yield to add) | the levels gained | Capture XP, Fight or Flight |
+| `pokemon.experience` | a Pokemon (one of a player's), and `amount` (experience as it is) or `defeated` (`species`, `form`, `level`: Cobblemon's battle experience for beating it, StandardExperienceCalculator) with `share` (its participation term: 1 for one that faced it, 0.5 for an Exp. Share's) and `scale` (multiplies the result); `evs`: `true` for the defeated one's EV yield and a power item's 8, or a yield of its own (`{ "hp": 1 }`) | `gained`, `level`; the levels, moves and evolutions follow and are said to the owner | Capture XP, Fight or Flight |
 | `party.get` | `player` | each slot: `pid`, species, level, fainted, its entity if out | Tim Core, SimpleTMs, TMCraft, Trainer Battle, Research Tasks |
 | `party.take` | `player`, a Pokemon of their party (out, or `owner` and `pid`) | `record`: the Pokemon, whole, for `party.give`; refused in battle or in a pasture | Mega Showdown (a fusion item holds the partner) |
 | `party.give` | `player`, `properties` (as `/givepokemon` takes them) or `record` (from `party.take`) | `pid`, and where it went (`party` or `pc`, with `box`) | Raid Dens, Cobbreeding, Myths and Legends, Mega Showdown |
@@ -313,4 +313,7 @@ reads `pokemon.get` and `species.get`, Counter's `scores` and Tim Core's `match`
 `break_streak` and Tim Core's `reserve`.
 RCT Badges, the thirteenth, listens for `battle.ended` and, for a battle RCT ran (`trainer.actor` `rctmod`), asks RCT
 for the player's `defeats`, then gives a leader's badge itself (an item of the Cobblemon Pokemon Badges add-on).
+Capture XP, the fourteenth, pays a catch from `pokemon.captured` (whose `level` and `by` are new for it), reading the
+party with `party.get` and `pokemon.get` and paying each one with `pokemon.experience`, now built; it follows
+`battle.started` and `battle.ended` to know who is in a battle.
 The rest of this reference is built as the add-ons that need it move onto the API, in the order of the split plan.
