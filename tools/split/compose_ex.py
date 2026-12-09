@@ -140,6 +140,8 @@ def lay(target, source_file, pack_relative, origin, owners):
         return
     with open(target, "rb") as f1, open(source_file, "rb") as f2:
         if f1.read() != f2.read():
+            if pack_relative.endswith(".json") and refs.load(target) is not None and refs.load(target) == refs.load(source_file):
+                return   # the same JSON written another way (line endings, indent): the legacy run's and an add-on's copy of a table
             if origin in CUT and owners.get(target) == "the legacy run":
                 # a cut add-on (parts.json "cut") carries whole species files its own run wrote; the legacy run's copy
                 # of the same file merges every add-on's changes to it, so that one stands

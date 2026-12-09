@@ -25,15 +25,17 @@
  *   where the player stands, each spawn's chance of coming on a reel (its share of its bucket, the bucket's share by the
  *   rod's lure and Luck of the Sea, and the 85% that a reel brings a Pokemon), by bucket.
  * - The catalogue (SpawnDataCatalogue): a spawn joins it when the player meets its Pokemon in battle, when it spawns
- *   about the player, or when the player fishes it up. "/cobblemon:pokenav catalogue <player> grant|revoke id <id> |
+ *   about the player, or when the player fishes it up. "/<namespace>:pokenav catalogue <player> grant|revoke id <id> |
  *   species <species> | all", and "list".
- * - The settings are the mod's server config: "/scriptevent cobblemon:pokenav_config" lists them, "<setting> <value>"
+ * - The settings are the mod's server config: "/scriptevent <namespace>:pokenav_config" lists them, "<setting> <value>"
  *   sets one, "reset" puts them back.
+ *
+ * Cobblemon runs in another pack (or the same one, in Cobblemon EX): main.js hands this module what it asks of it through
+ * the cobblemon-api (init), the spawns about a player, what may bite, the Pokedex, the species and the wild Pokemon.
  */
 import { world, system, EntityComponentTypes } from "@minecraft/server";
 import { ActionFormData, ModalFormData, FormCancelationReason } from "@minecraft/server-ui";
 import { makeSettings } from "./settings.js";
-import { PN_LABELS } from "./pokenav_data.js";
 
 // --- the items --------------------------------------------------------------------------------------------------------
 export const COLOURS = ["white", "light_gray", "gray", "black", "brown", "red", "orange", "yellow", "lime", "green", "cyan", "light_blue",
@@ -47,7 +49,7 @@ export const isPokefinder = (id) => POKEFINDERS.includes(id);
 
 // --- the settings (CobblenavConfig) -------------------------------------------------------------------------------------
 export const FEATURE_WEIGHTS = { shiny: 10, perfectIvsRates: { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6 }, hiddenAbility: 1, eggMove: 1 };
-const config = makeSettings("PokeNav", "cobblemon:pokenav_config", {
+const config = makeSettings("PokeNav", "cobblenav:config", {
     hideUnknownPokemon: false,             // a spawn of a species the Pokedex has not registered shows as ???
     hideConditionsOfUnknownSpawns: true,   // a spawn's conditions show once it is in the catalogue
     hideNaturalBlockConditions: true,      // the natural preset's base blocks are left out of the conditions
@@ -82,45 +84,22 @@ export const FILTERS = {
     size: { label: "Pokémon Size (e.g. >1.2, 0.5-0.8)", icon: "pokefinder_size" },
 };
 export const EV_STATS = [["hp", "HP"], ["atk", "ATK"], ["def", "DEF"], ["spa", "SPA"], ["spd", "SPD"], ["spe", "SPE"]];
-export const ICONS = "textures/ui/cobblemon/pokenav";
+export const ICONS = "textures/ui/cobblenav";
 const MOONS = ["Full Moon", "Waning Gibbous", "Third Quarter", "Waning Crescent", "New Moon", "Waxing Crescent", "First Quarter", "Waxing Gibbous"];
 
-// main.js's spawn tables and helpers (init)
+// what main.js reads through the cobblemon-api (init):
+// - species(typeId): { name, types, labels, evYield } of a species, from species.list
+// - nearby(player, snack): { biome, snack, buckets, samples, weightOf } (spawn.nearby): samples as [{ pool, here }]
+// - fishing(player): null or { rod, rodName, bait, baitName, bobber, factor, pokemonChance, buckets, sample, weightOf } (spawn.fishing)
+// - statuses(player, typeIds): a function from a species to its Pokedex status, 0 to 2 (pokedex.get)
+// - findBest(player, typeId, aspect): the Finder's best of a species about the player, or null
+// - spawnIds(species): every spawn detail id, or one species' (spawn.ids)
+// - radar(player): the Pokemon the PokeFinder's radar shows, [{ e, name }], from its last look
 let io = null;
-export function init(deps) { io = deps; byEntity = null; allIds = null; }
-
-// --- the spawn details ---------------------------------------------------------------------------------------------------
-// Cobblemon's spawn detail ids, every one the port's tables carry (SpawnDataHelper.spawnDetailIds), and each species'
-// (spawnDetailIdBySpecies, by the species' name as a spawn writes it: pikachu)
-let allIds = null, idsBySpecies = null, byEntity = null;
+export function init(deps) { io = deps; }
+// the species' name as a spawn writes it (pikachu)
 export const speciesKey = (entity) => String(entity ?? "").replace(/^[^:]*:/, "").replace(/^p\d+_/, "");
-function tables() { return [io.WORLD_SPAWNS, io.SPECIAL_SPAWNS, io.FISHING_SPAWNS, io.SNACK_SPAWNS].filter(Boolean); }
-export function spawnDetailIds() {
-    if (!allIds) {
-        allIds = new Set(); idsBySpecies = new Map();
-        for (const table of tables()) for (const sp of table) {
-            if (!sp.id) continue;
-            allIds.add(sp.id);
-            const k = speciesKey(sp.entity);
-            if (!idsBySpecies.has(k)) idsBySpecies.set(k, new Set());
-            idsBySpecies.get(k).add(sp.id);
-        }
-    }
-    return allIds;
-}
-export function idsOfSpecies(species) { spawnDetailIds(); return [...(idsBySpecies.get(String(species ?? "").toLowerCase()) ?? [])]; }
-// the natural and special spawns of an entity, for telling which of them a wild one that came about a player is
-function spawnsOfEntity(typeId) {
-    if (!byEntity) {
-        byEntity = new Map();
-        for (const sp of [...(io.WORLD_SPAWNS ?? []), ...(io.SPECIAL_SPAWNS ?? [])]) {
-            if (!sp.id) continue;
-            if (!byEntity.has(sp.entity)) byEntity.set(sp.entity, []);
-            byEntity.get(sp.entity).push(sp);
-        }
-    }
-    return byEntity.get(typeId) ?? [];
-}
+const speciesName = (typeId) => io?.species(typeId)?.name ?? typeId;
 
 // --- the catalogue (SpawnDataCatalogue) -----------------------------------------------------------------------------------
 // a player's catalogued spawn ids, comma separated, kept in pieces under a dynamic property's length
@@ -155,14 +134,15 @@ export function uncatalogue(player, ids) {
     return gone;
 }
 // /pokenav catalogue <player> grant|revoke id <id>|species <species>|all, and list (CatalogueCommand). A grant by id
-// takes only an id the spawn tables have; one by species, its spawns
-export function catalogueCommand(players, action, what, value) {
+// takes only an id the spawn tables have; one by species, its spawns. allIds and idsOf (async) are the tables' ids
+export async function catalogueCommand(players, action, what, value, allIds = () => io.spawnIds(), idsOf = (v) => io.spawnIds(v)) {
     const v = String(value ?? "").trim();
     if (action === "list") return players.map((p) => `${p.name}\n------\n${[...readCatalogue(p)].join(", ")}\n------`).join("\n");
     if (what !== "all" && !v) return null;
-    const ids = what === "all" ? [...spawnDetailIds()] : what === "species" ? idsOfSpecies(v) : spawnDetailIds().has(v) || action === "revoke" ? [v] : [];
+    const ids = what === "all" ? await allIds() : what === "species" ? await idsOf(v.toLowerCase()) : action === "revoke" || (await allIds()).includes(v) ? [v] : [];
     let changed = 0;
     for (const p of players) {
+        if (!p.isValid) continue;
         if (action === "grant") changed += catalogue(p, ids).length;
         else if (what === "all") { changed += readCatalogue(p).size; writeCatalogue(p, new Set()); }
         else changed += uncatalogue(p, ids).length;
@@ -171,29 +151,16 @@ export function catalogueCommand(players, action, what, value) {
 }
 // the spawn a Pokemon came by, kept on it (SpawnDetailIdPropertyType), and catalogued for the player it came about
 export const DETAIL = "cobblenav:detail";
-export function markSpawn(pokemon, sp, player) {
-    if (!sp?.id) return;
-    try { pokemon.setDynamicProperty(DETAIL, sp.id); } catch (e) { }
-    if (player?.isValid) catalogue(player, [sp.id]);
+export function markSpawn(pokemon, id, player) {
+    if (!id) return;
+    try { pokemon?.setDynamicProperty(DETAIL, id); } catch (e) { }
+    if (player?.isValid) catalogue(player, [id]);
 }
-// a wild Pokemon that spawned by Bedrock's spawn rules: the spawn Cobblemon drew for it (known), or else the spawn of its
-// species and form whose conditions hold where it stands, drawn by weight, is its spawn; the nearest player within the
-// spawning zone's reach is its cause
+// a wild Pokemon's spawn comes about the player the event names, or the nearest within the spawning zone's reach
 export const CAUSE_RANGE = 96;
-export function onWildSpawn(entity, known) {
-    if (!entity?.isValid || entity.getDynamicProperty(DETAIL) !== undefined || io.isOwned(entity)) return;
-    let sp = known;
-    if (!sp) {
-        const aspect = io.aspectOf(entity);
-        const fits = spawnsOfEntity(entity.typeId).filter((s) => (s.event ? s.event === `cobblemon:spawn_form_${aspect}` : true) && io.allowedAt(s, entity));
-        if (!fits.length) return;
-        let roll = Math.random() * fits.reduce((n, s) => n + s.weight, 0);
-        sp = fits[0];
-        for (const f of fits) { roll -= f.weight; if (roll <= 0) { sp = f; break; } }
-    }
-    let player;
-    try { player = entity.dimension.getPlayers({ location: entity.location, maxDistance: CAUSE_RANGE, closest: 1 })[0]; } catch (e) { }
-    markSpawn(entity, sp, player);
+export function causeOf(entity, player) {
+    if (player?.isValid) return player;
+    try { return entity.dimension.getPlayers({ location: entity.location, maxDistance: CAUSE_RANGE, closest: 1 })[0]; } catch (e) { return undefined; }
 }
 // PokemonEncounteredEvent: a battle with a wild Pokemon catalogues the spawn it came by
 export function onEncounter(player, entity) {
@@ -219,7 +186,7 @@ export function bucketShares(buckets) {
 export function weighSpawns(samples, bucket, weightOf) {
     const best = new Map();
     for (const { pool, here } of samples) for (const sp of pool) {
-        if (sp.bucket !== bucket || (io && !io.POKEMON?.[sp.entity])) continue;
+        if (sp.bucket !== bucket) continue;
         const w = weightOf(sp, here);
         if (!(w > 0)) continue;
         if (!(best.get(sp) >= w)) best.set(sp, w);
@@ -307,9 +274,10 @@ export function conditionLines(sp, s = SETTINGS) {
 // --- the Finder (BestPokemonFinder) ---------------------------------------------------------------------------------------
 export const perfectIvs = (ivs) => Object.values(ivs ?? {}).filter((v) => v === 31).length;
 // getEggMoveName: the first of its moves that is one of the form's egg moves and none of its level-up or evolution moves
-export function eggMoveOf(moves, info, evolutionMoves = []) {
-    const notEgg = new Set([...(info?.learnset ?? []).map((m) => (Array.isArray(m) ? m[1] : m)), ...evolutionMoves]);
-    return (moves ?? []).find((m) => (info?.egg ?? []).includes(m) && !notEgg.has(m));
+// (the form as species.get gives it: learnset, eggMoves, evolutionMoves)
+export function eggMoveOf(moves, form) {
+    const notEgg = new Set([...(form?.learnset ?? []).map((m) => (Array.isArray(m) ? m[1] : m)), ...(form?.evolutionMoves ?? [])]);
+    return (moves ?? []).find((m) => (form?.eggMoves ?? []).includes(m) && !notEgg.has(m));
 }
 export function rate(f, weights = SETTINGS.pokemonFeatureWeights) {
     let r = 0;
@@ -325,16 +293,10 @@ export function selectBest(found, weights = SETTINGS.pokemonFeatureWeights) {
     for (const f of found) { f.rating = rate(f, weights); max = Math.max(max, f.rating); }
     return found.filter((f) => f.rating >= max).sort((a, b) => a.distance - b.distance)[0] ?? null;
 }
-// the wild Pokemon of a species (and the form a spawn names) in the search area about a player, rated
-export function findBest(player, typeId, aspect) {
+// the wild Pokemon of a species in the search area about a player (main.js reads them: findBest)
+export function searchArea(player) {
     const w = SETTINGS.searchAreaWidth, h = SETTINGS.searchAreaHeight, p = player.location;
-    let entities = [];
-    try { entities = player.dimension.getEntities({ type: typeId, location: { x: p.x - w / 2, y: p.y - h / 2, z: p.z - w / 2 }, volume: { x: w, y: h, z: w } }); } catch (e) { }
-    const found = entities.filter((e) => e.isValid && !io.isOwned(e) && (!aspect || io.aspectOf(e) === aspect)).map((e) => {
-        const f = io.features(e);
-        return { entity: e, ...f, distance: Math.hypot(e.location.x - p.x, e.location.y - p.y, e.location.z - p.z) };
-    });
-    return selectBest(found);
+    return { location: { x: p.x - w / 2, y: p.y - h / 2, z: p.z - w / 2 }, volume: { x: w, y: h, z: w } };
 }
 
 // --- tracking (TrackArrowOverlay) ------------------------------------------------------------------------------------------
@@ -418,26 +380,27 @@ export function settingsTest(settings, mon, s = SETTINGS) {
     const active = settings.filters.filter(filterActive);
     return !active.length || active.some((f) => filterTest(f, mon, s));
 }
-export const labelsOf = (typeId) => (PN_LABELS[typeId] ? PN_LABELS[typeId].split(",") : []);
 export function filterSummary(f) {
     if (f.t === "uncaught") return "";
     if (f.t === "ev") return (f.v ?? []).map((k) => EV_STATS.find(([s]) => s === k)?.[1] ?? k).join(", ");
     return String(f.v ?? "");
 }
-// the radar: the Pokemon within its box that the filters pass, nearest first
+// the radar: the Pokemon within its box that the filters pass (main.js looks for them: radar), nearest first
 export const RADAR_SHOWN = 4;
+export function radarBox(player) {
+    const p = player.location, r = RADIUS / 2;
+    return { families: ["pokemon"], location: { x: p.x - r, y: p.y - r, z: p.z - r }, volume: { x: RADIUS, y: RADIUS, z: RADIUS } };
+}
 const seen = new Map();   // player id: the ids the radar showed, for the ping when a new one comes into it
-export function radarLines(player) {
-    const s = finderSettings(player), p = player.location, r = RADIUS / 2, yaw = player.getRotation().y;
-    let entities = [];
-    try { entities = player.dimension.getEntities({ families: ["pokemon"], location: { x: p.x - r, y: p.y - r, z: p.z - r }, volume: { x: RADIUS, y: RADIUS, z: RADIUS } }); } catch (e) { }
-    const shown = entities.filter((e) => e.isValid && io.POKEMON[e.typeId] && settingsTest(s, io.monView(player, e)))
-        .map((e) => ({ e, d: Math.hypot(e.location.x - p.x, e.location.y - p.y, e.location.z - p.z) })).sort((a, b) => a.d - b.d);
+export function radarLines(player, found = io.radar(player) ?? []) {
+    const p = player.location, yaw = player.getRotation().y;
+    const shown = found.filter(({ e }) => e.isValid && e.dimension.id === player.dimension.id)
+        .map(({ e, name }) => ({ e, name, d: Math.hypot(e.location.x - p.x, e.location.y - p.y, e.location.z - p.z) })).sort((a, b) => a.d - b.d);
     const before = seen.get(player.id) ?? new Set(), now = new Set(shown.map(({ e }) => e.id));
     if ([...now].some((id) => !before.has(id)) && before.size + now.size > 0 && seen.has(player.id)) { try { player.playSound("note.pling", { volume: 0.3, pitch: 2 }); } catch (e) { } }
     seen.set(player.id, now);
     const head = `${TEXT.finder} ${heading(yaw)}  ${Math.floor(p.x)} ${Math.floor(p.y)} ${Math.floor(p.z)}`;
-    return [head, ...shown.slice(0, RADAR_SHOWN).map(({ e, d }) => `${arrowTo(p, e.location, yaw)} ${io.POKEMON[e.typeId].name} ${Math.floor(d)}`)];
+    return [head, ...shown.slice(0, RADAR_SHOWN).map(({ e, name, d }) => `${arrowTo(p, e.location, yaw)} ${name} ${Math.floor(d)}`)];
 }
 export function forgetRadar(player) { seen.delete(player.id); }
 
@@ -452,7 +415,7 @@ export function show(player, form, then, busy = 0) {
             return;
         }
         then(r);
-    }).catch((e) => console.warn(`[cobblemon] PokeNav: ${e}`));
+    }).catch((e) => console.warn(`[cobblenav] ${e}`));
 }
 export const PREFS = "cobblenav:prefs";
 function prefs(player) {
@@ -461,28 +424,33 @@ function prefs(player) {
     return { bucket: "common", ascending: false, applyBucket: false, ...(p ?? {}) };
 }
 function savePrefs(player, p) { player.setDynamicProperty(PREFS, JSON.stringify(p)); }
-const nameOf = (d, known) => (known ? (d.herd ? TEXT.herd.replace("%s", io.POKEMON[d.sp.entity]?.name ?? "") : io.POKEMON[d.sp.entity]?.name ?? d.sp.entity) : TEXT.unknown);
-const iconOf = (d, known) => (known ? `textures/ui/cobblemon/types/${io.POKEMON[d.sp.entity]?.types?.[0] ?? "normal"}` : undefined);
+const nameOf = (d, known) => (known ? (d.herd ? TEXT.herd.replace("%s", speciesName(d.sp.entity)) : speciesName(d.sp.entity)) : TEXT.unknown);
+const iconOf = (d, known) => (known ? `textures/ui/cobblemon/types/${io.species(d.sp.entity)?.types?.[0] ?? "normal"}` : undefined);
+// a screen's work, its failure told in the log
+const run = (what, promise) => promise?.catch?.((e) => console.warn(`[cobblenav] ${what}: ${e?.message ?? e}`));
+const speciesOf = (list) => [...new Set(list.flatMap((d) => d.members.map((m) => m.entity)))];
 
 // the PokeNav used: tracking ends; the Location screen opens, on the Poke Snack looked at if there is one
 export function usePokenav(player) {
     if (stopTracking(player)) return;
     let snack;
-    try { const hit = player.getBlockFromViewDirection({ maxDistance: 5 }); if (hit?.block?.typeId === "cobblemon:poke_snack") snack = hit.block; } catch (e) { }
-    openLocation(player, snack);
+    try { const hit = player.getBlockFromViewDirection({ maxDistance: 5 }); if (hit?.block?.typeId === "cobblemon:poke_snack") snack = hit.block.location; } catch (e) { }
+    run("Location", openLocation(player, snack));
 }
-export function openLocation(player, snack) {
-    const p = prefs(player), buckets = snack ? io.SNACK_BUCKETS : io.BUCKETS, order = bucketsOrdered(buckets);
+export async function openLocation(player, snack) {
+    const at = await io.nearby(player, snack);
+    if (!player.isValid) return;
+    const p = prefs(player), buckets = at.buckets, order = bucketsOrdered(buckets);
     if (!order.includes(p.bucket)) p.bucket = order[0];
-    const samples = io.locationSamples(player, snack);
     const shares = bucketShares(buckets), share = shares[p.bucket] ?? 0;
-    const statusOf = (t) => io.dexStatus(player, t);
-    const list = sortSpawns(weighSpawns(samples, p.bucket, io.locationWeight).map((d) => ({ ...d, known: !SETTINGS.hideUnknownPokemon || isKnown(d, statusOf) })),
+    const weighed = weighSpawns(at.samples, p.bucket, at.weightOf);
+    const statusOf = await io.statuses(player, speciesOf(weighed));
+    const list = sortSpawns(weighed.map((d) => ({ ...d, known: !SETTINGS.hideUnknownPokemon || isKnown(d, statusOf), status: statusOf(d.sp.entity) })),
         p.ascending, (d) => nameOf(d, d.known));
     const shown = (d) => (p.applyBucket ? d.chance * share : d.chance);
     const newly = Number(player.getDynamicProperty(NEWLY)) || 0;
     if (newly) player.setDynamicProperty(NEWLY, 0);
-    const lines = [`${io.biomeName(player)}`];
+    const lines = [`${at.biome ?? TEXT.unknownBiome}`];
     if (snack) lines.push(TEXT.snack);
     lines.push(`Bucket: ${p.bucket} (${fp(share * 100)})`);
     if (newly) lines.push(TEXT.newly.replace("%s", newly));
@@ -496,41 +464,43 @@ export function openLocation(player, snack) {
     show(player, form, (r) => {
         if (r.canceled) return;
         const k = r.selection;
-        if (k === 0) { p.bucket = order[(order.indexOf(p.bucket) + 1) % order.length]; savePrefs(player, p); openLocation(player, snack); return; }
-        if (k <= list.length) { openSpawn(player, list[k - 1], { chance: shown(list[k - 1]), bucket: p.bucket }, () => openLocation(player, snack)); return; }
+        const again = () => run("Location", openLocation(player, snack));
+        if (k === 0) { p.bucket = order[(order.indexOf(p.bucket) + 1) % order.length]; savePrefs(player, p); again(); return; }
+        if (k <= list.length) { openSpawn(player, list[k - 1], { chance: shown(list[k - 1]), bucket: p.bucket }, again); return; }
         const c = k - list.length - 1;
         if (c === 0) p.ascending = !p.ascending;
         else if (c === 1) p.applyBucket = !p.applyBucket;
         savePrefs(player, p);
-        openLocation(player, snack);
+        again();
     });
 }
 // a spawn's page (SpawnDataDetailWidget): its result, rarity, conditions and anti-conditions, and Find
 export function openSpawn(player, d, { chance, bucket }, back) {
-    const sp = d.sp, known = d.known !== false, info = io.POKEMON[sp.entity];
-    const caught = io.dexStatus(player, sp.entity);
+    const sp = d.sp, known = d.known !== false, info = io.species(sp.entity);
+    const caught = d.status ?? 0;
     const lines = [`§l${TEXT.result}§r`, `Pokemon: ${nameOf(d, known)}`];
     if (known && sp.level) lines.push(`Level: ${sp.level[0]}-${sp.level[1]}`);
     lines.push(`Encountered: ${caught === 2 ? "Caught" : caught === 1 ? "Seen" : TEXT.no}`);
     lines.push("", `§l${TEXT.rarity}§r`, `Bucket: ${bucket}`, `Chance: ${fp(chance)}`, `Weight: ${Number(d.weight.toFixed(2))}`);
     if (known && d.id) lines.push(`ID: ${d.id}`);
-    lines.push(`Position Type: ${sp.pos ?? (io.FISHING_SPAWNS?.includes(sp) ? "fishing" : "grounded")}`);
+    lines.push(`Position Type: ${sp.pos ?? (d.fishing ? "fishing" : "grounded")}`);
     const knows = !SETTINGS.hideConditionsOfUnknownSpawns || (d.id && readCatalogue(player).has(d.id));
     const { own, anti } = knows ? conditionLines(sp) : { own: [TEXT.notEnough], anti: [TEXT.notEnough] };
     lines.push("", `§l${TEXT.conditions}§r`, ...(own.length ? own : ["-"]), "", `§l${TEXT.anticonditions}§r`, ...(anti.length ? anti : ["-"]));
     const form = new ActionFormData().title(TEXT.nav).body(lines.join("\n"));
     const acts = [];
     if (known && info) {
-        form.button("Find", `${ICONS}/button_find_button`); acts.push(() => openFinder(player, sp, back));
+        form.button("Find", `${ICONS}/button_find_button`); acts.push(() => run("Finder", openFinder(player, sp, back)));
         form.button(`Add to ${TEXT.finder}`, `${ICONS}/button_pokefinder_button`); acts.push(() => { addToFinder(player, info.name); back(); });
     }
     form.button("Back", `${ICONS}/button_back`); acts.push(back);
     show(player, form, (r) => { if (!r.canceled) acts[r.selection]?.(); });
 }
 // the Finder screen: the best of the species about the player
-export function openFinder(player, sp, back) {
+export async function openFinder(player, sp, back) {
     const aspect = sp.event ? sp.event.slice("cobblemon:spawn_form_".length) : null;
-    const best = findBest(player, sp.entity, aspect), name = io.POKEMON[sp.entity]?.name ?? sp.entity;
+    const best = await io.findBest(player, sp.entity, aspect), name = speciesName(sp.entity);
+    if (!player.isValid) return;
     const form = new ActionFormData().title(TEXT.nav);
     const acts = [];
     if (!best) {
@@ -603,15 +573,16 @@ function editFilter(player, index) {
     });
 }
 // the FishingNav used (FishingnavScreen): what may bite, by bucket
-export function openFishingnav(player) {
-    const ctx = io.fishingContext(player);
-    if (!ctx) return;
+export async function openFishingnav(player) {
+    const ctx = await io.fishing(player);
+    if (!ctx || !player.isValid) return;
     const lines = [ctx.rod ? `Rod: ${ctx.rodName}` : "No Poké Rod", ctx.bait ? `Bait: ${ctx.baitName}` : null, ctx.bobber ? "At the bobber" : "Where you stand"].filter(Boolean);
     const form = new ActionFormData().title(TEXT.fishing).body(lines.join("\n"));
-    const shares = bucketShares(Object.fromEntries(Object.entries(io.FISHING_BUCKETS).map(([b, w]) => [b, Math.pow(w, 1 / ctx.factor)])));
-    const statusOf = (t) => io.dexStatus(player, t), entries = [];
-    for (const bucket of Object.keys(io.FISHING_BUCKETS)) {
-        const list = sortSpawns(weighSpawns([ctx.sample], bucket, ctx.weightOf).map((d) => ({ ...d, known: !SETTINGS.hideUnknownPokemon || isKnown(d, statusOf) })), false);
+    const shares = bucketShares(Object.fromEntries(Object.entries(ctx.buckets).map(([b, w]) => [b, Math.pow(w, 1 / ctx.factor)])));
+    const weighed = Object.keys(ctx.buckets).map((bucket) => [bucket, weighSpawns([ctx.sample], bucket, ctx.weightOf)]);
+    const statusOf = await io.statuses(player, speciesOf(weighed.flatMap(([, l]) => l))), entries = [];
+    for (const [bucket, found] of weighed) {
+        const list = sortSpawns(found.map((d) => ({ ...d, fishing: true, known: !SETTINGS.hideUnknownPokemon || isKnown(d, statusOf), status: statusOf(d.sp.entity) })), false);
         form.header(`${bucket} (${fp(shares[bucket] * 100)})`);
         if (!list.length) form.label("-");
         for (const d of list) {
@@ -623,7 +594,7 @@ export function openFishingnav(player) {
     show(player, form, (r) => {
         if (r.canceled) return;
         const [d, chance, bucket] = entries[r.selection] ?? [];
-        if (d) openSpawn(player, d, { chance, bucket }, () => openFishingnav(player));
+        if (d) openSpawn(player, d, { chance, bucket }, () => run("FishingNav", openFishingnav(player)));
     });
 }
 

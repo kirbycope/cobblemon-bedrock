@@ -11471,11 +11471,14 @@ def pn_source():
 
 
 def create_pokenav():
-    """Cobblemon PokeNav's items (CobbleNavItems: nineteen PokeNavs, the Old PokeNav, seven PokeFinders and the
-    FishingNav) with their icons, names and item tags, the recipes, the Old PokeNav in the fishing treasure
-    (CobbleNavLootInjector), the Wanderer PokeNav at the Wandering Trader, scripts/pokenav_data.js (Cobblemon's species
-    labels, for the PokeFinder's label filter), the screens' icons and the licence notice. The spawn tables carry each
-    spawn's detail id ("id", fishing_spawns, snack_spawns, special_spawns), which the catalogue keeps."""
+    """Cobblemon PokeNav, in its own packs (development_*_packs/cobblenav; tools/split/parts.json marks it extracted): its
+    items (CobbleNavItems: nineteen PokeNavs, the Old PokeNav, seven PokeFinders and the FishingNav) with their icons,
+    names and item tags, the recipes, the Old PokeNav in the fishing treasure (CobbleNavLootInjector, as PokeNav's slot of
+    Cobblemon's table: loot_slot), the Wanderer PokeNav at the Wandering Trader (the add-on's copy of Cobblemon's trades
+    with it added, since PokeNav alone adds to them), the screens' icons, the licence notice and the manifests. Its
+    scripts (main.js, pokenav.js, settings.js and the cobblemon-api library) are written by hand and kept. The spawn
+    tables carry each spawn's detail id ("id", fishing_spawns, snack_spawns, special_spawns), which the catalogue keeps
+    and spawn.ids lists."""
     print("Creating PokeNav...")
     res = pn_source()
     assets, data = f"{res}/assets/cobblenav", f"{res}/data/cobblenav"
@@ -11491,95 +11494,97 @@ def create_pokenav():
     for tag in ("pokenav", "dyed_pokenav", "pokefinder"):
         with open(f"{data}/tags/item/{tag}.json", encoding="utf-8") as file:
             for ident in json.load(file)["values"]: tags.setdefault(ident.split(":", 1)[1], []).append(f"cobblenav:{tag}")
-    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
-    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
-    os.makedirs(f"{itemsBedrock}/pokenav", exist_ok=True)
-    for name, (display, stack) in items.items():
-        shutil.copyfile(f"{assets}/textures/item/{name}.png", f"{texturesItemsBedrock}/cobblenav_{name}.png")
-        itemTextureData["texture_data"][f"cobblenav_{name}"] = {"textures": [f"textures/items/cobblenav_{name}"]}
-        components = {"minecraft:icon": f"cobblenav_{name}", "minecraft:display_name": {"value": f"item.cobblenav:{name}.name"},
-                      "minecraft:max_stack_size": stack}
-        if name != "pokenav_item_old":
-            # a use the script answers (Bedrock ignores use on a plain item)
-            components.update({"minecraft:use_modifiers": {"use_duration": 0.05, "movement_modifier": 1.0}, "minecraft:use_animation": "none"})
-        if name in tags: components["minecraft:tags"] = {"tags": tags[name]}
-        with open(f"{itemsBedrock}/pokenav/{name}.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
-                "description": {"identifier": f"cobblenav:{name}", "menu_category": {"category": "equipment"}}, "components": components}}, indent=2) + "\n")
-    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
-    lang_add({f"item.cobblenav:{name}.name": display for name, (display, _) in items.items()})
-    # the recipes; Bedrock matches a shaped recipe mirrored as well (assume_symmetry), so the mod's two mirrored ones
-    # are the same recipes as their plain ones
-    count = 0
-    for path in sorted(glob.glob(f"{data}/recipe/*.json")):
-        name = os.path.basename(path)[:-len(".json")]
-        if name.endswith("_mirrored"): continue
-        with open(path, encoding="utf-8") as file: recipe = json.load(file)
-        ingredient = lambda i: {"tag": i["tag"]} if "tag" in i else {"item": i["item"]}
-        result = {"item": recipe["result"]["id"], "count": recipe["result"].get("count", 1)}
-        # unlocked by its first plain item, or a PokeNav for one made of the tags alone (a dyed one back to the base)
-        plain = [i["item"] for i in (list(recipe.get("key", {}).values()) + recipe.get("ingredients", [])) if "item" in i]
-        unlock = [{"item": plain[0] if plain else "cobblenav:pokenav_item_base"}]
-        if recipe["type"] == "minecraft:crafting_shaped":
-            body = {"minecraft:recipe_shaped": {"description": {"identifier": f"cobblenav:{name}"}, "tags": ["crafting_table"],
-                                                "pattern": recipe["pattern"], "key": {k: ingredient(v) for k, v in recipe["key"].items()}, "result": result, "unlock": unlock}}
-        else:
-            body = {"minecraft:recipe_shapeless": {"description": {"identifier": f"cobblenav:{name}"}, "tags": ["crafting_table"],
-                                                   "ingredients": [ingredient(i) for i in recipe["ingredients"]], "result": result, "unlock": unlock}}
-        with open(f"{behaviorPack}/recipes/cobblenav_{name}.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"format_version": "1.20.10", **body}, indent=2) + "\n")
-        count += 1
-    # CobbleNavLootInjector: the fishing treasure (only it; the ancient city's table is never injected) takes a pool of
-    # its own, the Old PokeNav at 5%
-    with open(f"{data}/loot_table/injection/gameplay/fishing/treasure.json", encoding="utf-8") as file: pools = json.load(file)["pools"]
-    treasure_path = f"{behaviorPack}/loot_tables/gameplay/fishing/treasure.json"
-    with open(treasure_path, encoding="utf-8") as file: treasure = json.load(file)
-    treasure["pools"] = [p for p in treasure["pools"] if not any(e.get("name") == "cobblenav:pokenav_item_old" for e in p.get("entries", []))]
-    for pool in pools:
-        treasure["pools"].append({"rolls": pool["rolls"], "conditions": [{"condition": "random_chance", "chance": pool["conditions"][0]["chance"]}],
-                                  "entries": [{"type": "item", "name": e["name"], "weight": 1} for e in pool["entries"]]})
-    with open(treasure_path, "w") as file: file.write(json.dumps(treasure, indent=2))
-    # the Wanderer PokeNav among the Wandering Trader's rare wares (registerWanderingTraderOffers level 2):
-    # ItemsForEmeralds(WANDERER_POKENAV, 24, 1, 1, 60); Bedrock's rare wares are the emerald group that picks two
-    trader_path = f"{behaviorPack}/trading/economy_trades/wandering_trader_trades.json"
-    with open(trader_path, encoding="utf-8") as file: trader = json.load(file)
-    rare = next(g for g in trader["tiers"][0]["groups"] if g["trades"][0]["wants"][0]["item"] == "minecraft:emerald" and g.get("num_to_select") == 2)
-    rare["trades"] = [t for t in rare["trades"] if t["gives"][0]["item"] != "cobblenav:pokenav_item_wanderer"]
-    rare["trades"].append(items_for_emeralds("cobblenav:pokenav_item_wanderer", 24, 1, 1, 60))
-    with open(trader_path, "w") as file: file.write(json.dumps(trader, indent=2))
-    # Cobblemon's species labels (gen1, legendary, starter...), for the PokeFinder's label filter, by entity id
-    labels = {}
-    for path in glob.glob(f"{cobblemonData}/species/**/*.json", recursive=True):
-        with open(path, encoding="utf-8") as file: species = json.load(file)
-        if species.get("labels") and species.get("nationalPokedexNumber"):
-            labels[f"cobblemon:p{species['nationalPokedexNumber']:04d}_{os.path.basename(path)[:-len('.json')]}"] = ",".join(species["labels"])
-    with open(f"{scriptsBedrock}/pokenav_data.js", "w", encoding="utf-8", newline="\n") as file:
-        file.write("// generated by port.py from Cobblemon's species: each species' labels, comma separated, by entity id, for\n"
-                   "// Cobblemon PokeNav's label filter\n")
-        file.write("export const PN_LABELS = " + json.dumps(dict(sorted(labels.items())), separators=(",", ":")) + ";\n")
-    # the screens' icons: the finder's, the PokeFinder's filters and the buttons
-    out = f"{uiTextures}/pokenav"
-    os.makedirs(out, exist_ok=True)
-    for folder, names in (("finder", ["ability", "egg_move", "name", "type", "potential_star", "shiny_notification"]),
-                          ("pokefinder", ["name", "label", "pokemon_properties", "ev_yield", "size", "uncaught", "add", "clear", "remove", "logo"]),
-                          ("button", ["find_button", "pokefinder_button", "refresh_button", "sort_button_ascending", "sort_button_descending", "back"])):
-        for name in names:
-            shutil.copyfile(f"{assets}/textures/gui/{folder}/{name}.png", f"{out}/{folder}_{name}.png")
-    # the filter icons are drawn dark for the mod's light green screen and vanish on a form's dark panel: give them the
-    # bright green the mod's own add and clear icons use
-    for name in ("name", "label", "pokemon_properties", "ev_yield", "size", "uncaught"):
-        icon = Image.open(f"{out}/pokefinder_{name}.png").convert("RGBA")
-        icon.putdata([(1, 235, 95, a) if a else (0, 0, 0, 0) for _, _, _, a in icon.getdata()])
-        icon.save(f"{out}/pokefinder_{name}.png")
-    shutil.copyfile(f"{PN_FOLDER}/LICENSE", f"{behaviorPack}/POKENAV_LICENSE.txt")
-    with open(f"{behaviorPack}/POKENAV_LICENSE.txt", encoding="utf-8") as file: mpl = file.read()
-    with open(f"{behaviorPack}/POKENAV_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
-        file.write("scripts/pokenav.js in this behavior pack, the PokeNav, PokeFinder and FishingNav items, their recipes, icons and\n"
-                   "names, are a modified version of Cobblemon PokeNav 2.4.4 by gatekeep06 (Copyright (c) 2024 gatekeep06), ported\n"
-                   f"from Java to Bedrock's scripting API. Source: {PN_REPO} (commit {PN_COMMIT}).\n"
-                   "It is not the official mod. scripts/pokenav.js is the Source Code Form of the port and is subject to the terms of\n"
-                   "the Mozilla Public License, v. 2.0, below.\n\n" + mpl)
-    print(f"PokeNav: {len(items)} items, {count} recipes, {len(labels)} species' labels.")
+    # Cobblemon's side: the fishing treasure names PokeNav's slot, and its Wandering Trader's trades are read for the copy
+    loot_slot("cobblenav", "gameplay/fishing/treasure")
+    with open(f"{behaviorPack}/trading/economy_trades/wandering_trader_trades.json", encoding="utf-8") as file: trader = json.load(file)
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    bp, rp = addon_packs("cobblenav")
+    for generated in (f"{bp}/items", f"{bp}/recipes", f"{bp}/loot_tables", f"{bp}/trading", f"{rp}/textures", f"{rp}/texts"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    with into_addon("cobblenav"):
+        os.makedirs(f"{itemsBedrock}/pokenav", exist_ok=True)
+        os.makedirs(texturesItemsBedrock, exist_ok=True)
+        textures = {}
+        for name, (display, stack) in items.items():
+            shutil.copyfile(f"{assets}/textures/item/{name}.png", f"{texturesItemsBedrock}/cobblenav_{name}.png")
+            textures[f"cobblenav_{name}"] = {"textures": [f"textures/items/cobblenav_{name}"]}
+            components = {"minecraft:icon": f"cobblenav_{name}", "minecraft:display_name": {"value": f"item.cobblenav:{name}.name"},
+                          "minecraft:max_stack_size": stack}
+            if name != "pokenav_item_old":
+                # a use the script answers (Bedrock ignores use on a plain item)
+                components.update({"minecraft:use_modifiers": {"use_duration": 0.05, "movement_modifier": 1.0}, "minecraft:use_animation": "none"})
+            if name in tags: components["minecraft:tags"] = {"tags": tags[name]}
+            with open(f"{itemsBedrock}/pokenav/{name}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                    "description": {"identifier": f"cobblenav:{name}", "menu_category": {"category": "equipment"}}, "components": components}}, indent=2) + "\n")
+        with open(f"{resourcePack}/textures/item_texture.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"resource_pack_name": "cobblenav", "texture_name": "atlas.items", "texture_data": textures}, indent=4) + "\n")
+        os.makedirs(textsBedrock, exist_ok=True)
+        with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file:
+            file.write("".join(f"item.cobblenav:{name}.name={display}\n" for name, (display, _) in items.items()))
+        with open(f"{textsBedrock}/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(["en_US"]) + "\n")
+        # the recipes; Bedrock matches a shaped recipe mirrored as well (assume_symmetry), so the mod's two mirrored ones
+        # are the same recipes as their plain ones
+        os.makedirs(f"{behaviorPack}/recipes", exist_ok=True)
+        count = 0
+        for path in sorted(glob.glob(f"{data}/recipe/*.json")):
+            name = os.path.basename(path)[:-len(".json")]
+            if name.endswith("_mirrored"): continue
+            with open(path, encoding="utf-8") as file: recipe = json.load(file)
+            ingredient = lambda i: {"tag": i["tag"]} if "tag" in i else {"item": i["item"]}
+            result = {"item": recipe["result"]["id"], "count": recipe["result"].get("count", 1)}
+            # unlocked by its first plain item, or a PokeNav for one made of the tags alone (a dyed one back to the base)
+            plain = [i["item"] for i in (list(recipe.get("key", {}).values()) + recipe.get("ingredients", [])) if "item" in i]
+            unlock = [{"item": plain[0] if plain else "cobblenav:pokenav_item_base"}]
+            if recipe["type"] == "minecraft:crafting_shaped":
+                body = {"minecraft:recipe_shaped": {"description": {"identifier": f"cobblenav:{name}"}, "tags": ["crafting_table"],
+                                                    "pattern": recipe["pattern"], "key": {k: ingredient(v) for k, v in recipe["key"].items()}, "result": result, "unlock": unlock}}
+            else:
+                body = {"minecraft:recipe_shapeless": {"description": {"identifier": f"cobblenav:{name}"}, "tags": ["crafting_table"],
+                                                       "ingredients": [ingredient(i) for i in recipe["ingredients"]], "result": result, "unlock": unlock}}
+            with open(f"{behaviorPack}/recipes/cobblenav_{name}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"format_version": "1.20.10", **body}, indent=2) + "\n")
+            count += 1
+        # CobbleNavLootInjector: the fishing treasure (only it; the ancient city's table is never injected) takes a pool of
+        # its own, the Old PokeNav at 5%: PokeNav's slot of Cobblemon's table, filled
+        with open(f"{data}/loot_table/injection/gameplay/fishing/treasure.json", encoding="utf-8") as file: pools = json.load(file)["pools"]
+        slot = f"{behaviorPack}/loot_tables/slots/cobblenav/gameplay/fishing/treasure.json"
+        os.makedirs(os.path.dirname(slot), exist_ok=True)
+        with open(slot, "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"pools": [{"rolls": pool["rolls"], "conditions": [{"condition": "random_chance", "chance": pool["conditions"][0]["chance"]}],
+                                              "entries": [{"type": "item", "name": e["name"], "weight": 1} for e in pool["entries"]]} for pool in pools]}, indent=2) + "\n")
+        # the Wanderer PokeNav among the Wandering Trader's rare wares (registerWanderingTraderOffers level 2):
+        # ItemsForEmeralds(WANDERER_POKENAV, 24, 1, 1, 60); Bedrock's rare wares are the emerald group that picks two.
+        # Bedrock lets one pack own a trade table, so the add-on's is Cobblemon's with it added
+        rare = next(g for g in trader["tiers"][0]["groups"] if g["trades"][0]["wants"][0]["item"] == "minecraft:emerald" and g.get("num_to_select") == 2)
+        rare["trades"] = [t for t in rare["trades"] if t["gives"][0]["item"] != "cobblenav:pokenav_item_wanderer"]
+        rare["trades"].append(items_for_emeralds("cobblenav:pokenav_item_wanderer", 24, 1, 1, 60))
+        os.makedirs(f"{behaviorPack}/trading/economy_trades", exist_ok=True)
+        with open(f"{behaviorPack}/trading/economy_trades/wandering_trader_trades.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps(trader, indent=2) + "\n")
+        # the screens' icons: the finder's, the PokeFinder's filters and the buttons
+        out = f"{resourcePack}/textures/ui/cobblenav"
+        os.makedirs(out, exist_ok=True)
+        for folder, names in (("finder", ["ability", "egg_move", "name", "type", "potential_star", "shiny_notification"]),
+                              ("pokefinder", ["name", "label", "pokemon_properties", "ev_yield", "size", "uncaught", "add", "clear", "remove", "logo"]),
+                              ("button", ["find_button", "pokefinder_button", "refresh_button", "sort_button_ascending", "sort_button_descending", "back"])):
+            for name in names:
+                shutil.copyfile(f"{assets}/textures/gui/{folder}/{name}.png", f"{out}/{folder}_{name}.png")
+        # the filter icons are drawn dark for the mod's light green screen and vanish on a form's dark panel: give them the
+        # bright green the mod's own add and clear icons use
+        for name in ("name", "label", "pokemon_properties", "ev_yield", "size", "uncaught"):
+            icon = Image.open(f"{out}/pokefinder_{name}.png").convert("RGBA")
+            icon.putdata([(1, 235, 95, a) if a else (0, 0, 0, 0) for _, _, _, a in icon.getdata()])
+            icon.save(f"{out}/pokefinder_{name}.png")
+        with open(f"{PN_FOLDER}/LICENSE", encoding="utf-8") as file: mpl = file.read()
+        with open(f"{behaviorPack}/POKENAV_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+            file.write("scripts/pokenav.js and scripts/main.js in this behavior pack, the PokeNav, PokeFinder and FishingNav items, their\n"
+                       "recipes, icons and names, are a modified version of Cobblemon PokeNav 2.4.4 by gatekeep06 (Copyright (c) 2024\n"
+                       f"gatekeep06), ported from Java to Bedrock's scripting API. Source: {PN_REPO} (commit {PN_COMMIT}).\n"
+                       "It is not the official mod. scripts/pokenav.js and scripts/main.js are the Source Code Form of the port and are\n"
+                       "subject to the terms of the Mozilla Public License, v. 2.0, below.\n\n" + mpl)
+    write_addon_manifests("cobblenav", version)
+    print(f"PokeNav: {len(items)} items, {count} recipes.")
 
 
 # SimpleTMs by Dragomordor (MPL-2.0): a TM and a TR item for each of 630 moves, Blank TMs and TRs that copy a known
@@ -24573,7 +24578,7 @@ def main():
         create_unchained()
     if "cobblemonresearchtasks" in EXTRACTED:
         create_research_tasks()   # after every item and block is written, whose ids its rewards are checked against
-    if part_on("cobblenav"):
+    if "cobblenav" in EXTRACTED:
         create_pokenav()   # after the loot and trade injections, whose fishing treasure and Wandering Trader it adds to
     if "simpletms" in EXTRACTED:
         create_simpletms()   # after the loot injections and the structures' chests, whose tables it adds to
