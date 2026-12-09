@@ -2,13 +2,13 @@
 // rule (a preset's condition, its biomes), the light a rule asks for (Cobblemon's sky light against Bedrock's brightness),
 // the weather a rule tests, and the weights, each a share of the pool at a spot as Cobblemon's bucket roll gives it
 import { readFileSync, readdirSync, existsSync } from "node:fs";
-import { check } from "../harness.mjs";
+import { check, mod } from "../harness.mjs";
 
 const pack = (path) => new URL(`../../../development_behavior_packs/cobblemon/${path}`, import.meta.url);
 const rules = (name) => existsSync(pack(`spawn_rules/${name}.json`)) ? JSON.parse(readFileSync(pack(`spawn_rules/${name}.json`), "utf-8"))["minecraft:spawn_rules"] : null;
 const ALL = readdirSync(pack("spawn_rules")).filter((f) => /^\d{4}_/.test(f)).map((f) => rules(f.slice(0, -5)));
 const TAGS = JSON.parse(readFileSync(new URL("../../bedrock_biome_tags.json", import.meta.url), "utf-8"));
-const MULT = JSON.parse(readFileSync(pack("scripts/spawn_multipliers.js"), "utf-8").match(/SPAWN_MULTIPLIERS = (.*);/)[1]);
+const MULT = (await mod("spawn_multipliers.js")).SPAWN_MULTIPLIERS;
 const event = (c) => c["minecraft:herd"]?.event ?? "";
 // what vanilla's own rules weigh in a biome (tools/vanilla_spawn_weights.json): the Pokemon's rules there add up to as
 // much, at least SPAWN_POOL_FLOOR, so vanilla keeps about half the picks (issue 79), and no condition passes a fifth of
@@ -38,16 +38,6 @@ const CAP = Math.round(0.2 * Math.max(...Object.values(VANILLA).flatMap((v) => [
     // an untimed land spawn never under the open sky (maxSkyLight 7) spawns underground: Spinarak's 0 to 7 entry
     const under = rules("0167_spinarak").conditions.filter((c) => !c["minecraft:brightness_filter"]);
     check("an untimed spawn at sky light 0 to 7 is underground only", under.length === 1 && "minecraft:spawns_underground" in under[0] && !("minecraft:spawns_on_surface" in under[0]));
-}
-{
-    // the Legendary Encounters datapack's "weather" key is no SpawningCondition field, so Zapdos spawns in any weather
-    const zapdos = rules("0145_zapdos").conditions;
-    check("Zapdos tests no weather", zapdos.length > 0 && zapdos.every((c) => !event(c).startsWith("cobblemon:spawn_weather_")));
-    check("and carries the least weight, 1", zapdos.every((c) => c["minecraft:weight"].default === 1));
-    // at 1 a weight under 1 would come up to 72 times as often as Cobblemon's: the condition fires cobblemon:spawn_mult_<n>
-    // with a top of 1 over its share and nothing else to test, so the script keeps it that share of the time
-    const keep = zapdos.map((c) => MULT["cobblemon:p0145_zapdos"]?.[+event(c).split("_").pop()]);
-    check("a sub-1 condition carries its keep factor, a top over 1 with no multipliers", zapdos.every((c) => event(c).startsWith("cobblemon:spawn_mult_")) && keep.every((e) => e && e.top > 1 && e.wm.length === 0 && !e.was), JSON.stringify(keep));
 }
 {
     // the weights at one spot, plains at noon on grass, by the rules' own filters, a multiplier's condition thinned by its
@@ -109,29 +99,6 @@ const CAP = Math.round(0.2 * Math.max(...Object.values(VANILLA).flatMap((v) => [
     check("a kept herd seed passes its own event on", seed && JSON.stringify(ent[event(seed[1])]) === JSON.stringify(ent[was]), `${seed?.[0].description.identifier} ${was}`);
 }
 {
-    // Zapdos' kept share in the savanna at noon (rules there by their filters, each thinned by its top as the script thins
-    // it) against Cobblemon's: the ultra-rare bucket's 0.2 percent times its 0.6 over the 121.6 of the bucket there
-    // (compare.py legendary: 0.0010 percent), within a factor of 3 where the floor at 1 made it 4.2 times that
-    const passes = (f, tags) => Array.isArray(f) ? f.every((x) => passes(x, tags)) : f.all_of ? f.all_of.every((x) => passes(x, tags))
-        : f.any_of ? f.any_of.some((x) => passes(x, tags)) : f.none_of ? !f.none_of.some((x) => passes(x, tags))
-        : f.test === "has_biome_tag" ? tags.includes(f.value) === (f.operator !== "!=") : true;
-    let total = 0, zapdos = 0;
-    for (const r of ALL) {
-        if (r.description.population_control !== "animal") continue;
-        for (const c of r.conditions) {
-            if (!passes(c["minecraft:biome_filter"], TAGS.savanna) || !("minecraft:spawns_on_surface" in c)) continue;
-            const b = c["minecraft:brightness_filter"], h = c["minecraft:height_filter"], base = c["minecraft:spawns_on_block_filter"];
-            if ((b && !(b.min <= 15 && 15 <= b.max)) || (h && !(h.min <= 70 && 70 <= h.max)) || (base && !base.includes("minecraft:grass_block"))) continue;
-            let w = c["minecraft:weight"].default, ev = event(c);
-            if (ev.startsWith("cobblemon:spawn_mult_")) { const e = MULT[r.description.identifier][+ev.split("_").pop()]; w /= e.top; ev = e.was ?? ""; }
-            if (/spawn_weather_(rain|thunder)|spawn_slime_chunk/.test(ev)) continue;
-            total += w; if (r.description.identifier === "cobblemon:p0145_zapdos") zapdos += w;
-        }
-    }
-    const ratio = (zapdos / total) / (0.002 * 0.6 / 121.6);
-    check("Zapdos' kept share in the savanna is Cobblemon's within a factor of 3", ratio > 1 / 3 && ratio < 3, `${ratio.toFixed(2)} times, ${(100 * zapdos / total).toFixed(5)}%`);
-}
-{
     // issue 79: Bedrock makes one weighted pick across vanilla's rules and the add-on's, so at the 50,000 a spot the
     // Pokemon once came to, vanilla had 0.1 to 0.4 percent of the Nether's picks and its ghasts, endermen, piglins and
     // soul sand valley skeletons stopped spawning. Each Nether biome's vanilla weight now keeps a tenth or more
@@ -149,4 +116,18 @@ const CAP = Math.round(0.2 * Math.max(...Object.values(VANILLA).flatMap((v) => [
     }
     check("vanilla keeps a tenth or more of every Nether biome's spawn picks", Object.values(kept).every((k) => k >= 0.1),
         Object.entries(kept).map(([b, k]) => `${b} ${(100 * k).toFixed(1)}%`).join(", "));
+}
+{
+    // a swimmer's grounded entries in the Nether alone (Galarian Corsola and Cursola on soul sand) spawn on its ground,
+    // underground as every Nether rule does, in the swimmer's water_animal file beside its water rules; they were once
+    // underwater rules there, which never fire
+    const passes = (f, tags) => Array.isArray(f) ? f.every((x) => passes(x, tags)) : f.all_of ? f.all_of.every((x) => passes(x, tags))
+        : f.any_of ? f.any_of.some((x) => passes(x, tags)) : f.none_of ? !f.none_of.some((x) => passes(x, tags))
+        : f.test === "has_biome_tag" ? tags.includes(f.value) === (f.operator !== "!=") : true;
+    for (const name of ["0864_cursola", "0222_corsola"]) {
+        const r = rules(name), soul = r?.conditions.filter((c) => passes(c["minecraft:biome_filter"], TAGS.soulsand_valley)) ?? [];
+        check(`${name}: its soul sand valley rule is on the ground there`, soul.length >= 1 && soul.every((c) => "minecraft:spawns_underground" in c && !("minecraft:spawns_underwater" in c)
+            && c["minecraft:spawns_on_block_filter"].includes("minecraft:soul_sand")), JSON.stringify(soul.map((c) => Object.keys(c))));
+        check(`${name}: and its water rules stay, in water_animal`, r.description.population_control === "water_animal" && r.conditions.some((c) => "minecraft:spawns_underwater" in c));
+    }
 }

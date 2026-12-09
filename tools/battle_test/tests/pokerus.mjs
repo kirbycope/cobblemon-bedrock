@@ -1,9 +1,17 @@
-// scripts/pokerus.js (Pokerus): the infection after a wild battle, its spread to the party members either side, the
-// strain's days ticking down to the cure, the marks it gives, the EV boost, the settings, main.js's hooks and the licence
-import { M, check, mod } from "../harness.mjs";
+// Pokerus, an add-on in its own packs (development_*_packs/pokerus): the infection after a wild battle, its spread to the
+// party members either side, the strain's days ticking down to the cure (pokerus.js), its marks and EV boost registered
+// with Cobblemon, main.js working through the cobblemon-api (battle.ended, party.get, pokemon.get, pokemon.data,
+// pokemon.edit's marks), the settings and the packs
+import { M, D, check, mod, addonMod, startAddon, flush } from "../harness.mjs";
+import { world } from "@minecraft/server";
 import { readFileSync, existsSync } from "node:fs";
 
-const P = await mod("pokerus.js");
+const EX = !!process.env.COBBLEMON_EX;   // run.mjs --ex: the scripts are build/ex's, the add-ons' under scripts/addons
+const own = (id, name) => (EX ? mod(`addons/${id}/${name}`) : addonMod(id, name));
+await startAddon("pokerus");
+const P = await own("pokerus", "pokerus.js");
+const PM = await own("pokerus", "main.js");
+const PD = await own("pokerus", "pokerus_data.js");
 const MK = await mod("marks.js");
 const root = new URL("../../../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf-8");
@@ -19,12 +27,14 @@ const io = {
 const rolls = (...values) => { let n = 0; return () => values[n++ % values.length]; };
 
 // --- the marks ---------------------------------------------------------------------------------------------------------
-check("both marks are in the port's table with the mod's names and titles",
-    MK.MARKS[P.INFECTED]?.[1] === "Infected with Pokérus" && MK.MARKS[P.INFECTED][2] === "{} §7the Infected§r"
-    && MK.MARKS[P.CURED]?.[1] === "Recovered from Pokérus" && MK.MARKS[P.CURED][2] === "{} §7the Cured§r", JSON.stringify([MK.MARKS[P.INFECTED], MK.MARKS[P.CURED]]));
-check("their codes come after Cobblemon's, so no existing mark's texture moves", MK.MARKS["cobblemon:ribbon_training"][0] === "k4n"
-    && MK.MARKS[P.INFECTED][0] === "k4o" && MK.MARKS[P.CURED][0] === "k4p");
-check("their textures are in the resource pack", ["k4o", "k4p"].every((c) => existsSync(new URL(`development_resource_packs/cobblemon/textures/ui/cobblemon/summary/mk_${c}.png`, root))));
+check("both marks have the mod's names and titles", PD.POKERUS_MARKS[P.INFECTED]?.[1] === "Infected with Pokérus" && PD.POKERUS_MARKS[P.INFECTED][2] === "{} §7the Infected§r"
+    && PD.POKERUS_MARKS[P.CURED]?.[1] === "Recovered from Pokérus" && PD.POKERUS_MARKS[P.CURED][2] === "{} §7the Cured§r", JSON.stringify(PD.POKERUS_MARKS));
+check("their codes are their own, clear of Cobblemon's", PD.POKERUS_MARKS[P.INFECTED][0] === "kp0" && PD.POKERUS_MARKS[P.CURED][0] === "kp1"
+    && !Object.entries(MK.MARKS).some(([id, m]) => !id.startsWith("pokerus:") && ["kp0", "kp1"].includes(m[0])));
+check("content.register laid them into Cobblemon's marks", MK.MARKS[P.INFECTED]?.[0] === "kp0" && MK.MARKS[P.CURED]?.[0] === "kp1");
+if (!EX) check("their pictures are in the add-on's resource pack, and no longer in Cobblemon's",
+    ["kp0", "kp1"].every((c) => existsSync(new URL(`development_resource_packs/pokerus/textures/ui/cobblemon/summary/mk_${c}.png`, root)))
+    && !existsSync(new URL("development_resource_packs/cobblemon/textures/ui/cobblemon/summary/mk_k4o.png", root)));
 
 // --- infecting ---------------------------------------------------------------------------------------------------------
 {
@@ -83,11 +93,36 @@ check("their textures are in the resource pack", ["k4o", "k4p"].every((c) => exi
     check("a cured one is not told again", e.told.length === 1 && e.marks.join() === P.CURED);
 }
 
-// --- the EV boost --------------------------------------------------------------------------------------------------------
+// --- the EV boost, as Cobblemon applies it ----------------------------------------------------------------------------------
+const getPlayers = world.getPlayers, players = [];
+world.getPlayers = () => players;
+function player(id) {
+    const log = [], props = {};
+    const p = { id, name: "Tester", isValid: true, log, location: { x: 0, y: 64, z: 0 }, dimension: { id: "minecraft:overworld" },
+        getDynamicProperty: (k) => props[k], setDynamicProperty: (k, v) => { props[k] = v; }, getComponent: () => undefined,
+        sendMessage: (t) => log.push(String(t).replace(/§./g, "")), playSound() { } };
+    players.push(p);
+    return p;
+}
+const slot = (pid, t, k = {}) => ({ pid, rec: { t, v: 0, lv: 10, k }, out: null });
+const species = (name) => Object.keys(D.POKEMON).find((k) => D.POKEMON[k].name === name);
+const core = globalThis[Symbol.for("cobblemon-api")];
+const MARKS_KEY = "cobblemon:marks", ACTIVE_KEY = "cobblemon:active_mark";
 {
-    const sick = member("A", [P.INFECTED]), well = member("B", [P.CURED]), never = member("C");
-    check("battle EVs double for one infected or cured", P.evAmount(io, sick, 2, true) === 4 && P.evAmount(io, well, 3, true) === 6 && P.evAmount(io, never, 2, true) === 2);
-    check("only from battle, by default; everywhere with onlyInBattle off", P.evAmount(io, sick, 10, false) === 10 && P.evAmount(io, sick, 10, false, S({ onlyInBattle: false })) === 20);
+    const p = player("pkrs-evs");
+    M.partyOf(p.id).push(slot("ev-sick", species("Pikachu"), { [MARKS_KEY]: JSON.stringify([P.INFECTED]) }), slot("ev-well", species("Pikachu"), { [MARKS_KEY]: JSON.stringify([P.CURED]) }),
+        slot("ev-never", species("Pikachu")));
+    const [sick, well, never] = M.summaryParty(p);
+    M.addEvs(sick, "atk", 2, true); M.addEvs(well, "atk", 3, true); M.addEvs(never, "atk", 2, true);
+    check("battle EVs double for one infected or cured", M.evsOf(sick).atk === 4 && M.evsOf(well).atk === 6 && M.evsOf(never).atk === 2, JSON.stringify([M.evsOf(sick), M.evsOf(well), M.evsOf(never)]));
+    M.addEvs(sick, "def", 10);
+    check("only from battle, by default", M.evsOf(sick).def === 10);
+    P.configure("onlyInBattle false", {}, () => { });
+    await PM.register();   // as the pokerus_config event does after a change
+    M.addEvs(sick, "spa", 10);
+    check("a changed setting is registered again: with onlyInBattle off, everywhere", M.evsOf(sick).spa === 20, JSON.stringify(M.evsOf(sick)));
+    P.configure("reset", {}, () => { });
+    await PM.register();
 }
 
 // --- the settings --------------------------------------------------------------------------------------------------------
@@ -95,37 +130,73 @@ check("their textures are in the resource pack", ["k4o", "k4p"].every((c) => exi
     let saved = {};
     const save = (c) => { saved = JSON.parse(JSON.stringify(c)); };
     check("a setting is changed and saved", P.configure("evMultiplier 3", {}, save).includes("now 3") && saved.evMultiplier === 3 && P.SETTINGS.evMultiplier === 3);
+    check("and the boost follows it", PM.boost().multiplier === 3 && PM.boost().battleOnly === true);
     check("reset puts it back", P.configure("reset", { ...saved }, save).includes("back to its default") && P.SETTINGS.evMultiplier === 2);
 }
 
-// --- main.js, end to end ----------------------------------------------------------------------------------------------------
+// --- after a battle, end to end through the cobblemon-api --------------------------------------------------------------------
+const dataOf = (owner, pid, key) => core.request("pokerus", "pokemon.data.get", { owner, pid, key });
+const marksOf = (p) => M.summaryParty(p).map((e) => JSON.parse(e.getDynamicProperty(MARKS_KEY) ?? "[]"));
+async function ended(event) { const done = PM.battleEnded(event); flush(); await done; }
 {
-    const log = [];
-    const p = { id: "pkrs-player", name: "Tester", isValid: true, location: { x: 0, y: 64, z: 0 }, sendMessage: (t) => log.push(String(t)), playSound() { },
-        props: {}, getDynamicProperty(k) { return this.props[k]; }, setDynamicProperty(k, v) { this.props[k] = v; } };
-    const slot = (pid, t, k = {}) => ({ pid, rec: { t, v: 0, lv: 10, k }, out: null });
-    const id = Object.keys((await import("../harness.mjs")).D.POKEMON)[0];
-    M.partyOf(p.id).push(slot("pk-a", id), slot("pk-b", id, { "cobblemon:marks": JSON.stringify([P.INFECTED]), [P.X]: 2, [P.Y]: 3 }), slot("pk-c", id));
-    const real = { player: p, wipedSides: new Set(["foe"]) };
+    const p = player("pkrs-player");
+    const id = species("Pikachu");
+    M.partyOf(p.id).push(slot("pk-a", id), slot("pk-b", id, { [MARKS_KEY]: JSON.stringify([P.INFECTED]) }), slot("pk-c", id));
+    await core.request("pokerus", "pokemon.data.set", { owner: p.id, pid: "pk-b", key: P.X, value: 2 });
+    await core.request("pokerus", "pokemon.data.set", { owner: p.id, pid: "pk-b", key: P.Y, value: 3 });
     const random = Math.random;
     Math.random = () => 0;   // every roll lands: the wild infection and both spreads
-    try { M.pokerusAfterBattle(real); } finally { Math.random = random; }
-    const marks = M.summaryParty(p).map((e) => JSON.parse(e.getDynamicProperty("cobblemon:marks") ?? "[]"));
+    try { await ended({ kind: "wild", players: [p.id], winners: [p.id], wiped: ["foe"], captured: false }); } finally { Math.random = random; }
+    const marks = marksOf(p);
     check("a wild battle won rolls the party, and the infected one spreads to both sides", marks[0].includes(P.INFECTED) && marks[2].includes(P.INFECTED), JSON.stringify(marks));
-    check("and the party's day is noted", M.summaryParty(p).every((e) => e.getDynamicProperty(P.LAST_CHECKED_DAY) === 1));
-    const trainer = { player: p, trainer: {}, wipedSides: new Set(["foe"]) }, fled = { player: p };
-    M.pokerusAfterBattle(trainer); M.pokerusAfterBattle(fled);
-    check("a trainer battle or one with no winner does nothing", !trainer.pokerusDone && !fled.pokerusDone);
-    const lost = { player: p, playerWiped: true };
-    M.pokerusAfterBattle(lost);
-    check("a wild battle lost counts too (the handlers take winners and losers)", lost.pokerusDone === true);
+    check("the new mark is made active", M.summaryParty(p)[0].getDynamicProperty(ACTIVE_KEY) === P.INFECTED);
+    // with every roll 0 the first slot catches it from the wild first (x 1, y 2), and the third takes the second's strain
+    check("the strain goes with it, kept as the add-on's data", await dataOf(p.id, "pk-a", P.X) === 1 && await dataOf(p.id, "pk-a", P.Y) === 2
+        && await dataOf(p.id, "pk-c", P.X) === 2 && await dataOf(p.id, "pk-c", P.Y) === 3);
+    check("and the party's day is noted", (await Promise.all(["pk-a", "pk-b", "pk-c"].map((pid) => dataOf(p.id, pid, P.LAST_CHECKED_DAY)))).every((d) => d === 1));
+    check("the owner is told by name", p.log.filter((l) => l === "Pikachu has been infected with Pokérus!").length === 2, p.log.join(" | "));
+    const q = player("pkrs-other");
+    M.partyOf(q.id).push(slot("pq-a", id), slot("pq-b", id, { [MARKS_KEY]: JSON.stringify([P.INFECTED]) }), slot("pq-c", id));
+    Math.random = () => 0;
+    try {
+        await ended({ kind: "npc", players: [q.id], wiped: ["foe"], captured: false });
+        await ended({ kind: "wild", players: [q.id], wiped: [], captured: false });
+    } finally { Math.random = random; }
+    check("a trainer battle, or a wild one fled, does nothing", marksOf(q)[0].length === 0 && await dataOf(q.id, "pq-a", P.LAST_CHECKED_DAY) === null);
+    Math.random = () => 0;
+    try { await ended({ kind: "wild", players: [q.id], wiped: ["player"], captured: false }); } finally { Math.random = random; }
+    check("a wild battle lost counts too (the handlers take winners and losers)", marksOf(q)[0].includes(P.INFECTED));
+    // the test hook takes it all off again
+    await PM.clear(q.id);
+    check("pokerus_clear takes the marks, the active one and the numbers off the party", marksOf(q).every((m) => !m.length)
+        && M.summaryParty(q).every((e) => e.getDynamicProperty(ACTIVE_KEY) === undefined) && await dataOf(q.id, "pq-a", P.X) === null);
+}
+{
+    // pokemon.edit's marks: known ids only for one it gains, the active one among them
+    const p = player("pkrs-edit");
+    M.partyOf(p.id).push(slot("pe-a", species("Pikachu"), { [MARKS_KEY]: JSON.stringify(["someone:gone"]), [ACTIVE_KEY]: "someone:gone" }));
+    const edit = async (set) => { try { return await core.request("pokerus", "pokemon.edit", { owner: p.id, pid: "pe-a", set }); } catch (e) { return e.code; } };
+    check("pokemon.edit refuses an unknown mark, one twice, and an active one it lacks", await edit({ marks: ["nobody:mark"] }) === "bad_args"
+        && await edit({ marks: [P.CURED, P.CURED] }) === "bad_args" && await edit({ activeMark: P.CURED }) === "bad_args");
+    const got = await edit({ marks: ["someone:gone", P.CURED], activeMark: P.CURED });
+    check("a mark it already has stays though unknown, and the active mark is set and reported", got.marks?.join() === `someone:gone,${P.CURED}` && got.activeMark === P.CURED, JSON.stringify(got));
+    const after = await edit({ marks: ["someone:gone"] });
+    check("a mark taken away is no longer active", after.activeMark === null, JSON.stringify(after));
+}
+world.getPlayers = getPlayers;
 
-    const main = read("development_behavior_packs/cobblemon/scripts/main.js");
-    const end = main.slice(main.indexOf("function endBattle("), main.indexOf("\n}\n", main.indexOf("function endBattle(")));
-    check("endBattle runs the Pokerus handlers", end.includes("pokerusAfterBattle(battle)"));
-    check("battle EVs go through the boost, items and side mods not", /addEvs\(f\.entity, stat, n, true\)/.test(main) && main.includes("addEvs: (e, stat, n) => addEvs(e, stat, n, true)")
-        && main.includes("addEvs(target, stat, amount)"));
-    check("play time is counted, and the settings answer /scriptevent cobblemon:pokerus_config", main.includes("pokerus.PLAY_TICKS") && main.includes('"cobblemon:pokerus_config"') && main.includes("pokerus.loadSettings()"));
-    check("the mod's licence ships with the pack", existsSync(new URL("development_behavior_packs/cobblemon/POKERUS_LICENSE.txt", root))
-        && read("development_behavior_packs/cobblemon/POKERUS_LICENSE.txt").includes("Timothy Metcalfe"));
+// --- the packs -------------------------------------------------------------------------------------------------------
+{
+    const main = read("development_behavior_packs/cobblemon/scripts/main.js"), src = read("src/scripts/main.js");
+    check("the core holds none of Pokerus but the boost table and a remark", !/pokerusAfterBattle|pokerus\.|pokerus_config|pokerus_clear/.test(src) && !/pokerus\./.test(main));
+    check("battle EVs come with fromBattle, items and side mods not", /addEvs\(f\.entity, stat, n, true\)/.test(src) && src.includes("addEvs: (e, stat, n) => addEvs(e, stat, n, true)")
+        && src.includes("addEvs(target, stat, amount)"));
+    check("battle.ended names the player's side when it is wiped", /if \(real\.playerWiped && !pvp && !wiped\.includes\("player"\)\) wiped\.push\("player"\)/.test(src));
+    if (!EX) {
+        const parts = JSON.parse(read("tools/split/parts.json")).parts.pokerus, bp = JSON.parse(read("development_behavior_packs/pokerus/manifest.json"));
+        check("its own packs, on parts.json's UUIDs, with a script module", parts.extracted && bp.header.uuid === parts.uuids.behavior_header && bp.modules.some((m) => m.type === "script"));
+        check("the mod's licence ships with the pack", read("development_behavior_packs/pokerus/POKERUS_LICENSE.txt").includes("Timothy Metcalfe"));
+    }
+    const pmain = read(EX ? "development_behavior_packs/cobblemon/scripts/addons/pokerus/main.js" : "development_behavior_packs/pokerus/scripts/main.js");
+    check("play time is counted, and the settings answer /scriptevent <namespace>:pokerus_config", pmain.includes("P.PLAY_TICKS") && pmain.includes("${ns}:pokerus_config") && pmain.includes("P.loadSettings()"));
 }

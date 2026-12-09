@@ -1,19 +1,17 @@
-// CobbleFurnies' furniture (scripts/furniture.js): sitting on a seat (SeatBlock, SeatEntity) and its comparator, the
-// lamps' switch and redstone (LampBlock), the TV's channels (TVBlock) and the Furni Crafter's recipes and crafting
-// (FurniCrafterMenu). The module is copied beside its data table into a folder of its own, as harness.mjs copies main.js,
-// so Node reads it as an ES module; the stubs stand in for @minecraft/server.
-import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+// CobbleFurnies, an add-on in its own packs (development_*_packs/cobblefurnies), scripts/furniture.js: sitting on a seat
+// (SeatBlock, SeatEntity) and its comparator, the lamps' switch and redstone (LampBlock), the TV's channels (TVBlock), the
+// curtains (CurtainBlock) and the Furni Crafter's recipes and crafting (FurniCrafterMenu); then the packs port.py writes,
+// and that Cobblemon's own packs hold none of it. The stubs stand in for @minecraft/server.
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { check } from "../harness.mjs";
+import { fileURLToPath } from "node:url";
+import { check, addonMod } from "../harness.mjs";
 
-const pack = fileURLToPath(new URL("../../../development_behavior_packs/cobblemon/", import.meta.url));
-const copy = mkdtempSync(join(tmpdir(), "cobblemon-furniture-"));
-for (const f of ["furniture.js", "furniture_data.js"]) cpSync(join(pack, "scripts", f), join(copy, f));
-writeFileSync(join(copy, "package.json"), JSON.stringify({ type: "module" }));
-const Fu = await import(pathToFileURL(join(copy, "furniture.js")).href);
-const { FURNI_SEATS, FURNI_RECIPES } = await import(pathToFileURL(join(copy, "furniture_data.js")).href);
+const EX = !!process.env.COBBLEMON_EX;
+const repo = fileURLToPath(new URL("../../../", import.meta.url));
+const pack = join(repo, "development_behavior_packs", "cobblefurnies"), rpack = join(repo, "development_resource_packs", "cobblefurnies");
+const Fu = await addonMod("cobblefurnies", "furniture.js");
+const { FURNI_SEATS, FURNI_RECIPES } = await addonMod("cobblefurnies", "furniture_data.js");
 
 // --- the data table ---
 check("the seats are the pack's stools, sofas and chairs", Object.keys(FURNI_SEATS).length >= 17 && Object.keys(FURNI_SEATS).every((id) => /_(stool|sofa|chair|armchair|toilet)$/.test(id)));
@@ -149,6 +147,24 @@ Fu.useTv(tv.b); const c3 = tv.states["cobblemon:channel"];
 Fu.useTv(tv.b);
 check("a click turns the TV's channel 1 to 2 to 3 and round to 1 (CHANNEL_1_3 cycle)", c2 === 2 && c3 === 3 && tv.states["cobblemon:channel"] === 1);
 
+// --- a curtain ---
+const curtainHalf = (part, sounds) => {
+    const states = { "cobblemon:open": false, "minecraft:multi_block_part": part };
+    const b = { typeId: "cobblefurnies:red_curtain", location: { x: 0, y: 64 + part, z: 0 }, states,
+                permutation: { getState: (k) => states[k], withState: (k, v) => ({ states: { ...states, [k]: v }, getState: (kk) => (kk === k ? v : states[kk]) }) },
+                setPermutation: (p) => Object.assign(states, p.states), dimension: { playSound: (id) => sounds.push(id) } };
+    return b;
+};
+{
+    const sounds = [], lower = curtainHalf(0, sounds), upper = curtainHalf(1, sounds);
+    lower.above = () => upper; upper.below = () => lower;
+    Fu.useCurtain(upper);
+    const opened = lower.states["cobblemon:open"] && upper.states["cobblemon:open"];
+    Fu.useCurtain(lower);
+    check("a click on either half opens both halves of a curtain, and closes them again, with wool's sound (CurtainBlock)",
+          opened && !lower.states["cobblemon:open"] && !upper.states["cobblemon:open"] && sounds.join() === "use.cloth,use.cloth");
+}
+
 // --- the Furni Crafter ---
 const stack = (typeId, amount) => ({ typeId, amount });
 function crafter(slots) {
@@ -170,20 +186,27 @@ check("a stool's recipe is in the table too", !!stools && stools[4].every(([id, 
 
 // --- what port.py writes for them, checked once the port has run ---
 const blocks = join(pack, "blocks");
+const comps = (name) => JSON.parse(readFileSync(join(blocks, `${name}.json`), "utf-8"))["minecraft:block"].components;
 const stool = JSON.parse(readFileSync(join(blocks, "red_stool.json"), "utf-8"))["minecraft:block"];
-check("a seat block carries cobblemon:seat and a cobblemon:signal state with the comparator's 15 (after a port run)",
-      "cobblemon:seat" in stool.components && JSON.stringify(stool.description.states?.["cobblemon:signal"]) === "[0,15]"
+check("a seat block carries cobblefurnies:seat and a cobblemon:signal state with the comparator's 15",
+      "cobblefurnies:seat" in stool.components && JSON.stringify(stool.description.states?.["cobblemon:signal"]) === "[0,15]"
       && stool.permutations?.some((p) => p.condition.includes("cobblemon:signal") && p.components["minecraft:redstone_producer"]?.power === 15));
 const redLamp = JSON.parse(readFileSync(join(blocks, "red_lamp.json"), "utf-8"))["minecraft:block"];
-check("a lamp carries cobblemon:lamp, a cobblemon:powered state and a tick every ten (after a port run)",
-      "cobblemon:lamp" in redLamp.components && JSON.stringify(redLamp.description.states?.["cobblemon:powered"]) === "[false,true]" && redLamp.components["minecraft:tick"]?.interval_range?.[0] === 10);
+check("a lamp carries cobblefurnies:lamp, a cobblemon:powered state and a tick every ten",
+      "cobblefurnies:lamp" in redLamp.components && JSON.stringify(redLamp.description.states?.["cobblemon:powered"]) === "[false,true]" && redLamp.components["minecraft:tick"]?.interval_range?.[0] === 10);
 const tvBlock = JSON.parse(readFileSync(join(blocks, "tv.json"), "utf-8"))["minecraft:block"];
-check("the TV carries cobblemon:tv (after a port run)", "cobblemon:tv" in tvBlock.components);
-check("the Furni Crafter is a block of the pack (after a port run)", existsSync(join(blocks, "furnicrafter.json")));
-check("the seat entity exists, rideable at 0.35 up (after a port run)", (() => {
+check("the TV carries cobblefurnies:tv", "cobblefurnies:tv" in tvBlock.components);
+check("a curtain carries cobblefurnies:curtain and its cobblemon:open state", "cobblefurnies:curtain" in comps("red_curtain")
+      && !JSON.stringify(readFileSync(join(blocks, "red_curtain.json"), "utf-8")).includes("cobblemon:openable"));
+check("no furniture block names a component of Cobblemon's", (() => {
+    for (const f of readdirSync(blocks)) if (Object.keys(comps(f.slice(0, -5))).some((k) => k.startsWith("cobblemon:"))) return false;
+    return readdirSync(blocks).length === 63;
+})());
+check("the Furni Crafter is a block of the pack", existsSync(join(blocks, "furnicrafter.json")));
+check("the seat entity exists, rideable at 0.35 up", (() => {
     try { const e = JSON.parse(readFileSync(join(pack, "entities", "seat.behavior.json"), "utf-8"))["minecraft:entity"]; return e.description.identifier === "cobblemon:seat" && e.components["minecraft:rideable"].seats[0].position[1] === 0.35; } catch (e) { return false; }
 })());
-check("the Poke Wool carpets, and the crafter from shears and an iron axe over planks, are crafting table recipes (after a port run)", (() => {
+check("the Poke Wool carpets, and the crafter from shears and an iron axe over planks, are crafting table recipes", (() => {
     try {
         const carpet = JSON.parse(readFileSync(join(pack, "recipes", "cobblefurnies_red_poke_wool_carpet.json"), "utf-8"))["minecraft:recipe_shaped"];
         const crafterRecipe = JSON.parse(readFileSync(join(pack, "recipes", "cobblefurnies_furnicrafter.json"), "utf-8"))["minecraft:recipe_shaped"];
@@ -191,3 +214,32 @@ check("the Poke Wool carpets, and the crafter from shears and an iron axe over p
             && crafterRecipe.key.A.tag === "minecraft:planks" && crafterRecipe.key.B.item === "minecraft:shears" && crafterRecipe.key.C.item === "minecraft:iron_axe" && JSON.stringify(crafterRecipe.pattern) === '["BC","AA"]';
     } catch (e) { return false; }
 })());
+
+// --- the packs ---
+{
+    const json = (path) => JSON.parse(readFileSync(path, "utf-8"));
+    const parts = json(join(repo, "tools", "split", "parts.json")).parts.cobblefurnies;
+    const bp = json(join(pack, "manifest.json")), rp = json(join(rpack, "manifest.json")), cobblemon = json(join(repo, "development_resource_packs", "cobblemon", "manifest.json"));
+    check("furniture: its own packs, on parts.json's UUIDs and Cobblemon's version, with its script", parts.extracted && bp.header.uuid === parts.uuids.behavior_header && rp.header.uuid === parts.uuids.resource_header
+        && (EX || bp.header.version.join() === cobblemon.header.version.join())
+        && bp.modules.some((m) => m.type === "script" && m.entry === "scripts/main.js") && bp.dependencies.some((d) => d.module_name === "@minecraft/server-ui"));
+    const sounds = json(join(rpack, "blocks.json"));
+    check("furniture: each piece's sound is its CFBlocks Properties' (Poke Wool cloth, a stool wood, cabinetry calcite)", sounds["cobblefurnies:green_poke_wool"]?.sound === "cloth" && sounds["cobblefurnies:red_cabinetry"]?.sound === "calcite" && sounds["cobblefurnies:red_stool"]?.sound === "wood"
+        && Object.keys(sounds).filter((k) => k !== "format_version").length === 63);
+    const terrain = json(join(rpack, "textures", "terrain_texture.json")).texture_data;
+    check("furniture: its textures are its own atlas's, and the TV's second channel flickers as a flipbook",
+          Object.values(terrain).every((t) => existsSync(join(rpack, `${t.textures}.png`)) || t.textures.startsWith("textures/blocks/") && !t.textures.includes("cobblefurnies"))
+          && json(join(rpack, "textures", "flipbook_textures.json")).some((f) => f.atlas_tile === "cobblefurnies_block_tv_channel_2" && f.ticks_per_frame === 3));
+    const lang = readFileSync(join(rpack, "texts", "en_US.lang"), "utf-8");
+    check("furniture: its names and the seat's", lang.includes("tile.cobblefurnies:red_sofa.name=Red Sofa") && lang.includes("entity.cobblemon:seat.name=Seat") && lang.includes("action.hint.exit.cobblemon:seat=Sneak to stand up"));
+    check("furniture: the credits carry CobbleFurnies' licence", readFileSync(join(pack, "COBBLEFURNIES_CREDITS.txt"), "utf-8").includes("LunazStudios"));
+    const core = join(repo, "development_behavior_packs", "cobblemon");
+    if (EX) {
+        const ex = readFileSync(join(repo, "build", "ex", "development_behavior_packs", "cobblemon", "scripts", "ex.js"), "utf-8");
+        check("furniture: EX imports the add-on's scripts and carries its blocks", ex.includes("./addons/cobblefurnies/main.js")
+            && existsSync(join(repo, "build", "ex", "development_behavior_packs", "cobblemon", "blocks", "red_sofa.json")));
+    } else {
+        check("furniture: Cobblemon's own packs hold none of it", !existsSync(join(core, "scripts", "furniture.js")) && !existsSync(join(core, "blocks", "red_sofa.json"))
+            && !readFileSync(join(core, "scripts", "main.js"), "utf-8").includes("cobblefurnies"));
+    }
+}

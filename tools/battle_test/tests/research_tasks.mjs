@@ -1,11 +1,19 @@
-// scripts/research_tasks.js (Cobblemon Research Tasks): the packed master config, what counts for each kind of task, when a
-// task and a species are done, the milestones and species rewards, the command, the editor's tasks and presets, the
-// labels, main.js's hooks and what port.py writes for it
-import { M, D, check, mod } from "../harness.mjs";
+// Research Tasks, an add-on in its own packs (development_*_packs/cobblemonresearchtasks): research_tasks.js's packed
+// master config, what counts for each kind of task, when a task and a species are done, the milestones and species
+// rewards, the command, the editor's tasks and presets and the labels; main.js hearing Cobblemon's events (captured,
+// evolved, leveled_up, fainted with knockedOutBy, a fished spawn with its bait), party.get's friendship, species.list
+// for the book, and what port.py writes for it
+import { M, D, check, mod, addonMod, startAddon } from "../harness.mjs";
+import { world } from "@minecraft/server";
 import { readFileSync, existsSync } from "node:fs";
 
-const R = await mod("research_tasks.js");
-const data = await mod("research_tasks_data.js");
+const EX = !!process.env.COBBLEMON_EX;   // run.mjs --ex: the scripts are build/ex's, the add-ons' under scripts/addons
+const own = (id, name) => (EX ? mod(`addons/${id}/${name}`) : addonMod(id, name));
+const api = await startAddon("cobblemonresearchtasks");
+const R = await own("cobblemonresearchtasks", "research_tasks.js");
+const data = await own("cobblemonresearchtasks", "research_tasks_data.js");
+const XM = await own("cobblemonresearchtasks", "main.js");
+const rt = api ?? XM.api;
 const root = new URL("../../../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf-8");
 const fresh = () => R.emptyData();
@@ -181,34 +189,110 @@ check("an editor card lists the task's fields", R.taskDetails({ amount: 5, targe
 }
 R.setChanges(R.emptyChanges());
 
-// --- main.js --------------------------------------------------------------------------------------------------------------
-const main = read("development_behavior_packs/cobblemon/scripts/main.js");
-check("main.js imports the module", /import \* as research from "\.\/research_tasks\.js";/.test(main));
-check("a knock-out, a capture, a fish, both evolutions and a level-up are counted",
-    /rtDefeat\(foe\);/.test(main) && /research\.onCapture\(d, pokemon\.typeId\)/.test(main) && /research\.onFish\(d, pokemon\.typeId, cast\.bait\?\.id/.test(main)
-    && (main.match(/research\.onEvolve\(d, /g) ?? []).length === 2 && /rtLevelUp\(f\.entity, level - startLevel\)/.test(main));
-check("friendship is looked at every 10 ticks and rides every 20", /research\.FRIENDSHIP_TICKS\)/.test(main) && /research\.RIDE_TICKS\)/.test(main) && R.FRIENDSHIP_TICKS === 10 && R.RIDE_TICKS === 20);
-check("the book opens on use and is given once on joining", /itemStack\?\.typeId === research\.BOOK/.test(main) && /data\.b = true; rtSave\(player\)/.test(main));
-check("the command is registered with reset and complete", /add\("cobblemonresearchtasks"/.test(main) && /\["reset", "complete"\]/.test(main));
-check("the editor is for operators in creative", /playerPermissionLevel >= 2 && player\.getGameMode\(\) === "Creative"/.test(main));
-{
-    const owner = { id: "p1", isValid: true };
-    check("rtOwner finds no player for a wild Pokemon", M.rtOwner({ getDynamicProperty: () => undefined }) === undefined && M.rtOwner(undefined) === undefined);
-    const uuid = M.rtUuid();
-    check("a new task's id is a random UUID", /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(uuid) && uuid !== M.rtUuid(), uuid);
-    void owner;
+// --- main.js: Cobblemon's events ----------------------------------------------------------------------------------------
+const getPlayers = world.getPlayers;
+function player(id) {
+    const props = new Map(), bar = [];
+    return { id, name: id, typeId: "minecraft:player", isValid: true, bar, props,
+        getDynamicProperty: (k) => props.get(k), setDynamicProperty: (k, v) => (v === undefined ? props.delete(k) : props.set(k, v)),
+        onScreenDisplay: { setActionBar: (t) => bar.push(t) }, sendMessage() { } };
 }
+const ash = player("rt-ash");
+world.getPlayers = () => [ash];
+const typeOf = (name) => Object.keys(D.POKEMON).find((id) => D.POKEMON[id].name === name);
+const taskOf = (key, type) => R.tasksOf(key).find((x) => x.type === type);
+{
+    XM.captured({ player: ash.id, species: typeOf("Duraludon") });
+    check("pokemon.captured counts the capture, tells it in gold over the hotbar and saves the records in the add-on's own property",
+        R.isDone(XM.dataOf(ash), "duraludon", taskOf("duraludon", "CAPTURE_THIS")) && ash.bar.includes("§6Completed: Catch Duraludon")
+        && /duraludon/.test(ash.props.get(R.DATA) ?? ""), ash.bar.join(" | "));
+    XM.evolved({ owner: ash.id, from: typeOf("Klink"), to: typeOf("Klang") });
+    check("pokemon.evolved counts for the species it became", R.isDone(XM.dataOf(ash), "klang", taskOf("klang", "EVOLVE_THIS")));
+    XM.leveledUp({ owner: ash.id, species: typeOf("Klang"), from: 10, to: 13 });
+    check("pokemon.leveled_up counts the levels gained", R.progress(XM.dataOf(ash), "klang", taskOf("klang", "LEVEL_UP_COUNT")) === 3);
+    XM.fainted({ species: typeOf("Lairon"), types: ["steel", "rock"], knockedOutBy: { owner: ash.id, pid: "p1", species: typeOf("Klang") } });
+    XM.fainted({ species: typeOf("Lairon"), types: ["steel", "rock"], knockedOutBy: null });
+    check("pokemon.fainted counts a knock-out for the species that dealt it, and none without a player's Pokemon",
+        R.progress(XM.dataOf(ash), "klang", taskOf("klang", "DEFEAT_ANY_COUNT")) === 1 && R.isDone(XM.dataOf(ash), "klang", taskOf("klang", "DEFEAT_SPECIES")));
+    XM.spawned({ cause: "fished", player: ash.id, species: typeOf("Magikarp"), bait: null });
+    XM.spawned({ cause: "natural", player: ash.id, species: typeOf("Magikarp") });
+    check("a fished spawn counts, with no bait as the empty bait; another spawn does not",
+        R.progress(XM.dataOf(ash), "magikarp", taskOf("magikarp", "FISH_THIS")) === 1);
+    let failed = false;
+    try { XM.captured({ player: "nobody", species: typeOf("Duraludon") }); } catch (e) { failed = true; }
+    check("an event for a player not online is let go", !failed);
+}
+// friendship, through party.get
+{
+    M.partyOf(ash.id).push({ pid: "rt-k", rec: { t: typeOf("Klang"), v: 0, lv: 20, k: { "cobblemon:friendship": 85 } }, out: null });
+    const party = await rt.request("party.get", { player: ash.id });
+    check("party.get tells each slot's friendship, and that it is not a rental clone", party[0].friendship === 85 && party[0].rental === false, JSON.stringify(party[0]));
+    await XM.scanFriendship(ash);
+    check("the friendship scan finishes a friendship task the party has reached", R.isDone(XM.dataOf(ash), "klang", taskOf("klang", "FRIENDSHIP_AT_LEAST")));
+    M.partyOf(ash.id).length = 0;
+}
+// the book's species, through species.list
+{
+    await XM.loadSpecies();
+    const list = await rt.request("species.list");
+    const bulba = list.find((s) => s.name === "Bulbasaur");
+    check("species.list gives every species with its name, dex number and party icon", list.length === Object.keys(D.POKEMON).length
+        && bulba.dex === 1 && bulba.icon === "textures/ui/cobblemon/icons/i0100", JSON.stringify(bulba));
+    const e = XM.entries();
+    check("the book lists the species by dex number, named and with their icons", e[0].key === "bulbasaur" && e[0].name === "Bulbasaur" && e[0].icon === bulba.icon
+        && e.length === 1025, JSON.stringify(e[0]));
+    check("a reward's item name is its id's words", XM.itemName("cobblemon:exp_candy_xl") === "Exp Candy Xl");
+}
+// the command
+{
+    check("reset takes tasks or rewards only", XM.command([ash], "reset", "nothing").error === "Reset tasks or rewards");
+    check("complete counts the tasks it changed", /^Completed tasks \(\d+ updates\) for 1 player\(s\)$/.test(XM.command([ash], "complete", "klang").message)
+        && R.isSpeciesComplete(XM.dataOf(ash), "klang"));
+    check("reset tasks clears the progress", XM.command([ash], "reset", "tasks").message === "Reset tasks for 1 player(s)" && R.overall(XM.dataOf(ash)).done === 0);
+}
+world.getPlayers = getPlayers;
+// Cobblemon's side: the Pokemon that dealt a knock-out
+{
+    const hitter = { typeId: "cobblemon:p0600_klang", isValid: true, getDynamicProperty: (k) => ({ "cobblemon:owner": "rt-o", "cobblemon:pid": "k1" })[k] };
+    const by = M.knockedOutBy({ entity: { typeId: "x" }, lastHit: { by: { entity: hitter } } });
+    check("Cobblemon names the Pokemon that dealt a knock-out (BATTLE_FAINTED's context origin)", by?.owner === "rt-o" && by.pid === "k1" && by.species === "cobblemon:p0600_klang", JSON.stringify(by));
+    const self = { entity: hitter };
+    self.lastHit = { by: self };
+    check("a fighter that knocked itself out, or one never hit, names none", M.knockedOutBy(self) === null && M.knockedOutBy({ entity: hitter }) === null);
+}
+{
+    const main = read("development_behavior_packs/cobblemon/scripts/main.js");
+    check("Cobblemon has none of Research Tasks' code", !/research/i.test(main.replace(/\(Research Tasks\)|Research Tasks' book/g, "")) && !/rtEvent|rtLevelUp|rtDefeat/.test(main));
+    check("it emits a level-up, both evolutions, the knock-out's Pokemon and a fished spawn's bait",
+        /apiEmit\("pokemon\.leveled_up"/.test(main) && (main.match(/apiEmit\("pokemon\.evolved"/g) ?? []).length === 2
+        && /knockedOutBy: knockedOutBy\(foe\)/.test(main) && /cause: "fished",[^}]*bait: cast\.bait\?\.id \?\? null/.test(main));
+}
+const xm = read("development_behavior_packs/cobblemonresearchtasks/scripts/main.js");
+check("friendship is looked at every 10 ticks and rides every 20", /research\.FRIENDSHIP_TICKS\)/.test(xm) && /research\.RIDE_TICKS\)/.test(xm) && R.FRIENDSHIP_TICKS === 10 && R.RIDE_TICKS === 20);
+check("the book opens on use and is given once on joining", /itemStack\?\.typeId === research\.BOOK/.test(xm) && /data\.b = true; save\(player\)/.test(xm));
+check("the command is the add-on's, for game directors, with reset and complete", /name: `\$\{ns\}:cobblemonresearchtasks`/.test(xm) && /\["reset", "complete"\]/.test(xm)
+    && /CommandPermissionLevel\.GameDirectors/.test(xm));
+check("the editor is for operators in creative", /playerPermissionLevel >= 2 && player\.getGameMode\(\) === "Creative"/.test(xm));
+check("a ride is any entity of the pokemon family", /families: \["pokemon"\]/.test(xm));
+check("a new task's id is a random UUID", /"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx"/.test(xm));
 
 // --- port.py ---------------------------------------------------------------------------------------------------------------
-const bp = "development_behavior_packs/cobblemon", rp = "development_resource_packs/cobblemon";
-const book = JSON.parse(read(`${bp}/items/research_tasks/research_book.json`))["minecraft:item"];
+const bp = "development_behavior_packs/cobblemonresearchtasks", rp = "development_resource_packs/cobblemonresearchtasks";
+const book = JSON.parse(read(`${bp}/items/research_book.json`))["minecraft:item"];
 check("the Research Book is an item of one to a stack, used like the mod's", book.description.identifier === R.BOOK && book.components["minecraft:max_stack_size"] === 1
     && book.components["minecraft:use_modifiers"] && book.components["minecraft:icon"] === "cobblemonresearchtasks_research_book");
 const recipe = JSON.parse(read(`${bp}/recipes/cobblemonresearchtasks_research_book.json`))["minecraft:recipe_shapeless"];
 check("its recipe is three paper and a Blue Apricorn, shapeless", recipe.ingredients.filter((i) => i.item === "minecraft:paper").length === 3
     && recipe.ingredients.some((i) => i.item === "cobblemon:blue_apricorn") && recipe.result.item === R.BOOK);
-check("its name and icon", /item\.cobblemonresearchtasks:research_book\.name=Research Book/.test(read(`${rp}/texts/en_US.lang`))
+check("its name and icon, in the add-on's resource pack", /item\.cobblemonresearchtasks:research_book\.name=Research Book/.test(read(`${rp}/texts/en_US.lang`))
     && existsSync(new URL(`${rp}/textures/items/cobblemonresearchtasks_research_book.png`, root)) && /cobblemonresearchtasks_research_book/.test(read(`${rp}/textures/item_texture.json`)));
 check("the book's checkmark and gift icons", existsSync(new URL(`${rp}/${R.ICON_DONE}.png`, root)) && existsSync(new URL(`${rp}/${R.ICON_GIFT}.png`, root)));
 check("the licence notice follows Modrinth's MIT and records the jar's MPL-2.0", /MIT/.test(read(`${bp}/RESEARCH_TASKS_LICENSE.txt`)) && /MPL-2\.0/.test(read(`${bp}/RESEARCH_TASKS_LICENSE.txt`)));
+if (!EX) check("Cobblemon's packs carry none of it", !existsSync(new URL("development_behavior_packs/cobblemon/items/research_tasks/research_book.json", root))
+    && !/research_book/.test(read("development_resource_packs/cobblemon/texts/en_US.lang")));
+{
+    const m = JSON.parse(read(`${bp}/manifest.json`));
+    check("the manifests: the add-on's own uuids, its scripts with the forms module", m.header.uuid === "bdc74ae8-c052-4469-b309-67b2a8fceed8"
+        && m.modules.some((x) => x.type === "script" && x.entry === "scripts/main.js") && m.dependencies.some((x) => x.module_name === "@minecraft/server-ui"));
+}
 check("the mod's source stays out of git", /^\/java_researchtasks$/m.test(read(".gitignore")));

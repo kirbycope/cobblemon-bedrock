@@ -1,9 +1,16 @@
 name: Release
 
-# Publishes cobblemon-bedrock.mcaddon as a GitHub Release asset.
+# Runs port.py and publishes what it writes: cobblemon-bedrock.mcaddon (Cobblemon), cobblemon-ex.mcaddon
+# (Cobblemon EX) and cobblemon-<add-on>.mcaddon for each add-on. Nothing generated is committed; the packs exist only
+# in these runs.
+#
+# Mega Showdown and MissingMons add species, so their packs are cut (tools/split/cut_addon.py) from a run of port.py
+# with each on (PORT_PARTS=<part>) against the plain run, as docs/split_ex.md describes. The three runs go in parallel.
+#
 # Trigger it by pushing a version tag, or manually from the Actions tab:
-#   git tag v1.0.337 && git push origin v1.0.337
-# The .mcaddon is built from the repo by tools/build_addon.py — never committed.
+#   git tag v2.0.0 && git push origin v2.0.0
+# A dry run of a branch, which publishes nothing:
+#   gh workflow run release.yml --ref split-2.0 -f tag=dry-run -f publish=false
 
 on:
   push:
@@ -12,15 +19,29 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag for the release (e.g. v1.0.337)"
+        description: "Tag for the release (e.g. v2.0.0)"
         required: true
+      publish:
+        description: "Publish the release (off: a dry run whose archives are kept as the run's artifact)"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
 
+env:
+  # The Cobblemon commit the release ports: the one the packs were tested against. Move it on purpose, after a test.
+  COBBLEMON_REF: 99e72339db8bbbabdcc5e19df5c470757c98cdeb
+  PYTHONUNBUFFERED: "1"
+
 jobs:
-  release:
+  port:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: true
+      matrix:
+        part: [vanilla, mega_showdown, missingmons]
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -30,16 +51,118 @@ jobs:
         with:
           python-version: "3.x"
 
-      - name: Install Pillow
-        run: python3 -m pip install pillow
+      - name: Install Pillow, numpy and ffmpeg
+        run: |
+          python3 -m pip install pillow numpy
+          sudo apt-get update -q && sudo apt-get install -yq ffmpeg
+
+      # port.py reads the newest vanilla loot tables, item catalog and biomes from a Bedrock Dedicated Server's packs
+      - name: Download the Bedrock Dedicated Server's vanilla packs
+        run: |
+          url=$(curl -sf https://net-secondary.web.minecraft-services.net/api/v1.0/download/links \
+            | python3 -c "import json,sys; print(next(l['downloadUrl'] for l in json.load(sys.stdin)['result']['links'] if l['downloadType'] == 'serverBedrockLinux'))")
+          echo "Server: $url"
+          curl -sfL -A "Mozilla/5.0" -o "$RUNNER_TEMP/bds.zip" "$url"
+          unzip -q "$RUNNER_TEMP/bds.zip" 'behavior_packs/*' 'resource_packs/*' -d "$RUNNER_TEMP/bds"
+          echo "BDS_DIR=$RUNNER_TEMP/bds" >> "$GITHUB_ENV"
+
+      # from nothing: every pack file is what this run writes or src/packs holds
+      - name: Remove any checked-out packs
+        run: rm -rf development_behavior_packs development_resource_packs
+
+      # the packs' version is the tag's (v2.0.0 is 2.0.0); a dry run's tag is not a version and keeps port.py's own
+      - name: Pack version from the tag
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          if echo "$TAG" | grep -Eq '^v?[0-9]+\.[0-9]+\.[0-9]+$'; then echo "PACK_VERSION=$TAG" >> "$GITHUB_ENV"; fi
+
+      - name: Port (port.py, PORT_PARTS=${{ matrix.part }})
+        env:
+          PORT_PARTS: ${{ matrix.part }}
+        run: python3 port.py
+
+      - name: Pack the run's packs
+        run: tar czf "$RUNNER_TEMP/packs.tgz" development_behavior_packs development_resource_packs
+
+      - name: Keep the run's packs for the release job
+        uses: actions/upload-artifact@v4
+        with:
+          name: packs-${{ matrix.part }}
+          path: ${{ runner.temp }}/packs.tgz
+          retention-days: 2
+          compression-level: 0
+
+  release:
+    needs: port
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Set up Node (content_diff.mjs)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Pillow and numpy
+        run: python3 -m pip install pillow numpy
+
+      - name: Download the Bedrock Dedicated Server's vanilla packs
+        run: |
+          url=$(curl -sf https://net-secondary.web.minecraft-services.net/api/v1.0/download/links \
+            | python3 -c "import json,sys; print(next(l['downloadUrl'] for l in json.load(sys.stdin)['result']['links'] if l['downloadType'] == 'serverBedrockLinux'))")
+          curl -sfL -A "Mozilla/5.0" -o "$RUNNER_TEMP/bds.zip" "$url"
+          unzip -q "$RUNNER_TEMP/bds.zip" 'behavior_packs/*' 'resource_packs/*' -d "$RUNNER_TEMP/bds"
+          echo "BDS_DIR=$RUNNER_TEMP/bds" >> "$GITHUB_ENV"
+
+      - name: Fetch the three runs' packs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: packs-*
+          path: ${{ runner.temp }}/runs
+
+      # the plain run's packs are the repository's; each add-on's run is a tree of its own beside it
+      - name: Unpack the runs
+        run: |
+          rm -rf development_behavior_packs development_resource_packs
+          tar xzf "$RUNNER_TEMP/runs/packs-vanilla/packs.tgz"
+          for part in mega_showdown missingmons; do
+            mkdir -p "$RUNNER_TEMP/run-$part"
+            tar xzf "$RUNNER_TEMP/runs/packs-$part/packs.tgz" -C "$RUNNER_TEMP/run-$part"
+          done
+
+      - name: Cut Mega Showdown and MissingMons from their runs
+        run: |
+          for part in mega_showdown missingmons; do
+            python3 tools/split/cut_addon.py --part "$part" --run "$RUNNER_TEMP/run-$part" --vanilla .
+          done
+
+      # the two cut packs' manifests, then Myths and Legends, whose spawns and form changes name species only they have
+      - name: After the cuts (their manifests, Myths and Legends again)
+        run: python3 -c "import port; port.after_cuts()"
 
       - name: Check block permutations
         run: python3 tools/check_block_permutations.py
 
-      - name: Build cobblemon-bedrock.mcaddon
-        run: python3 tools/build_addon.py
+      - name: Build every .mcaddon (Cobblemon, Cobblemon EX and each add-on)
+        run: python3 tools/build_addon.py --all
+
+      - name: Keep the archives (dry run)
+        if: github.event_name == 'workflow_dispatch' && !inputs.publish
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcaddons
+          path: cobblemon-*.mcaddon
 
       - name: Resolve tag
+        if: github.event_name != 'workflow_dispatch' || inputs.publish
         id: tag
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
@@ -49,8 +172,9 @@ jobs:
           fi
 
       - name: Publish release
+        if: github.event_name != 'workflow_dispatch' || inputs.publish
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.value }}
-          files: cobblemon-bedrock.mcaddon
+          files: cobblemon-*.mcaddon
           generate_release_notes: true

@@ -1,19 +1,38 @@
-// scripts/dynamax.js, Mega Showdown's Dynamax and Gigantamax: who may Dynamax (a Dynamax Band and a Power Spot near,
-// one a side a battle, not a species that cannot), what it does (HP by the Dynamax Level, Max Moves at each move's own
-// maxMove power, Max Guard, through Protect for a quarter, no flinching or being forced out, three turns), G-Max Moves for
-// a Pokemon given Max Soup, and the items (Max Soup, Dynamax Candy, the Max Mushroom, Max Honey)
-import { M, D, mon, battle, move, check, flush, mod } from "../harness.mjs";
+// Dynamax and Gigantamax. Mega Showdown's part, in its own pack (its scripts/dynamax.js): who may Dynamax (a Dynamax Band
+// and a Power Spot near, one a side a battle, not a species that cannot), offered through battle.gimmicks and done through
+// battle.before_moves, in the Gigantamax look for a Pokemon given Max Soup, and its items (Max Soup, Dynamax Candy, the Max
+// Mushroom, Max Honey). Cobblemon's part (scripts/gimmicks.js): what it does (HP by the Dynamax Level, Max Moves at each
+// move's own maxMove power, Max Guard, through Protect for a quarter, no flinching or being forced out, three turns, G-Max Moves)
+import { M, D, mon, battle as plainBattle, move, check, flush, mod, addonMod, startAddon } from "../harness.mjs";
 import { BlockVolume } from "../stub_server.mjs";
+import { world } from "@minecraft/server";
 
-const G = await mod("dynamax.js"), { DYNAMAX_BANDS, CANNOT_DYNAMAX } = await mod("dynamax_data.js"), { VARIANT_LOOKS } = await mod("variants.js");
+await startAddon("mega_showdown");
+const { DYNAMAX_BANDS, CANNOT_DYNAMAX } = await addonMod("mega_showdown", "dynamax_data.js"), { VARIANT_LOOKS } = await mod("variants.js");
+const G = await mod("gimmicks.js"), H = await mod("api_host.js");
+const DMAX_LEVEL = "cobblemon:dmax_level", GMAX_FACTOR = "cobblemon:gmax_factor";   // Pokemon.dmaxLevel and gmaxFactor, the core's own
 const I = await mod("items.js");
 
 // a player carrying these items, with a Power Spot in reach or not (the cube containsBlock is asked about)
 function trainer(items, spot = true) {
     const container = { size: 36, getItem: (i) => (items[i] ? { typeId: items[i] } : undefined) };
     const dimension = { heightRange: { min: -64, max: 320 }, containsBlock: (volume, filter) => { if (!(volume instanceof BlockVolume)) throw new TypeError("not a BlockVolume"); return spot && filter.includeTypes.includes("mega_showdown:power_spot"); } };
-    return { id: "player", name: "Tester", isValid: true, location: { x: 10, y: 64, z: 10 }, dimension, sendMessage() { }, playSound() { },
-             getComponent: (c) => (c === "minecraft:inventory" ? { container } : undefined) };
+    const p = { id: `player-${Math.random()}`, name: "Tester", isValid: true, location: { x: 10, y: 64, z: 10 }, dimension, sendMessage() { }, playSound() { },
+                getGameMode: () => "Creative", selectedSlotIndex: 0, getComponent: (c) => (c === "minecraft:inventory" ? { container } : undefined) };
+    world.getPlayers = () => [p]; world.getAllPlayers = () => [p];
+    return p;
+}
+let ids = 0;
+const battle = (f, foe, extra = {}) => plainBattle(f, foe, { apiId: `dmax@${++ids}`, ...extra });
+const canDynamax = async (b, f) => { b.turn++; return !!(await M.apiGimmicks(b, f)).max; };
+// the player picking Dynamax: the add-on's effects (the gmax look, the state, the line), the core's Dynamax
+const dynamax = async (b, f) => { await M.apiBeforeMoves(b, [{ f, gimmick: "max", move: f.moves[0] }]); flush(); };
+// an item used on a Pokemon of the player's: the core hands it to the add-on (item.use), which edits the Pokemon
+async function useItem(e, item) {
+    const player = trainer([item]);
+    e.setDynamicProperty("cobblemon:owner", player.id);
+    world.getEntity = (id) => (id === e.id ? e : undefined);
+    try { return await H.apiRequest("mega_showdown", "item.use", { player: player.id, entity: e.id, item }); } finally { world.getEntity = () => undefined; }
 }
 const BAND = "mega_showdown:dynamax_band";
 // the client property the look reads, kept on the stand-in entity
@@ -33,17 +52,19 @@ check("Charizard has a Gigantamax look", (VARIANT_LOOKS["cobblemon:p0006_chariza
 
 {
     const f = watch(mon("Charizard", { level: 50, moves: ["flamethrower", "airslash", "protect", "dragonclaw"] })), b = battle(f, mon("Snorlax", { level: 50 }), { player: trainer([]) });
-    check("no Dynamax Band, no Dynamax", !G.canDynamax(b, f));
+    check("no Dynamax Band, no Dynamax", !(await canDynamax(b, f)));
     b.player = trainer([null, "minecraft:stick", BAND], false);
-    check("a band but no Power Spot in reach, no Dynamax", !G.canDynamax(b, f));
+    check("a band but no Power Spot in reach, no Dynamax", !(await canDynamax(b, f)));
     b.player = trainer([null, "minecraft:stick", BAND]);
-    check("a band anywhere in the inventory and a Power Spot near: Charizard may Dynamax", G.canDynamax(b, f));
-    check("but not where it could Mega Evolve", !G.canDynamax(b, f, true));
+    check("a band anywhere in the inventory and a Power Spot near: Charizard is offered Dynamax", await canDynamax(b, f));
+    f.held = "mega_showdown:charizardite_x"; b.player = trainer([BAND, "mega_showdown:mega_bracelet"]);
+    check("but not where it could Mega Evolve", !(await canDynamax(b, f)));
+    f.held = null; b.player = trainer([BAND]);
     const hp = f.hp, max = f.stats.hp;
-    G.dynamax(b, f); flush();
+    await dynamax(b, f);
     check("Dynamax Level 0: HP and max HP times 1.5", f.stats.hp === Math.floor(max * 1.5) && f.hp === Math.floor(hp * 1.5), `${f.hp}/${f.stats.hp} from ${hp}/${max}`);
     check("the look grows (cobblemon:dynamax 1) and the line is Cobblemon's", f.entity.props["cobblemon:dynamax"] === 1 && b.log.some((l) => l.includes("Charizard Dynamaxed!")), b.log.join(" / "));
-    check("once a battle", !G.canDynamax(b, f) && !G.canDynamax(b, mon("Pikachu")));
+    check("once a battle", !(await canDynamax(b, f)) && !(await canDynamax(b, mon("Pikachu"))));
     const flare = G.maxMoveFor(f, f.moves[0]), guard = G.maxMoveFor(f, f.moves[2]), air = G.maxMoveFor(f, f.moves[1]);
     check("Flamethrower becomes Max Flare: Special, 130", flare.id === "maxflare" && flare.category === "Special" && flare.power === 130 && flare.isMax, JSON.stringify({ id: flare.id, c: flare.category, p: flare.power }));
     check("Air Slash becomes Max Airstream, Protect Max Guard at Protect's priority", air.id === "maxairstream" && guard.id === "maxguard" && guard.priority === 4, `${air.id} ${guard.id} ${guard.priority}`);
@@ -65,15 +86,15 @@ check("Charizard has a Gigantamax look", (VARIANT_LOOKS["cobblemon:p0006_chariza
 {
     // Dynamax Level 10: twice the HP
     const f = mon("Snorlax", { level: 50 }), b = battle(f, mon("Pikachu"), { player: trainer([BAND]) });
-    f.entity.setDynamicProperty(G.DMAX_LEVEL, 10);
+    f.entity.setDynamicProperty(DMAX_LEVEL, 10);
     const max = f.stats.hp;
-    G.dynamax(b, f);
+    await dynamax(b, f);
     check("Dynamax Level 10: max HP times 2", f.stats.hp === max * 2, `${f.stats.hp} from ${max}`);
 }
 {
     // what a Dynamaxed Pokemon shrugs off: flinching, being dragged out, the weight moves, one-hit KOs
     const f = mon("Snorlax", { level: 50 }), a = mon("Machamp", { level: 50, moves: ["lowkick", "roar", "fissure", "fakeout"] }), b = battle(a, f, { player: trainer([BAND]) });
-    G.dynamax(b, f);
+    G.startDynamax(b, f);
     f.flinched = true;
     check("a Dynamaxed Pokemon cannot flinch", M.canAct(b, f, move("tackle")) && !f.flinched);
     const hp = f.hp;
@@ -90,7 +111,7 @@ check("Charizard has a Gigantamax look", (VARIANT_LOOKS["cobblemon:p0006_chariza
     try {
         const hit = (protect) => {
             const a = mon("Charizard", { level: 50, moves: ["flamethrower"] }), d = mon("Snorlax", { level: 50, moves: ["protect"] }), b = battle(a, d, { player: trainer([BAND]) });
-            G.dynamax(b, a);
+            G.startDynamax(b, a);
             if (protect) d.protected = { turn: b.turn, kind: protect };
             const before = d.hp;
             M.useMove(b, a, d, G.maxMoveFor(a, a.moves[0])); flush();
@@ -111,9 +132,10 @@ check("Charizard has a Gigantamax look", (VARIANT_LOOKS["cobblemon:p0006_chariza
 {
     // Max Soup and Gigantamax: G-Max Wildfire in place of Max Flare, four turns of fire on the foe's side
     const f = watch(mon("Charizard", { level: 50, moves: ["flamethrower", "airslash"] }));
-    check("Max Soup on a species with a Gigantamax form turns the factor on", G.useDynamaxItem(f.entity, "mega_showdown:max_soup")?.text.includes("can gmax") && f.entity.getDynamicProperty(G.GMAX_FACTOR) === true);
+    const soup = await useItem(f.entity, "mega_showdown:max_soup");
+    check("Max Soup on a species with a Gigantamax form turns the factor on", soup?.message?.includes("can gmax") && f.entity.getDynamicProperty(GMAX_FACTOR) === true, JSON.stringify(soup));
     const foe = mon("Snorlax", { level: 50 }), b = battle(f, foe, { player: trainer([BAND]) });
-    G.dynamax(b, f); flush();
+    await dynamax(b, f);
     check("with the factor it Gigantamaxes: the gmax look, cobblemon:dynamax 2", f.dmax?.gmax && f.form === "gmax" && f.entity.props["cobblemon:dynamax"] === 2 && b.log.some((l) => l.includes("Gigantamaxed")), `${f.form} ${b.log.join(" / ")}`);
     const wild = G.maxMoveFor(f, f.moves[0]), air = G.maxMoveFor(f, f.moves[1]);
     check("Flamethrower becomes G-Max Wildfire at Flamethrower's Max power; Air Slash stays Max Airstream", wild.id === "gmaxwildfire" && wild.power === 130 && air.id === "maxairstream", `${wild.id} ${wild.power} ${air.id}`);
@@ -123,24 +145,26 @@ check("Charizard has a Gigantamax look", (VARIANT_LOOKS["cobblemon:p0006_chariza
     check("G-Max Wildfire burns the foe a sixth of its HP at the turn's end", hp - foe.hp === Math.floor(foe.stats.hp / 6), `${hp}->${foe.hp}`);
     for (let i = 0; i < 4; i++) G.dynamaxEndOfTurn(b, [f, foe]);
     check("Gigantamax ends with the Dynamax, back to the base look", !f.dmax && f.form === null);
-    check("Max Soup again turns the factor off", G.useDynamaxItem(f.entity, "mega_showdown:max_soup")?.text.includes("no longer") && f.entity.getDynamicProperty(G.GMAX_FACTOR) === undefined);
-    check("Max Soup does nothing for a species without a Gigantamax form", G.useDynamaxItem(mon("Snorlax").entity, "mega_showdown:max_soup") === null || (VARIANT_LOOKS["cobblemon:p0143_snorlax"] ?? []).some((l) => l[0] === "gmax"));
+    const again = await useItem(f.entity, "mega_showdown:max_soup");
+    check("Max Soup again turns the factor off", again?.message?.includes("no longer") && f.entity.getDynamicProperty(GMAX_FACTOR) === undefined, JSON.stringify(again));
+    const none = await useItem(mon("Snorlax").entity, "mega_showdown:max_soup");
+    check("Max Soup does nothing for a species without a Gigantamax form", !none?.consume || (VARIANT_LOOKS["cobblemon:p0143_snorlax"] ?? []).some((l) => l[0] === "gmax"));
 }
 {
     // switching out ends it, as does the battle's end
     const f = watch(mon("Charizard", { level: 50 })), b = battle(f, mon("Snorlax", { level: 50 }), { player: trainer([BAND]) });
     const max = f.stats.hp;
-    G.dynamax(b, f); G.endDynamax(b, f, true);
+    G.startDynamax(b, f); G.endDynamax(b, f, true);
     check("ended quietly (switched out): max HP back, the look back", f.stats.hp === max && !f.dmax && f.entity.props["cobblemon:dynamax"] === 0);
 }
 {
     // Dynamax Candy up to Level 10
     const e = mon("Pikachu").entity;
-    const first = G.useDynamaxItem(e, "mega_showdown:dynamax_candy");
-    check("Dynamax Candy raises the Dynamax Level by one", e.getDynamicProperty(G.DMAX_LEVEL) === 1 && first.text.includes("Dynamax Level: 1"), first?.text);
-    e.setDynamicProperty(G.DMAX_LEVEL, 10);
-    const capped = G.useDynamaxItem(e, "mega_showdown:dynamax_candy");
-    check("not past Level 10, the candy kept", capped.keep && e.getDynamicProperty(G.DMAX_LEVEL) === 10);
+    const first = await useItem(e, "mega_showdown:dynamax_candy");
+    check("Dynamax Candy raises the Dynamax Level by one", e.getDynamicProperty(DMAX_LEVEL) === 1 && first?.message?.includes("Dynamax Level: 1") && first.consume, JSON.stringify(first));
+    e.setDynamicProperty(DMAX_LEVEL, 10);
+    const capped = await useItem(e, "mega_showdown:dynamax_candy");
+    check("not past Level 10, the candy kept", !capped?.consume && e.getDynamicProperty(DMAX_LEVEL) === 10, JSON.stringify(capped));
     check("the Dynamax Level and Gigantamax Factor go with the Pokemon through the PC", M.snapshot && (() => { const k = M.snapshot(e).k; return k["cobblemon:dmax_level"] === 10; })());
 }
 {

@@ -1,0 +1,327 @@
+{
+  "_comment": "The parts cobblemon-bedrock is split into: Cobblemon itself (vanilla) and one add-on per Java mod or datapack ported. 'order' is the order the add-ons are extracted in, most depended on first. 'modules' are the scripts of the current single pack that belong to the add-on, 'tests' its files in tools/battle_test/tests, 'namespaces' its content identifiers' namespaces, 'java' its git-ignored source clones and 'data' the source folders committed in this repository. An add-on marked 'extracted' is out of Cobblemon's packs: port.py writes it into development_*_packs/<id> with its own 'uuids' and 'pack_name', and its scripts there are its own. Code of an add-on that still lives in a Cobblemon script is marked there with '// #part <id>' (see tools/split/parts.py).",
+  "vanilla": {
+    "name": "Cobblemon",
+    "source": "https://gitlab.com/cable-mc/cobblemon",
+    "license": "MIT (this port's code); Cobblemon's assets CC BY-NC-SA 4.0",
+    "java": ["java"],
+    "version": [2, 0, 0],
+    "uuids": { "behavior_header": "be9be28e-240c-43ba-b1f9-07d309f21f93", "behavior_data": "6684cf4b-a119-4281-a713-75873e66e99f", "behavior_script": "ed0d0807-02b8-44d0-80bd-0cce913af03d",
+               "resource_header": "67cb05cc-f10f-4abd-bd1e-ec8c2be4cbca", "resource_module": "5c319558-7e06-41bd-8854-490a6b83f4a6" }
+  },
+  "ex": {
+    "_comment": "Cobblemon EX, Cobblemon with every add-on in one pair of packs (tools/split/compose_ex.py): the single pack's UUIDs, so worlds made with it keep their data. An add-on is in EX from its own pack once its part here says \"extracted\": true.",
+    "name": "Cobblemon EX",
+    "version": [2, 0, 0],
+    "uuids": { "behavior_header": "891b54b5-04fa-e63d-22be-a1ccbc41fc5d", "behavior_data": "99ae94bf-70a4-6b0f-16f1-589d5273711b", "behavior_script": "3f9c1b2e-7d4a-4c6e-9a1b-2e5f8c7d6a41",
+               "resource_header": "e43f561a-90a4-6b16-f237-a666de2d4174", "resource_module": "6cd2a1e6-4f09-f7c7-4e53-424ab0ab2b2b" }
+  },
+  "parts": {
+    "tim_core": {
+      "order": 1, "name": "Tim Core", "author": "timinc (Timothy Metcalfe)", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblemon-tim-core",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": ["tim_core.mjs"], "namespaces": ["tim_core"], "java": ["java_timcore"], "data": [],
+      "extracted": true, "pack_name": "Cobblemon Tim Core",
+      "uuids": { "behavior_header": "4be735a9-a590-4359-9c34-c6f7dc30ea7b", "behavior_data": "40da745a-056c-4edf-a26b-f6537d8a9fc1", "behavior_script": "adf3d9f6-fda7-4502-b888-c79b14fb72e1",
+                 "resource_header": "17577e9e-e257-4736-9d92-e49382549b2e", "resource_module": "997a3b89-1535-496f-a831-50b75e2c96e3" }
+    },
+    "rctmod": {
+      "order": 2, "name": "Radical Cobblemon Trainers", "author": "HDainester", "license": "MCOML",
+      "source": "https://gitlab.com/srcmc/rct/mod",
+      "requires": [], "suggests": [],
+      "modules": [],
+      "tests": ["rct_world.mjs", "rct_ai.mjs", "trainer_moves.mjs", "trainer_loot.mjs"],
+      "namespaces": ["rctmod"], "java": ["java_rct"], "data": [],
+      "extracted": true, "pack_name": "Radical Cobblemon Trainers",
+      "uuids": { "behavior_header": "36a0c46b-9444-4436-b139-8e275f76b535", "behavior_data": "66a877ab-7a41-42cd-8f10-51890d7fe80d", "behavior_script": "db3c0aef-8196-4422-abf3-ec6517286cc7",
+                 "resource_header": "e409a8f1-9f98-4449-a7e9-781964384625", "resource_module": "695c894d-ba6e-41c5-ae90-53318741c7ff" }
+    },
+    "cobbled_counter": {
+      "order": 3, "name": "Counter", "author": "timinc (Timothy Metcalfe)", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblemon-counter",
+      "requires": [], "suggests": [],
+      "modules": [],
+      "tests": ["counter.mjs"],
+      "namespaces": ["cobbled_counter"], "java": ["java_counter"], "data": [],
+      "extracted": true, "pack_name": "Cobblemon Counter",
+      "uuids": { "behavior_header": "e3302b1f-e65b-46cc-b368-44b791b9dff6", "behavior_data": "828cad83-f7e9-4e87-bfd0-38432012f3a1", "behavior_script": "70bc2111-80af-4057-ad9f-17dc031892f9",
+                 "resource_header": "89091904-f3dd-452a-a86d-c8187b2799ee", "resource_module": "aa547892-84d5-4650-890a-365af34770ba" }
+    },
+    "cobblemonpokemonbadges": {
+      "order": 4, "name": "Cobblemon Pokemon Badges", "author": "Jamesssssssssssssss (designs by SireSolo)", "license": "All Rights Reserved (ported with credit)",
+      "source": "https://modrinth.com/mod/cobblemon-pokemon-badges",
+      "requires": [], "suggests": [],
+      "modules": [],
+      "tests": ["badges.mjs"],
+      "namespaces": ["cobblemonpokemonbadges"], "java": ["java_badges"], "data": [],
+      "extracted": true, "pack_name": "Cobblemon Pokemon Badges",
+      "uuids": { "behavior_header": "6ad6a3cf-51a6-49e7-90c3-d6e718a5a6ea", "behavior_data": "1b1e1a89-ba7b-4fcf-8281-68ad98fe4035", "behavior_script": "ccd2c0b2-1561-4b51-8cfe-1ab1e86ca1b0",
+                 "resource_header": "ebd77c59-da7b-4c54-8f61-c5b0c0b04343", "resource_module": "a2babed6-1aeb-4b95-8c7e-b1cd9402789d" }
+    },
+    "cobblefurnies": {
+      "order": 5, "name": "CobbleFurnies", "author": "LunazStudios", "license": "MIT (art All Rights Reserved, ported with credit)",
+      "source": "https://modrinth.com/mod/cobblefurnies",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": ["furniture.mjs"], "namespaces": ["cobblefurnies"],
+      "java": ["java_cobblefurnies"], "data": [],
+      "extracted": true, "pack_name": "CobbleFurnies",
+      "uuids": { "behavior_header": "7e45104f-47eb-4ad5-b091-9ed8c24ef7e7", "behavior_data": "1d483d3c-8153-488e-8b7f-7d9df6a1de1a", "behavior_script": "c8573255-347d-4be0-be65-1a9272ec55b4",
+                 "resource_header": "57ebf55a-2f10-4e70-87af-470e1ef2593a", "resource_module": "f036f9c7-ca7f-4f30-a4e8-defea31b68d8" }
+    },
+    "mega_showdown": {
+      "order": 6, "name": "Mega Showdown", "author": "Yajat Kaul", "license": "see MEGA_SHOWDOWN_LICENSE.txt; assets CC BY-NC-SA 4.0",
+      "source": "https://modrinth.com/mod/cobblemon-mega-showdown",
+      "requires": [], "suggests": [],
+      "modules": [],
+      "tests": ["mega.mjs", "mega_world.mjs", "zmoves.mjs", "tera.mjs", "dynamax.mjs", "fusion.mjs", "ogerpon_terapagos.mjs"],
+      "namespaces": ["mega_showdown"], "java": ["java_megashowdown"], "data": [],
+      "extracted": true, "cut": true, "pack_name": "Cobblemon Mega Showdown",
+      "uuids": { "behavior_header": "3af5c933-aa51-4050-b401-14358998e9f3", "behavior_data": "9cc70997-3aa4-40a8-8aa5-e51314736476", "behavior_script": "ff10a507-81e7-499d-aeb4-f27bfd9d92dc",
+                 "resource_header": "24a25b10-ac63-4a12-8fd8-15f79724ed0e", "resource_module": "5038c5fa-0486-4545-990e-97dc2fc3953b" }
+    },
+    "spawn_notification": {
+      "order": 7, "name": "Spawn Notification", "author": "timinc (Timothy Metcalfe)", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblemon-spawn-notification",
+      "requires": ["tim_core"], "suggests": [],
+      "modules": [], "tests": ["spawn_notification.mjs"], "namespaces": [],
+      "java": ["java_spawnnotification"], "data": [],
+      "extracted": true, "pack_name": "Cobblemon Spawn Notification",
+      "uuids": { "behavior_header": "39f05f1d-e5e5-48c7-acad-d411942baafc", "behavior_data": "716a84b4-caa5-40d3-81e3-24de026afa7f", "behavior_script": "58d4c7ac-5061-4975-9bef-ec22e5997f1a",
+                 "resource_header": "18edc9ce-368c-4163-8977-5e6c415e45d0", "resource_module": "2dc87b43-b984-451b-b661-98de24205dcf" }
+    },
+    "cobbledollars": {
+      "order": 8, "name": "CobbleDollars", "author": "Harmex", "license": "All Rights Reserved (ported with credit)",
+      "source": "https://modrinth.com/mod/cobbledollars",
+      "requires": [], "suggests": ["radical_gyms"],
+      "modules": [], "tests": ["cobbledollars.mjs"], "namespaces": ["cobbledollars"],
+      "java": ["java_cobbledollars"], "data": [],
+      "extracted": true, "pack_name": "CobbleDollars",
+      "uuids": { "behavior_header": "10f362dd-3f4f-4867-9c8f-eb93b1c6a467", "behavior_data": "a5a80290-9e49-47b1-afc7-926a9620e3f3", "behavior_script": "8323266a-9825-49eb-8d7f-f633fd57c826",
+                 "resource_header": "a073b483-eff5-48ff-b203-d30251c170b4", "resource_module": "63753389-1a4b-449f-9a03-2781b254aa6e" }
+    },
+    "radical_gyms": {
+      "order": 9, "name": "Radical Gyms and Structures", "author": "JayOnline", "license": "MIT",
+      "source": "https://modrinth.com/datapack/radical-gyms-cobblemon",
+      "requires": ["rctmod", "cobblefurnies"], "suggests": [],
+      "modules": [], "tests": ["gym_world.mjs"], "namespaces": [], "java": ["java_radical_gyms"], "data": [],
+      "extracted": true, "pack_name": "Radical Gyms & Structures",
+      "uuids": { "behavior_header": "a61c1a9e-7772-48a7-863a-f2659fac861d", "behavior_data": "af0282d5-6af0-4f60-80fd-b1387e708cee", "behavior_script": "63eda20c-b9c9-464c-b599-ce04c4ecf992",
+                 "resource_header": "1f0594f4-dd66-4db7-8ed9-de28a3848ad1", "resource_module": "a091c845-5264-45b9-aa30-f5b1142252ca" }
+    },
+    "simpletms": {
+      "order": 10, "name": "SimpleTMs", "author": "Dragomordor", "license": "MPL-2.0",
+      "source": "https://modrinth.com/mod/simpletms-tms-and-trs-for-cobblemon",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": ["simpletms.mjs"], "namespaces": ["simpletms"], "java": ["java_simpletms"], "data": [],
+      "extracted": true, "pack_name": "SimpleTMs",
+      "uuids": { "behavior_header": "a9a49b1b-d956-4991-9225-81d524230f76", "behavior_data": "18bdf974-aa80-4a7a-b3b7-ebd805844bbc", "behavior_script": "e2377092-0904-46ca-b17b-5ac281804832",
+                 "resource_header": "1164b44a-1f28-4f6a-8094-44304c0d13e2", "resource_module": "508a5727-a8f3-4268-8290-7846c594706b" }
+    },
+    "unchained": {
+      "order": 11, "name": "Unchained", "author": "timinc (Timothy Metcalfe)", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblemon-unchained",
+      "requires": ["tim_core", "cobbled_counter"], "suggests": [],
+      "modules": [], "tests": ["unchained.mjs"], "namespaces": [], "java": ["java_unchained"], "data": [],
+      "extracted": true, "pack_name": "Cobblemon Unchained",
+      "uuids": { "behavior_header": "2f47e30d-5baf-4b17-b076-1c12eb4f4892", "behavior_data": "707660af-23b7-4b56-9409-b5d229591b2f", "behavior_script": "b300b51f-d59f-400f-8513-a6fbe8a1caa4",
+                 "resource_header": "be99a6b2-49c0-47e3-a247-54c78da81065", "resource_module": "f86ad7c4-b87b-4419-ac1f-c4d2865252bf" }
+    },
+    "rct_badges": {
+      "order": 12, "name": "RCT Badges", "author": "hd42", "license": "LGPL-3.0-or-later",
+      "source": "https://modrinth.com/datapack/rct-badges-cobblemonpokemonbadges",
+      "requires": ["rctmod", "cobblemonpokemonbadges"], "suggests": [],
+      "modules": [], "tests": ["rct_badges.mjs"], "namespaces": [], "java": ["java_rct_badges"], "data": [],
+      "extracted": true, "pack_name": "RCT Badges",
+      "uuids": { "behavior_header": "77b4b9b8-0ea9-4d0f-9238-c6bb2ce081fe", "behavior_data": "91dc79a9-c576-4b57-9d1b-478d46789d2c", "behavior_script": "b336de84-a6d9-4e7f-a290-fcd2b961946a",
+                 "resource_header": "cdddd14d-01a9-4f93-98b5-b13a4d604823", "resource_module": "595f60eb-5ee1-40dd-9601-bfd8cf7dc30e" }
+    },
+    "capture_xp": {
+      "order": 13, "name": "Capture XP", "author": "timinc (Timothy Metcalfe)", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblemon-capture-xp",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": ["capture_xp.mjs"], "namespaces": [], "java": ["java_capturexp"], "data": [],
+      "extracted": true, "pack_name": "Cobblemon Capture XP",
+      "uuids": { "behavior_header": "fd2bcb9f-9a3d-44ff-a9ae-c02e07467fdd", "behavior_data": "d413d63d-51df-42ae-b40f-a528e8046f8d", "behavior_script": "442619fe-712f-4f67-ae2f-995350cb4273",
+                 "resource_header": "e97b4c3e-c9b8-4e56-850d-edfe9b327c77", "resource_module": "4f73b8f9-7fb5-4374-9ac4-59f38af047d3" }
+    },
+    "pokerus": {
+      "order": 14, "name": "Pokerus", "author": "timinc (Timothy Metcalfe)", "license": "MIT",
+      "source": "https://modrinth.com/mod/pokerus",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": ["pokerus.mjs"], "namespaces": [], "java": ["java_pokerus"], "data": [],
+      "extracted": true, "pack_name": "Pokerus",
+      "uuids": { "behavior_header": "4210f2b7-d805-4ce7-a509-8b51c19646ac", "behavior_data": "b784d1c1-c926-4b58-b2ac-4645b4033454", "behavior_script": "50bbe66e-73c9-46a1-94b3-29c218b5cec5",
+                 "resource_header": "8493ce16-d631-4e15-9bfa-2bf24423d282", "resource_module": "2b5cca70-c526-40f3-a596-d8888afcc12f" }
+    },
+    "playerxp": {
+      "order": 15, "name": "PlayerXP", "author": "chadlymasterson", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblemon-playerxp",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": ["player_xp.mjs"], "namespaces": [], "java": ["java_playerxp"], "data": [],
+      "extracted": true, "pack_name": "Cobblemon: PlayerXP",
+      "uuids": { "behavior_header": "91150a8a-30e0-426e-a107-e47beff6ffb2", "behavior_data": "85740f45-6a54-4cd5-9891-6c7df00bb842", "behavior_script": "6c968d1a-5c7c-4139-bbaf-5d7c8ad4c893",
+                 "resource_header": "a4dc6919-a720-4898-90e0-6c7368525f8e", "resource_module": "6553e4fe-7b0e-45c0-b2c0-9e1f0717ba34" }
+    },
+    "safepastures": {
+      "order": 16, "name": "SafePastures", "author": "chadlymasterson", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblemon-safepastures",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": ["safe_pastures.mjs"], "namespaces": [], "java": ["java_safepastures"], "data": [],
+      "extracted": true, "pack_name": "Cobblemon: SafePastures",
+      "uuids": { "behavior_header": "1b469238-fff9-4238-b330-2db60ed321cc", "behavior_data": "c13c2a7f-3e6e-40a0-a789-5185907e4f8f", "behavior_script": "5fb8868c-9a7f-4e3c-b772-5b9a94a824e4",
+                 "resource_header": "ea16a569-3972-409b-b791-f401649d6d69", "resource_module": "3e8e6959-a6ad-4393-b60d-d62e749bcfcb" }
+    },
+    "catchrate_display": {
+      "order": 17, "name": "Catch Rate Display", "author": "Akkiruk", "license": "MIT",
+      "source": "https://modrinth.com/mod/catch-rate-display",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": ["catch_rate_display.mjs"], "namespaces": [], "java": ["java_catchrate"], "data": [],
+      "extracted": true, "pack_name": "Catch Rate Display",
+      "uuids": { "behavior_header": "ada900a7-6f54-46f6-bbd9-3879884d40e3", "behavior_data": "8f3e0637-8703-4074-8796-959208353fb7", "behavior_script": "a08c0389-8813-48f7-b2ba-e77f85fa32e5",
+                 "resource_header": "c3714ad6-fd12-43bb-829e-361f0da74fb1", "resource_module": "0d775583-2e0a-497f-a0ed-c4c14603e77d" }
+    },
+    "cobblemonsizevariation": {
+      "order": 18, "name": "Size Variations", "author": "Cudzer", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblemon-size-variations",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": ["size_variations.mjs"], "namespaces": ["cobblemonsizevariation"],
+      "java": ["java_sizevariations", "java_sizevariations_wiki"], "data": [],
+      "extracted": true, "pack_name": "Size Variations",
+      "uuids": { "behavior_header": "f445592a-43a1-49a8-bed7-f8eb225f7ff9", "behavior_data": "3dc26a55-116a-4769-be58-e1b898707419", "behavior_script": "66624334-7a23-4926-bd17-600e353ff760",
+                 "resource_header": "c462ff94-bf41-477e-8e74-62239dbae240", "resource_module": "c40fa21e-6dd6-4261-b40c-fc99496c80de" }
+    },
+    "cobblemonresearchtasks": {
+      "order": 19, "name": "Research Tasks", "author": "JorgaoMC", "license": "MIT",
+      "source": "https://modrinth.com/mod/zoP5qy7S",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": ["research_tasks.mjs"], "namespaces": ["cobblemonresearchtasks"],
+      "java": ["java_researchtasks"], "data": [],
+      "extracted": true, "pack_name": "Research Tasks",
+      "uuids": { "behavior_header": "bdc74ae8-c052-4469-b309-67b2a8fceed8", "behavior_data": "290272df-5ad0-477f-9037-3d546c2fe372", "behavior_script": "3246fbf3-78d4-4208-97f3-148ee53d9998",
+                 "resource_header": "26d5e156-887e-4959-a6ad-9ddc26685a80", "resource_module": "d2fa1e6e-a2ce-42cd-9b45-04a7f7d78bb2" }
+    },
+    "cobblenav": {
+      "order": 20, "name": "PokeNav", "author": "gatekeep06", "license": "MPL-2.0",
+      "source": "https://modrinth.com/mod/cobblemon-pokenav",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": ["pokenav.mjs"], "namespaces": ["cobblenav"], "java": ["java_pokenav", "java_pokenav_wiki"], "data": [],
+      "extracted": true, "pack_name": "PokeNav",
+      "uuids": { "behavior_header": "dd4241af-1007-4fd4-9ad1-738d89571b34", "behavior_data": "7a295859-0f50-463b-bc85-3cc744c94466", "behavior_script": "d696de1a-36df-4a5e-9c9b-673d9fcdb3f0",
+                 "resource_header": "c7c8efbe-da7a-450e-8ee5-d715f9175b19", "resource_module": "82fef2db-6d7c-48c8-8b4e-a473fc9c1131" }
+    },
+    "legendary_encounters": {
+      "order": 21, "name": "Legendary Encounters", "author": "Yagiz (kurbagayagiz)", "license": "MIT",
+      "source": "https://www.curseforge.com/minecraft/data-packs/cobblemon-legendary-encounters",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": ["legendary_spawns.mjs"], "namespaces": [], "java": [], "data": ["src/legendary_encounters"],
+      "extracted": true, "pack_name": "Legendary Encounters",
+      "uuids": { "behavior_header": "540c29e4-bf56-4cdf-9102-9b7c08a12fa1", "behavior_data": "14da2a26-72ab-4c93-92eb-6e89f05de526", "behavior_script": "1c179f3d-f972-477d-bd0b-b7195330fe30",
+                 "resource_header": "5820dbfc-30b6-4fd4-bb3d-8946ad1f380d", "resource_module": "8d1547f8-b265-46fc-a03d-463feff65c2f" }
+    },
+    "pastureloot": {
+      "order": 22, "name": "Pasture Loot", "author": "DrEmixam", "license": "DrEmixam's Lab License",
+      "source": "https://modrinth.com/mod/cobblemon-pasture-loot",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": ["pasture_loot.mjs"], "namespaces": [], "java": ["java_pastureloot"], "data": [],
+      "extracted": true, "pack_name": "Pasture Loot",
+      "uuids": { "behavior_header": "460d86ee-5799-4490-a799-b6220513d207", "behavior_data": "77edc6e9-32cb-41bc-952f-ac790a00a3f4", "behavior_script": "6a8d8d30-639c-46ce-bc46-e9d4aa8bc20b",
+                 "resource_header": "84b66234-7f51-4b17-8473-142e8fc726e5", "resource_module": "d34e5588-23a4-4e3c-928c-03905d8cbc2a" }
+    },
+    "cobblemonalphas": {
+      "order": 24, "name": "Alpha Project", "author": "Cudzer", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblemon-alpha-project",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": ["alpha_project.mjs"], "namespaces": ["cobblemonalphas"], "java": ["java_alphas"], "data": [],
+      "extracted": true, "pack_name": "Alpha Project",
+      "uuids": { "behavior_header": "1cbce288-9d91-487e-92e1-de4702b00a1d", "behavior_data": "28651c78-c651-49f0-a331-25177f03a23c", "behavior_script": "9ec1dfe7-1cc6-4f73-805f-f01d7df2f0b5",
+                 "resource_header": "f3d40044-aa79-47e1-bae1-45cb80b27370", "resource_module": "18d2e69e-d953-4298-8cd8-f99819f07b51" }
+    },
+    "tmcraft": {
+      "order": 25, "name": "TMCraft", "author": "KiwiFlavoredApollo", "license": "GPL-3.0 (assets CC BY-NC-SA 4.0)",
+      "source": "https://github.com/KiwiFlavoredApollo/tm-craft",
+      "requires": [], "suggests": ["simpletms"],
+      "modules": [], "tests": ["tmcraft.mjs"], "namespaces": ["tmcraft"], "java": ["java_tmcraft", "java_tmcraft18"], "data": [],
+      "extracted": true, "pack_name": "TMCraft",
+      "uuids": { "behavior_header": "5737ea56-20dc-45a0-9b1c-da867d53df11", "behavior_data": "36457742-7519-48e9-82cf-37a5c418863e", "behavior_script": "95c7fb38-6472-464a-982b-fb016b612f0b",
+                 "resource_header": "8c9448a1-c19d-4ca2-8c80-564e1c85ef56", "resource_module": "8c19b399-c0c0-4122-87d9-a854767f19ae" }
+    },
+    "cobblecuisine": {
+      "order": 26, "name": "CobbleCuisine", "author": "Fyre520, tredevelops and EasyMochi", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblecuisine",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": ["cobblecuisine.mjs"], "namespaces": ["cobblecuisine"],
+      "java": ["java_cobblecuisine"], "data": [],
+      "extracted": true, "cut": true, "pack_name": "CobbleCuisine",
+      "uuids": { "behavior_header": "0772cae0-7b36-4c4b-8bd3-7770e73f90d2", "behavior_data": "dfc570a2-f546-4931-af92-58b9ec315c2f", "behavior_script": "0ef31fbc-03d0-4ef9-b174-7023df690d66",
+                 "resource_header": "4e200a1d-f105-4562-91a5-4c44f5dfdabe", "resource_module": "06e7eb97-7d3e-4c29-b09a-58c4d565b17b" }
+    },
+    "cobbleloots": {
+      "order": 27, "name": "Cobbleloots", "author": "Ripio (ResistorCat)", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobbleloots",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": ["cobbleloots.mjs"], "namespaces": ["cobbleloots"], "java": ["java_cobbleloots"], "data": [],
+      "extracted": true, "cut": true, "pack_name": "Cobbleloots",
+      "uuids": { "behavior_header": "0dea8c16-bc70-41e7-b515-2b4502ae6be3", "behavior_data": "07d8f9cb-69e2-4095-88de-e507d55e31be", "behavior_script": "99b82337-2392-408e-b392-7b872dee3a65",
+                 "resource_header": "2207dd3a-7150-48f9-b52d-57430d70b5a6", "resource_module": "f80bba06-3f57-4101-b07a-d65d5d8d63ce" }
+    },
+    "cobblemontrainerbattle": {
+      "order": 28, "name": "Trainer Battle", "author": "KiwiFlavoredApollo", "license": "GPL-3.0",
+      "source": "https://modrinth.com/mod/cobblemon-trainer-battle",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": ["trainerbattle.mjs"], "namespaces": ["cobblemontrainerbattle"],
+      "java": ["java_trainerbattle"], "data": [],
+      "extracted": true, "cut": true, "pack_name": "Trainer Battle",
+      "uuids": { "behavior_header": "c0844f9c-c746-4b69-98d6-ba00b3d8605b", "behavior_data": "ccc74674-a1bb-4bb7-bdd1-cd2787298891", "behavior_script": "937a2367-2e60-4183-b29a-2f441e1b8d13",
+                 "resource_header": "7745c822-2b34-4d04-8073-a52a126f3974", "resource_module": "df0e8186-8f93-410e-894c-423d56c02593" }
+    },
+    "cobblemonraiddens": {
+      "order": 29, "name": "Raid Dens", "author": "necro50n3", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblemonraiddens",
+      "requires": [], "suggests": ["mega_showdown", "cobbledollars"],
+      "modules": [], "tests": ["raid_dens.mjs"], "namespaces": ["cobblemonraiddens"],
+      "java": ["java_raiddens", "java_raiddens_wiki"], "data": [],
+      "extracted": true, "cut": true, "pack_name": "Raid Dens",
+      "uuids": { "behavior_header": "5df0f8f9-0bc8-47a8-a8c4-090dc94b3609", "behavior_data": "58986265-ca5b-47e3-a529-93fb3052ae4e", "behavior_script": "0b998b03-a887-4597-8d3f-aaa4bbe14684",
+                 "resource_header": "15565390-29dd-43a4-9de9-e41e8be7436d", "resource_module": "ac53b423-ded2-4514-b2db-b766b90dbac5" }
+    },
+    "fightorflight": {
+      "order": 30, "name": "Fight or Flight", "author": "LyquidQrystal (continuing rufia's mod)", "license": "MIT",
+      "source": "https://modrinth.com/mod/cobblemon-fight-or-flight-reborn",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": ["fight_or_flight.mjs", "fight_or_flight_full.mjs"],
+      "namespaces": ["fightorflight"], "java": ["java_fightorflight"], "data": [],
+      "extracted": true, "cut": true, "pack_name": "Fight or Flight",
+      "uuids": { "behavior_header": "a6707933-106b-4536-b8b5-5c0bacb292d3", "behavior_data": "146b7726-cfac-4947-8a12-e2d9f41a348e", "behavior_script": "678cb7f7-876b-4399-a9e4-255f47d0072e",
+                 "resource_header": "d05588f0-f448-4abb-8f14-8842dbd7641b", "resource_module": "f7226f95-d012-45e1-8f9e-ca0563a795a7" }
+    },
+    "mythsandlegends": {
+      "order": 31, "name": "Myths and Legends", "author": "D0ctorLeon (Leon Rudolph)", "license": "the author's own licence, ported with permission",
+      "source": "https://modrinth.com/mod/cobblemon-myths-and-legends-sidemod",
+      "requires": [], "suggests": ["mega_showdown", "spawn_notification"],
+      "modules": [], "tests": ["myths_and_legends.mjs"], "namespaces": ["mythsandlegends"],
+      "java": ["java_mythsandlegends"], "data": [],
+      "extracted": true, "cut": true, "pack_name": "Myths and Legends",
+      "uuids": { "behavior_header": "f9581ed1-ac92-4a48-a207-af039b022f74", "behavior_data": "6ca20080-e5eb-43c7-851b-62f1c691f88b", "behavior_script": "399b0c4d-1c71-4af8-98d6-4cf19b3027a9",
+                 "resource_header": "7d8db6d9-9c7e-473c-9202-c8dfc4cf36b2", "resource_module": "6477d5e4-ca10-4a94-9cba-623a4a50cb8e" }
+    },
+    "missingmons": {
+      "order": 32, "name": "MissingMons", "author": "RedRibbon", "license": "the author's own licence, ported with permission",
+      "source": "https://modrinth.com/mod/missingmons-cobblemon",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": ["missingmons.mjs"], "namespaces": ["missingmons"], "java": ["java_missingmons"], "data": [],
+      "extracted": true, "cut": true, "pack_name": "MissingMons",
+      "uuids": { "behavior_header": "c10dd78c-6354-4e7c-8120-d3aa1a809f6d", "behavior_data": "233c3bd1-a7fd-484e-bbd3-8be87383cd25", "behavior_script": "fac0891c-3ef4-4bf1-8bff-6003b68d702d",
+                 "resource_header": "5c50bdf3-974b-4dd5-a3ad-616056d7b4c6", "resource_module": "b521f399-0733-4fd5-9935-2bceceff5e20" }
+    },
+    "cobblemonrepel": {
+      "order": 33, "name": "Repel", "author": "deuli", "license": "Apache-2.0",
+      "source": "https://modrinth.com/mod/cobblemon-repel",
+      "requires": [], "suggests": [],
+      "modules": [], "tests": ["repel.mjs"], "namespaces": ["cobblemonrepel"], "java": ["java_repel"], "data": [],
+      "extracted": true, "pack_name": "Cobblemon Repel",
+      "uuids": { "behavior_header": "3faa5c82-fa4e-4629-9f21-b195ee03b25b", "behavior_data": "818a7639-b469-4588-839b-cd1e6237508b", "behavior_script": "8d3202bb-3d22-4007-86e5-cec2f1a9526c",
+                 "resource_header": "11d99146-c64e-4ea2-ba0c-87ebe78146a1", "resource_module": "96bdf9bc-0479-4586-93c8-76c39687e52f" }
+    }
+  }
+}

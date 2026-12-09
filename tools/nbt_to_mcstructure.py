@@ -147,12 +147,16 @@ TORCH_FACING = {"east": "west", "west": "east", "south": "north", "north": "sout
 
 
 MEGA_SHOWDOWN_BLOCKS = set()   # the Mega Showdown blocks the pack defines (port.py's create_mega_blocks)
+ABSENT_MODS = {"waystones", "fwaystones"}   # mods whose blocks a source structure names but the port has none of
 
 
 def bedrock_name(java, props=None):
     name = java.split(":", 1)[1] if ":" in java else java
     if java.startswith("mega_showdown:"): return java if name in MEGA_SHOWDOWN_BLOCKS else None
     if java.startswith("cobblefurnies:"): return f"cobblefurnies:{name}" if name in FURNITURE else None
+    # a block of a mod the port has no part of (Cobblemon's waystone ruins name Waystones' and Fabric Waystones'): Java's
+    # NbtUtils.readBlockState reads an unknown block as air, so the ruin places nothing there
+    if java.split(":", 1)[0] in ABSENT_MODS: return None
     if java.startswith("cobblemon:"):
         if name in PACK_BLOCKS: return f"cobblemon:{name}"   # a block the pack has: Cobblemon's own
         if name.endswith("_ore"): return "deepslate" if name.startswith("deepslate") else "stone"

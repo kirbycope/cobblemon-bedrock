@@ -2,7 +2,7 @@
 // holding its gem; an alpha's level near a player (AlphaLevelMatchingSensor), and how a herd is filled (its members'
 // spots, the seed that cannot start one, the roles) and followed (HerdBehaviour's alpha leaders, the follow distance)
 import { readFileSync, readdirSync } from "node:fs";
-import { M, mon, check, flush } from "../harness.mjs";
+import { M, mon, check, flush, mod } from "../harness.mjs";
 
 const herdsJs = readFileSync(new URL("../../../development_behavior_packs/cobblemon/scripts/herds.js", import.meta.url), "utf-8");
 const HERDS = JSON.parse(herdsJs.slice(herdsJs.indexOf("[")).trim().replace(/;$/, ""));
@@ -38,7 +38,7 @@ const HERDS = JSON.parse(herdsJs.slice(herdsJs.indexOf("[")).trim().replace(/;$/
     // raw weight (Tsareena's alpha herd 60, its common spawn 19; issue 61's herds everywhere). In the jungle the two come
     // out alike in Cobblemon too: 0.3 times 100 over the boss bucket's raw weights, 94 times 0.1 over the common ones
     const dir = new URL("../../../development_behavior_packs/cobblemon/spawn_rules/", import.meta.url);
-    const MULT = JSON.parse(readFileSync(new URL("../../../development_behavior_packs/cobblemon/scripts/spawn_multipliers.js", import.meta.url), "utf-8").match(/SPAWN_MULTIPLIERS = (.*);/)[1]);
+    const MULT = (await mod("spawn_multipliers.js")).SPAWN_MULTIPLIERS;
     const VANILLA = JSON.parse(readFileSync(new URL("../../vanilla_spawn_weights.json", import.meta.url), "utf-8"));
     const BOSS = Math.max(1, Math.ceil(0.003 * Math.max(...Object.values(VANILLA).map((v) => v.land), 100)));
     let alpha = 0, total = 0;

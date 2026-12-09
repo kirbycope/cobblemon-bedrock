@@ -25,18 +25,20 @@ import ftue
 BROCK = "leader_brock_019e"   # scripts/rct_trainers.js
 # the gyms that are not in the overworld: Cinnabar's in the Nether, Blackthorn's on the End islands (port.py, Gyms)
 ELSEWHERE = {"leader_blaine_01a3": "nether", "leader_clair_004a": "the_end"}
-# the eight gym leaders in the order the series meets them (scripts/gyms.js GYM_BADGES)
+# the eight gym leaders in the order the series meets them (RCT Badges' rct_badges_data.js)
 LEADERS = ["leader_brock_019e", "leader_misty_019f", "leader_lt_surge_01a0", "leader_erika_01a1",
            "leader_sabrina_01a4", "leader_koga_01a2", "leader_blaine_01a3", "leader_clair_004a"]
 
 
 def gym_sites(server):
-    """The add-on's record of noticed gym spots, from what cobblemon:gym_sites prints to the server log. The add-on's
-    test hooks want an entity to run them, which the bridge's commands lack, so a marker armour stand at the world's
-    middle (kept loaded by its own ticking area) runs it."""
+    """The Radical Gyms add-on's record of noticed gym spots, from what its gym_sites hook prints to the server log
+    (cobblemon:gym_sites inside Cobblemon EX, radical_gyms:gym_sites beside Cobblemon Vanilla). The add-on's test hooks
+    want an entity to run them, which the bridge's commands lack, so a marker armour stand at the world's middle (kept
+    loaded by its own ticking area) runs it."""
     log = os.path.join(server.ROOT, "bds.out.log")
     mark = os.path.getsize(log)
-    ftue.Bridge().command("execute as @e[type=armor_stand,name=ftue_probe] run scriptevent cobblemon:gym_sites")
+    for ns in ("cobblemon", "radical_gyms"):
+        ftue.Bridge().command(f"execute as @e[type=armor_stand,name=ftue_probe] run scriptevent {ns}:gym_sites")
     time.sleep(2)
     with open(log, encoding="utf-8", errors="replace") as file:
         file.seek(mark)

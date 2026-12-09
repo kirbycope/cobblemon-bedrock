@@ -126,16 +126,6 @@ const evTotal = (f) => Object.values(M.evsOf(f.entity)).reduce((a, b) => a + b, 
     check("a level-up keeps the share of health", a.level === 11 && a.hp === want && a.stats.hp > max, `${hp}/${max} to ${a.hp}/${a.stats.hp}, want ${want}`);
 }
 {
-    // RCT's onExperienceGained: past the level cap the gain is cut to what reaches it, and the message says that much
-    const a = mon("Raticate", { level: 14 }), p = player();
-    p.setDynamicProperty("cobblemon:rct_series", "radicalred"); p.setDynamicProperty("cobblemon:rct_defeats", "{}");
-    const b = battle(a, mon("Pidgey", { level: 5 }), { player: p });
-    M.gainExperience(b, a, null, 5000);
-    const allowed = M.expFor("medium_fast", 15) - M.expFor("medium_fast", 14);
-    check("the level cap stops the gain at the cap", expOf(a) === M.expFor("medium_fast", 15) && a.level === 15, `${expOf(a)} Lv ${a.level}`);
-    check("and the gain said is the part let through", p.lines.some((l) => l.includes("level cap (Lv. 15)")) && p.lines.some((l) => l.includes(`gained ${allowed} Exp. Points`)), p.lines.join(" / "));
-}
-{
     // a fainted party member gets nothing; an Exp. Share holder on the bench half the experience and the EVs
     const a = mon("Charmander", { level: 5 }), foe = mon("Pidgey", { level: 5 }), bench = mon("Bulbasaur", { level: 5 }), down = mon("Squirtle", { level: 5 }), p = player();
     bench.entity.setDynamicProperty("cobblemon:held", "cobblemon:exp_share");

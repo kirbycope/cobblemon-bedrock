@@ -15,6 +15,8 @@ The generated files come from Cobblemon's own data rather than from a template:
 - its interact wheel and name label are the script's (scripts/main.js), on Cobblemon's own GUI textures
 """
 import collections
+import contextlib
+import copy
 import glob
 import itertools
 import gzip
@@ -22,12 +24,15 @@ import importlib.util
 import hashlib
 import json
 import math
+import multiprocessing
 import os
 import re
 import shutil
 import subprocess
 import sys
 import textwrap
+import time
+import urllib.error
 import urllib.request
 
 import numpy
@@ -65,12 +70,16 @@ modelsMain = f"{cobblemon}/bedrock/pokemon/models"
 texturesMain = f"{cobblemon}/textures/pokemon"
 
 # java_cobblefurnies/ (a clone of https://github.com/gifluana/CobbleFurnies, see get_cobblefurnies; git-ignored, its art
-# is All Rights Reserved) and the two datapacks the gyms come from, kept in the repository with their licences
+# is All Rights Reserved), and Radical Gyms & Structures' jar, fetched from Modrinth into the git-ignored java_radical_gyms/
+# (get_rgs)
 furniRepo = f"{pwd}/java_cobblefurnies"
 FURNI_COMMIT = "bd398fa"   # CobbleFurnies 1.2
 cobblefurnies = f"{furniRepo}/common/src/main/resources/assets/cobblefurnies"
-gymsData = f"{pwd}/radical_gyms/data"
-rctTrainers = f"{pwd}/rct_trainers/trainers"
+RGS_JAR = "https://cdn.modrinth.com/data/3sLJoaQH/versions/TWiuaa3o/Radical%20Gyms%20%20Structures%20-%20RGS.jar"   # 0.7, 6 Sep 2026
+RGS_SHA1 = "67b4f2175aa45e2e2d96987db7541a97413f861a"
+rgsRoot = f"{pwd}/java_radical_gyms"
+gymsData = f"{rgsRoot}/data"   # the jar's data/, unchanged
+rctTrainers = f"{pwd}/java_rct/common/src/main/resources/data/rctmod/trainers"   # RCT's trainers, from its clone (get_rct)
 # the mods whose Java block models and textures the port reads, by namespace
 ASSET_ROOTS = {"cobblemon": cobblemon, "cobblefurnies": cobblefurnies}
 
@@ -78,6 +87,170 @@ ASSET_ROOTS = {"cobblemon": cobblemon, "cobblefurnies": cobblefurnies}
 # poke_balls...) and the Kotlin sources it takes values from (CobblemonBlocks.kt, CobblemonItems.kt, CobblemonSounds.kt,
 # TimeRange.kt...), with gradle.properties at the root; a narrower list left textures/particle out and the port stopped
 SPARSE_PATHS = ["common/src/main"]
+
+
+# the parts this run generates besides Cobblemon itself (tools/split/parts.json): none by default, since the committed
+# packs are Cobblemon Vanilla; PORT_PARTS=all for every one (the legacy run EX is composed from, docs/split_ex.md), or a
+# comma list of some. An extracted add-on is generated into its own packs whatever this says.
+def _wanted_parts():
+    value = os.environ.get("PORT_PARTS", "vanilla").strip()
+    if value == "all": return None
+    if value in ("", "vanilla"): return set()
+    return {p.strip() for p in value.split(",") if p.strip()}
+
+
+PARTS = _wanted_parts()
+
+
+def _extracted_parts():
+    """The add-ons parts.json marks "extracted": each is generated into its own packs (development_*_packs/<id>) in every
+    run, Cobblemon's alone included, since nothing of it is in Cobblemon's packs any more."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "split", "parts.json"), encoding="utf-8") as file:
+        parts = json.load(file)["parts"]
+    return {pid: part for pid, part in parts.items() if part.get("extracted")}
+
+
+EXTRACTED = _extracted_parts()
+
+
+def _namespace_parts():
+    """{item namespace: the part whose items carry it}, from parts.json's "namespaces"."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "split", "parts.json"), encoding="utf-8") as file:
+        parts = json.load(file)["parts"]
+    return {ns: pid for pid, part in parts.items() for ns in part.get("namespaces", [])}
+
+
+NAMESPACE_PARTS = _namespace_parts()
+
+
+def item_part(item):
+    """The add-on an item belongs to by its namespace, or None for Cobblemon's and Minecraft's own."""
+    return NAMESPACE_PARTS.get(item.split(":", 1)[0])
+
+
+# Icon slots an add-on fills (docs/split_ex.md, "Icon slots"). A held item drawn on a Pokemon and an item in a display case
+# are picked by an index into a texture list every species' client entity (and the display case's) carries, so an add-on's
+# items numbered among Cobblemon's would shift every index after them and change every one of those files. Instead each
+# list ends in a reserved block of slots, each a texture of its own under SLOT_DIR: a blank in Cobblemon's packs, the
+# item's icon in the add-on's, whose resource pack overrides that file. Each add-on has its own range of the block, the
+# same in every run; the items of an add-on without one follow the block (only the legacy run, all in one pack, has them).
+SLOT_DIR = "textures/items/cobblemon_slots"
+SLOT_COUNT = {"held": 160, "display": 320}
+ADDON_SLOTS = {"held": {"mega_showdown": (0, 128)}, "display": {"mega_showdown": (0, 256)}}
+
+
+def slot_block(kind, items):
+    """The reserved block of slots for one list, then the add-on items no range takes: [(item or None, texture path)],
+    with each slot's texture written (the item's icon copied, else a blank)."""
+    block, rest = [None] * SLOT_COUNT[kind], []
+    by_part = {}
+    for item in items: by_part.setdefault(item_part(item), []).append(item)
+    for pid, members in by_part.items():
+        first, count = ADDON_SLOTS[kind].get(pid, (0, 0))
+        for n, item in enumerate(members):
+            if n < count: block[first + n] = item
+            else: rest.append(item)
+    os.makedirs(f"{resourcePack}/{SLOT_DIR}", exist_ok=True)
+    out = []
+    for n, item in enumerate(block):
+        path, icon = f"{SLOT_DIR}/{kind}_{n}", item and item_icon_path(item)
+        source = icon and next((f"{resourcePack}/{icon}{ext}" for ext in (".png", ".tga") if os.path.exists(f"{resourcePack}/{icon}{ext}")), None)
+        if source and source.endswith(".png"): shutil.copyfile(source, f"{resourcePack}/{path}.png")
+        elif source: Image.open(source).save(f"{resourcePack}/{path}.png")
+        else: Image.new("RGBA", (1, 1), (0, 0, 0, 0)).save(f"{resourcePack}/{path}.png")
+        out.append((item if source else None, path))
+    return out + [(item, item_icon_path(item)) for item in rest]
+
+
+def addon_packs(pid):
+    """An extracted add-on's behavior and resource pack folders."""
+    return f"{pwd}/development_behavior_packs/{pid}", f"{pwd}/development_resource_packs/{pid}"
+
+
+def write_addon_manifests(pid, version):
+    """An extracted add-on's two manifests, from parts.json: its own UUIDs, its name, Cobblemon's version (they ship
+    together), the script module the behavior pack's scripts/main.js starts, and the API it speaks."""
+    part, (bp, rp) = EXTRACTED[pid], addon_packs(pid)
+    ids, v, text, name = part["uuids"], list(version), ".".join(map(str, version)), part.get("pack_name", part["name"])
+    rp_manifest = {"format_version": 2,
+                   "header": {"name": name, "description": f"{name} Resource Pack {text}", "uuid": ids["resource_header"],
+                              "version": v, "min_engine_version": [1, 21, 90]},
+                   "modules": [{"description": name, "type": "resources", "uuid": ids["resource_module"], "version": v}],
+                   "metadata": {"authors": ["Kirbycope"], "license": part["license"]}}
+    bp_manifest = {"format_version": 2,
+                   "header": {"name": name, "description": f"{name} Behavior Pack {text}", "uuid": ids["behavior_header"],
+                              "version": v, "min_engine_version": [1, 21, 90]},
+                   "modules": [{"description": name, "type": "data", "uuid": ids["behavior_data"], "version": v}],
+                   "dependencies": [{"uuid": ids["resource_header"], "version": v}],
+                   "metadata": {"authors": ["Kirbycope"], "license": part["license"]}}
+    # the script module, for an add-on with scripts
+    if os.path.exists(f"{bp}/scripts/main.js"):
+        bp_manifest["modules"].append({"description": name, "type": "script", "language": "javascript", "uuid": ids["behavior_script"],
+                                       "entry": "scripts/main.js", "version": v})
+        bp_manifest["dependencies"].append({"module_name": "@minecraft/server", "version": "2.6.0"})
+    # the forms module, for an add-on whose scripts show a form (RCT's dialogue, Trainer Card and Association)
+    if any("@minecraft/server-ui" in open(path, encoding="utf-8").read() for path in glob.glob(f"{bp}/scripts/*.js")):
+        bp_manifest["dependencies"].append({"module_name": "@minecraft/server-ui", "version": "2.0.0"})
+    for folder, manifest in ((bp, bp_manifest), (rp, rp_manifest)):
+        os.makedirs(folder, exist_ok=True)
+        with open(f"{folder}/manifest.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(manifest, indent=4) + "\n")
+
+
+def write_addon_content(pid, tables=None, lists=None):
+    """An add-on's scripts/content.js: its items' icons for the core's ITEM_ICONS, which its main.js hands content.register
+    (the screens that draw the player's inventory look them up there), read from its own packs by
+    tools/split/addon_icons.py."""
+    sys.path.insert(0, os.path.join(pwd, "tools", "split"))
+    import addon_icons
+    bp, _ = addon_packs(pid)
+    icons, _ = addon_icons.icons_of(bp, addon_icons.core_icons())
+    tables = dict(tables or {})
+    icons.update(tables.pop("ITEM_ICONS", {}))   # icons the packs' items do not give (a block's, the Mixers')
+    content = {"tables": {"ITEM_ICONS": icons, **tables}, "lists": lists or {}}
+    with open(f"{bp}/scripts/content.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// Written by port.py (write_addon_content): what this add-on adds to the core's tables, which main.js hands the\n"
+                   "// core through content.register\n")
+        file.write("export const CONTENT = " + json.dumps(content, ensure_ascii=False, separators=(",", ":")) + ";\n")
+
+
+class into_addon:
+    """Writes what the steps called inside it write into an extracted add-on's packs (development_*_packs/<pid>) instead of
+    Cobblemon's: every path this module keeps under Cobblemon's behavior or resource pack is pointed at the add-on's for
+    the while, and the terrain textures the steps add are the add-on's own terrain_texture.json (and flipbook_textures.json)."""
+    def __init__(self, pid):
+        self.pid = pid
+    def __enter__(self):
+        g, (bp, rp) = globals(), addon_packs(self.pid)
+        self.saved = {}
+        roots = ((g["behaviorPack"], bp), (g["resourcePack"], rp))     # read once: the loop rebinds both names
+        for name, value in list(g.items()):
+            if not isinstance(value, str): continue
+            for old, new in roots:
+                if value == old or value.startswith(old + "/"):
+                    self.saved[name] = value
+                    g[name] = new + value[len(old):]
+                    break
+        for name in ("terrain_textures", "ANIMATED_TEXTURES"):
+            self.saved[name] = g[name]
+            g[name] = {}
+        return bp, rp
+    def __exit__(self, *exc):
+        g, (bp, rp) = globals(), addon_packs(self.pid)
+        if g["terrain_textures"]:
+            os.makedirs(f"{rp}/textures", exist_ok=True)
+            with open(f"{rp}/textures/terrain_texture.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"resource_pack_name": self.pid, "texture_name": "atlas.terrain", "padding": 8, "num_mip_levels": 4,
+                                       "texture_data": g["terrain_textures"]}, indent=2) + "\n")
+        if g["ANIMATED_TEXTURES"]:   # an animated texture's flipbook (CobbleFurnies' TV channel)
+            with open(f"{rp}/textures/flipbook_textures.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps(list(g["ANIMATED_TEXTURES"].values()), indent=2) + "\n")
+        g.update(self.saved)
+        return False
+
+
+def part_on(*parts):
+    """True when any of the parts named is generated in this run."""
+    return PARTS is None or any(p in PARTS for p in parts)
 
 
 _server_checked = False
@@ -122,6 +295,11 @@ def get_cobblemon():
         print("Cloning Cobblemon (sparse)...")
         os.system(f'git clone --depth 1 --filter=blob:none --sparse --branch main https://gitlab.com/cable-mc/cobblemon.git "{cobblemonRepo}"')
         os.system(f'git -C "{cobblemonRepo}" sparse-checkout set {" ".join(SPARSE_PATHS)}')
+    # COBBLEMON_REF pins the commit (release.yml sets it, so a release ports what was tested here)
+    ref = os.environ.get("COBBLEMON_REF")
+    if ref and not subprocess.run(["git", "-C", cobblemonRepo, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.startswith(ref):
+        subprocess.run(["git", "-C", cobblemonRepo, "fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", ref], check=True)
+        subprocess.run(["git", "-C", cobblemonRepo, "checkout", "-q", "FETCH_HEAD"], check=True)
     try:
         head = subprocess.run(["git", "-C", cobblemonRepo, "log", "-1", "--format=%h %cd %s", "--date=short"], capture_output=True, text=True).stdout.strip()
         with open(f"{cobblemonRepo}/gradle.properties", encoding="utf-8") as file:
@@ -135,6 +313,8 @@ BEDROCK_SAMPLES = {   # Mojang's bedrock-samples files the port reads, by their 
     "terrain_texture.json": "resource_pack/textures/terrain_texture.json",
     "blocks.json": "resource_pack/blocks.json",
     "mojang-items.json": "metadata/vanilladata_modules/mojang-items.json",
+    "villager_v2.entity.json": "resource_pack/entity/villager_v2.entity.json",   # TMCraft, with no client installed
+    "villager_v2.render_controllers.json": "resource_pack/render_controllers/villager_v2.render_controllers.json",
 }
 
 
@@ -211,7 +391,8 @@ def load_species_features():
     """Map every aspect a species feature can produce to its feature, and whether a spawn picks it at random. Mega
     Showdown's mega_evolution is one (choices mega, mega_x, mega_y, mega_z, default none: never picked at spawn), and its
     embody-aspect flag, the aspect Ogerpon's Tera looks and forms are keyed by (Cobblemon's own flag is embody_aspect)."""
-    for path in species_feature_files() + [f"{msdData}/species_features/{n}.json" for n in ("mega_evolution", "embody-aspect")]:
+    msd = [f"{msdData}/species_features/{n}.json" for n in ("mega_evolution", "embody-aspect")] if part_on("mega_showdown") else []
+    for path in species_feature_files() + msd:
         with open(path, encoding="utf-8") as file: feature = json.load(file)
         name = os.path.basename(path)[:-len(".json")]
         if feature.get("type") == "flag":
@@ -236,18 +417,20 @@ def load_species_features():
         feature_aspects[f"rainbow-{colour}"] = {"feature": "rainbow", "random": False, "default": None}
 
 
-LEGENDARY_POOLS = f"{pwd}/legendary_encounters/spawn_pool_world"
+LEGENDARY_POOLS = f"{pwd}/src/legendary_encounters/spawn_pool_world"
 LEGENDARY_CREDIT = ("The legendary and mythical spawn rules in spawn_rules/ are made from Cobblemon Legendary Encounters by\n"
                     "Yağız (kurbagayagiz), https://www.curseforge.com/minecraft/data-packs/cobblemon-legendary-encounters,\n"
                     "used under the MIT licence:\n\n")
 
 
-def legendary_spawn_pools():
-    """The Legendary Encounters datapack's spawn pools (legendary_encounters/README.md), as {species name: pool}: the
+def legendary_spawn_pools(addon=False):
+    """The Legendary Encounters datapack's spawn pools (src/legendary_encounters/README.md), as {species name: pool}: the
     ultra-rare natural spawns Cobblemon itself never gives a legendary or mythical. It was written against an older
     Cobblemon, so its fields are put back into this one's names: "context" is spawnablePositionType, and a Pokemon is
-    named without its cobblemon: namespace, as Cobblemon's own pools name them."""
+    named without its cobblemon: namespace, as Cobblemon's own pools name them. Cobblemon's own run reads them only when
+    the add-on is part of it (the legacy single pack); addon=True reads them for the add-on's own packs."""
     pools = {}
+    if not (addon or (part_on("legendary_encounters") and "legendary_encounters" not in EXTRACTED)): return pools
     for path in sorted(glob.glob(f"{LEGENDARY_POOLS}/*.json")):
         with open(path, encoding="utf-8") as file: pool = json.load(file)
         if not pool.get("enabled", True): continue
@@ -293,10 +476,10 @@ def load_cobblemon_data():
     spawn_range_by_name.update(natural_range)
     with open(f"{cobblemon}/lang/en_us.json", encoding="utf-8") as file: lang = json.load(file)
     with open(f"{cobblemon}/sounds.json", encoding="utf-8") as file: cobblemon_sounds = json.load(file)
-    merge_msd_species()
-    merge_mm_additions()
+    if part_on("mega_showdown"): merge_msd_species()
+    if part_on("missingmons"): merge_mm_additions()
     print(f"Loaded {len(species_by_number)} species, {len(spawn_level_by_name)} spawn levels.")
-    merge_mega_forms()
+    if part_on("mega_showdown"): merge_mega_forms()
 
 
 def species_for(pokemon):
@@ -593,10 +776,10 @@ BEDROCK_FOODS = ["minecraft:apple", "minecraft:appleEnchanted", "minecraft:baked
                  "minecraft:mushroom_stew", "minecraft:muttonCooked", "minecraft:muttonRaw", "minecraft:poisonous_potato", "minecraft:porkchop",
                  "minecraft:potato", "minecraft:pufferfish", "minecraft:pumpkin_pie", "minecraft:rabbit", "minecraft:rabbit_stew", "minecraft:rotten_flesh",
                  "minecraft:salmon", "minecraft:spider_eye", "minecraft:suspicious_stew"]
-# Alpha Project's herd members' groups (add_alpha_project_herds), which only its script adds
-AP_HERD_GROUPS = ["cobblemon:ap_herd_follower", "cobblemon:ap_herd_fleeing"]
+# the follow and flee groups every species carries for the add-ons (add_herd_api), which only their scripts add
+HERD_API_GROUPS = ["cobblemon:api_follower", "cobblemon:api_fleeing"]
 WILD_AI_GROUPS = ["cobblemon:panics", "cobblemon:fleeing", "cobblemon:retaliates", "cobblemon:herd_follower", "cobblemon:picks_up_items",
-                  "cobblemon:alpha_retaliates", "cobblemon:wary", "cobblemon:fof_fleeing"] + AP_HERD_GROUPS
+                  "cobblemon:alpha_retaliates", "cobblemon:wary", "cobblemon:fof_fleeing"] + HERD_API_GROUPS
 
 
 def combat_flags(species):
@@ -717,7 +900,7 @@ def mirror_wild(node, groups):
     for verb in ("add", "remove"):
         names = node.get(verb, {}).get("component_groups", [])
         if "cobblemon:wild" not in names: continue
-        mine = [g for g in WILD_AI_GROUPS if g in groups and (verb == "remove" or g not in ("cobblemon:herd_follower", "cobblemon:fleeing", "cobblemon:alpha_retaliates", "cobblemon:wary", "cobblemon:fof_fleeing", *AP_HERD_GROUPS))]
+        mine = [g for g in WILD_AI_GROUPS if g in groups and (verb == "remove" or g not in ("cobblemon:herd_follower", "cobblemon:fleeing", "cobblemon:alpha_retaliates", "cobblemon:wary", "cobblemon:fof_fleeing", *HERD_API_GROUPS))]
         node[verb]["component_groups"] = [n for n in names if n not in WILD_AI_GROUPS] + mine
     for key in ("sequence", "randomize"):
         if key in node: mirror_wild(node[key], groups)
@@ -753,15 +936,27 @@ def add_wild_behaviours():
         # the species family, which a herd's followers find their leader by
         family = components.setdefault("minecraft:type_family", {"family": ["mob", "pokemon"]})["family"]
         family[:] = [f for f in family if not f.startswith("species_")] + [f"species_{species_key(species)}"]
-        # Fight or Flight (scripts/fight_or_flight.js) decides each wild Pokemon's fight or flight itself, in place of the
-        # species' willFlee and willDefendSelf (force_enable_defend_self, force_enable_flee): the script drives a fight,
-        # and a Pokemon that runs takes cobblemon:fof_fleeing, so neither panics nor retaliates is written any more
-        retaliates = False
-        events.pop("cobblemon:alpha_retaliate", None)
-        groups.update(fof_flee_group())
-        events["cobblemon:fof_flee"] = {"add": {"component_groups": ["cobblemon:fof_fleeing"]}}
-        events["cobblemon:fof_calm"] = {"remove": {"component_groups": ["cobblemon:fof_fleeing"]}}
-        counts["flees by Fight or Flight"] += 1
+        panics, retaliates = combat_flags(species)
+        if panics:
+            groups.update(panic_groups())
+            # hurt by an entity while wild (the panics group is there): flee it
+            sensor["triggers"].append({"on_damage": {"filters": {"all_of": [
+                {"test": "has_component", "subject": "self", "value": "minecraft:behavior.panic"},
+                {"test": "bool_property", "subject": "self", "domain": SCRIPTED_COMBAT, "value": False},
+                {"any_of": [{"test": "is_family", "subject": "damager", "value": "player"}, {"test": "is_family", "subject": "damager", "value": "mob"}]}]},
+                "event": "cobblemon:flee", "target": "self"}, "deals_damage": "yes" if word else True})
+            events["cobblemon:flee"] = {"add": {"component_groups": ["cobblemon:fleeing"]}}
+            events["cobblemon:calm"] = {"remove": {"component_groups": ["cobblemon:fleeing"]}}
+            counts["panics"] += 1
+        if retaliates:
+            groups.update(retaliate_group())
+            counts["retaliates"] += 1
+        # an add-on that fights for wild Pokemon from a script (Fight or Flight, whose script decides fight or flight in
+        # place of willFlee and willDefendSelf) sets cobblemon:scripted_combat on each; its environment sensor then takes
+        # the species' own panic and retaliation away whenever an event gives them back, and a Pokemon the script sends
+        # running takes cobblemon:fof_fleeing (cobblemon:fof_flee, cobblemon:fof_calm)
+        scripted_combat(entity, components, groups, events)
+        counts["scripted combat ready"] += 1
         leaders = herd_leaders(species, keys)
         if leaders:
             groups.update(herd_group(leaders, keys))
@@ -770,9 +965,12 @@ def add_wild_behaviours():
         if pickup:
             groups.update(pickup)
             counts["picks up items"] += 1
-        # an alpha is always aggressive under Fight or Flight (alpha_always_aggressive), which the script plays out; makeAlpha's
-        # cobblemon:alpha_retaliate only takes a run away
-        events["cobblemon:alpha_retaliate"] = {"remove": {"component_groups": ["cobblemon:fof_fleeing"]}}
+        # an alpha retaliates whatever its species does (pokemon_non_party.json: will_defend_self || is_alpha), in a group
+        # of its own that scripts/main.js's makeAlpha turns on, taking the panic away; under scripted combat the sensor
+        # takes it away again (Fight or Flight's alpha_always_aggressive plays it out), and a run is over either way
+        groups.update(alpha_retaliate_group())
+        events["cobblemon:alpha_retaliate"] = {"add": {"component_groups": ["cobblemon:alpha_retaliates"]},
+                                               "remove": {"component_groups": ["cobblemon:panics", "cobblemon:fleeing", "cobblemon:fof_fleeing"]}}
         # PokemonBrain.onCaptureFailed: one that breaks out of a ball out of battle avoids its thrower for 5 to 20 seconds
         groups.update(wary_group())
         events["cobblemon:wary"] = {"add": {"component_groups": ["cobblemon:wary"]}}
@@ -793,7 +991,8 @@ def add_wild_behaviours():
         # it back to a Pokemon still wild (despawn is the wild group's)
         # in battle it follows nobody and looks at no player (the battling activity: look_at_targeted_battle_pokemon);
         # the script turns both sides to face each other, and gives the following back to a Pokemon not told to stay
-        events["cobblemon:battle_start"] = battle_start_event(("cobblemon:following", "cobblemon:fof_fleeing"))
+        events["cobblemon:battle_start"] = battle_start_event(("cobblemon:following", "cobblemon:fof_fleeing", "cobblemon:alpha_retaliates")
+                                                              + (("cobblemon:retaliates",) if retaliates else ()))
         looks = ((species.get("behaviour") or {}).get("moving") or {}).get("canLook", True)
         groups["cobblemon:movable"] = movable_group(components)
         events["cobblemon:battle_end"] = {"sequence": [{"remove": {"component_groups": ["cobblemon:in_battle"]}},
@@ -801,7 +1000,7 @@ def add_wild_behaviours():
                                           + ([{"add": {"component_groups": ["cobblemon:looks_around"]}}] if looks else []) + ([{
             "filters": {"all_of": [{"test": "has_component", "subject": "self", "value": "minecraft:despawn"},
                                    {"test": "is_family", "subject": "self", "operator": "!=", "value": "owned"}]},
-            "add": {"component_groups": ["cobblemon:retaliates"]}}] if retaliates else [])}
+            "add": {"component_groups": ["cobblemon:retaliates"]}}] if retaliates else []) + [ALPHA_BATTLE_END]}
         # looks_around (pokemon_core.json, for moving.canLook, true unless said): look_at_entities at see_distance 15, at any
         # living entity, held by look_at_target for 80 to 160 ticks, every time nothing else is being looked at (look_around)
         components.pop("minecraft:behavior.look_at_player", None)
@@ -826,6 +1025,31 @@ def alpha_retaliate_group():
 ALPHA_BATTLE_END = {"filters": {"all_of": [{"test": "has_component", "subject": "self", "value": "minecraft:despawn"},
                                            {"test": "bool_property", "subject": "self", "domain": "cobblemon:alpha", "value": True}]},
                     "add": {"component_groups": ["cobblemon:alpha_retaliates"]}}
+
+
+SCRIPTED_COMBAT = "cobblemon:scripted_combat"
+
+
+def scripted_combat(entity, components, groups, events):
+    """The hook an add-on fighting for wild Pokemon from a script uses (api/REFERENCE.md, "The core's blocks and
+    entities"): the cobblemon:scripted_combat property, which the add-on sets on each wild Pokemon it takes over; while
+    it is true an environment sensor sends cobblemon:scripted_combat whenever the species' own panic or a retaliation
+    is in place (an event that makes it wild again, a battle's end or makeAlpha gives them back), and that event takes
+    them away. cobblemon:fof_fleeing is the run the add-on's script starts (cobblemon:fof_flee) and ends (cobblemon:fof_calm)."""
+    entity["description"].setdefault("properties", {})[SCRIPTED_COMBAT] = {"type": "bool", "default": False}
+    groups.update(fof_flee_group())
+    events["cobblemon:fof_flee"] = {"add": {"component_groups": ["cobblemon:fof_fleeing"]}}
+    events["cobblemon:fof_calm"] = {"remove": {"component_groups": ["cobblemon:fof_fleeing"]}}
+    events[SCRIPTED_COMBAT] = {"remove": {"component_groups": ["cobblemon:panics", "cobblemon:fleeing", "cobblemon:retaliates", "cobblemon:alpha_retaliates"]}}
+    sensor = components.setdefault("minecraft:environment_sensor", {"triggers": []})
+    if isinstance(sensor.get("triggers"), dict): sensor["triggers"] = [sensor["triggers"]]
+    sensor["triggers"] = [t for t in sensor["triggers"] if t.get("event") != SCRIPTED_COMBAT]
+    sensor["triggers"].append({"filters": {"all_of": [
+        {"test": "bool_property", "subject": "self", "domain": SCRIPTED_COMBAT, "value": True},
+        {"test": "is_family", "subject": "self", "operator": "!=", "value": "owned"},
+        {"any_of": [{"test": "has_component", "subject": "self", "value": "minecraft:behavior.panic"},
+                    {"test": "has_component", "subject": "self", "value": "minecraft:behavior.melee_box_attack"}]}]},
+        "event": SCRIPTED_COMBAT})
 
 
 def fof_flee_group():
@@ -932,6 +1156,26 @@ def entity_id(pokemon):
     return f"cobblemon:p{pokemon}"
 
 
+def pack_species(name):
+    """The folder name ('0251_celebi') of a species any pack has an entity for, Cobblemon's or an add-on's (MissingMons and
+    Mega Showdown add species Cobblemon's pack lacks), by its species name; None when no pack has it. For an add-on
+    whose data names species of other add-ons (Myths and Legends' spawns and forms)."""
+    pokemon = pokemon_for_species_name(name)
+    if pokemon and pack_entity(pokemon): return pokemon
+    key = re.sub(r"[^a-z0-9]", "", name.lower().split(" ")[0])
+    for path in sorted(glob.glob(f"{pwd}/development_behavior_packs/*/entities/[0-9][0-9][0-9][0-9]_*.behavior.json")):
+        base = os.path.basename(path)[:-len(".behavior.json")]
+        if re.sub(r"[^a-z0-9]", "", base[5:]) == key: return base
+    return None
+
+
+def pack_entity(pokemon):
+    """The behavior file of a species ('0251_celebi') in Cobblemon's pack, else in an add-on's; None when none has it."""
+    core = f"{pwd}/development_behavior_packs/cobblemon/entities/{pokemon}.behavior.json"
+    if os.path.exists(core): return core
+    return next(iter(sorted(glob.glob(f"{pwd}/development_behavior_packs/*/entities/{pokemon}.behavior.json"))), None)
+
+
 def pokemon_for_species_name(name):
     """The pack folder for a species name used in evolution results, 'charmeleon' -> '0005_charmeleon'."""
     key = re.sub(r"[^a-z0-9]", "", name.lower().split(" ")[0])
@@ -1017,14 +1261,28 @@ def download_spawn_egg_textures():
         if not os.path.exists(fileName):
             pokemonName = pokemon[pokemon.index("_")+1:]
             # the dex slug strips the punctuation pokemondb's sprite names keep
-            for old, new in (("nidoranf", "nidoran-f"), ("nidoranm", "nidoran-m"), ("mrmime", "mr-mime"), ("mimejr", "mime-jr"), ("porygonz", "porygon-z"), ("walkingwake", "walking-wake"), ("ironleaves", "iron-leaves"), ("hooh", "ho-oh"), ("jangmoo", "jangmo-o"), ("hakamoo", "hakamo-o"), ("kommoo", "kommo-o"), ("mrrime", "mr-rime")):
+            for old, new in (("nidoranf", "nidoran-f"), ("nidoranm", "nidoran-m"), ("mrmime", "mr-mime"), ("mimejr", "mime-jr"), ("porygonz", "porygon-z"), ("walkingwake", "walking-wake"), ("ironleaves", "iron-leaves"), ("hooh", "ho-oh"), ("jangmoo", "jangmo-o"), ("hakamoo", "hakamo-o"), ("kommoo", "kommo-o"), ("mrrime", "mr-rime"),
+                             ("screamtail", "scream-tail"), ("fluttermane", "flutter-mane"), ("chienpao", "chien-pao"), ("_", "-")):
                 pokemonName = pokemonName.replace(old, new)
+            # the scarlet-violet icon only when sword-shield has none (a 404): any other failure is retried and then reported,
+            # or a busy moment on the site would swap one species' icon for the other set's from one run to the next
             for base in ("https://img.pokemondb.net/sprites/sword-shield/icon", "https://img.pokemondb.net/sprites/scarlet-violet/icon"):
-                try:
-                    request = urllib.request.Request(f"{base}/{pokemonName}.png", headers={"User-Agent": "Mozilla/5.0"})
-                    with urllib.request.urlopen(request) as response, open(fileName, "wb") as file: file.write(response.read())
+                data, missing = None, False
+                for attempt in range(5):
+                    try:
+                        request = urllib.request.Request(f"{base}/{pokemonName}.png", headers={"User-Agent": "Mozilla/5.0"})
+                        with urllib.request.urlopen(request, timeout=30) as response: data = response.read()
+                        break
+                    except urllib.error.HTTPError as error:
+                        if error.code == 404: missing = True; break
+                    except Exception: pass
+                    time.sleep(2 ** attempt)
+                if data:
+                    with open(fileName, "wb") as file: file.write(data)
                     break
-                except Exception: continue
+                if not missing:
+                    print(f"Failed to download: {pokemon} ({base})")
+                    break
             else: print(f"Failed to download: {pokemon}")
         itemTextureData["texture_data"][f"{pokemon}_spawn_egg"] = {"textures": [f"textures/items/{pokemon}_spawn_egg"]}
     itemTextureData["texture_data"]["poke_ball"] = {"textures": ["textures/items/poke_ball"]}
@@ -1427,9 +1685,11 @@ msdData = f"{msdResources}/data/cobblemon"
 # with Reshiram or Zekrom, the Reins of Unity Calyrex with Glastrier or Spectrier, the N-Solarizer and N-Lunarizer
 # Necrozma with Solgaleo or Lunala). Each comes whole from Mega Showdown, as Cobblemon reads it with Mega Showdown
 # installed: models, animations, textures, resolvers and posers, and its species file or species addition. Ogerpon (its
-# masks and Embody Aspect looks) and Terapagos (Terastal and Stellar) come the same way
-MSD_SPECIES = ("0643_reshiram", "0644_zekrom", "0646_kyurem", "0791_solgaleo", "0792_lunala", "0800_necrozma",
-               "0896_glastrier", "0897_spectrier", "0898_calyrex", "1017_ogerpon", "1024_terapagos")
+# masks and Embody Aspect looks) and Terapagos (Terastal and Stellar) come the same way. None of them in a run without
+# Mega Showdown, where those two keep Cobblemon's own
+MSD_OWN_SPECIES = ("0643_reshiram", "0644_zekrom", "0646_kyurem", "0791_solgaleo", "0792_lunala", "0800_necrozma",
+                   "0896_glastrier", "0897_spectrier", "0898_calyrex", "1017_ogerpon", "1024_terapagos")
+MSD_SPECIES = MSD_OWN_SPECIES if part_on("mega_showdown") else ()
 
 
 # MissingMons 3.6.2 by RedRibbon (https://modrinth.com/mod/missingmons-cobblemon), ported with the author's permission;
@@ -1444,9 +1704,14 @@ MM_RES = f"{MM_FOLDER}/res"
 mmPokemon = f"{MM_RES}/assets/cobblemon/bedrock/pokemon"
 mmTextures = f"{MM_RES}/assets/cobblemon/textures/pokemon"
 mmData = f"{MM_RES}/data/cobblemon"
-MM_POOLS = f"{MM_FOLDER}/merged/spawn_pool_world"   # its spawn pools with numbers as numbers (get_missingmons)
-MM_MERGED = f"{MM_FOLDER}/merged"   # each MissingMons Pokemon's resolvers and posers laid over the ones it had
+# what the run makes of them, in this checkout's own build folder: java_missingmons is shared (a split worktree links to
+# the repository's), and two runs side by side rebuilding one merged folder raced (0105_marowak, 9 Dec 2026)
+MM_MERGED = f"{pwd}/build/missingmons_merged"   # each MissingMons Pokemon's resolvers and posers laid over the ones it had
+MM_POOLS = f"{MM_MERGED}/spawn_pool_world"   # its spawn pools with numbers as numbers (get_missingmons)
 _mm_merged = set()
+# the process that first imported this module: its workers inherit the environment, so each knows it is not that one.
+# multiprocessing.parent_process() cannot tell: a spawned worker re-imports the main module before it is set
+os.environ.setdefault("PORT_MAIN_PID", str(os.getpid()))
 
 
 def get_missingmons():
@@ -1484,7 +1749,12 @@ def get_missingmons():
 def mm_species(kind="resolvers"):
     """The Pokemon folders MissingMons has of a kind (resolvers, posers, models, animations)."""
     folder = f"{mmPokemon}/{kind}"
-    return sorted(next(os.walk(folder))[1]) if os.path.isdir(folder) else []
+    return sorted(next(os.walk(folder))[1]) if part_on("missingmons") and os.path.isdir(folder) else []
+
+
+def mm_has(pokemon, kind="resolvers"):
+    """Whether MissingMons gives this Pokemon files of a kind, in a run that has MissingMons."""
+    return part_on("missingmons") and os.path.isdir(f"{mmPokemon}/{kind}/{pokemon}")
 
 
 def species_folder(kind, pokemon):
@@ -1493,13 +1763,17 @@ def species_folder(kind, pokemon):
     the others sit beside it)."""
     base = f"{msdPokemon if pokemon in MSD_SPECIES else f'{cobblemon}/bedrock/pokemon'}/{kind}/{pokemon}"
     mm = f"{mmPokemon}/{kind}/{pokemon}"
-    if not os.path.isdir(mm): return base
+    if not mm_has(pokemon, kind): return base
     merged = f"{MM_MERGED}/{kind}/{pokemon}"
-    if merged not in _mm_merged:
+    # the main process builds it; the portrait workers re-import this module and only read it (a worker that rebuilt it
+    # raced the others: FileExistsError on 1017_ogerpon, 8 Dec 2026). A worker is told by its parent process, not by
+    # __name__, which is "port" in a worker of tools/split/trace_port.py (0105_marowak, 9 Dec 2026), nor by
+    # multiprocessing.parent_process(), unset while a spawned worker re-imports port.py (1017_ogerpon again, 9 Dec 2026)
+    if merged not in _mm_merged and os.environ.get("PORT_MAIN_PID") == str(os.getpid()):
         shutil.rmtree(merged, ignore_errors=True)
         if os.path.isdir(base): shutil.copytree(base, merged)
         shutil.copytree(mm, merged, dirs_exist_ok=True)
-        _mm_merged.add(merged)
+    _mm_merged.add(merged)
     return merged
 
 
@@ -1632,12 +1906,12 @@ def create_missingmons():
 def spawn_pool_files(herds=False):
     """Cobblemon's spawn pool files (its herds/ folder's with herds=True), then MissingMons'."""
     paths = sorted(glob.glob(f"{cobblemonData}/spawn_pool_world/{'herds/' if herds else ''}*.json"))
-    return paths + ([] if herds else sorted(glob.glob(f"{MM_POOLS}/*.json")))
+    return paths + ([] if herds or not part_on("missingmons") else sorted(glob.glob(f"{MM_POOLS}/*.json")))
 
 
 def species_feature_files(kind="species_features"):
     """Cobblemon's species_features (or species_feature_assignments) files, then MissingMons'."""
-    return sorted(glob.glob(f"{cobblemonData}/{kind}/*.json")) + sorted(glob.glob(f"{mmData}/{kind}/*.json"))
+    return sorted(glob.glob(f"{cobblemonData}/{kind}/*.json")) + (sorted(glob.glob(f"{mmData}/{kind}/*.json")) if part_on("missingmons") else [])
 
 
 poses.POSER_FOLDERS.update({p: species_folder("posers", p) for p in MSD_SPECIES})
@@ -1665,6 +1939,16 @@ TERA_TINT = ("v.tera_rgb = q.property('cobblemon:tera') > 0 ? q.property('cobble
              "v.tera_g = v.tera_rgb < 0 ? 1 : math.mod(math.floor(v.tera_rgb / 256), 256) / 255;"
              "v.tera_b = v.tera_rgb < 0 ? 1 : math.mod(v.tera_rgb, 256) / 255;"
              "v.tera_a = v.tera_rgb < 0 ? 0 : 0.45;")
+# the properties every Pokemon carries for them: Cobblemon's own since 2.0 (a Pokemon's Tera Type and Dynamax are its data),
+# so every species has them and draws by them; Mega Showdown's resource pack gives the looks (create_gimmick_placeholders)
+MSD_ENTITY_PROPERTIES = {
+    # Mega Showdown's Dynamax: 1 Dynamaxed, 2 Gigantamaxed (scripts/dynamax.js)
+    "cobblemon:dynamax": {"type": "int", "range": [0, 2], "default": 0, "client_sync": True},
+    # Mega Showdown's Terastallization: the Tera Type, its crystal colour and the transformation (scripts/tera.js)
+    "cobblemon:tera": {"type": "int", "range": [0, 19], "default": 0, "client_sync": True},
+    "cobblemon:tera_rgb": {"type": "int", "range": [0, 16777215], "default": 0, "client_sync": True},
+    "cobblemon:tera_play": {"type": "bool", "default": False, "client_sync": True},
+}
 
 
 def dmax_cloud_height(pokemon, pokemonName):
@@ -1723,7 +2007,7 @@ def msd_mega_resolvers():
     global _msd_resolvers
     if _msd_resolvers is None:
         _msd_resolvers = {}
-        for path in sorted(glob.glob(f"{msdPokemon}/resolvers/*/*.json")):
+        for path in sorted(glob.glob(f"{msdPokemon}/resolvers/*/*.json")) if part_on("mega_showdown") else []:
             with open(path, encoding="utf-8") as file: data = json.load(file)
             if any(set(v.get("aspects", [])) & set(MSD_LOOK_ASPECTS) for v in data.get("variations", [])):
                 _msd_resolvers.setdefault(os.path.basename(os.path.dirname(path)), []).append(data)
@@ -2745,6 +3029,54 @@ def create_z_sites():
     print(f"Create Z sites complete: {len(Z_SITES)} structures, {len(used)} loot tables.")
 
 
+def create_gimmick_placeholders():
+    """What every Pokemon's client entity draws its Dynamax clouds, Tera hats and Tera crystals with, as placeholders: the
+    geometries with their root bone and nothing in it, clear textures, the animations that only place them, and their
+    render controllers and animation controller as create_dynamax_clouds and create_tera_visuals write them. Mega
+    Showdown's resource pack carries the real ones under the same names and paths, which replace these."""
+    def empty_geometry(identifier, root):
+        return {"format_version": "1.12.0", "minecraft:geometry": [{"description": {"identifier": identifier, "texture_width": 16, "texture_height": 16},
+                                                                    "bones": [{"name": root, "pivot": [0, 0, 0]}]}]}
+    def write(path, data, indent=1):
+        with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(data, indent=indent))
+    clear = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    write(f"{modelsBedrock}/dmax_clouds.geo.json", empty_geometry("geometry.cobblemon.dmax_clouds", "dmax_clouds"))
+    for t in TERA_TYPES: write(f"{modelsBedrock}/tera_hat_{t}.geo.json", empty_geometry(f"geometry.cobblemon.tera_hat_{t}", "tera_hat"))
+    write(f"{modelsBedrock}/terastal_transformation.geo.json", empty_geometry("geometry.cobblemon.terastal_transformation", "tera_crystal"))
+    os.makedirs(f"{texturesEntityBedrock}/dmax", exist_ok=True)
+    os.makedirs(f"{texturesEntityBedrock}/tera", exist_ok=True)
+    for name in ("dmax/dmax_clouds", "dmax/dmax_clouds_blue", "tera/terastal_crystals", *(f"tera/{t}_tera_hat" for t in TERA_TYPES)):
+        clear.save(f"{texturesEntityBedrock}/{name}.png")
+    # the Summary's, PC's and Pasture's Tera Type icon, which the screens always lay out (the "tera" field) and Mega
+    # Showdown's pack draws: clear here, one a type and the unknown one, as create_mega_items names them
+    summary = f"{resourcePack}/textures/ui/cobblemon/summary"
+    os.makedirs(summary, exist_ok=True)
+    for code in [f"x{n:02d}" for n in range(len(TERA_TYPES))] + ["x--"]: Image.new("RGBA", (1, 1), (0, 0, 0, 0)).save(f"{summary}/tera_{code}.png")
+    write(f"{animationsBedrock}/dmax_clouds.animation.json", {"format_version": "1.8.0", "animations": {
+        "animation.cobblemon.dmax_clouds.idle": {"loop": True, "bones": {"dmax_clouds": {"rotation": [0, 0, 0]}}},   # a clip needs a bone
+        "animation.cobblemon.dmax_clouds.place": {"loop": True, "bones": {"dmax_clouds": {"position": [0, "v.dmax_head", 0]}}}}})
+    write(f"{animationsBedrock}/tera.animation.json", {"format_version": "1.8.0", "animations": {
+        "animation.cobblemon.tera_hat.idle": {"loop": True, "bones": {"tera_hat": {"rotation": [0, 0, 0]}}},
+        "animation.cobblemon.tera_hat.place": {"loop": True, "bones": {"tera_hat": {"position": ["-v.tera_hat_x", "v.tera_hat_y", "v.tera_hat_z"]}}},
+        "animation.cobblemon.tera_crystal.place": {"loop": True, "bones": {"tera_crystal": {"position": [-1.28, 0, 0], "scale": 1.5}}},
+        "animation.cobblemon.terastal_transformation.transform": {"loop": "hold_on_last_frame", "animation_length": 3, "bones": {"tera_crystal": {"scale": 0}}}}})
+    write(f"{animationControllersBedrock}/tera.animation_controllers.json", {"format_version": "1.10.0", "animation_controllers": {"controller.animation.cobblemon.tera_crystal": {
+        "initial_state": "default",
+        "states": {"default": {"transitions": [{"play": TERA_CRYSTAL_SHOWN}]},
+                   "play": {"animations": ["tera_crystal_place", "tera_crystal_transform"], "transitions": [{"default": f"!{TERA_CRYSTAL_SHOWN}"}]}}}}}, indent=2)
+    write(f"{renderControllersBedrock}/dmax_clouds.render_controllers.json", {"format_version": "1.8.0", "render_controllers": {"controller.render.cobblemon_dmax_clouds": {
+        "geometry": "Geometry.dmax_clouds", "materials": [{"*": "Material.emissive"}], "textures": ["Texture.dmax_clouds"]}}}, indent=2)
+    write(f"{renderControllersBedrock}/tera.render_controllers.json", {"format_version": "1.10.0", "render_controllers": {
+        "controller.render.cobblemon_tera_hat": {
+            "arrays": {"geometries": {"Array.tera_hats": [f"Geometry.tera_hat_{t}" for t in TERA_TYPES]},
+                       "textures": {"Array.tera_hat_skins": [f"Texture.tera_hat_{t}" for t in TERA_TYPES]}},
+            "geometry": "Array.tera_hats[math.max(0, q.property('cobblemon:tera') - 1)]", "materials": [{"*": "Material.emissive"}],
+            "textures": ["Array.tera_hat_skins[math.max(0, q.property('cobblemon:tera') - 1)]"]},
+        "controller.render.cobblemon_tera_crystal": {
+            "geometry": "Geometry.tera_crystal", "materials": [{"*": "Material.translucent"}], "textures": ["Texture.tera_crystal"]}}}, indent=2)
+    print("Dynamax and Tera placeholders written.")
+
+
 def create_dynamax_clouds():
     """DynamaxCloudsLayer: the red clouds a Dynamaxed Pokemon wears over its head (blue for Calyrex), as one geometry
     every Pokemon's client entity lists and draws in a render controller of its own while cobblemon:dynamax is 1, glowing
@@ -2963,7 +3295,7 @@ def _independent_layers(pokemon, raw):
     [{feature, property, aspects (choice order), frames {aspect: layer}, random, default, bones, rects}]"""
     # only MissingMons' own: Gholdengo's coating and chest, Cobblemon's one such species, keep the looks and the
     # script handling they had (the netherite coating paints nearly every bone)
-    if not os.path.isdir(f"{mmPokemon}/resolvers/{pokemon}"): return []
+    if not mm_has(pokemon): return []
     by_feature = {}
     for aspects, variation in raw:
         own = [a for a in aspects if a in feature_aspects]
@@ -2975,7 +3307,8 @@ def _independent_layers(pokemon, raw):
             name = feature_aspects.get(a, {}).get("feature")
             if name in by_feature and by_feature[name].get(a) is not (variation.get("layers") or [None])[0]: by_feature.pop(name)
     if len(by_feature) < 2: return []
-    model = f"{modelsBedrock}/{pokemon}/{geometry_for(pokemon, pokemon[pokemon.index('_') + 1:])[len('geometry.'):]}.geo.json"
+    # Cobblemon's own models, named from pwd: inside into_addon (TMCraft asks for the looks) modelsBedrock is the add-on's
+    model = f"{pwd}/development_resource_packs/cobblemon/models/entity/{pokemon}/{geometry_for(pokemon, pokemon[pokemon.index('_') + 1:])[len('geometry.'):]}.geo.json"
     with open(model, encoding="utf-8") as file: geo = json.load(file)["minecraft:geometry"][0]
     tw, th = geo["description"].get("texture_width", 64), geo["description"].get("texture_height", 64)
     bone_rects = {b["name"]: [r for c in b.get("cubes", []) for r in _cube_rects(c)] for b in geo.get("bones", [])}
@@ -3094,7 +3427,7 @@ def resolver_variations(pokemon):
 def look_combos(pokemon, raw):
     """{form: aspects} for the looks of one of Mega Showdown's own Pokemon keyed by more than one feature aspect, besides
     shininess and gender (resolver_variations)."""
-    if pokemon not in MSD_SPECIES and not os.path.isdir(f"{mmPokemon}/resolvers/{pokemon}"): return {}   # and MissingMons' (Minior's core colours)
+    if pokemon not in MSD_SPECIES and not mm_has(pokemon): return {}   # and MissingMons' (Minior's core colours)
     out = {}
     for aspects, _ in raw:
         own = sorted(aspects - VARIANT_ASPECTS)
@@ -3645,9 +3978,10 @@ def learnset_data(entry, moves, level):
 def variant_battle_overrides(pokemon, species, moves=None, level=5, items=None):
     """What each variant that is one of the species' forms fights with: its name, types and stats, and, where the form declares
     its own (FormData's getters fall back to the species for each), its abilities, level-up and egg moves, EV yield, base
-    experience, base friendship, catch rate and weight. The form is the last whose aspects the look all has (Species.getForm),
-    so a regional form, a female form (Indeedee's F, aspect female) and a feature form (Rotom's appliances) each resolve; a
-    look matching no form fights as the species. The moves need Showdown's table and the spawn level (create_battle_data)."""
+    experience, base friendship, catch rate, weight, egg groups and labels, and the form's name. The form is the last whose
+    aspects the look all has (Species.getForm), so a regional form, a female form (Indeedee's F, aspect female) and a
+    feature form (Rotom's appliances) each resolve; a look matching no form fights as the species. The moves need
+    Showdown's table and the spawn level (create_battle_data)."""
     overrides = {}
     for n, variation in enumerate(resolver_variations(pokemon)):
         form = next((f for f in reversed(species.get("forms", [])) if f.get("aspects") and set(f["aspects"]) <= variation["aspects"]), None)
@@ -3674,6 +4008,9 @@ def variant_battle_overrides(pokemon, species, moves=None, level=5, items=None):
         if "baseFriendship" in form and form["baseFriendship"] != species.get("baseFriendship"): override["friendship"] = form["baseFriendship"]
         if "catchRate" in form and form["catchRate"] != species.get("catchRate"): override["catchRate"] = catch_rate(form)
         if "weight" in form and form["weight"] != species.get("weight"): override["weight"] = form["weight"]
+        if form.get("name") and form["name"] != "Normal": override["formName"] = form["name"]   # FormData.name, Normal when none
+        if "eggGroups" in form and form["eggGroups"] != species.get("eggGroups"): override["eggGroups"] = form["eggGroups"]
+        if "labels" in form and sorted(form["labels"]) != sorted(species.get("labels", [])): override["labels"] = sorted(form["labels"])
         # its own drop table (FormData.drops, which PokemonServerDelegate drops for it: an Alolan Diglett drops what an
         # Alolan Diglett drops); None where the form's table has no item Bedrock has
         if "drops" in form and form["drops"] != species.get("drops"): override["drops"] = species_drops(form, items if items is not None else _AnyItem())
@@ -4614,22 +4951,24 @@ def create_client_entities():
                     animations[f"pose_{s['form'].replace('-', '_')}"] = f"controller.animation.{pokemonName}.pose_{s['form'].replace('-', '_')}"
                     pre += s["pre_animation"][1:]   # its v.pose_<form>; v.pose_type is the base plan's, the same Molang
             scripts = {"initialize": plan["initialize"], "pre_animation": pre, "animate": animate}
-        # Mega Showdown's Dynamax (scripts/dynamax.js): cobblemon:dynamax is 1 Dynamaxed, 2 Gigantamaxed. v.dmax_t eases
-        # from 0 to 1 over MaxGimmick's 60 ticks as the Pokemon grows to dynamaxScaleFactor's 4 times, and back as it
-        # ends; a Dynamaxed (not Gigantamaxed) Pokemon wears DynamaxCloudsLayer's red clouds over its head
-        scripts.setdefault("initialize", []).append(f"v.dmax_head = {dmax_cloud_height(pokemon, pokemonName)};")
-        scripts.setdefault("pre_animation", []).append(DYNAMAX_EASE)
-        scripts["animate"] = list(scripts.get("animate", animate)) + [{"dmax_clouds_place": DYNAMAX_CLOUDS_SHOWN}, {"dmax_clouds_idle": DYNAMAX_CLOUDS_SHOWN}]
-        animations.update({"dmax_clouds_place": "animation.cobblemon.dmax_clouds.place", "dmax_clouds_idle": "animation.cobblemon.dmax_clouds.idle"})
-        # and Terastallization (scripts/tera.js): the crystal colour over the whole Pokemon (TERA_TINT, RED_OVERLAY), the
-        # Tera hat on its head (v.tera_hat_*), and for the first three seconds the terastal_transformation crystals
-        hx, hy, hz = tera_hat_place(pokemon, pokemonName)
-        scripts["initialize"].append(f"v.tera_hat_x = {hx}; v.tera_hat_y = {hy}; v.tera_hat_z = {hz};")
-        scripts["pre_animation"].append(TERA_TINT)
-        scripts["animate"] += [{"tera_hat_place": TERA_HAT_SHOWN}, {"tera_hat_idle": TERA_HAT_SHOWN}, "tera_crystal"]
-        animations.update({"tera_hat_place": "animation.cobblemon.tera_hat.place", "tera_hat_idle": "animation.cobblemon.tera_hat.idle",
-                           "tera_crystal": "controller.animation.cobblemon.tera_crystal", "tera_crystal_place": "animation.cobblemon.tera_crystal.place",
-                           "tera_crystal_transform": "animation.cobblemon.terastal_transformation.transform"})
+        msd = True   # the draw hooks are every species' (MSD_ENTITY_PROPERTIES); their assets are placeholders without Mega Showdown
+        if msd:
+            # Mega Showdown's Dynamax (scripts/dynamax.js): cobblemon:dynamax is 1 Dynamaxed, 2 Gigantamaxed. v.dmax_t eases
+            # from 0 to 1 over MaxGimmick's 60 ticks as the Pokemon grows to dynamaxScaleFactor's 4 times, and back as it
+            # ends; a Dynamaxed (not Gigantamaxed) Pokemon wears DynamaxCloudsLayer's red clouds over its head
+            scripts.setdefault("initialize", []).append(f"v.dmax_head = {dmax_cloud_height(pokemon, pokemonName)};")
+            scripts.setdefault("pre_animation", []).append(DYNAMAX_EASE)
+            scripts["animate"] = list(scripts.get("animate", animate)) + [{"dmax_clouds_place": DYNAMAX_CLOUDS_SHOWN}, {"dmax_clouds_idle": DYNAMAX_CLOUDS_SHOWN}]
+            animations.update({"dmax_clouds_place": "animation.cobblemon.dmax_clouds.place", "dmax_clouds_idle": "animation.cobblemon.dmax_clouds.idle"})
+            # and Terastallization (scripts/tera.js): the crystal colour over the whole Pokemon (TERA_TINT, RED_OVERLAY), the
+            # Tera hat on its head (v.tera_hat_*), and for the first three seconds the terastal_transformation crystals
+            hx, hy, hz = tera_hat_place(pokemon, pokemonName)
+            scripts["initialize"].append(f"v.tera_hat_x = {hx}; v.tera_hat_y = {hy}; v.tera_hat_z = {hz};")
+            scripts["pre_animation"].append(TERA_TINT)
+            scripts["animate"] += [{"tera_hat_place": TERA_HAT_SHOWN}, {"tera_hat_idle": TERA_HAT_SHOWN}, "tera_crystal"]
+            animations.update({"tera_hat_place": "animation.cobblemon.tera_hat.place", "tera_hat_idle": "animation.cobblemon.tera_hat.idle",
+                               "tera_crystal": "controller.animation.cobblemon.tera_crystal", "tera_crystal_place": "animation.cobblemon.tera_crystal.place",
+                               "tera_crystal_transform": "animation.cobblemon.terastal_transformation.transform"})
         entity = {
             "format_version": "1.10.0",
             "minecraft:client_entity": {
@@ -4640,13 +4979,13 @@ def create_client_entities():
                         "emissive": "entity_emissive_alpha_one_sided",
                         "translucent": "entity_alphablend"
                     },
-                    "textures": {**variant_textures(pokemon), "dmax_clouds": dmax_clouds_texture(pokemon), **TERA_TEXTURES},
-                    "geometry": {**variant_geometries(pokemon), "dmax_clouds": "geometry.cobblemon.dmax_clouds", **TERA_GEOMETRIES},
-                    "scripts": {**scripts, "scale": f"q.property('cobblemon:size') * q.property('cobblemon:intrinsic') * (1 + {DYNAMAX_SCALE - 1} * v.dmax_t)"},
+                    "textures": {**variant_textures(pokemon), **({"dmax_clouds": dmax_clouds_texture(pokemon), **TERA_TEXTURES} if msd else {})},
+                    "geometry": {**variant_geometries(pokemon), **({"dmax_clouds": "geometry.cobblemon.dmax_clouds", **TERA_GEOMETRIES} if msd else {})},
+                    "scripts": {**scripts, "scale": "q.property('cobblemon:size') * q.property('cobblemon:intrinsic')" + (f" * (1 + {DYNAMAX_SCALE - 1} * v.dmax_t)" if msd else "")},
                     "animations": animations,
-                    "render_controllers": render_controller_names(pokemon, pokemonName) + [{"controller.render.cobblemon_dmax_clouds": DYNAMAX_CLOUDS_SHOWN},
-                                                                                            {"controller.render.cobblemon_tera_hat": TERA_HAT_SHOWN},
-                                                                                            {"controller.render.cobblemon_tera_crystal": TERA_CRYSTAL_SHOWN}],
+                    "render_controllers": render_controller_names(pokemon, pokemonName) + ([{"controller.render.cobblemon_dmax_clouds": DYNAMAX_CLOUDS_SHOWN},
+                                                                                             {"controller.render.cobblemon_tera_hat": TERA_HAT_SHOWN},
+                                                                                             {"controller.render.cobblemon_tera_crystal": TERA_CRYSTAL_SHOWN}] if msd else []),
                     "spawn_egg": {"texture": f"{pokemon}_spawn_egg"}
                 }
             }
@@ -4870,12 +5209,7 @@ def create_behavior_entities():
                                    "cobblemon:size": {"type": "float", "range": [0.0, 1.0], "default": 1.0, "client_sync": True},
                                    # Pokemon.scaleModifier, rolled between pokemonIntrinsicSizeMin and Max by the script
                                    "cobblemon:intrinsic": {"type": "float", "range": [0.5, 2.0], "default": 1.0, "client_sync": True},
-                                   # Mega Showdown's Dynamax: 1 Dynamaxed, 2 Gigantamaxed (scripts/dynamax.js)
-                                   "cobblemon:dynamax": {"type": "int", "range": [0, 2], "default": 0, "client_sync": True},
-                                   # Mega Showdown's Terastallization: the Tera Type, its crystal colour and the transformation (scripts/tera.js)
-                                   "cobblemon:tera": {"type": "int", "range": [0, 19], "default": 0, "client_sync": True},
-                                   "cobblemon:tera_rgb": {"type": "int", "range": [0, 16777215], "default": 0, "client_sync": True},
-                                   "cobblemon:tera_play": {"type": "bool", "default": False, "client_sync": True},
+                                   **MSD_ENTITY_PROPERTIES,
                                    "cobblemon:red": {"type": "float", "range": [0.0, 1.0], "default": 0.0, "client_sync": True},
                                    # Pokemon.isAlpha, for the alpha eyes' glow (create_alpha_eyes)
                                    "cobblemon:alpha": {"type": "bool", "default": False, "client_sync": True},
@@ -5832,10 +6166,6 @@ def create_block_sounds():
     uses = {(block if block in present else re.sub(r"^campfire_pot_", "campfire_", block) if block.startswith("campfire_pot_") else f"{block}_block"): kind
             for block, kind in uses.items()}
     uses = {block: kind for block, kind in uses.items() if block in present}
-    # the furniture's blocks are cobblefurnies:<name>
-    furniture = {f[:-5] for f in os.listdir(blocksBedrock) if f.endswith(".json") and '"cobblefurnies:' in open(f"{blocksBedrock}/{f}", encoding="utf-8").read()}
-    for block, kind in furniture_block_sounds().items():
-        if block in furniture: uses[block] = kind
     # the berries are made in a loop under their berry's name (registerBerries, BERRY_BUSH_SOUNDS); here they are bushes
     for block in present:
         if (block.endswith("_berry_bush") or block == "galarica_nut_bush") and "BERRY_BUSH_SOUNDS" in types: uses[block] = "BERRY_BUSH_SOUNDS"
@@ -5852,7 +6182,7 @@ def create_block_sounds():
     with open(sounds_path, "w", encoding="utf-8") as file: file.write(json.dumps(sounds, indent=4))
     blocks = {"format_version": [1, 1, 0]}
     for block, kind in sorted(uses.items()):
-        blocks[f"{'cobblefurnies' if block in furniture else 'cobblemon'}:{block}"] = {"sound": f"cobblemon_{kind[:-len('_SOUNDS')].lower()}" if kind in types else kind}
+        blocks[f"cobblemon:{block}"] = {"sound": f"cobblemon_{kind[:-len('_SOUNDS')].lower()}" if kind in types else kind}
     with open(f"{resourcePack}/blocks.json", "w", encoding="utf-8") as file: file.write(json.dumps(blocks, indent=4))
     print(f"Block sounds: {len(uses)} blocks, {len(block_sounds)} Cobblemon sound types, {len(present) - len(uses)} blocks with the stone default.")
 
@@ -6251,6 +6581,16 @@ def weight_multipliers(spawn):
     return {"wm": out} if out else {}
 
 
+NETHER_BIOMES = ("minecraft:nether_wastes", "minecraft:crimson_forest", "minecraft:warped_forest", "minecraft:soul_sand_valley", "minecraft:basalt_deltas")
+
+
+def nether_only(spawn):
+    """A grounded entry whose biomes are all the Nether's (#cobblemon:nether/..., #minecraft:is_nether, a Nether biome)."""
+    biomes = (spawn.get("condition") or {}).get("biomes") or []
+    return spawn.get("spawnablePositionType", "grounded") == "grounded" and bool(biomes) and all(
+        b.startswith(("#cobblemon:nether/", "#minecraft:is_nether", "#c:is_nether", "#c:in_nether")) or b in NETHER_BIOMES for b in biomes)
+
+
 def spawn_condition(spawn, species, kind):
     """One Bedrock spawn condition from one Cobblemon spawn entry, or None if it cannot be expressed."""
     condition = spawn.get("condition", {})
@@ -6275,10 +6615,13 @@ def spawn_condition(spawn, species, kind):
     # the raw Cobblemon weight within its bucket; normalise_weights turns it into a share of the spot's pool
     weight = spawn.get("weight", 10)
     rule = {"minecraft:weight": {"default": weight}, "minecraft:biome_filter": biome_filter}
-    in_water = position in ("submerged", "surface", "seafloor") or kind == "fish"
     underground = condition.get("canSeeSky") is False or (condition.get("maxY") is not None and condition["maxY"] < 60)
     tags = biome_tags_in(biome_filter)
     nether = bool(tags & NETHER_TAGS)
+    # a swimmer's entry spawns in water, but not a grounded one in the Nether alone, where there is none (Galarian Corsola
+    # and Cursola on soul sand and quartz): that one spawns on the ground there, in the swimmer's water_animal file
+    nether_ground = kind == "fish" and nether_only(spawn)
+    in_water = position in ("submerged", "surface", "seafloor") or (kind == "fish" and not nether_ground)
     if in_water: rule["minecraft:spawns_underwater"] = {}; rule["minecraft:spawns_on_surface"] = {}; rule["minecraft:density_limit"] = {"surface": WATER_DENSITY}
     else:
         # a filter that names Nether and overworld biomes together needs both, the way vanilla's Enderman
@@ -6318,6 +6661,10 @@ def int_range(text, default=None):
     m = re.fullmatch(r"\s*(-?\d+)\s*(?:-\s*(-?\d+))?\s*", str(text))
     return [int(m.group(1)), int(m.group(2) or m.group(1))] if m else default
 
+
+# the empty cobblemon:spawn_mult_<n> events every species Cobblemon spawns by no rule of its own keeps for an add-on's
+# rules to fire (Legendary Encounters' have at most three conditions a species)
+SPAWN_EVENTS_RESERVED = 4
 
 HERD_PASS = 8   # CobblemonConfig.maximumSpawnsPerPass: a spawning pass, and so a herd, makes at most this many
 
@@ -6359,7 +6706,7 @@ def create_spawn_rules():
     # the datapack names its files by species (rayquaza.json), Cobblemon by folder (0384_rayquaza.json)
     folders = {species_key(species_for(p)): p for p in pokemons if species_for(p)}
     # MissingMons names its files by species too (celebi.json), and Java loads them beside Cobblemon's
-    for path in sorted(glob.glob(f"{MM_POOLS}/*.json")):
+    for path in sorted(glob.glob(f"{MM_POOLS}/*.json")) if part_on("missingmons") else []:
         with open(path, encoding="utf-8") as file: pool = json.load(file)
         pokemon = folders.get(os.path.basename(path)[:-len(".json")])
         if pokemon and pool.get("enabled", True):
@@ -6394,7 +6741,7 @@ def create_spawn_rules():
     # picked by weight; then the pass fills it. Each such first member spawns naturally with the herd's conditions and
     # its share of the herd's weight, and its spawn fires cobblemon:herd_seed (with its form, cobblemon:herd_seed_<form>),
     # on which scripts/main.js rolls the rest of the herd about it from scripts/herds.js
-    written = 0; skipped = 0; by_pool = {}
+    counts = {"written": 0, "skipped": 0}
     herds, seeds, seed_events, herd_table = herd_spawns(), {}, {}, []
     for herd, members in herds:
         first = [m for m in members if m["leader"]] or [m for m in members if m["follower"]]
@@ -6414,80 +6761,93 @@ def create_spawn_rules():
         for key in ("canSeeSky", "minSkyLight", "maxSkyLight", "timeRange", "moonPhase", "isRaining", "minY", "maxY"):
             if key in condition: entry[key] = condition[key]
         herd_table.append(entry)
-    for pokemon in pokemons:
-        species = species_for(pokemon)
-        pool = pools.get(pokemon, {"spawns": []})
-        if not species or not (pool["spawns"] or seeds.get(pokemon)): continue
-        kind = movement_kind(species)
-        conditions = []
-        form_events = set(json.load(open(f"{entitiesBedrock}/{pokemon}.behavior.json", encoding="utf-8"))["minecraft:entity"].get("events", {}))             if os.path.exists(f"{entitiesBedrock}/{pokemon}.behavior.json") else set()
-        for spawn, member in [(s, None) for s in pool.get("spawns", [])] + seeds.get(pokemon, []):
-            words = spawn.get("pokemon", "").split(" ")
-            if words[0] != species_key(species): continue
-            # a form's entry ("rattata alolan", "region_bias=alola") spawns that form through its herd event; a shiny
-            # or another property spawns as the species, rolled as usual
-            form = spawn_form(words[1:], form_events)
-            rule = spawn_condition(spawn, species, kind)
-            if rule and member:
-                # an alpha herd's first member has a seed of its own, so the script fills it from the alpha herds only
-                key = ("alpha_" + form if form else "alpha") if spawn.get("bucket") == "boss" else form
-                rule["minecraft:herd"]["event"] = f"cobblemon:herd_seed_{key}" if key else "cobblemon:herd_seed"; rule["minecraft:herd"]["event_skip_count"] = 0
-                seed_events.setdefault(pokemon, set()).add(key)
+    # each species' conditions by population pool, from the pools given: {population: {pokemon: [(rule, spawn)]}}
+    def gather(pools):
+        by_pool = {}
+        for pokemon in pokemons:
+            species = species_for(pokemon)
+            pool = pools.get(pokemon, {"spawns": []})
+            if not species or not (pool["spawns"] or seeds.get(pokemon)): continue
+            kind = movement_kind(species)
+            conditions = []
+            form_events = set(json.load(open(f"{entitiesBedrock}/{pokemon}.behavior.json", encoding="utf-8"))["minecraft:entity"].get("events", {}))             if os.path.exists(f"{entitiesBedrock}/{pokemon}.behavior.json") else set()
+            for spawn, member in [(s, None) for s in pool.get("spawns", [])] + seeds.get(pokemon, []):
+                words = spawn.get("pokemon", "").split(" ")
+                if words[0] != species_key(species): continue
+                # a form's entry ("rattata alolan", "region_bias=alola") spawns that form through its herd event; a shiny
+                # or another property spawns as the species, rolled as usual
+                form = spawn_form(words[1:], form_events)
+                rule = spawn_condition(spawn, species, kind)
+                if rule and member:
+                    # an alpha herd's first member has a seed of its own, so the script fills it from the alpha herds only
+                    key = ("alpha_" + form if form else "alpha") if spawn.get("bucket") == "boss" else form
+                    rule["minecraft:herd"]["event"] = f"cobblemon:herd_seed_{key}" if key else "cobblemon:herd_seed"; rule["minecraft:herd"]["event_skip_count"] = 0
+                    seed_events.setdefault(pokemon, set()).add(key)
+                    multiplied(rule, spawn, pokemon)
+                    if rule: conditions.append((rule, spawn))
+                    continue
+                if rule and form: rule["minecraft:herd"]["event"] = f"cobblemon:spawn_form_{form}"; rule["minecraft:herd"]["event_skip_count"] = 0
+                # Bedrock's spawn rules have no weather filter, so a spawn that needs one (isThundering, isRaining: rain counting
+                # thunder, as its condition does) fires an event on spawning that tests the weather where it stands and takes it
+                # away again in the wrong weather. The Legendary Encounters datapack's "weather" key is no SpawningCondition
+                # field, which Cobblemon's loader passes over, so its Zapdos spawns in any weather there and here
+                cond = spawn.get("condition", {})
+                weather = "thunder" if cond.get("isThundering") else "rain" if cond.get("isRaining") is True else "clear" if cond.get("isRaining") is False else None
+                # a slime chunk spawn (Ditto's, the Goomy line's) fires an event the script answers, taking it away outside one
+                if rule and cond.get("isSlimeChunk") and not form:
+                    rule["minecraft:herd"]["event"] = "cobblemon:spawn_slime_chunk"; rule["minecraft:herd"]["event_skip_count"] = 0
+                    slime_events.add(pokemon); weather = None
+                if rule and weather and not form:
+                    rule["minecraft:herd"]["event"] = f"cobblemon:spawn_weather_{weather}"; rule["minecraft:herd"]["event_skip_count"] = 0
+                    weather_events.setdefault(pokemon, set()).add(weather)
+                # a region_bias entry ("cyndaquil region_bias=hisui") marks the Pokemon with its bias, which the script keeps
+                # and evolves it by (main.js, evolutionsOf), where the species has a bias form to evolve by
+                bias = next((w.split("=", 1)[1] for w in words[1:] if w.startswith("region_bias=")), None)
+                if rule and bias and not form and not weather and bias in bias_evolutions(species):
+                    rule["minecraft:herd"]["event"] = f"cobblemon:spawn_bias_{bias}"; rule["minecraft:herd"]["event_skip_count"] = 0
+                    bias_events.setdefault(pokemon, set()).add(bias)
                 multiplied(rule, spawn, pokemon)
                 if rule: conditions.append((rule, spawn))
-                continue
-            if rule and form: rule["minecraft:herd"]["event"] = f"cobblemon:spawn_form_{form}"; rule["minecraft:herd"]["event_skip_count"] = 0
-            # Bedrock's spawn rules have no weather filter, so a spawn that needs one (isThundering, isRaining: rain counting
-            # thunder, as its condition does) fires an event on spawning that tests the weather where it stands and takes it
-            # away again in the wrong weather. The Legendary Encounters datapack's "weather" key is no SpawningCondition
-            # field, which Cobblemon's loader passes over, so its Zapdos spawns in any weather there and here
-            cond = spawn.get("condition", {})
-            weather = "thunder" if cond.get("isThundering") else "rain" if cond.get("isRaining") is True else "clear" if cond.get("isRaining") is False else None
-            # a slime chunk spawn (Ditto's, the Goomy line's) fires an event the script answers, taking it away outside one
-            if rule and cond.get("isSlimeChunk") and not form:
-                rule["minecraft:herd"]["event"] = "cobblemon:spawn_slime_chunk"; rule["minecraft:herd"]["event_skip_count"] = 0
-                slime_events.add(pokemon); weather = None
-            if rule and weather and not form:
-                rule["minecraft:herd"]["event"] = f"cobblemon:spawn_weather_{weather}"; rule["minecraft:herd"]["event_skip_count"] = 0
-                weather_events.setdefault(pokemon, set()).add(weather)
-            # a region_bias entry ("cyndaquil region_bias=hisui") marks the Pokemon with its bias, which the script keeps
-            # and evolves it by (main.js, evolutionsOf), where the species has a bias form to evolve by
-            bias = next((w.split("=", 1)[1] for w in words[1:] if w.startswith("region_bias=")), None)
-            if rule and bias and not form and not weather and bias in bias_evolutions(species):
-                rule["minecraft:herd"]["event"] = f"cobblemon:spawn_bias_{bias}"; rule["minecraft:herd"]["event_skip_count"] = 0
-                bias_events.setdefault(pokemon, set()).add(bias)
-            multiplied(rule, spawn, pokemon)
-            if rule: conditions.append((rule, spawn))
-            else: skipped += 1
-        if not conditions: continue
-        # one population pool per file: water spawns go in water_animal, and a species that spawns both
-        # on land and in water keeps only its land spawns, because water spawns counted in the animal
-        # pool fill it from every shore and starve the land spawns (vanilla cows included)
-        water = [p for p in conditions if "minecraft:spawns_underwater" in p[0]]
-        if len(water) == len(conditions): population = "water_animal"
-        else: population = "animal"; conditions = [p for p in conditions if "minecraft:spawns_underwater" not in p[0]]
-        by_pool.setdefault(population, {})[pokemon] = conditions
-    # after the split, so a species keeps the whole of its share in the pool it actually spawns in, and over every
-    # species of the pool at once, since a weight is a share of what else holds there
-    for population, species in by_pool.items():
-        for pokemon, conditions in normalise_weights(species, "water" if population == "water_animal" else "land").items():
-            for rule in conditions:
-                # a condition rarer than a rule's least weight, 1, spawns at 1 and the script keeps it in its share
-                # (normalise_weights' keep) as it keeps a multiplier's: a top of 1 over that share, or its own top over it
-                keep = rule.pop("cobblemon:keep", None)
-                if keep is None: continue
-                own, table = rule["minecraft:herd"].get("event", ""), mult_table.setdefault(entity_id(pokemon), [])
-                if own.startswith("cobblemon:spawn_mult_"): entry = table[int(own.rsplit("_", 1)[1])]; entry["top"] = round(entry["top"] / keep, 3)
-                else:
-                    table.append({"top": round(1 / keep, 3), "wm": [], **({"was": own} if own else {})})
-                    rule["minecraft:herd"]["event"] = f"cobblemon:spawn_mult_{len(table) - 1}"; rule["minecraft:herd"]["event_skip_count"] = 0
-            data = {"format_version": "1.8.0", "minecraft:spawn_rules": {"description": {"identifier": entity_id(pokemon), "population_control": population}, "conditions": conditions}}
-            with open(f"{spawnRulesBedrock}/{pokemon}.json", "w") as file: file.write(json.dumps(data, indent=4))
-            written += 1
+                else: counts["skipped"] += 1
+            if not conditions: continue
+            # one population pool per file: water spawns go in water_animal, and a species that spawns both
+            # on land and in water keeps only its land spawns, because water spawns counted in the animal
+            # pool fill it from every shore and starve the land spawns (vanilla cows included)
+            # (a swimmer's Nether ground rules go with its water ones: no shore is near them)
+            water = [p for p in conditions if "minecraft:spawns_underwater" in p[0] or (kind == "fish" and nether_only(p[1]))]
+            if len(water) == len(conditions): population = "water_animal"
+            else: population = "animal"; conditions = [p for p in conditions if "minecraft:spawns_underwater" not in p[0]]
+            by_pool.setdefault(population, {})[pokemon] = conditions
+        return by_pool
+    # the rules written into folder, each species' weights a share of everything else in its pool (normalise_weights),
+    # only the species named when only is given
+    def write(by_pool, folder, only=None):
+        # after the split, so a species keeps the whole of its share in the pool it actually spawns in, and over every
+        # species of the pool at once, since a weight is a share of what else holds there
+        for population, species in by_pool.items():
+            for pokemon, conditions in normalise_weights(species, "water" if population == "water_animal" else "land").items():
+                for rule in conditions:
+                    # a condition rarer than a rule's least weight, 1, spawns at 1 and the script keeps it in its share
+                    # (normalise_weights' keep) as it keeps a multiplier's: a top of 1 over that share, or its own top over it
+                    keep = rule.pop("cobblemon:keep", None)
+                    if keep is None or (only is not None and pokemon not in only): continue
+                    own, table = rule["minecraft:herd"].get("event", ""), mult_table.setdefault(entity_id(pokemon), [])
+                    if own.startswith("cobblemon:spawn_mult_"): entry = table[int(own.rsplit("_", 1)[1])]; entry["top"] = round(entry["top"] / keep, 3)
+                    else:
+                        table.append({"top": round(1 / keep, 3), "wm": [], **({"was": own} if own else {})})
+                        rule["minecraft:herd"]["event"] = f"cobblemon:spawn_mult_{len(table) - 1}"; rule["minecraft:herd"]["event_skip_count"] = 0
+                data = {"format_version": "1.8.0", "minecraft:spawn_rules": {"description": {"identifier": entity_id(pokemon), "population_control": population}, "conditions": conditions}}
+                if only is not None and pokemon not in only: continue
+                with open(f"{folder}/{pokemon}.json", "w") as file: file.write(json.dumps(data, indent=4))
+                counts["written"] += 1
+    core_pools = gather(pools)
+    write(core_pools, spawnRulesBedrock)
+    written, skipped = counts["written"], counts["skipped"]
+    core_spawned = {p for species in core_pools.values() for p in species}
     # the legendary spawn rules are made from an MIT datapack, whose licence asks for its notice in every copy, so the
     # behavior pack (and the .mcaddon built from it) carries it beside them
     if legendary:
-        with open(f"{pwd}/legendary_encounters/LICENSE", encoding="utf-8") as file: notice = file.read()
+        with open(f"{pwd}/src/legendary_encounters/LICENSE", encoding="utf-8") as file: notice = file.read()
         with open(f"{behaviorPack}/LEGENDARY_ENCOUNTERS_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
             file.write(LEGENDARY_CREDIT + notice)
     for pokemon, regions in bias_events.items():
@@ -6546,8 +6906,67 @@ def create_spawn_rules():
         file.write("// generated by port.py (create_spawn_rules): Cobblemon's herd spawns, alpha herds (boss) among them, each member's entity, form event, weight, levels and most\n")
         file.write("export const HERDS = " + json.dumps(herd_table, separators=(",", ":")) + ";\n")
     print(f"Herds: {len(herd_table)} herd spawns, {sum(len(v) for v in seeds.values())} first members spawning naturally across {len(seeds)} species.")
-    print(f"Create spawn rules complete: {written} Pokemon spawn naturally ({legendary} legendary and mythical from Legendary Encounters), {skipped} spawn entries not expressible (structures, nearby blocks, fishing, modded biomes).")
+    # a species Cobblemon spawns by no rule of its own carries empty cobblemon:spawn_mult_0 to _3 events, which an add-on's
+    # spawn rules for it fire (Legendary Encounters'), the script keeping each in the share spawn.natural gives
+    reserved = 0
+    for pokemon in pokemons:
+        path = f"{entitiesBedrock}/{pokemon}.behavior.json"
+        if pokemon in core_spawned or not species_for(pokemon) or not os.path.exists(path): continue
+        with open(path, encoding="utf-8") as file: text = file.read()
+        data = json.loads(text); events = data["minecraft:entity"].setdefault("events", {})
+        if any(k.startswith("cobblemon:spawn_mult_") for k in events): continue
+        for n in range(SPAWN_EVENTS_RESERVED): events[f"cobblemon:spawn_mult_{n}"] = {}
+        second = text.split(chr(10))[1]
+        with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(data, indent=len(second) - len(second.lstrip())))
+        reserved += 1
+    print(f"Create spawn rules complete: {written} Pokemon spawn naturally ({legendary} legendary and mythical from Legendary Encounters), {skipped} spawn entries not expressible (structures, nearby blocks, fishing, modded biomes), {reserved} species keep spawn events for an add-on's rules.")
+    # Legendary Encounters in its own packs: its pools weighed against Cobblemon's own in a second pass, and only its
+    # species' rules written, into the add-on's spawn_rules, with their keep factors and level ranges for spawn.natural
+    if "legendary_encounters" in EXTRACTED:
+        # the tables the passes fill start again, so nothing of Cobblemon's own goes with the add-on's
+        mult_table, weather_events, slime_events, bias_events, seed_events = {}, {}, set(), {}, {}
+        with_legendary, added = {k: {**v, "spawns": list(v.get("spawns", []))} for k, v in pools.items()}, {}
+        for name, pool in legendary_spawn_pools(addon=True).items():
+            pokemon = folders.get(name)
+            if not pokemon or pokemon in core_spawned: continue
+            with_legendary.setdefault(pokemon, {"spawns": []})["spawns"] += pool.get("spawns", [])
+            added[pokemon] = pool
+        bp, _ = addon_packs("legendary_encounters")
+        fresh(f"{bp}/spawn_rules")
+        counts["written"] = 0
+        write(gather(with_legendary), f"{bp}/spawn_rules", only=set(added))
+        create_legendary_encounters(added, counts["written"], mult_table, weather_events, slime_events, bias_events)
 
+
+
+# Cobblemon Legendary Encounters (src/legendary_encounters/, an MIT datapack): ultra-rare natural spawns for the legendary and
+# mythical Pokemon Cobblemon never spawns. Its own add-on (development_*_packs/legendary_encounters): the spawn rules
+# create_spawn_rules weighs against Cobblemon's pools, and the data its script hands Cobblemon (spawn.natural): each
+# species' level range and the keep factor of each condition, which fires the species' reserved cobblemon:spawn_mult_<n>.
+def create_legendary_encounters(added, written, mult_table, weather_events, slime_events, bias_events):
+    bp, _ = addon_packs("legendary_encounters")
+    data = {}
+    for pokemon, pool in sorted(added.items()):
+        entity = entity_id(pokemon)
+        # a weather, slime chunk or region bias event is the species' own in Cobblemon's entity, which reserves none
+        assert pokemon not in weather_events and pokemon not in slime_events and pokemon not in bias_events, pokemon
+        conditions = mult_table.get(entity, [])
+        assert len(conditions) <= SPAWN_EVENTS_RESERVED and not any(c.get("was") for c in conditions), (pokemon, conditions)
+        if not os.path.exists(f"{bp}/spawn_rules/{pokemon}.json"): continue
+        levels = [int_range(s.get("level"), [5, 5]) for s in pool.get("spawns", [])]
+        data[entity] = {"levels": [min(l[0] for l in levels), max(l[1] for l in levels)], "conditions": conditions}
+    os.makedirs(f"{bp}/scripts", exist_ok=True)
+    with open(f"{bp}/scripts/legendary_encounters_data.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// generated by port.py (create_legendary_encounters): each legendary's level range and, by the n of its\n"
+                   "// cobblemon:spawn_mult_<n> event, what Cobblemon keeps each spawn condition by (top, wm), handed to spawn.natural\n")
+        file.write("export const LEGENDARY_SPAWNS = " + json.dumps(data, separators=(",", ":")) + ";\n")
+    # its licence asks for its notice in every copy, so the behavior pack (and the .mcaddon built from it) carries it
+    with open(f"{pwd}/src/legendary_encounters/LICENSE", encoding="utf-8") as file: notice = file.read()
+    with open(f"{bp}/LEGENDARY_ENCOUNTERS_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+        file.write(LEGENDARY_CREDIT + notice)
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("legendary_encounters", version)
+    print(f"Legendary Encounters: {written} legendary and mythical Pokemon spawn naturally, {sum(len(v['conditions']) for v in data.values())} conditions kept by the script.")
 
 
 # ---------------------------------------------------------------------------
@@ -8383,6 +8802,8 @@ def bump_pack_versions():
     with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: rp = json.load(file)
     with open(f"{behaviorPack}/manifest.json", encoding="utf-8") as file: bp = json.load(file)
     version = rp["header"]["version"]; version[2] += 1
+    if os.environ.get("PACK_VERSION"):   # a release: the tag's version (v2.0.0 is 2.0.0)
+        version = [int(n) for n in os.environ["PACK_VERSION"].lstrip("v").split(".")]
     rp["header"]["version"] = version
     for module in rp.get("modules", []): module["version"] = list(version)
     bp["header"]["version"] = list(version)
@@ -8394,6 +8815,7 @@ def bump_pack_versions():
     bp["header"]["description"] = f"Cobblemon Behavior Pack {'.'.join(map(str, version))}"
     with open(f"{resourcePack}/manifest.json", "w", encoding="utf-8") as file: file.write(json.dumps(rp, indent="\t"))
     with open(f"{behaviorPack}/manifest.json", "w", encoding="utf-8") as file: file.write(json.dumps(bp, indent="\t"))
+    for pid in EXTRACTED: write_addon_manifests(pid, version)   # the add-ons out of Cobblemon's packs ship with it
     print(f"Pack version {'.'.join(map(str, version))}; run tools/deploy.py to point the server world at it.")
 
 
@@ -8839,7 +9261,9 @@ def create_battle_data():
     print("Creating battle data...")
     os.makedirs(scriptsBedrock, exist_ok=True)
     moves = showdown_moves(); chart = showdown_typechart()
-    used = set(); table = {}; items = pack_item_ids()
+    # every move Cobblemon's Showdown has, not only the ones the species learn: the Max and Z-Moves, the Metronome pool
+    # and the moves only trainers' teams use, so a battle finds any move whatever add-ons the pack was generated with
+    used = set(moves); table = {}; items = pack_item_ids()
     for pokemon in pokemons:
         species = species_for(pokemon)
         if not species: continue
@@ -8849,10 +9273,6 @@ def create_battle_data():
         learnset, egg, learned = data["learnset"], data["egg"], data["moves"]
         # and each form's own (Alolan Ninetales, Indeedee's F), which its variant fights with
         variants = variant_battle_overrides(pokemon, species, moves, level, items)
-        for known in [data] + [v for v in variants.values() if "learnset" in v]:
-            used.update(known["moves"]); used.update(m for _, m in known["learnset"]); used.update(known["egg"])
-        # and the moves it learns by TM or tutor, which a TM taught (scripts/tms.js) must find in the battle data
-        used.update(m.split(":", 1)[1] for m in species.get("moves", []) if m.split(":", 1)[0] in ("tm", "tutor") and m.split(":", 1)[1] in moves)
         abilities = [a for a in species.get("abilities", []) if not a.startswith("h:")]
         stats = species.get("baseStats", {})
         table[entity_id(pokemon)] = {
@@ -8861,6 +9281,9 @@ def create_battle_data():
             "stats": {"hp": stats.get("hp", 40), "atk": stats.get("attack", 40), "def": stats.get("defence", 40), "spa": stats.get("special_attack", 40), "spd": stats.get("special_defence", 40), "spe": stats.get("speed", 40)},
             "moves": learned,
             "weight": species.get("weight", 0), "ultraBeast": "ultra_beast" in species.get("labels", []), "legendary": "legendary" in species.get("labels", []), "mythical": "mythical" in species.get("labels", []),
+            # Species.eggGroups and Species.labels (gen1, legendary, paradox...), which species.get gives the add-ons and
+            # Tim Core's matcher reads; a form with its own has them among its variant's
+            "eggGroups": species.get("eggGroups", []), "labels": sorted(species.get("labels", [])),
             "ability": abilities[0] if abilities else None, "abilities": abilities, "hidden": [a[2:] for a in species.get("abilities", []) if a.startswith("h:")], "canEvolve": bool(species.get("evolutions")), "baseExp": species.get("baseExperienceYield", 50),
             "expGroup": species.get("experienceGroup", "medium_fast"), "learnset": learnset, **({"egg": egg} if egg else {}),
             "rest": rest_data(species),
@@ -8880,17 +9303,7 @@ def create_battle_data():
             # the hitbox height in blocks, where PokemonRenderer draws the label (half a block above it)
             "labelHeight": round(species.get("hitbox", {}).get("height", 1.0) * species.get("baseScale", 1.0), 2)
         }
-    # and the moves RCT's trainers' teams use (every trainer's, from the mod's clone when it is there, else the gym
-    # trainers' copies), which no ported species may learn otherwise
-    for path in glob.glob(f"{rctData}/data/rctmod/trainers/*.json") or glob.glob(f"{rctTrainers}/*.json"):
-        with open(path, encoding="utf-8") as trainer:
-            used.update(m.split(":")[-1] for member in json.load(trainer).get("team", []) for m in member.get("moveset", []) if m.split(":")[-1] in moves)
-    # and every move Metronome can call, which it picks from uniformly (METRONOME_POOL)
-    pool = metronome_pool(); used.update(pool)
-    # and the Max and G-Max Moves a Dynamax Pokemon's moves become (scripts/dynamax.js)
-    used.update(m for m, v in moves.items() if v.get("isMax"))
-    # and the Z-Moves a Pokemon holding a Z-Crystal turns its moves into (scripts/zmoves.js)
-    used.update(m for m, v in moves.items() if v.get("isZ"))
+    pool = metronome_pool()
     with open(f"{scriptsBedrock}/data.js", "w", encoding="utf-8") as file:
         file.write("// generated by port.py from Cobblemon's species files and Showdown's move table and type chart\n")
         file.write("export const POKEMON = " + json.dumps(table, ensure_ascii=False) + ";\n")
@@ -9185,7 +9598,9 @@ def structure_spacing():
 # LootInjector: Cobblemon adds a pool from loot_table/injection to vanilla chest loot (village houses share
 # village_house) and to fishing treasure. A behavior pack's table at a vanilla path replaces the vanilla one, so each is
 # the newest vanilla table from the Bedrock Dedicated Server's versioned packs with the converted pool added.
-vanillaBehaviorPacks = "C:/GitHub/bedrock-server/behavior_packs"
+# BDS_DIR names another Bedrock Dedicated Server folder (CI unpacks the Linux server there)
+BDS_DIR = os.environ.get("BDS_DIR", "C:/GitHub/bedrock-server").replace("\\", "/")
+vanillaBehaviorPacks = f"{BDS_DIR}/behavior_packs"
 LOOT_INJECTIONS = {
     "chests/abandoned_mineshaft": ["chests/abandoned_mineshaft"], "chests/ancient_city": ["chests/ancient_city"],
     "chests/bastion_bridge": ["chests/bastion_bridge"], "chests/bastion_hoglin_stable": ["chests/bastion_hoglin_stable"],
@@ -9464,25 +9879,28 @@ def create_structures():
     print(f"  suspicious finds: {sum(1 for site in sites if site.get('t'))} marked pieces roll their own loot tables")
     formations = create_fossil_formations(convert, parse_processors, invalid, unmapped)
     print(f"Fossil formations: {formations}")
+    # the start and marker blocks' stone, which no later step of Cobblemon's own writes out
+    write_terrain_textures()
     if unmapped: print("Blocks with no Bedrock equivalent, placed as air:", ", ".join(f"{k} ({v})" for k, v in sorted(unmapped.items())))
     print(f"Create structures complete: {placed} structures, {len(os.listdir(structuresBedrock))} pieces; skipped {len(skipped)}: {', '.join(skipped)}")
 
 
 # ---------------------------------------------------------------------------
-# Gyms: Radical Gyms & Structures by JayOnline (radical_gyms/, MIT) with its key trainers from Radical Cobblemon
-# Trainers by HDainester (rct_trainers/, MCOML). Each of RGS's nine buildings is converted whole, its CobbleFurnies
+# Gyms: Radical Gyms & Structures by JayOnline (java_radical_gyms/, MIT; docs/gyms.md) with its key trainers from Radical Cobblemon
+# Trainers by HDainester (RCT, from java_rct/, MCOML). Each of RGS's nine buildings is converted whole, its CobbleFurnies
 # furniture included, and placed where its worldgen places it: the Kanto gyms in their biomes, Cinnabar's in the
 # Nether, Blackthorn's and the Kanto League on the End islands. The buildings run on command blocks, which a
 # Bedrock structure cannot carry working, so each one becomes a cobblemon:gym_marker block naming its job, and
 # scripts/main.js does the job when the pressure plate or button above it is used:
-#   entrance      the plate in the doorway: the trainer appears on the spot marker, and the plate goes (setblock air)
+#   entrance      the plate in the doorway: the trainer appears on the spot marker. Radical Gyms takes the plate away
+#                 (setblock air); the port keeps it, so a player who lost can call the trainer again (issue #87)
 #   spot          where that trainer stands, `rise` blocks above the marker
 #   rematch       the button by the sign: takes one type gem from the player and calls the trainer back
 #   rematch_spot  where the called-back trainer stands
 #   lift          a League plate that lifts the player `rise` blocks to the next floor (tp @p ~ ~20 ~)
 # The chain command blocks become what each building's own fill command turns them into (dirt in the gyms, air in
 # the League). The trainers' teams, bags and order are written to scripts/rct_trainers.js, which stays under the
-# MCOML (rct_trainers/README.md); the trainers wear their RCT skins on the player model, as RCT draws them.
+# MCOML (docs/gyms.md); the trainers wear their RCT skins on the player model, as RCT draws them.
 # ---------------------------------------------------------------------------
 
 GYM_ROLES = ["entrance", "spot", "rematch", "rematch_spot", "lift"]
@@ -9493,23 +9911,36 @@ NETHER_BLOCKS = ["minecraft:air", "minecraft:netherrack", "minecraft:lava", "min
                  "minecraft:warped_nylium", "minecraft:blackstone", "minecraft:basalt", "minecraft:nether_wart_block", "minecraft:warped_wart_block"]
 RCT_INITIAL_CAP = 15   # IServerConfig.initialLevelCap
 # The badges: Cobblemon Pokemon Badges by Jamesssssssssssssss, designs by SireSolo (https://modrinth.com/mod/cobblemon-pokemon-badges,
-# All Rights Reserved, used with credit; its jar is fetched into the git-ignored java_badges/), given as RCT's own badge
-# datapack (rct-badges-cobblemonpokemonbadges by hd42) gives them: each Kanto leader's on the first win.
+# All Rights Reserved, used with credit; its jar is fetched into the git-ignored java_badges/), handed out by RCT Badges
+# (rct-badges-cobblemonpokemonbadges by hd42, LGPL-3.0-or-later; its zip is fetched into the git-ignored java_rct_badges/):
+# each Kanto, Sinnoh and Borrius leader's on the first win.
 BADGES_JAR = "https://cdn.modrinth.com/data/pPldOOeY/versions/LFfopB1R/cobblemonpokemonbadges-fabric-0.1.1.jar"
 badgesJar = f"{pwd}/java_badges/cobblemonpokemonbadges-fabric-0.1.1.jar"
-GYM_BADGES = {"leader_brock_019e": "boulder_badge", "leader_misty_019f": "cascade_badge", "leader_lt_surge_01a0": "thunder_badge",
-              "leader_erika_01a1": "rainbow_badge", "leader_sabrina_01a4": "marsh_badge", "leader_koga_01a2": "soul_badge",
-              "leader_blaine_01a3": "volcano_badge", "leader_clair_004a": "rising_badge"}
+RCT_BADGES_ZIP = "https://cdn.modrinth.com/data/3w9Vewuj/versions/pDsbqEcN/RCT-Badges-CobblemonPokemonBadges-0.15%2B1.1.2.zip"
+rctBadgesZip = f"{pwd}/java_rct_badges/rct_badges.zip"
+# the licence's text, SPDX's copy: the LGPL, with the GPL it adds to after it
+LGPL_TEXT = ("https://raw.githubusercontent.com/spdx/license-list-data/main/text/LGPL-3.0-only.txt", f"{pwd}/java_rct_badges/LGPL-3.0-only.txt")
 STEP_OF = {"north": (0, 0, -1), "south": (0, 0, 1), "east": (1, 0, 0), "west": (-1, 0, 0), "up": (0, 1, 0), "down": (0, -1, 0)}
 
 
+# the 14 RCT trainers the Radical Gyms & Structures buildings summon: the eight gym leaders, the Elite Four (Agatha twice:
+# the League summons elite_four_agatha_0053 and its rematch button _0054, two teams RCT counts as one member) and Champion
+# Terry
+RCT_GYM_TRAINERS = ["champion_terry_01b8", "elite_four_agatha_0053", "elite_four_agatha_0054", "elite_four_bruno_0051",
+                    "elite_four_lance_0057", "elite_four_lorelei_004e", "leader_blaine_01a3", "leader_brock_019e",
+                    "leader_clair_004a", "leader_erika_01a1", "leader_koga_01a2", "leader_lt_surge_01a0", "leader_misty_019f",
+                    "leader_sabrina_01a4"]
+
+
 def rct_trainer_ids():
-    return sorted(os.path.basename(f)[:-len(".json")] for f in glob.glob(f"{rctTrainers}/*.json"))
+    get_rct()
+    return sorted(RCT_GYM_TRAINERS)
 
 
 def gym_commands(data, trainers):
-    """A building's command blocks as {position: (Bedrock name, states)}, and the gem each rematch takes."""
-    from nbt_to_mcstructure import Tag, INT, STRING
+    """A building's command blocks as {position: (Bedrock name, states)}, the gem each rematch takes, where each trainer
+    stands, and the plate each doorway had."""
+    from nbt_to_mcstructure import Tag, INT, STRING, bedrock_name
     palette, grid = data["palette"], {tuple(b["pos"]): b for b in data["blocks"]}
     name_of = lambda b: palette[b["state"]]["Name"]
     command = lambda b: ((b.get("nbt") or {}).get("Command") or "").lstrip("/")
@@ -9527,7 +9958,7 @@ def gym_commands(data, trainers):
     for b in data["blocks"]:
         m = re.match(r"fill .* (\S+) replace minecraft:chain_command_block", command(b))
         if m: filler = m.group(1).split(":")[-1]
-    overrides, gems, sites = {}, {}, {}
+    overrides, gems, sites, plates = {}, {}, {}, {}
     for b in data["blocks"]:
         if name_of(b) == "minecraft:chain_command_block": overrides[tuple(b["pos"])] = (filler, {})
     for b in data["blocks"]:
@@ -9540,6 +9971,9 @@ def gym_commands(data, trainers):
             p, trainer, rise = summons[0]
             overrides[pos] = marker("entrance", trainers.index(trainer))
             overrides[p] = marker("spot", trainers.index(trainer), rise)
+            # the plate the command block took away, which the script puts back where one was taken
+            above = grid.get((pos[0], pos[1] + 3, pos[2]))
+            if above and name_of(above).endswith("_pressure_plate"): plates[trainers.index(trainer)] = "minecraft:" + bedrock_name(name_of(above))
             # where the building's door plate and trainer spot are in the template, which the script turns the
             # building's display cases by (GYM_CASES)
             sites[trainers.index(trainer)] = {"entrance": list(pos), "spot": list(p)}
@@ -9552,7 +9986,7 @@ def gym_commands(data, trainers):
             overrides[pos] = marker("lift", 0, int(lift.group(1)))
         else:
             overrides[pos] = (filler, {})
-    return overrides, gems, sites
+    return overrides, gems, sites, plates
 
 
 def gym_cases(data):
@@ -9645,13 +10079,14 @@ def rct_trainer_data(items):
 
 
 def rct_loot(trainers, items):
-    """RCT's battle loot (rct_trainers/loot_table, TrainerMob.dropBattleLoot): each trainer's table, its own
+    """RCT's battle loot (data/rctmod/loot_table, TrainerMob.dropBattleLoot): each trainer's table, its own
     trainers/single/<id> or else the longest trainers/groups/<name> its id starts with, and every table those reach,
     as the script rolls them: a pool's rolls (a number, a uniform range or a binomial), each entry's weight and quality
     (luck adds quality times luck to the weight), its count range, and rctmod:level_range's levels, tested against the
     trainer team's highest level. Items the pack does not define are left out; a TM is cobblemon:tm_<move>."""
     # RCT's own loot tables (every group's and single's) when the clone is there, else the 14 trainers' copies
-    root = f"{rctData}/data/rctmod/loot_table" if os.path.isdir(f"{rctData}/data/rctmod/loot_table") else f"{pwd}/rct_trainers/loot_table"
+    get_rct()
+    root = f"{rctData}/data/rctmod/loot_table"
     tables, picks = {}, {}
     def load(name):
         if name in tables: return
@@ -9768,13 +10203,14 @@ def create_trainer_entity(trainers):
 
 def create_trainer_association():
     """cobblemon:trainer_association, RCT's Trainer Association (TrainerAssociation.java, a WanderingTrader drawn by
-    WanderingTraderRenderer in RCT's own texture): the villager model in rct_trainers/trainer_association.png, 0.6 by
+    WanderingTraderRenderer in RCT's own texture): the villager model in RCT's trainer_association.png, 0.6 by
     1.95, 20 health, walking about at 0.5. It follows the player it was sent to (RCT's player target), here by being
     tamed to them; scripts/main.js spawns it, says what it offers and takes it away again. It is sent from up to 70
     blocks off on each axis, so follow_owner's max_distance and the follow range reach 128: on their defaults (60
     and 16) one spawned 70 blocks away stood there for minutes and never came."""
     os.makedirs(f"{texturesEntityBedrock}/rct", exist_ok=True)
-    shutil.copyfile(f"{pwd}/rct_trainers/trainer_association.png", f"{texturesEntityBedrock}/rct/trainer_association.png")
+    get_rct()
+    shutil.copyfile(f"{rctData}/assets/rctmod/textures/entity/trainer_association.png", f"{texturesEntityBedrock}/rct/trainer_association.png")
     behavior = {"format_version": "1.21.0", "minecraft:entity": {
         "description": {"identifier": "cobblemon:trainer_association", "is_spawnable": False, "is_summonable": True, "is_experimental": False},
         "component_groups": {"cobblemon:following": {
@@ -9809,30 +10245,88 @@ def create_trainer_association():
 
 
 def create_badges():
-    """The eight Kanto badges as items with the badge mod's icons and names."""
+    """Cobblemon Pokemon Badges, in its own packs (development_*_packs/cobblemonpokemonbadges; tools/split/parts.json marks
+    it extracted): every badge in the mod (its lang's item.cobblemonpokemonbadges.* names) as an item with the mod's icon
+    and name, and the credits. Its one script (hand-written, kept) only registers the badges' icons: who hands a badge
+    out is another add-on's business (RCT Badges, on a gym leader's first defeat)."""
     import urllib.request, zipfile
+    print("Creating Cobblemon Pokemon Badges...")
     if not os.path.exists(badgesJar):
         os.makedirs(os.path.dirname(badgesJar), exist_ok=True)
         urllib.request.urlretrieve(BADGES_JAR, badgesJar)
-    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
-    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
-    os.makedirs(f"{texturesItemsBedrock}/badges", exist_ok=True)
-    with zipfile.ZipFile(badgesJar) as jar:
-        names = json.loads(jar.read("assets/cobblemonpokemonbadges/lang/en_us.json"))
-        for badge in GYM_BADGES.values():
-            with open(f"{texturesItemsBedrock}/badges/{badge}.png", "wb") as file: file.write(jar.read(f"assets/cobblemonpokemonbadges/textures/item/{badge}.png"))
-            itemTextureData["texture_data"][f"cpb_{badge}"] = {"textures": [f"textures/items/badges/{badge}"]}
-            item = {"format_version": "1.21.90", "minecraft:item": {
-                "description": {"identifier": f"cobblemonpokemonbadges:{badge}", "menu_category": {"category": "items"}},
-                "components": {"minecraft:icon": f"cpb_{badge}", "minecraft:display_name": {"value": names.get(f"item.cobblemonpokemonbadges.{badge}", badge)},
-                               "minecraft:max_stack_size": 1}}}
-            with open(f"{itemsBedrock}/{badge}.json", "w") as file: file.write(json.dumps(item, indent=2))
-    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
-    with open(f"{behaviorPack}/BADGES_CREDITS.txt", "w", encoding="utf-8", newline="\n") as file:
-        file.write("The eight badge items (the cobblemonpokemonbadges: items) use the icons and names of Cobblemon Pokemon Badges by\n"
-                   "Jamesssssssssssssss (https://modrinth.com/mod/cobblemon-pokemon-badges), version 0.1.1, whose badge designs are\n"
-                   "credited to SireSolo. They remain their authors' work (the mod is All Rights Reserved) and are used with credit.\n"
-                   "Which leader gives which badge follows Radical Cobblemon Trainers' badge datapack by hd42.\n")
+    bp, rp = addon_packs("cobblemonpokemonbadges")
+    for generated in (f"{bp}/items", f"{rp}/textures"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    textures = {}
+    with into_addon("cobblemonpokemonbadges"):
+        os.makedirs(f"{texturesItemsBedrock}/badges", exist_ok=True)
+        os.makedirs(itemsBedrock, exist_ok=True)
+        with zipfile.ZipFile(badgesJar) as jar:
+            names = json.loads(jar.read("assets/cobblemonpokemonbadges/lang/en_us.json"))
+            for badge in sorted(k[len("item.cobblemonpokemonbadges."):] for k in names if k.startswith("item.cobblemonpokemonbadges.")):
+                with open(f"{texturesItemsBedrock}/badges/{badge}.png", "wb") as file: file.write(jar.read(f"assets/cobblemonpokemonbadges/textures/item/{badge}.png"))
+                textures[f"cpb_{badge}"] = {"textures": [f"textures/items/badges/{badge}"]}
+                item = {"format_version": "1.21.90", "minecraft:item": {
+                    "description": {"identifier": f"cobblemonpokemonbadges:{badge}", "menu_category": {"category": "items"}},
+                    "components": {"minecraft:icon": f"cpb_{badge}", "minecraft:display_name": {"value": names.get(f"item.cobblemonpokemonbadges.{badge}", badge)},
+                                   "minecraft:max_stack_size": 1}}}
+                with open(f"{itemsBedrock}/{badge}.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(item, indent=2) + "\n")
+        with open(f"{resourcePack}/textures/item_texture.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"resource_pack_name": "cobblemonpokemonbadges", "texture_name": "atlas.items", "texture_data": textures}, indent=4) + "\n")
+        with open(f"{behaviorPack}/BADGES_CREDITS.txt", "w", encoding="utf-8", newline="\n") as file:
+            file.write("The badge items (the cobblemonpokemonbadges: items) use the icons and names of Cobblemon Pokemon Badges by\n"
+                       "Jamesssssssssssssss (https://modrinth.com/mod/cobblemon-pokemon-badges), version 0.1.1, whose badge designs are\n"
+                       "credited to SireSolo. They remain their authors' work (the mod is All Rights Reserved) and are used with credit.\n")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("cobblemonpokemonbadges", version)
+    print(f"Cobblemon Pokemon Badges: {len(textures)} badges in {os.path.relpath(bp, pwd)}.")
+
+
+def create_rct_badges():
+    """RCT Badges, in its own packs (development_*_packs/rct_badges; tools/split/parts.json marks it extracted): the
+    datapack's trainer loot tables read into scripts/rct_badges_data.js, each leader's badge (the badge mod's item, and
+    the name a Borrius badge is given over it) and the defeat count it is given at, and the licence. Its scripts/main.js
+    and the cobblemon-api library are written by hand and kept."""
+    import urllib.request, zipfile
+    print("Creating RCT Badges...")
+    for url, path in ((RCT_BADGES_ZIP, rctBadgesZip), LGPL_TEXT):
+        if not os.path.exists(path):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            urllib.request.urlretrieve(url, path)
+    badges = {}
+    with zipfile.ZipFile(rctBadgesZip) as z:
+        table = lambda ref: json.loads(z.read(f"data/rctmod/loot_table/{ref.split(':', 1)[1]}.json"))
+        for name in sorted(n for n in z.namelist() if n.startswith("data/rctmod/loot_table/trainers/single/") and n.endswith(".json")):
+            trainer = name.rsplit("/", 1)[1][:-len(".json")]
+            for pool in json.loads(z.read(name))["pools"]:
+                for entry in pool["entries"]:
+                    if entry["type"] != "minecraft:loot_table" or not entry["value"].startswith("rctmod:generic/epic/"): continue
+                    # the pool's own conditions: a level range of 1 to 100 and a certain roll (binomial n 1, p 1), so always
+                    assert all(c["condition"] == "rctmod:level_range" and c["range"] == {"min": 1, "max": 100} for c in pool.get("conditions", [])), name
+                    assert pool["rolls"].get("p", 1) == 1, name
+                    for item in (e for q in table(entry["value"])["pools"] for e in q["entries"]):
+                        given = next((f["name"].get("fallback") for f in item.get("functions", []) if f["function"] == "minecraft:set_name"), None)
+                        count = next(c for c in item["conditions"] if c["condition"] == "rctmod:defeat_count")
+                        badges[trainer] = {"item": item["name"], "name": given, "comparator": count["comparator"], "count": count["count"]}
+    missing = sorted(t for t in badges if not os.path.exists(f"{rctData}/data/rctmod/trainers/{t}.json"))
+    if missing: raise SystemExit(f"RCT Badges names trainers RCT does not have: {', '.join(missing)}")
+    bp, rp = addon_packs("rct_badges")
+    with into_addon("rct_badges"):
+        os.makedirs(scriptsBedrock, exist_ok=True)
+        with open(f"{scriptsBedrock}/rct_badges_data.js", "w", encoding="utf-8", newline="\n") as file:
+            file.write("// generated by port.py (create_rct_badges) from RCT Badges' data/rctmod/loot_table: each leader's badge, the name\n"
+                       "// given over it (Borrius's, null for the badge's own), and the defeat count it is given at\n")
+            file.write("export const RCT_BADGES = " + json.dumps(badges, indent=1) + ";\n")
+        with open(LGPL_TEXT[1], encoding="utf-8") as file: licence = file.read().strip()
+        with open(f"{behaviorPack}/RCT_BADGES_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+            file.write("scripts/main.js and scripts/rct_badges_data.js in this behavior pack are a port of RCT Badges\n"
+                       "(rct-badges-cobblemonpokemonbadges) by hd42, version 1.1.2, from a Minecraft Java datapack to Bedrock's scripting\n"
+                       "API. Official source: https://modrinth.com/datapack/rct-badges-cobblemonpokemonbadges\n"
+                       "It is not the official datapack. The datapack is licensed under the GNU Lesser General Public License, version 3\n"
+                       "or later, whose text follows, with the GNU General Public License, version 3, that it adds to.\n\n" + licence + "\n")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("rct_badges", version)
+    print(f"RCT Badges: {len(badges)} leaders' badges in {os.path.relpath(bp, pwd)}.")
 
 
 # CobbleDollars by Harmex (https://modrinth.com/mod/cobbledollars, All Rights Reserved, used with credit): money, the Cobble
@@ -9869,9 +10363,9 @@ def cobbledollars_offers(offers, items):
     return out
 
 
-# Cobblemon Pasture Loot by DrEmixam (https://modrinth.com/mod/cobblemon-pasture-loot): scripts/pasture_loot.js is a
-# port of its pasture drops at their default settings, read from its source cloned into the git-ignored
-# java_pastureloot/. Its licence (DrEmixam's Lab License, section 4) asks a port to carry the licence and copyright
+# Cobblemon Pasture Loot by DrEmixam (https://modrinth.com/mod/cobblemon-pasture-loot): its own add-on
+# (development_*_packs/pastureloot), whose hand-written scripts/pasture_loot.js is a port of its pasture drops at their
+# default settings, read from its source cloned into the git-ignored java_pastureloot/. Its licence (DrEmixam's Lab License, section 4) asks a port to carry the licence and copyright
 # notice, to say it is a modified version, and to link an official source, which PASTURE_LOOT_LICENSE.txt does.
 PASTURE_LOOT_REPO = "https://github.com/dremixam/CobblemonPastureLoot.git"
 PASTURE_LOOT_COMMIT = "4275cf6"   # 2.x for Cobblemon 1.8, 5 Nov 2026
@@ -9884,7 +10378,7 @@ def create_pasture_loot_license():
         subprocess.run(["git", "clone", "-q", PASTURE_LOOT_REPO, pastureLootSource], check=True)
         subprocess.run(["git", "-C", pastureLootSource, "checkout", "-q", PASTURE_LOOT_COMMIT], check=True)
     with open(f"{pastureLootSource}/LICENSE.md", encoding="utf-8") as file: licence = file.read()
-    with open(f"{behaviorPack}/PASTURE_LOOT_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+    with into_addon("pastureloot"), open(f"{behaviorPack}/PASTURE_LOOT_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
         file.write("scripts/pasture_loot.js in this behavior pack is a modified version of Cobblemon Pasture Loot by DrEmixam,\n"
                    "ported from Java to Bedrock's scripting API at the mod's default settings, without its settings files,\n"
                    f"overrides or commands. Official source: https://modrinth.com/mod/cobblemon-pasture-loot (code at commit\n"
@@ -9916,7 +10410,8 @@ def fof_config(path):
 
 
 def create_fight_or_flight():
-    """scripts/fight_or_flight_data.js: the mod's common and move settings at their defaults (FightOrFlightCommonConfigModel,
+    """Fight or Flight, in its own packs (development_*_packs/fightorflight; tools/split/parts.json marks it extracted).
+    scripts/fight_or_flight_data.js: the mod's common and move settings at their defaults (FightOrFlightCommonConfigModel,
     FightOrFlightMoveConfigModel), the move effects of data/fightorflight/fof_move_data (each move's status, stat and misc
     effects, by trigger) and the non-Pokemon types of fof_type_data; and FIGHT_OR_FLIGHT_LICENSE.txt."""
     if not os.path.exists(f"{FOF_JAVA}/config/FightOrFlightCommonConfigModel.java"):
@@ -9960,53 +10455,64 @@ def create_fight_or_flight():
         triggers.append({"abilities": abilities, "entities": entities, "types": [norm(t) for t in data.get("types") or [] if norm(t)],
                          "moves": [norm(m) for m in data.get("moves") or [] if norm(m)], "mode": mode, "value": data.get("damageMultiplierValue") or 0,
                          "effects": effects_out, "moldBreaker": data.get("ignoredByMoldBreaker", True) is not False})
-    with open(f"{scriptsBedrock}/fight_or_flight_data.js", "w", encoding="utf-8", newline="\n") as file:
-        file.write("// generated by port.py (create_fight_or_flight) from Cobblemon Fight or Flight Reborn " + FIGHT_OR_FLIGHT_COMMIT + "\n")
-        file.write("export const FOF = " + json.dumps(common, separators=(",", ":")) + ";\n")
-        file.write("export const FOF_MOVES = " + json.dumps(moves, separators=(",", ":")) + ";\n")
-        file.write("export const FOF_VISUAL = " + json.dumps(visual, separators=(",", ":")) + ";\n")
-        file.write("export const FOF_MOVE_EFFECTS = " + json.dumps(effects, separators=(",", ":"), sort_keys=True) + ";\n")
-        file.write("export const FOF_TYPE_DATA = " + json.dumps(types, separators=(",", ":")) + ";\n")
-        file.write("export const FOF_ABILITY_TRIGGERS = " + json.dumps(triggers, separators=(",", ":")) + ";\n")
-    # Psychic's particle: Java's PORTAL is the generic sprite tinted purple; Bedrock's portal particles fly off along a
-    # direction of their own, which drew a Psychic beam as a streak going somewhere else, so the port draws its own
-    os.makedirs(f"{resourcePack}/particles/fight_or_flight", exist_ok=True)
-    portal = {"format_version": "1.10.0", "particle_effect": {
-        "description": {"identifier": "cobblemon:fof_psychic", "basic_render_parameters": {"material": "particles_alpha", "texture": "textures/particle/particles"}},
-        "components": {
-            "minecraft:emitter_rate_instant": {"num_particles": 1},
-            "minecraft:emitter_lifetime_once": {"active_time": 0.05},
-            "minecraft:emitter_shape_point": {},
-            "minecraft:particle_lifetime_expression": {"max_lifetime": "0.4 + math.random(0, 0.3)"},
-            "minecraft:particle_initial_speed": 0,
-            "minecraft:particle_motion_dynamic": {"linear_acceleration": [0, 0.4, 0]},
-            "minecraft:particle_appearance_billboard": {"size": [0.09, 0.09], "facing_camera_mode": "rotate_xyz",
-                "uv": {"texture_width": 128, "texture_height": 128, "flipbook": {"base_UV": [56, 0], "size_UV": [8, 8], "step_UV": [-8, 0],
-                       "frames_per_second": 12, "max_frame": 8, "stretch_to_lifetime": True}}},
-            "minecraft:particle_appearance_tinting": {"color": [0.8, 0.35, 0.95, 1]}}}}
-    with open(f"{resourcePack}/particles/fight_or_flight/psychic.particle.json", "w", encoding="utf-8", newline="\n") as file:
-        file.write(json.dumps(portal, indent=2) + "\n")
-    create_fight_or_flight_items()
-    with open(f"{behaviorPack}/FIGHT_OR_FLIGHT_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
-        file.write("scripts/fight_or_flight.js in this behavior pack is a modified version of Cobblemon Fight or Flight Reborn by\n"
-                   "LyquidQrystal, itself a continuation of Cobblemon Fight or Flight by rufia, ported from Java to Bedrock's\n"
-                   "scripting API at the mod's default settings, with its Poke Staff and Oran Lucky Egg (their textures are the mod's\n"
-                   "own) and its settings as a script event. Official source:\n"
-                   "https://modrinth.com/mod/cobblemon-fight-or-flight-reborn (code at commit " + FIGHT_OR_FLIGHT_COMMIT + " of\n"
-                   "https://github.com/LyquidQrystal/fightorflight). It is not the official mod. The mod is published under the\n"
-                   "MIT License:\n\n"
-                   "MIT License\n\nCopyright (c) 2023 rufia\nCopyright (c) LyquidQrystal\n\n"
-                   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated\n"
-                   "documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation\n"
-                   "the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to\n"
-                   "permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\n"
-                   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of\n"
-                   "the Software.\n\n"
-                   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO\n"
-                   "THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n"
-                   "AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,\n"
-                   "TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n"
-                   "SOFTWARE.\n")
+    bp, rp = addon_packs("fightorflight")
+    for generated in (f"{bp}/items", f"{bp}/recipes", f"{rp}/particles", f"{rp}/textures", f"{rp}/texts"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    with into_addon("fightorflight"):
+        for folder in (scriptsBedrock, f"{behaviorPack}/recipes", texturesItemsBedrock, textsBedrock): os.makedirs(folder, exist_ok=True)
+        with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file: file.write("")
+        with open(f"{resourcePack}/textures/item_texture.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"resource_pack_name": "fightorflight", "texture_name": "atlas.items", "texture_data": {}}))
+        with open(f"{scriptsBedrock}/fight_or_flight_data.js", "w", encoding="utf-8", newline="\n") as file:
+            file.write("// generated by port.py (create_fight_or_flight) from Cobblemon Fight or Flight Reborn " + FIGHT_OR_FLIGHT_COMMIT + "\n")
+            file.write("export const FOF = " + json.dumps(common, separators=(",", ":")) + ";\n")
+            file.write("export const FOF_MOVES = " + json.dumps(moves, separators=(",", ":")) + ";\n")
+            file.write("export const FOF_VISUAL = " + json.dumps(visual, separators=(",", ":")) + ";\n")
+            file.write("export const FOF_MOVE_EFFECTS = " + json.dumps(effects, separators=(",", ":"), sort_keys=True) + ";\n")
+            file.write("export const FOF_TYPE_DATA = " + json.dumps(types, separators=(",", ":")) + ";\n")
+            file.write("export const FOF_ABILITY_TRIGGERS = " + json.dumps(triggers, separators=(",", ":")) + ";\n")
+        # Psychic's particle: Java's PORTAL is the generic sprite tinted purple; Bedrock's portal particles fly off along a
+        # direction of their own, which drew a Psychic beam as a streak going somewhere else, so the port draws its own
+        os.makedirs(f"{resourcePack}/particles/fight_or_flight", exist_ok=True)
+        portal = {"format_version": "1.10.0", "particle_effect": {
+            "description": {"identifier": "cobblemon:fof_psychic", "basic_render_parameters": {"material": "particles_alpha", "texture": "textures/particle/particles"}},
+            "components": {
+                "minecraft:emitter_rate_instant": {"num_particles": 1},
+                "minecraft:emitter_lifetime_once": {"active_time": 0.05},
+                "minecraft:emitter_shape_point": {},
+                "minecraft:particle_lifetime_expression": {"max_lifetime": "0.4 + math.random(0, 0.3)"},
+                "minecraft:particle_initial_speed": 0,
+                "minecraft:particle_motion_dynamic": {"linear_acceleration": [0, 0.4, 0]},
+                "minecraft:particle_appearance_billboard": {"size": [0.09, 0.09], "facing_camera_mode": "rotate_xyz",
+                    "uv": {"texture_width": 128, "texture_height": 128, "flipbook": {"base_UV": [56, 0], "size_UV": [8, 8], "step_UV": [-8, 0],
+                           "frames_per_second": 12, "max_frame": 8, "stretch_to_lifetime": True}}},
+                "minecraft:particle_appearance_tinting": {"color": [0.8, 0.35, 0.95, 1]}}}}
+        with open(f"{resourcePack}/particles/fight_or_flight/psychic.particle.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps(portal, indent=2) + "\n")
+        create_fight_or_flight_items()
+        with open(f"{behaviorPack}/FIGHT_OR_FLIGHT_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+            file.write("scripts/fight_or_flight.js in this behavior pack is a modified version of Cobblemon Fight or Flight Reborn by\n"
+                       "LyquidQrystal, itself a continuation of Cobblemon Fight or Flight by rufia, ported from Java to Bedrock's\n"
+                       "scripting API at the mod's default settings, with its Poke Staff and Oran Lucky Egg (their textures are the mod's\n"
+                       "own) and its settings as a script event. Official source:\n"
+                       "https://modrinth.com/mod/cobblemon-fight-or-flight-reborn (code at commit " + FIGHT_OR_FLIGHT_COMMIT + " of\n"
+                       "https://github.com/LyquidQrystal/fightorflight). It is not the official mod. The mod is published under the\n"
+                       "MIT License:\n\n"
+                       "MIT License\n\nCopyright (c) 2023 rufia\nCopyright (c) LyquidQrystal\n\n"
+                       "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated\n"
+                       "documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation\n"
+                       "the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to\n"
+                       "permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\n"
+                       "The above copyright notice and this permission notice shall be included in all copies or substantial portions of\n"
+                       "the Software.\n\n"
+                       "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO\n"
+                       "THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n"
+                       "AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,\n"
+                       "TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n"
+                       "SOFTWARE.\n")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("fightorflight", version)
+    write_addon_content("fightorflight")
     print(f"Fight or Flight: {len(common)} settings, {len(moves)} move settings, effects for {len(effects)} moves, {len(types)} entity types.")
 
 
@@ -10123,7 +10629,8 @@ def rd_config(path):
 
 
 def create_raid_dens():
-    """scripts/raid_dens_data.js (the settings, the 942 bosses, their tags and buckets, the den, the pouches' loot, the
+    """Raid Dens, in its own packs (development_*_packs/cobblemonraiddens; tools/split/parts.json marks it extracted):
+    scripts/raid_dens_data.js (the settings, the 942 bosses, their tags and buckets, the den, the pouches' loot, the
     support moves, the moveset builders, the type colours and the English text), the crystal and ore blocks, the items,
     their recipes, the den as a structure, the sparkle and RAID_DENS_LICENSE.txt."""
     print("Creating Raid Dens...")
@@ -10179,7 +10686,9 @@ def create_raid_dens():
         dens[name] = {"size": list(root["size"]), "offset": [pois["offset_x"], pois["offset_y"], pois["offset_z"]],
                       "player": [pois["player_x"], pois["player_y"], pois["player_z"]], "boss": [pois["boss_x"], pois["boss_y"], pois["boss_z"]],
                       "scale": pois.get("scale_modifier", 1.0)}
-        nbt_to_mcstructure.convert(path, f"{structuresBedrock}/raid_den_{name}.mcstructure", nbt_to_mcstructure.load_invalid(), {})
+        den_dir = f"{addon_packs('cobblemonraiddens')[0]}/structures/cobblemon"   # the add-on's, as into_addon below points
+        os.makedirs(den_dir, exist_ok=True)
+        nbt_to_mcstructure.convert(path, f"{den_dir}/raid_den_{name}.mcstructure", nbt_to_mcstructure.load_invalid(), {})
     with open(f"{RD_DATA}/raid/den_pool/default.json", encoding="utf-8") as file:
         den_pool = [v.split("/")[-1] for v in json.load(file)["values"]]
     with open(f"{RD_ASSETS}/lang/en_us.json", encoding="utf-8") as file: lang = json.load(file)
@@ -10187,20 +10696,35 @@ def create_raid_dens():
     data = {"common": common, "tiers": tiers, "blacklist": blacklist, "bosses": bosses, "tags": tags, "buckets": buckets,
             "support": support, "builders": builders, "never": never, "bad": bad, "colours": colours, "loot": loot, "dens": dens,
             "den_pool": den_pool, "wishing": RD_WISHING, "lang": text_out}
-    with open(f"{behaviorPack}/scripts/raid_dens_data.js", "w", encoding="utf-8", newline="\n") as file:
-        file.write("// Generated by port.py (create_raid_dens) from Cobblemon Raid Dens; do not edit.\n")
-        for key, value in data.items():
-            file.write(f"export const RD_{key.upper()} = {json.dumps(value, separators=(',', ':'))};\n")
-    create_raid_dens_blocks()
-    create_raid_dens_items()
-    with open(f"{raidDensSource}/LICENSE", encoding="utf-8") as file: licence = file.read()
-    with open(f"{behaviorPack}/RAID_DENS_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
-        file.write("scripts/raid_dens.js and scripts/raid_dens_data.js in this behavior pack, with the raid crystal, raidite ores,\n"
-                   "raid items and the raid den structure, are a modified version of Cobblemon Raid Dens by necro50n3, ported\n"
-                   "from Java to Bedrock's scripting API at the mod's default settings. Bedrock has no custom dimensions, so the\n"
-                   "raid dimension is a reserved area of the Overworld. Official source: https://modrinth.com/mod/cobblemonraiddens\n"
-                   f"(code at commit {RAID_DENS_COMMIT} of https://github.com/necro50n3/cobblemon-raiddens). It is not\n"
-                   "the official mod, and that part of this add-on is published under the licence below.\n\n" + licence)
+    bp, rp = addon_packs("cobblemonraiddens")
+    for generated in ("items", "recipes", "blocks", "feature_rules", "features", "loot_tables"):   # the den is written above
+        if os.path.isdir(f"{bp}/{generated}"): shutil.rmtree(f"{bp}/{generated}")
+    for generated in ("models", "particles", "textures", "texts"):
+        if os.path.isdir(f"{rp}/{generated}"): shutil.rmtree(f"{rp}/{generated}")
+    with into_addon("cobblemonraiddens"):
+        for folder in (scriptsBedrock, texturesItemsBedrock, textsBedrock, structuresBedrock, blocksBedrock, itemsBedrock,
+                       f"{behaviorPack}/recipes", f"{behaviorPack}/features", f"{behaviorPack}/feature_rules", particlesBedrock,
+                       blockModelsBedrock): os.makedirs(folder, exist_ok=True)
+        with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file: file.write("")
+        with open(f"{resourcePack}/textures/item_texture.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"resource_pack_name": "cobblemonraiddens", "texture_name": "atlas.items", "texture_data": {}}))
+        with open(f"{behaviorPack}/scripts/raid_dens_data.js", "w", encoding="utf-8", newline="\n") as file:
+            file.write("// Generated by port.py (create_raid_dens) from Cobblemon Raid Dens; do not edit.\n")
+            for key, value in data.items():
+                file.write(f"export const RD_{key.upper()} = {json.dumps(value, separators=(',', ':'))};\n")
+        create_raid_dens_blocks()
+        create_raid_dens_items()
+        with open(f"{raidDensSource}/LICENSE", encoding="utf-8") as file: licence = file.read()
+        with open(f"{behaviorPack}/RAID_DENS_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+            file.write("scripts/raid_dens.js and scripts/raid_dens_data.js in this behavior pack, with the raid crystal, raidite ores,\n"
+                       "raid items and the raid den structure, are a modified version of Cobblemon Raid Dens by necro50n3, ported\n"
+                       "from Java to Bedrock's scripting API at the mod's default settings. Bedrock has no custom dimensions, so the\n"
+                       "raid dimension is a reserved area of the Overworld. Official source: https://modrinth.com/mod/cobblemonraiddens\n"
+                       f"(code at commit {RAID_DENS_COMMIT} of https://github.com/necro50n3/cobblemon-raiddens). It is not\n"
+                       "the official mod, and that part of this add-on is published under the licence below.\n\n" + licence)
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("cobblemonraiddens", version)
+    write_addon_content("cobblemonraiddens")
     print(f"Raid Dens: {len(bosses)} bosses, {len(tags)} tags, {len(dens)} den.")
 
 
@@ -10210,35 +10734,43 @@ captureXpSource = f"{pwd}/java_capturexp"
 
 
 def create_capture_xp():
-    """CAPTURE_XP_LICENSE.txt: Capture XP is all script (scripts/capture_xp.js and its hooks in main.js), with its config
-    as world settings, so the mod's source is read for the notice and nothing is generated from it."""
+    """Capture XP, in its own packs (development_*_packs/capture_xp; tools/split/parts.json marks it extracted): the
+    licence notice and the manifests. It is all script (scripts/main.js, capture_xp.js, settings.js and the cobblemon-api
+    library, written by hand and kept), with its config as world settings, so the mod's source is read for the notice and
+    nothing is generated from it."""
     print("Creating Capture XP...")
     if not os.path.exists(f"{captureXpSource}/LICENSE"):
         subprocess.run(["git", "clone", "-q", CAPTURE_XP_REPO, captureXpSource], check=True)
         subprocess.run(["git", "-C", captureXpSource, "checkout", "-q", CAPTURE_XP_COMMIT], check=True)
     with open(f"{captureXpSource}/LICENSE", encoding="utf-8") as file: licence = file.read()
-    with open(f"{behaviorPack}/CAPTURE_XP_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
-        file.write("scripts/capture_xp.js in this behavior pack, with its hooks in scripts/main.js, is a modified version of\n"
+    with into_addon("capture_xp"), open(f"{behaviorPack}/CAPTURE_XP_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+        file.write("scripts/main.js and scripts/capture_xp.js in this behavior pack are a modified version of\n"
                    "Cobblemon Capture XP by timinc (Timothy Metcalfe), ported from Java to Bedrock's scripting API at the mod's\n"
                    "default settings. Official source: https://modrinth.com/mod/cobblemon-capture-xp (code at commit\n"
                    f"{CAPTURE_XP_COMMIT} of {CAPTURE_XP_REPO}).\n"
-                   "It is not the official mod, and that part of this add-on is published under the licence below.\n\n" + licence)
+                   "It is not the official mod, and this add-on is published under the licence below.\n\n" + licence)
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("capture_xp", version)
 
 
 # Cobblemon: SafePastures by chadlymasterson (https://modrinth.com/mod/cobblemon-safepastures): a pastured Pokemon takes
-# no damage. Read from its source cloned into the git-ignored java_safepastures/. The mod is published as MIT (Modrinth,
-# fabric.mod.json); the repository has no LICENSE file, so SAFE_PASTURES_LICENSE.txt carries the MIT text.
+# no damage. Its own add-on (development_*_packs/safepastures), all script but for the notice; what it needs of every
+# species' entity is Cobblemon's (add_pasture_safe), keyed on a tag the add-on gives. Read from its source cloned into the
+# git-ignored java_safepastures/. The mod is published as MIT (Modrinth, fabric.mod.json); the repository has no LICENSE
+# file, so SAFE_PASTURES_LICENSE.txt carries the MIT text.
 SAFE_PASTURES_REPO = "https://github.com/chudders1231/SafePastures"
 SAFE_PASTURES_COMMIT = "ed6be5e"   # 1.21.1-fabric, Cobblemon 1.8.0
 safePasturesSource = f"{pwd}/java_safepastures"
 
 
-def add_safe_pastures():
-    """PokemonEntityMixin.onDamage: a tethered (pastured) Pokemon cancels every hit. Here a damage_sensor trigger ahead of
-    the rest: a Pokemon with minecraft:home, which only the cobblemon:pastured group gives it, takes no damage, and the
-    blocked hit fires cobblemon:pasture_safe, on which scripts/safe_pastures.js puts out its fire and clears its effects
-    (handleDamageEffects)."""
-    pastured = {"test": "has_component", "subject": "self", "value": "minecraft:home"}
+def add_pasture_safe():
+    """Cobblemon's own, for SafePastures (PokemonEntityMixin.onDamage cancels every hit on a tethered Pokemon): a
+    damage_sensor trigger ahead of the rest on every species. A pastured Pokemon (minecraft:home, which only the
+    cobblemon:pastured group gives it) carrying the cobblemon:pasture_safe tag takes no damage, and the blocked hit fires
+    cobblemon:pasture_safe, on which the add-on puts out its fire and clears its effects (handleDamageEffects). The add-on
+    gives the tag as a Pokemon is pastured; the tag goes when the Pokemon is recalled, since its entity does."""
+    pastured = {"all_of": [{"test": "has_component", "subject": "self", "value": "minecraft:home"},
+                           {"test": "has_tag", "subject": "self", "value": "cobblemon:pasture_safe"}]}
     count = 0
     for path in glob.glob(f"{entitiesBedrock}/*.behavior.json"):
         if not re.match(r"\d{4}_", os.path.basename(path)): continue
@@ -10254,7 +10786,7 @@ def add_safe_pastures():
         second = text.split(chr(10))[1]
         with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(data, indent=len(second) - len(second.lstrip())))
         count += 1
-    print(f"SafePastures: {count} species.")
+    print(f"Pasture safety sensor (SafePastures): {count} species.")
 
 
 def write_mit_notice(name, preamble, holder):
@@ -10276,15 +10808,23 @@ def write_mit_notice(name, preamble, holder):
                    "SOFTWARE.\n")
 
 
-def create_safe_pastures_license():
+def create_safe_pastures():
+    """SafePastures, in its own packs (development_*_packs/safepastures; tools/split/parts.json marks it extracted): the
+    MIT notice and the manifests. It is all script (scripts/main.js, safe_pastures.js and the cobblemon-api library,
+    written by hand and kept); the damage sensor it relies on is Cobblemon's own (add_pasture_safe)."""
+    print("Creating SafePastures...")
     if not os.path.exists(f"{safePasturesSource}/README.md"):
         subprocess.run(["git", "clone", "-q", SAFE_PASTURES_REPO, safePasturesSource], check=True)
         subprocess.run(["git", "-C", safePasturesSource, "checkout", "-q", SAFE_PASTURES_COMMIT], check=True)
-    write_mit_notice("SAFE_PASTURES_LICENSE.txt",
-                     "scripts/safe_pastures.js in this behavior pack, with the pastured Pokemon's damage sensor port.py writes, is a\n"
-                     "modified version of Cobblemon: SafePastures by chadlymasterson, ported from Java to Bedrock at the mod's\n"
-                     "default settings. Official source: https://modrinth.com/mod/cobblemon-safepastures (code at commit\n"
-                     f"{SAFE_PASTURES_COMMIT} of {SAFE_PASTURES_REPO}).", "chadlymasterson")
+    with into_addon("safepastures"):
+        write_mit_notice("SAFE_PASTURES_LICENSE.txt",
+                         "scripts/main.js and scripts/safe_pastures.js in this behavior pack, with the damage sensor Cobblemon gives\n"
+                         "a pastured Pokemon that carries its tag, are a modified version of Cobblemon: SafePastures by chadlymasterson,\n"
+                         "ported from Java to Bedrock's scripting API at the mod's default settings. Official source:\n"
+                         "https://modrinth.com/mod/cobblemon-safepastures (code at commit\n"
+                         f"{SAFE_PASTURES_COMMIT} of {SAFE_PASTURES_REPO}).", "chadlymasterson")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("safepastures", version)
 
 
 # Cobblemon: PlayerXP by chadlymasterson (https://modrinth.com/mod/cobblemon-playerxp): the player earns vanilla
@@ -10295,46 +10835,60 @@ PLAYER_XP_COMMIT = "a4f8132"   # 1.21.1, Cobblemon 1.8.0
 playerXpSource = f"{pwd}/java_playerxp"
 
 
-def create_player_xp_license():
+def create_player_xp():
+    """PlayerXP, in its own packs (development_*_packs/playerxp; tools/split/parts.json marks it extracted): the MIT
+    notice and the manifests. It is all script (scripts/main.js, player_xp.js, settings.js and the cobblemon-api library,
+    written by hand and kept), so the mod's source is read for the notice and nothing is generated from it."""
+    print("Creating PlayerXP...")
     if not os.path.exists(f"{playerXpSource}/README.md"):
         subprocess.run(["git", "clone", "-q", PLAYER_XP_REPO, playerXpSource], check=True)
         subprocess.run(["git", "-C", playerXpSource, "checkout", "-q", PLAYER_XP_COMMIT], check=True)
-    write_mit_notice("PLAYER_XP_LICENSE.txt",
-                     "scripts/player_xp.js in this behavior pack, with its hooks in scripts/main.js, is a modified version of\n"
-                     "Cobblemon: PlayerXP by chadlymasterson, ported from Java to Bedrock's scripting API at the mod's default\n"
-                     "settings. Official source: https://modrinth.com/mod/cobblemon-playerxp (code at commit\n"
-                     f"{PLAYER_XP_COMMIT} of {PLAYER_XP_REPO}).", "chadlymasterson")
+    with into_addon("playerxp"):
+        write_mit_notice("PLAYER_XP_LICENSE.txt",
+                         "scripts/main.js and scripts/player_xp.js in this behavior pack are a modified version of\n"
+                         "Cobblemon: PlayerXP by chadlymasterson, ported from Java to Bedrock's scripting API at the mod's default\n"
+                         "settings. Official source: https://modrinth.com/mod/cobblemon-playerxp (code at commit\n"
+                         f"{PLAYER_XP_COMMIT} of {PLAYER_XP_REPO}).", "chadlymasterson")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("playerxp", version)
 
 
 
 # Catch Rate Display by Akkiruk (https://modrinth.com/mod/catch-rate-display): a panel of the chance a held Poke Ball
-# catches the Pokemon in battle or looked at, all script (scripts/catch_rate_display.js and its hooks in main.js) but for
-# the notice. Read from its source cloned into the git-ignored java_catchrate/. MIT; its LICENSE names no holder past the
-# year, so the notice copies it as it is and names the author beside it.
+# catches the Pokemon in battle or looked at. Its own add-on (development_*_packs/catchrate_display), all script
+# (scripts/main.js and catch_rate_display.js, kept) asking Cobblemon's catch.chance, its panel the core HUD's cbm:catch
+# title (create_catch_hud). Read from its source cloned into the git-ignored java_catchrate/ for the notice. MIT; its
+# LICENSE names no holder past the year, so the notice copies it as it is and names the author beside it.
 CATCH_RATE_REPO = "https://github.com/Akkiruk/catchrate-display"
 CATCH_RATE_COMMIT = "4d077de"   # 2.12.11, Minecraft 1.21.1
 catchRateSource = f"{pwd}/java_catchrate"
 
 
-def create_catch_rate_display_license():
+def create_catch_rate_display():
+    """Catch Rate Display, in its own packs (tools/split/parts.json marks it extracted): the notice and the manifests."""
+    print("Creating Catch Rate Display...")
     if not os.path.exists(f"{catchRateSource}/LICENSE"):
         subprocess.run(["git", "clone", "-q", CATCH_RATE_REPO, catchRateSource], check=True)
         subprocess.run(["git", "-C", catchRateSource, "checkout", "-q", CATCH_RATE_COMMIT], check=True)
     with open(f"{catchRateSource}/LICENSE", encoding="utf-8") as file: licence = file.read().strip()
-    with open(f"{behaviorPack}/CATCH_RATE_DISPLAY_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
-        file.write("scripts/catch_rate_display.js in this behavior pack, with its hooks in scripts/main.js, is a modified version of\n"
-                   "Catch Rate Display by Akkiruk, ported from Java to Bedrock's scripting API at the mod's default settings, its\n"
-                   "panel drawn by the resource pack's HUD (ui/hud_screen.json) and its keys the /cobblemon:catchrate command.\n"
-                   "Official source: "
-                   f"https://modrinth.com/mod/catch-rate-display (code at commit {CATCH_RATE_COMMIT} of {CATCH_RATE_REPO}).\n"
-                   "It is not the official mod. The mod's licence, as its repository gives it (the author is Akkiruk):\n\n"
-                   + licence + "\n")
+    with into_addon("catchrate_display"):
+        with open(f"{behaviorPack}/CATCH_RATE_DISPLAY_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+            file.write("scripts/main.js and scripts/catch_rate_display.js in this behavior pack are a modified version of\n"
+                       "Catch Rate Display by Akkiruk, ported from Java to Bedrock's scripting API at the mod's default settings, its\n"
+                       "panel drawn by Cobblemon's HUD and its keys the /catchrate command.\n"
+                       "Official source: "
+                       f"https://modrinth.com/mod/catch-rate-display (code at commit {CATCH_RATE_COMMIT} of {CATCH_RATE_REPO}).\n"
+                       "It is not the official mod. The mod's licence, as its repository gives it (the author is Akkiruk):\n\n"
+                       + licence + "\n")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("catchrate_display", version)
 
 
 # Pokerus by timinc (https://modrinth.com/mod/pokerus): a rare infection caught after a wild battle that spreads to the
-# party members beside it, doubles the EVs gained in battle and cures itself after some days of play, all script
-# (scripts/pokerus.js and its hooks in main.js) but for its two marks (pokerus_marks) and the notice. Read from its
-# source cloned into the git-ignored java_pokerus/. MIT, Timothy Metcalfe.
+# party members beside it, doubles the EVs gained in battle and cures itself after some days of play. Its own add-on
+# (development_*_packs/pokerus), all script (scripts/main.js and pokerus.js, kept) but for its two marks (pokerus_marks:
+# their pictures, and pokerus_data.js, which main.js registers with Cobblemon) and the notice. Read from its source cloned
+# into the git-ignored java_pokerus/. MIT, Timothy Metcalfe.
 POKERUS_REPO = "https://github.com/timinc-cobble/cobblemon-pokerus"
 POKERUS_COMMIT = "a02f2e8"   # 1.8.4, Cobblemon 1.7 on Minecraft 1.21.1
 pokerusSource = f"{pwd}/java_pokerus"
@@ -10347,15 +10901,33 @@ def pokerus_source():
     return f"{pokerusSource}/common/src/main/resources"
 
 
-def create_pokerus_license():
+def create_pokerus():
+    """Pokerus, in its own packs (development_*_packs/pokerus; tools/split/parts.json marks it extracted): the licence
+    notice, the two marks' pictures in the Summary's mark folder under codes of their own ("kp" and a digit, clear of
+    Cobblemon's, which count up from k00), pokerus_data.js with the marks as Cobblemon's MARKS keeps them, and the
+    manifests."""
+    print("Creating Pokerus...")
     pokerus_source()
     with open(f"{pokerusSource}/LICENSE", encoding="utf-8") as file: licence = file.read().strip()
-    with open(f"{behaviorPack}/POKERUS_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
-        file.write("scripts/pokerus.js in this behavior pack, with its hooks in scripts/main.js, and the two Pokerus marks in the\n"
-                   "resource pack are a modified version of Pokerus by timinc (Timothy Metcalfe), ported from Java to Bedrock's\n"
-                   "scripting API at the mod's default settings. Official source: https://modrinth.com/mod/pokerus (code at commit\n"
-                   f"{POKERUS_COMMIT} of {POKERUS_REPO}).\n"
-                   "It is not the official mod. The mod's licence, as its repository gives it:\n\n" + licence + "\n")
+    marks = {}
+    with into_addon("pokerus"):
+        with open(f"{behaviorPack}/POKERUS_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+            file.write("scripts/main.js and scripts/pokerus.js in this behavior pack, and the two Pokerus marks in the resource pack,\n"
+                       "are a modified version of Pokerus by timinc (Timothy Metcalfe), ported from Java to Bedrock's scripting API\n"
+                       "at the mod's default settings. Official source: https://modrinth.com/mod/pokerus (code at commit\n"
+                       f"{POKERUS_COMMIT} of {POKERUS_REPO}).\n"
+                       "It is not the official mod. The mod's licence, as its repository gives it:\n\n" + licence + "\n")
+        os.makedirs(f"{uiTextures}/summary", exist_ok=True)
+        for k, mark in enumerate(pokerus_marks()):
+            code = f"kp{k}"
+            shutil.copyfile(mark["texture"], f"{uiTextures}/summary/mk_{code}.png")
+            marks[mark["id"]] = [code, mark["name"], mark["title"], mark["colour"], mark["desc"], mark["group"], mark["chance"], mark["index"]]
+        with open(f"{behaviorPack}/scripts/pokerus_data.js", "w", encoding="utf-8", newline="\n") as file:
+            file.write("// generated by port.py: Pokerus's marks as Cobblemon's MARKS keeps them: [code, name, title, colour, description,\n"
+                       "// group, chance, order]; the code names the picture, textures/ui/cobblemon/summary/mk_<code>.png in the resource pack\n")
+            file.write("export const POKERUS_MARKS = " + json.dumps(marks, ensure_ascii=False) + ";\n")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("pokerus", version)
 
 
 def pokerus_marks():
@@ -10373,106 +10945,9 @@ def pokerus_marks():
     return out
 
 
-# Cobbreeding by Ludichat and Fuzuki (https://modrinth.com/mod/cobbreeding): two Pokemon of a shared egg group, a
-# female and a male (or one and a Ditto), in a pasture whose breeding is switched on lay eggs in it, which hatch in the
-# player's inventory. All script (scripts/cobbreeding.js and its hooks in main.js) but for the egg item, the pasture's
-# egg state, the breeding and neuter buttons, cobbreeding_data.js and the notice. Read from its source cloned into the
-# git-ignored java_cobbreeding/. Its licence is the authors' own MIT variant (MIT-no-AI-no-reupload), copied whole into
-# COBBREEDING_LICENSE.txt.
-COBBREEDING_REPO = "https://gitlab.com/ludichat/Cobbreeding"
-COBBREEDING_COMMIT = "0dbb654"   # 2.4.1, Cobblemon 1.8.2 on Minecraft 1.21.1
-cobbreedingSource = f"{pwd}/java_cobbreeding"
-CB_ASSETS = f"{cobbreedingSource}/common/src/main/resources/assets/cobbreeding"
-# Config.inheritedFeatures: the species features a mother passes to her eggs
-CB_INHERITED_FEATURES = ["bagworm_cloak", "color", "dance_style", "fish_stripes", "striped", "magikarp_jump", "mooshtank", "region_bias",
-                         "alolan", "galarian", "hisuian", "paldean", "bull_breed", "tatsugiri_texture", "whiscash_nero", "wooper_heart", "wolf_form"]
-
-
-def cobbreeding_source():
-    if not os.path.exists(f"{cobbreedingSource}/LICENSE"):
-        subprocess.run(["git", "clone", "-q", COBBREEDING_REPO, cobbreedingSource], check=True)
-        subprocess.run(["git", "-C", cobbreedingSource, "checkout", "-q", COBBREEDING_COMMIT], check=True)
-    ASSET_ROOTS["cobbreeding"] = CB_ASSETS   # the pasture's egg model and its texture
-    return CB_ASSETS
-
-
-def create_cobbreeding():
-    """The egg (one item: with the mod's optional Colored Eggs pack off, as it is by default, all 326 of its egg items
-    draw default_pokemon_egg.png, and each stacks to 1), the pasture's breeding toggle and the Summary's neuter toggle
-    (breeding_button and neuter_button with cross.png drawn 3 in when off, as PastureBreedingButton and
-    ToggleNeuterButton draw them), scripts/cobbreeding_data.js and COBBREEDING_LICENSE.txt."""
-    print("Creating Cobbreeding...")
-    assets = cobbreeding_source()
-    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
-    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
-    shutil.copyfile(f"{assets}/textures/item/default_pokemon_egg.png", f"{texturesItemsBedrock}/cobbreeding_pokemon_egg.png")
-    itemTextureData["texture_data"]["cobbreeding_pokemon_egg"] = {"textures": ["textures/items/cobbreeding_pokemon_egg"]}
-    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
-    os.makedirs(f"{itemsBedrock}/cobbreeding", exist_ok=True)
-    with open(f"{itemsBedrock}/cobbreeding/pokemon_egg.json", "w", encoding="utf-8", newline="\n") as file:
-        file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
-            "description": {"identifier": "cobbreeding:pokemon_egg", "menu_category": {"category": "items"}},
-            "components": {"minecraft:icon": "cobbreeding_pokemon_egg", "minecraft:display_name": {"value": "item.cobbreeding:pokemon_egg.name"},
-                           "minecraft:max_stack_size": 1}}}, indent=2) + "\n")
-    with open(f"{assets}/lang/en_us.json", encoding="utf-8") as file: words = json.load(file)
-    lang_add({"item.cobbreeding:pokemon_egg.name": words["item.cobbreeding.pokemon_egg"]})
-    # the toggles: _y and _n by the state the script names, a hover the same (add_focus_frames frames it)
-    cross = Image.open(f"{assets}/textures/gui/cross.png").convert("RGBA")
-    for folder, name, source, crossed in (("pc", "breed", "breeding_button", "n"), ("summary", "neuter", "neuter_button", "y")):
-        plain = Image.open(f"{assets}/textures/gui/{source}.png").convert("RGBA")
-        marked = plain.copy(); marked.alpha_composite(cross, (3, 3))
-        for state in ("y", "n"):
-            for suffix in ("", "_hover"): (marked if state == crossed else plain).save(f"{uiTextures}/{folder}/{name}_{state}{suffix}.png")
-    # each species: its egg groups, egg cycles, the species at the root of its line (Species.preEvolution, species only),
-    # its forms in Cobblemon's order with the standard one first (the forms getBaby counts, by showdown id, aspects and
-    # their own egg groups), and whether it is a paradox Pokemon (randomEgg's isParadox)
-    by_key = {species_key(s): s for s in species_by_number.values()}
-    folder_of = {}
-    for pokemon in pokemons:
-        species = species_for(pokemon)
-        if species: folder_of[species_key(species)] = pokemon
-    def root_of(species):
-        seen = set()
-        while species.get("preEvolution") and species_key(species) not in seen:
-            seen.add(species_key(species))
-            parent = by_key.get(re.sub(r"[^a-z0-9]", "", species["preEvolution"].split(" ")[0].lower()))
-            if not parent: break
-            species = parent
-        return species
-    data = {}
-    for key, pokemon in sorted(folder_of.items()):
-        species = by_key[key]
-        root = root_of(species)
-        entry = {"g": species.get("eggGroups", []), "c": species.get("eggCycles", 20)}
-        if species_key(root) != key and species_key(root) in folder_of: entry["r"] = entity_id(folder_of[species_key(root)])
-        forms = species.get("forms", [])
-        if forms:
-            entry["f"] = [["Normal", [], None]] + [[f["name"], f.get("aspects", []), f.get("eggGroups")] for f in forms]
-        if "paradox" in species.get("labels", []): entry["p"] = 1
-        data[entity_id(pokemon)] = entry
-    inherited = sorted(a for a, f in feature_aspects.items() if f["feature"] in CB_INHERITED_FEATURES)
-    with open(f"{scriptsBedrock}/cobbreeding_data.js", "w", encoding="utf-8", newline="\n") as file:
-        file.write("// generated by port.py: Cobbreeding's breeding data from Cobblemon's species files, by entity id: egg groups (g),\n"
-                   "// egg cycles (c), the root of the line when it is another species (r), the forms [name, aspects, egg groups\n"
-                   "// or null for the species'] with the standard one first (f) and paradox (p)\n")
-        file.write("export const BREEDING = " + json.dumps(data, separators=(",", ":")) + ";\n")
-        file.write("// the aspects of the species features a mother passes on (Config.inheritedFeatures)\n")
-        file.write("export const INHERITED_ASPECTS = " + json.dumps(inherited) + ";\n")
-    with open(f"{cobbreedingSource}/LICENSE", encoding="utf-8") as file: licence = file.read().strip()
-    with open(f"{behaviorPack}/COBBREEDING_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
-        file.write("scripts/cobbreeding.js and scripts/cobbreeding_data.js in this behavior pack, with their hooks in scripts/main.js,\n"
-                   "and the Pokemon Egg, the pasture's egg model and the breeding and neuter buttons in the resource pack are a\n"
-                   "modified version of Cobbreeding by Ludichat and Fuzuki, ported from Java to Bedrock's scripting API at the mod's\n"
-                   "default settings. Official source: https://modrinth.com/mod/cobbreeding (code at commit\n"
-                   f"{COBBREEDING_COMMIT} of {COBBREEDING_REPO}).\n"
-                   "It is not the official mod, and it changes how users interact with it (Bedrock's forms and blocks in place of\n"
-                   "the mod's screens and block entity). The mod's licence, as its repository gives it:\n\n" + licence + "\n")
-    print(f"  {len(data)} species, {len(inherited)} inherited aspects")
-
-
 # Cobblemon Size Variations by Cudzer (https://modrinth.com/mod/cobblemon-size-variations): Pokemon spawn in sizes from
-# tiny to huge, with essences that change a Pokemon's size, all script (scripts/size_variations.js and its hooks in
-# main.js) but for the essences, their sound and the notice. Read from its source cloned into the git-ignored
+# tiny to huge, with essences that change a Pokemon's size. Its own add-on (development_*_packs/cobblemonsizevariation),
+# all script (scripts/main.js and size_variations.js, kept) but for the essences, their sound and the notice. Read from its source cloned into the git-ignored
 # java_sizevariations/. Modrinth lists it as MIT, which the user follows; the repository's LICENSE.txt and mod metadata
 # say "All rights reserved", and the notice says so.
 SIZE_VARIATIONS_REPO = "https://github.com/Cudzer/cobblemonsizevariation"
@@ -10483,47 +10958,57 @@ SV_ESSENCES = ["tiny_essence", "normal_essence", "huge_essence", "shrink_essence
 
 
 def create_size_variations():
-    """The mod's five essences (ModItems; SizeEssenceItem stacks to 64, an Item's default) with their icons and names, its
-    size_changed sound (SizeItemInteractions plays it at volume 2 and pitch 1) and SIZE_VARIATIONS_LICENSE.txt. Its recipes
-    are blocked unless enableEssenceRecipes is on (RecipeBlockerMixin), which it is not by default, so none are written."""
+    """Size Variations, in its own packs (development_*_packs/cobblemonsizevariation; tools/split/parts.json marks it
+    extracted): the mod's five essences (ModItems; SizeEssenceItem stacks to 64, an Item's default) with their icons and
+    names, its size_changed sound (SizeItemInteractions plays it at volume 2 and pitch 1), SIZE_VARIATIONS_LICENSE.txt and
+    the manifests. Its recipes are blocked unless enableEssenceRecipes is on (RecipeBlockerMixin), which it is not by
+    default, so none are written. The scripts (main.js, size_variations.js) are written by hand and kept."""
     print("Creating Size Variations...")
     if not os.path.exists(f"{sizeVariationsSource}/README.md"):
         subprocess.run(["git", "clone", "-q", SIZE_VARIATIONS_REPO, sizeVariationsSource], check=True)
         subprocess.run(["git", "-C", sizeVariationsSource, "checkout", "-q", SIZE_VARIATIONS_COMMIT], check=True)
     with open(f"{SV_ASSETS}/lang/en_us.json", encoding="utf-8") as file: names = json.load(file)
-    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
-    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
-    os.makedirs(f"{itemsBedrock}/size_variations", exist_ok=True)
-    entries = {}
-    for name in SV_ESSENCES:
-        key = f"cobblemonsizevariation_{name}"
-        shutil.copyfile(f"{SV_ASSETS}/textures/item/{name.replace('_', '-')}.png", f"{texturesItemsBedrock}/{key}.png")
-        itemTextureData["texture_data"][key] = {"textures": [f"textures/items/{key}"]}
-        with open(f"{itemsBedrock}/size_variations/{name}.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
-                "description": {"identifier": f"cobblemonsizevariation:{name}", "menu_category": {"category": "items"}},
-                "components": {"minecraft:icon": key, "minecraft:display_name": {"value": f"item.cobblemonsizevariation:{name}.name"},
-                               "minecraft:max_stack_size": 64}}}, indent=2) + "\n")
-        entries[f"item.cobblemonsizevariation:{name}.name"] = names[f"item.cobblemonsizevariation.{name}"]
-    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
-    lang_add(entries)
-    os.makedirs(f"{soundsBedrock}/size_variations", exist_ok=True)
-    shutil.copyfile(f"{SV_ASSETS}/sounds/change_size.ogg", f"{soundsBedrock}/size_variations/change_size.ogg")
-    with open(f"{soundsBedrock}/sound_definitions.json", encoding="utf-8") as file: sounds = json.load(file)
-    # SoundEvent.createFixedRangeEvent(.., 64): heard to 64 blocks
-    sounds["sound_definitions"]["cobblemonsizevariation.size_changed"] = {"category": "neutral", "max_distance": 64.0,
-                                                                          "sounds": [{"name": "sounds/size_variations/change_size"}]}
-    with open(f"{soundsBedrock}/sound_definitions.json", "w") as file: file.write(json.dumps(sounds, indent=4))
-    write_mit_notice("SIZE_VARIATIONS_LICENSE.txt",
-                     "scripts/size_variations.js in this behavior pack, with its hooks in scripts/main.js, and the five essences\n"
-                     "(items/size_variations, their textures cobblemonsizevariation_*.png and the sound\n"
-                     "sounds/size_variations/change_size.ogg in the resource pack) are a modified version of Cobblemon Size\n"
-                     "Variations by Cudzer, ported from Java to Bedrock at the mod's default settings. Official source:\n"
-                     "https://modrinth.com/mod/cobblemon-size-variations (code at commit\n"
-                     f"{SIZE_VARIATIONS_COMMIT} of {SIZE_VARIATIONS_REPO}).\n"
-                     "The Modrinth listing gives the mod's licence as MIT. The repository's LICENSE.txt reads \"Copyright (c) 2025\n"
-                     "Cudzer. All rights reserved.\" and its mod metadata says All Rights Reserved; this port follows the Modrinth\n"
-                     "listing.", "2025 Cudzer")
+    bp, rp = addon_packs("cobblemonsizevariation")
+    for generated in (f"{bp}/items", f"{rp}/textures", f"{rp}/sounds", f"{rp}/texts"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    with into_addon("cobblemonsizevariation"):
+        os.makedirs(itemsBedrock, exist_ok=True)
+        os.makedirs(texturesItemsBedrock, exist_ok=True)
+        os.makedirs(textsBedrock, exist_ok=True)
+        textures, entries = {}, {}
+        for name in SV_ESSENCES:
+            key = f"cobblemonsizevariation_{name}"
+            shutil.copyfile(f"{SV_ASSETS}/textures/item/{name.replace('_', '-')}.png", f"{texturesItemsBedrock}/{key}.png")
+            textures[key] = {"textures": [f"textures/items/{key}"]}
+            with open(f"{itemsBedrock}/{name}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                    "description": {"identifier": f"cobblemonsizevariation:{name}", "menu_category": {"category": "items"}},
+                    "components": {"minecraft:icon": key, "minecraft:display_name": {"value": f"item.cobblemonsizevariation:{name}.name"},
+                                   "minecraft:max_stack_size": 64}}}, indent=2) + "\n")
+            entries[f"item.cobblemonsizevariation:{name}.name"] = names[f"item.cobblemonsizevariation.{name}"]
+        with open(f"{resourcePack}/textures/item_texture.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"resource_pack_name": "cobblemonsizevariation", "texture_name": "atlas.items", "texture_data": textures}, indent=4) + "\n")
+        with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file:
+            file.write("".join(f"{k}={v}\n" for k, v in entries.items()))
+        with open(f"{textsBedrock}/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(["en_US"]) + "\n")
+        os.makedirs(f"{soundsBedrock}/size_variations", exist_ok=True)
+        shutil.copyfile(f"{SV_ASSETS}/sounds/change_size.ogg", f"{soundsBedrock}/size_variations/change_size.ogg")
+        # SoundEvent.createFixedRangeEvent(.., 64): heard to 64 blocks
+        sounds = {"format_version": "1.14.0", "sound_definitions": {"cobblemonsizevariation.size_changed": {
+            "category": "neutral", "max_distance": 64.0, "sounds": [{"name": "sounds/size_variations/change_size"}]}}}
+        with open(f"{soundsBedrock}/sound_definitions.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(sounds, indent=4) + "\n")
+        write_mit_notice("SIZE_VARIATIONS_LICENSE.txt",
+                         "scripts/main.js and scripts/size_variations.js in this behavior pack, and the five essences (items/,\n"
+                         "their textures cobblemonsizevariation_*.png and the sound sounds/size_variations/change_size.ogg in the\n"
+                         "resource pack) are a modified version of Cobblemon Size\n"
+                         "Variations by Cudzer, ported from Java to Bedrock at the mod's default settings. Official source:\n"
+                         "https://modrinth.com/mod/cobblemon-size-variations (code at commit\n"
+                         f"{SIZE_VARIATIONS_COMMIT} of {SIZE_VARIATIONS_REPO}).\n"
+                         "The Modrinth listing gives the mod's licence as MIT. The repository's LICENSE.txt reads \"Copyright (c) 2025\n"
+                         "Cudzer. All rights reserved.\" and its mod metadata says All Rights Reserved; this port follows the Modrinth\n"
+                         "listing.", "2025 Cudzer")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("cobblemonsizevariation", version)
 
 
 # Cobblemon Alpha Project by Cudzer (https://modrinth.com/mod/cobblemon-alpha-project): a timed spawner that brings an
@@ -10568,11 +11053,31 @@ def alpha_project_source():
 
 
 def create_alpha_project():
-    """scripts/alpha_project_data.js (the 361 alphas: species, level range, underground, herd and biomes; the alphas'
-    tutor moves), the Alpha Spawner block, the plains and underground dens with their feature rules, the herd members'
-    follow and flee groups and ALPHA_PROJECT_LICENSE.txt."""
+    """Alpha Project, in its own packs (development_*_packs/cobblemonalphas; tools/split/parts.json marks it extracted):
+    scripts/alpha_project_data.js (the 361 alphas: species, level range, underground, herd and biomes; the alphas' tutor
+    moves), the Alpha Spawner block, the plains and underground dens with their feature rules, ALPHA_PROJECT_LICENSE.txt
+    and the manifests. The scripts (main.js, alpha_project.js) are written by hand and kept; the herd members' follow and
+    flee groups are Cobblemon's own (add_herd_api). Its ids keep cobblemon:, as the mod's blocks had them in 1.x."""
     print("Creating Alpha Project...")
     data_root = alpha_project_source()
+    # Cobblemon's blocks and gilded chest tables, which the dens' palettes name, read while the pack paths are Cobblemon's
+    sys.path.insert(0, f"{pwd}/tools")
+    from nbt_to_mcstructure import convert, load_invalid, CHEST_LOOT, PACK_BLOCKS
+    PACK_BLOCKS.update(os.path.basename(f)[:-len(".json")] for f in glob.glob(f"{blocksBedrock}/*.json"))
+    PACK_BLOCKS.add("alpha_spawner")
+    CHEST_LOOT[:] = gilded_chest_loot_tables()
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    bp, rp = addon_packs("cobblemonalphas")
+    for generated in (f"{bp}/blocks", f"{bp}/structures", f"{bp}/features", f"{bp}/feature_rules", f"{rp}/textures", f"{rp}/texts"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    with into_addon("cobblemonalphas"):
+        make_alpha_project(data_root, convert, load_invalid)
+    write_addon_manifests("cobblemonalphas", version)
+
+
+def make_alpha_project(data_root, convert, load_invalid):
+    for folder in (scriptsBedrock, blocksBedrock, structuresBedrock, featuresBedrock, featureRulesBedrock, textsBedrock):
+        os.makedirs(folder, exist_ok=True)
     folder_of = {}
     for pokemon in pokemons:
         species = species_for(pokemon)
@@ -10622,15 +11127,12 @@ def create_alpha_project():
     key = java_texture("cobblemonalphas:block/alpha_spawner")
     full_block("cobblemon:alpha_spawner", {"*": "cobblemonalphas:block/alpha_spawner"}, render="alpha_test", category="items", extra={
         "minecraft:destructible_by_mining": {"seconds_to_destroy": 7.5}, "minecraft:destructible_by_explosion": {"explosion_resistance": 5},
-        "minecraft:light_dampening": 0, "cobblemon:alpha_spawner": {}, "minecraft:tick": {"interval_range": [40, 40], "looping": True}})
-    rd_terrain([key])
-    lang_add({"tile.cobblemon:alpha_spawner.name": words["block.cobblemonalphas.alpha_spawner"]})
+        "minecraft:light_dampening": 0, "cobblemonalphas:alpha_spawner": {}, "minecraft:tick": {"interval_range": [40, 40], "looping": True}})
+    with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file:
+        file.write(f"tile.cobblemon:alpha_spawner.name={words['block.cobblemonalphas.alpha_spawner']}\n")
+    with open(f"{textsBedrock}/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(["en_US"]) + "\n")
     # the dens: their spawner (by position, as the palette names a block Bedrock lacks), and the structure block at the
     # plains den's corner, which Java's SinglePoolElement leaves out, dropped
-    sys.path.insert(0, f"{pwd}/tools")
-    from nbt_to_mcstructure import convert, load_invalid, CHEST_LOOT, PACK_BLOCKS
-    PACK_BLOCKS.update(os.path.basename(f)[:-len(".json")] for f in glob.glob(f"{blocksBedrock}/*.json"))
-    CHEST_LOOT[:] = gilded_chest_loot_tables()
     invalid, unmapped = load_invalid(), {}
     void = ("minecraft:structure_void", {}, None)
     # and the Energy Root, whose block the pack names energy_root_block (its item is energy_root)
@@ -10664,73 +11166,78 @@ def create_alpha_project():
                 "distribution": {"iterations": 1, "scatter_chance": cell, "x": {"distribution": "uniform", "extent": [0, 15]}, "y": y,
                                  "z": {"distribution": "uniform", "extent": [0, 15]}}}}, indent=2))
     if unmapped: print(f"  unmapped: {unmapped}")
-    herds = add_alpha_project_herds(alphas)
     write_mit_notice("ALPHA_PROJECT_LICENSE.txt",
-                     "scripts/alpha_project.js and scripts/alpha_project_data.js in this behavior pack, with their hooks in\n"
-                     "scripts/main.js, the Alpha Spawner block, the two alpha dens (structures/cobblemon/alpha_project_*) and the\n"
-                     "herd members' follow and flee behaviours, with the Alpha Spawner's texture in the resource pack, are a modified\n"
+                     "scripts/main.js, scripts/alpha_project.js and scripts/alpha_project_data.js in this behavior pack, the Alpha\n"
+                     "Spawner block and the two alpha dens (structures/cobblemon/alpha_project_*), with the Alpha Spawner's texture in\n"
+                     "the resource pack, and the herd members' follow and flee behaviours Cobblemon carries for it, are a modified\n"
                      "version of Cobblemon Alpha Project by Cudzer, ported from Java to Bedrock at the mod's default settings, on\n"
                      "Cobblemon's own alphas. Official source: https://modrinth.com/mod/cobblemon-alpha-project (code at commit\n"
                      f"{ALPHA_PROJECT_COMMIT} of {ALPHA_PROJECT_REPO}).\n"
                      "The Modrinth listing gives the mod's licence as MIT. The repository's LICENSE.txt reads \"Copyright (c) 2025\n"
                      "Cudzer. All rights reserved.\"; this port follows the Modrinth listing.", "2025 Cudzer")
     print(f"  {len(alphas)} alphas ({sum(1 for a in alphas.values() if a['u'])} underground), {len(tutors)} with tutor moves, "
-          f"{herds} herd member species; species the port lacks: {sorted(missing)}; biomes left out: {sorted(dropped)}")
+          f"species the port lacks: {sorted(missing)}; biomes left out: {sorted(dropped)}")
 
 
-def add_alpha_project_herds(alphas):
-    """A herd member Alpha Project spawns (spawnHerdPokemon) follows its alpha (PokemonFollowAlphaBehavior from 3 to 16
-    blocks, HerdMemberRegroupBehavior past 4.5 to 24) and runs while the alpha battles (HerdMemberFleeBehavior). Bedrock's
-    follow_mob cannot follow one entity by its id, so cobblemon:ap_herd_follower follows the nearest alpha of a
-    species that member serves under, not owned; cobblemon:ap_herd_fleeing walks to a random block 12 round at 2.0.
-    The script adds them (cobblemon:ap_herd_follow, ap_herd_flee, ap_herd_calm) and both go with cobblemon:wild."""
-    serves = collections.defaultdict(set)
-    for a in alphas.values():
-        if not a["t"]: continue
-        for t, _ in a["h"]:
-            if t: serves[t].add(a["t"])
+def add_herd_api():
+    """Cobblemon's own, for the add-ons (api/REFERENCE.md, The core's blocks and entities), first for Alpha Project's
+    herds (PokemonFollowAlphaBehavior from 3 to 16 blocks, HerdMemberRegroupBehavior past 4.5 to 24, HerdMemberFleeBehavior
+    while the alpha battles): on every species, cobblemon:api_follower follows the nearest Pokemon not owned that carries
+    the cobblemon:api_leader tag (follow_mob cannot follow one entity by its id) within 24 blocks to 3 at 1.2, and
+    cobblemon:api_fleeing walks to a random block 12 round at 2.0. The entity events cobblemon:api_follow and
+    api_unfollow, api_flee and api_calm add and take them, and every event that takes cobblemon:wild away takes both."""
     count = 0
     for path in glob.glob(f"{entitiesBedrock}/*.behavior.json"):
         if not re.match(r"\d{4}_", os.path.basename(path)): continue
         with open(path, encoding="utf-8") as file: text = file.read()
         data = json.loads(text); entity = data["minecraft:entity"]
-        identifier = entity["description"]["identifier"]
         groups, events = entity.setdefault("component_groups", {}), entity.setdefault("events", {})
-        for g in AP_HERD_GROUPS: groups.pop(g, None)
-        for e in ("cobblemon:ap_herd_follow", "cobblemon:ap_herd_flee", "cobblemon:ap_herd_calm"): events.pop(e, None)
-        if identifier in serves:
-            leaders = [{"all_of": [{"test": "is_family", "subject": "other", "value": f"species_{species_key(species_for(t.split(':', 1)[1][1:]))}"},
-                                   {"test": "bool_property", "subject": "other", "domain": "cobblemon:alpha", "value": True}]}
-                       for t in sorted(serves[identifier]) if species_for(t.split(":", 1)[1][1:])]
-            groups["cobblemon:ap_herd_follower"] = {"minecraft:behavior.follow_mob": {
-                "priority": 6, "search_range": AP_FOLLOW_RANGE, "stop_distance": 3, "speed_multiplier": round(AP_FOLLOW_SPEED / WANDER_SPEED, 2),
-                "filters": {"all_of": [{"any_of": leaders}, {"test": "is_family", "subject": "other", "operator": "!=", "value": "owned"}]}}}
-            groups["cobblemon:ap_herd_fleeing"] = {"minecraft:behavior.move_to_random_block": {
-                "priority": 1, "block_distance": 12, "within_radius": 1, "speed_multiplier": round(AP_FLEE_SPEED / WANDER_SPEED, 2)}}
-            events["cobblemon:ap_herd_follow"] = {"add": {"component_groups": ["cobblemon:ap_herd_follower"]}}
-            events["cobblemon:ap_herd_flee"] = {"add": {"component_groups": ["cobblemon:ap_herd_fleeing"]}}
-            events["cobblemon:ap_herd_calm"] = {"remove": {"component_groups": ["cobblemon:ap_herd_fleeing"]}}
-            count += 1
-        mirror_wild(events, list(groups))   # every event that takes cobblemon:wild away takes these too
+        groups["cobblemon:api_follower"] = {"minecraft:behavior.follow_mob": {
+            "priority": 6, "search_range": AP_FOLLOW_RANGE, "stop_distance": 3, "speed_multiplier": round(AP_FOLLOW_SPEED / WANDER_SPEED, 2),
+            "filters": {"all_of": [{"test": "has_tag", "subject": "other", "value": "cobblemon:api_leader"},
+                                   {"test": "is_family", "subject": "other", "operator": "!=", "value": "owned"}]}},
+            # follow_mob looks no further than the mob's follow range, 16 when it has none: measured on 9 Dec 2026, a
+            # follower 15 blocks off came and one 17 off never did, so the group raises it to the search range
+            "minecraft:follow_range": {"value": AP_FOLLOW_RANGE, "max": AP_FOLLOW_RANGE}}
+        groups["cobblemon:api_fleeing"] = {"minecraft:behavior.move_to_random_block": {
+            "priority": 1, "block_distance": 12, "within_radius": 1, "speed_multiplier": round(AP_FLEE_SPEED / WANDER_SPEED, 2)}}
+        events["cobblemon:api_follow"] = {"add": {"component_groups": ["cobblemon:api_follower"]}}
+        events["cobblemon:api_unfollow"] = {"remove": {"component_groups": ["cobblemon:api_follower"]}}
+        events["cobblemon:api_flee"] = {"add": {"component_groups": ["cobblemon:api_fleeing"]}}
+        events["cobblemon:api_calm"] = {"remove": {"component_groups": ["cobblemon:api_fleeing"]}}
+        def with_wild(node):
+            if isinstance(node, list):
+                for n in node: with_wild(n)
+                return
+            if not isinstance(node, dict): return
+            names = node.get("remove", {}).get("component_groups", [])
+            if "cobblemon:wild" in names:
+                node["remove"]["component_groups"] = [n for n in names if n not in HERD_API_GROUPS] + HERD_API_GROUPS
+            for key, value in node.items():
+                if key not in ("add", "remove", "filters") and isinstance(value, (dict, list)): with_wild(value)
+        with_wild(events)
         second = text.split(chr(10))[1]
         with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(data, indent=len(second) - len(second.lstrip())))
-    return count
+        count += 1
+    print(f"Herd follow and flee groups (for the add-ons): {count} species.")
 
 
 def rd_terrain(keys):
     """Adds these terrain textures to terrain_texture.json as it stands (port.py's own run writes it again later)."""
     path = f"{resourcePack}/textures/terrain_texture.json"
+    if not os.path.exists(path): return   # an add-on's packs: into_addon writes its terrain_texture.json as it ends
     with open(path, encoding="utf-8") as file: terrain = json.load(file)
     for key in keys: terrain["texture_data"][key] = terrain_textures[key]
     with open(path, "w") as file: file.write(json.dumps(terrain, indent=2))
 
 
-# blocks with a sturdy top that the overworld's surface is made of, for the den's may_attach_to
-RD_STURDY = ["minecraft:grass_block", "minecraft:dirt", "minecraft:coarse_dirt", "minecraft:podzol", "minecraft:mycelium", "minecraft:rooted_dirt",
+# blocks with a sturdy top that the overworld's surface is made of, for the den's may_attach_to, by their Bedrock names
+# (rooted dirt is dirt_with_roots, plain terracotta hardened_clay: Java's names are unknown blocks to the client)
+RD_STURDY = ["minecraft:grass_block", "minecraft:dirt", "minecraft:coarse_dirt", "minecraft:podzol", "minecraft:mycelium",
              "minecraft:sand", "minecraft:red_sand", "minecraft:gravel", "minecraft:stone", "minecraft:andesite", "minecraft:diorite",
              "minecraft:granite", "minecraft:deepslate", "minecraft:tuff", "minecraft:calcite", "minecraft:snow", "minecraft:packed_ice",
              "minecraft:ice", "minecraft:mud", "minecraft:moss_block", "minecraft:clay", "minecraft:sandstone", "minecraft:red_sandstone",
-             "minecraft:terracotta", "minecraft:white_terracotta", "minecraft:orange_terracotta", "minecraft:yellow_terracotta",
+             "minecraft:hardened_clay", "minecraft:white_terracotta", "minecraft:orange_terracotta", "minecraft:yellow_terracotta",
              "minecraft:brown_terracotta", "minecraft:red_terracotta", "minecraft:light_gray_terracotta", "minecraft:dirt_with_roots",
              "minecraft:blue_ice", "minecraft:dripstone_block", "minecraft:pale_moss_block"]
 
@@ -10847,9 +11354,9 @@ def lang_add(entries):
 # Cobblemon 1.7 on Minecraft 1.21.1 (Unchained 1.8.4, Counter 1.9.2, Tim Core 1.36.1). All three are MIT.
 UNCHAINED_SOURCES = {
     "unchained": ("https://github.com/timinc-cobble/cobblemon-unchained", "86cc98b", f"{pwd}/java_unchained", "Unchained", "UNCHAINED_LICENSE.txt",
-                  "scripts/unchained.js in this behavior pack, with its hooks in scripts/main.js, is"),
+                  "scripts/main.js and scripts/unchained.js in this behavior pack are"),
     "counter": ("https://github.com/timinc-cobble/cobblemon-counter", "d99ad6a", f"{pwd}/java_counter", "Counter", "COUNTER_LICENSE.txt",
-                "scripts/counter.js in this behavior pack, with its hooks in scripts/main.js, the Counter item and its recipe, is"),
+                "scripts/main.js, scripts/store.js and scripts/counter.js in this behavior pack, the Counter item and its recipe, are"),
     "timcore": ("https://github.com/timinc-cobble/cobblemon-tim-core", "410379a", f"{pwd}/java_timcore", "Tim Core", "TIM_CORE_LICENSE.txt",
                 "The Pokemon matcher and spawn reservations in scripts/unchained.js and scripts/main.js are"),
 }
@@ -10863,84 +11370,122 @@ def unchained_source(name):
     return f"{folder}/common/src/main/resources"
 
 
-def counter_form_names():
-    """Each species' looks as Cobblemon names their form (FormData.name), for Counter, which counts by species and form:
-    {entity: {variant: form}}, the looks of the species itself ("Normal") left out. A look's form is the one
-    variant_battle_overrides finds for it."""
-    out = {}
-    for pokemon in pokemons:
-        species = species_for(pokemon)
-        if not species: continue
-        named = {}
-        for n, variation in enumerate(resolver_variations(pokemon)):
-            forms = species.get("forms", [])
-            form = next((f for f in reversed(forms) if f.get("aspects") and set(f["aspects"]) <= variation["aspects"]), None)
-            form = form or next((f for f in reversed(forms) if variation["form"] and variation["form"] in f.get("aspects", [])), None)
-            if form and form.get("name") and form["name"] != "Normal": named[n] = form["name"]
-        if named: out[entity_id(pokemon)] = named
-    return out
+
+def create_tim_core():
+    """Cobblemon Tim Core, in its own packs (development_*_packs/tim_core; tools/split/parts.json marks it extracted): its
+    English text (the bucket names, the reservation message) in the resource pack, the licence notice and the manifests.
+    Its scripts (scripts/main.js, tim_core.js, matcher.js and the cobblemon-api library) are written by hand and kept."""
+    print("Creating Tim Core...")
+    repo, commit, folder = UNCHAINED_SOURCES["timcore"][:3]
+    res = unchained_source("timcore")
+    bp, rp = addon_packs("tim_core")
+    with open(f"{res}/assets/tim_core/lang/en_us.json", encoding="utf-8") as file: text = json.load(file)
+    os.makedirs(f"{rp}/texts", exist_ok=True)
+    with open(f"{rp}/texts/en_US.lang", "w", encoding="utf-8", newline="\n") as file:
+        file.write("".join(f"{key}={value}\n" for key, value in text.items()))
+    with open(f"{folder}/LICENSE", encoding="utf-8") as file: licence = file.read().strip()
+    os.makedirs(bp, exist_ok=True)
+    with open(f"{bp}/TIM_CORE_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+        file.write("scripts/main.js, scripts/tim_core.js and scripts/matcher.js in this behavior pack, and the text in its resource"
+                   "\npack, are a modified version of Cobblemon Tim Core by timinc (Timothy Metcalfe), ported from Java to Bedrock's"
+                   f"\nscripting API. Official source: {repo} (code at commit {commit}). It is not the official mod. Changed: only"
+                   "\nthe parts the ported mods use (the Pokemon matcher, reservations and spawn buckets), offered to them through the"
+                   "\ncobblemon-api, with Cobblemon enforcing the reservations and matching its own Pokemon properties.\n\n"
+                   "The mod's licence, as its repository gives it:\n\n" + licence + "\n")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("tim_core", version)
+    print(f"Tim Core: {len(text)} lines of text in {os.path.relpath(rp, pwd)}.")
+
+def unchained_license(name):
+    """A licence notice for one of timinc's mods, written where the step calling it points behaviorPack."""
+    repo, commit, folder, label, notice, what = UNCHAINED_SOURCES[name]
+    with open(f"{folder}/LICENSE", encoding="utf-8") as file: licence = file.read().strip()
+    with open(f"{behaviorPack}/{notice}", "w", encoding="utf-8", newline="\n") as file:
+        file.write(f"{what} a modified version of Cobblemon {label} by timinc (Timothy Metcalfe), ported from Java to Bedrock's\n"
+                   f"scripting API. Official source: {repo} (code at commit {commit}).\n"
+                   "It is not the official mod. The mod's licence, as its repository gives it:\n\n" + licence + "\n")
+
+
+def create_counter():
+    """Cobblemon Counter, in its own packs (development_*_packs/cobbled_counter; tools/split/parts.json marks it extracted):
+    scripts/counter_data.js (Counter's species form overrides and English text), the Counter item (its icon Java's compass
+    with the mod's overlay, its recipe and name) and the licence notice. Its other scripts (scripts/main.js, store.js,
+    counter.js, settings.js and the cobblemon-api library) are written by hand and kept. The form a record is of is
+    Cobblemon's form name (FormData.name), which the cobblemon-api's events carry."""
+    print("Creating Counter...")
+    res = unchained_source("counter")
+    bp, rp = addon_packs("cobbled_counter")
+    for generated in (f"{bp}/items", f"{bp}/recipes", f"{rp}/textures", f"{rp}/texts"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    with open(f"{res}/assets/cobbled_counter/lang/en_us.json", encoding="utf-8") as file: counter_text = json.load(file)
+    overrides = []
+    for path in sorted(glob.glob(f"{res}/data/cobbled_counter/species_form_override/*.json")):
+        with open(path, encoding="utf-8") as file: o = json.load(file)
+        overrides.append({"targetSpecies": o["targetSpecies"], "targetForms": o["targetForms"], "species": o["species"].split(":")[-1], "form": o["form"]})
+    import zipfile, io
+    with into_addon("cobbled_counter"):
+        for folder in (f"{behaviorPack}/recipes", itemsBedrock, texturesItemsBedrock, textsBedrock, scriptsBedrock):
+            os.makedirs(folder, exist_ok=True)
+        with open(f"{scriptsBedrock}/counter_data.js", "w", encoding="utf-8", newline="\n") as file:
+            file.write("// generated by port.py: Counter's species form overrides and English text\n")
+            file.write("export const COUNTER_OVERRIDES = " + json.dumps(overrides, separators=(",", ":"), ensure_ascii=False) + ";\n")
+            file.write("export const COUNTER_TEXT = " + json.dumps(counter_text, indent=1, ensure_ascii=False) + ";\n")
+        # the Counter: item/generated with Java's compass_00 under the mod's counter_compass_overlay
+        compass = None
+        for jar in java_client_jars():
+            try:
+                with zipfile.ZipFile(jar) as z: compass = Image.open(io.BytesIO(z.read("assets/minecraft/textures/item/compass_00.png"))).convert("RGBA")
+                break
+            except (KeyError, zipfile.BadZipFile, OSError): continue
+        overlay = Image.open(f"{res}/assets/cobbled_counter/textures/item/counter_compass_overlay.png").convert("RGBA")
+        icon = Image.alpha_composite(compass.resize(overlay.size, Image.NEAREST), overlay) if compass else overlay
+        icon.save(f"{texturesItemsBedrock}/cobbled_counter_counter.png")
+        with open(f"{resourcePack}/textures/item_texture.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"resource_pack_name": "cobbled_counter", "texture_name": "atlas.items",
+                                   "texture_data": {"cobbled_counter_counter": {"textures": ["textures/items/cobbled_counter_counter"]}}}, indent=4) + "\n")
+        with open(f"{itemsBedrock}/counter.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                "description": {"identifier": "cobblemon:counter", "menu_category": {"category": "equipment"}},
+                "components": {"minecraft:icon": "cobbled_counter_counter", "minecraft:display_name": {"value": "item.cobblemon:counter.name"},
+                               "minecraft:max_stack_size": 1, "minecraft:use_modifiers": {"use_duration": 0.05, "movement_modifier": 1.0},
+                               "minecraft:use_animation": "none"}}}, indent=2) + "\n")
+        with open(f"{res}/data/cobbled_counter/recipe/counter.json", encoding="utf-8") as file: recipe = json.load(file)
+        with open(f"{behaviorPack}/recipes/cobbled_counter_counter.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.20.10", "minecraft:recipe_shaped": {
+                "description": {"identifier": "cobblemon:cobbled_counter_counter"}, "tags": ["crafting_table"], "pattern": recipe["pattern"],
+                "key": {k: {"item": v["item"]} for k, v in recipe["key"].items()}, "result": {"item": "cobblemon:counter"},
+                "unlock": [{"item": "minecraft:redstone"}]}}, indent=2) + "\n")
+        with open(f"{textsBedrock}/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(["en_US"]) + "\n")
+        with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file:
+            file.write(f"item.cobblemon:counter.name={counter_text['item.cobbled_counter.counter']}\n")
+        unchained_license("counter")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("cobbled_counter", version)
+    print(f"Counter: {len(overrides)} form overrides, {len(counter_text)} lines of text in {os.path.relpath(rp, pwd)}.")
 
 
 def create_unchained():
-    """scripts/counter_data.js (each look's form name, Counter's species form overrides, both mods' English text), the
-    Counter item (its icon Java's compass with the mod's overlay, its recipe and name) and the three licence notices."""
-    print("Creating Unchained and Counter...")
-    resources = {name: unchained_source(name) for name in UNCHAINED_SOURCES}
-    with open(f"{resources['counter']}/assets/cobbled_counter/lang/en_us.json", encoding="utf-8") as file: counter_text = json.load(file)
+    """Cobblemon Unchained, in its own packs (development_*_packs/unchained; tools/split/parts.json marks it extracted):
+    scripts/unchained_data.js (Unchained's English text, with the Tim Core lines it shows), the licence notice and the
+    manifests. Its other scripts (scripts/main.js, unchained.js, settings.js and the cobblemon-api library) are written by
+    hand and kept. Counter, which it runs on, is its own add-on (create_counter); Tim Core too (create_tim_core)."""
+    print("Creating Unchained...")
+    resources = {name: unchained_source(name) for name in ("unchained", "timcore")}
     with open(f"{resources['unchained']}/assets/unchained/lang/en_us.json", encoding="utf-8") as file: unchained_text = json.load(file)
     with open(f"{resources['timcore']}/assets/tim_core/lang/en_us.json", encoding="utf-8") as file: tim_text = json.load(file)
     unchained_text.update({k: v for k, v in tim_text.items() if k in ("tim_core.feedback.reserved", "tim_core.bits.someone_else")})
-    overrides = []
-    for path in sorted(glob.glob(f"{resources['counter']}/data/cobbled_counter/species_form_override/*.json")):
-        with open(path, encoding="utf-8") as file: o = json.load(file)
-        overrides.append({"targetSpecies": o["targetSpecies"], "targetForms": o["targetForms"], "species": o["species"].split(":")[-1], "form": o["form"]})
-    forms = counter_form_names()
-    with open(f"{scriptsBedrock}/counter_data.js", "w", encoding="utf-8", newline="\n") as file:
-        file.write("// generated by port.py: each look's form name (Counter counts by species and form), Counter's species form\n"
-                   "// overrides, and Counter's, Unchained's and Tim Core's English text\n")
-        file.write("export const COUNTER_FORMS = " + json.dumps(forms, separators=(",", ":"), ensure_ascii=False) + ";\n")
-        file.write("export const COUNTER_OVERRIDES = " + json.dumps(overrides, separators=(",", ":"), ensure_ascii=False) + ";\n")
-        file.write("export const COUNTER_TEXT = " + json.dumps(counter_text, indent=1, ensure_ascii=False) + ";\n")
-        file.write("export const UNCHAINED_TEXT = " + json.dumps(unchained_text, indent=1, ensure_ascii=False) + ";\n")
-    # the Counter: item/generated with Java's compass_00 under the mod's counter_compass_overlay
-    import zipfile, io
-    compass = None
-    for jar in java_client_jars():
-        try:
-            with zipfile.ZipFile(jar) as z: compass = Image.open(io.BytesIO(z.read("assets/minecraft/textures/item/compass_00.png"))).convert("RGBA")
-            break
-        except (KeyError, zipfile.BadZipFile, OSError): continue
-    overlay = Image.open(f"{resources['counter']}/assets/cobbled_counter/textures/item/counter_compass_overlay.png").convert("RGBA")
-    icon = Image.alpha_composite(compass.resize(overlay.size, Image.NEAREST), overlay) if compass else overlay
-    icon.save(f"{texturesItemsBedrock}/cobbled_counter_counter.png")
-    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
-    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
-    itemTextureData["texture_data"]["cobbled_counter_counter"] = {"textures": ["textures/items/cobbled_counter_counter"]}
-    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
-    os.makedirs(f"{itemsBedrock}/counter", exist_ok=True)
-    with open(f"{itemsBedrock}/counter/counter.json", "w", encoding="utf-8", newline="\n") as file:
-        file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
-            "description": {"identifier": "cobblemon:counter", "menu_category": {"category": "equipment"}},
-            "components": {"minecraft:icon": "cobbled_counter_counter", "minecraft:display_name": {"value": "item.cobblemon:counter.name"},
-                           "minecraft:max_stack_size": 1, "minecraft:use_modifiers": {"use_duration": 0.05, "movement_modifier": 1.0},
-                           "minecraft:use_animation": "none"}}}, indent=2) + "\n")
-    with open(f"{resources['counter']}/data/cobbled_counter/recipe/counter.json", encoding="utf-8") as file: recipe = json.load(file)
-    with open(f"{behaviorPack}/recipes/cobbled_counter_counter.json", "w", encoding="utf-8", newline="\n") as file:
-        file.write(json.dumps({"format_version": "1.20.10", "minecraft:recipe_shaped": {
-            "description": {"identifier": "cobblemon:cobbled_counter_counter"}, "tags": ["crafting_table"], "pattern": recipe["pattern"],
-            "key": {k: {"item": v["item"]} for k, v in recipe["key"].items()}, "result": {"item": "cobblemon:counter"},
-            "unlock": [{"item": "minecraft:redstone"}]}}, indent=2) + "\n")
-    lang_add({"item.cobblemon:counter.name": counter_text["item.cobbled_counter.counter"]})
-    for name, (repo, commit, folder, label, notice, what) in UNCHAINED_SOURCES.items():
-        with open(f"{folder}/LICENSE", encoding="utf-8") as file: licence = file.read().strip()
-        with open(f"{behaviorPack}/{notice}", "w", encoding="utf-8", newline="\n") as file:
-            file.write(f"{what} a modified version of Cobblemon {label} by timinc (Timothy Metcalfe), ported from Java to Bedrock's\n"
-                       f"scripting API. Official source: {repo} (code at commit {commit}).\n"
-                       "It is not the official mod. The mod's licence, as its repository gives it:\n\n" + licence + "\n")
-    print(f"Unchained and Counter: {sum(len(v) for v in forms.values())} looks of {len(forms)} species with a form name, {len(overrides)} form overrides.")
+    with into_addon("unchained"):
+        os.makedirs(scriptsBedrock, exist_ok=True)
+        with open(f"{scriptsBedrock}/unchained_data.js", "w", encoding="utf-8", newline="\n") as file:
+            file.write("// generated by port.py: Unchained's English text, with the Tim Core lines it shows\n")
+            file.write("export const UNCHAINED_TEXT = " + json.dumps(unchained_text, indent=1, ensure_ascii=False) + ";\n")
+        unchained_license("unchained")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("unchained", version)
+    print(f"Unchained: {len(unchained_text)} lines of text.")
 
 
-# Cobblemon Research Tasks 2.0 by JorgaoMC (scripts/research_tasks.js and its hooks in main.js): read from the mod's jar,
+# Cobblemon Research Tasks 2.0 by JorgaoMC (the cobblemonresearchtasks add-on's scripts): read from the mod's jar,
 # downloaded from Modrinth into the git-ignored java_researchtasks/, and decompiled there. Modrinth lists the mod as MIT;
 # the jar's own fabric.mod.json says MPL-2.0, which the notice records.
 RT_JAR_URL = "https://cdn.modrinth.com/data/zoP5qy7S/versions/BMbNXB3F/cobblemonresearchtasks-2.0.jar"
@@ -10965,9 +11510,11 @@ def rt_title_name(path):
 
 
 def create_research_tasks():
-    """scripts/research_tasks_data.js (the default master_config.json: every species' tasks, species rewards and global
-    tiers, packed into tables), the Research Book with its icon, recipe and name, the book's checkmark and gift icons, and
-    the licence notice."""
+    """Research Tasks, in its own packs (development_*_packs/cobblemonresearchtasks; tools/split/parts.json marks it
+    extracted): scripts/research_tasks_data.js (the default master_config.json: every species' tasks, species rewards and
+    global tiers, packed into tables), the Research Book with its icon, recipe and name, the book's checkmark and gift
+    icons, the licence notice and the manifests. The scripts main.js and research_tasks.js are written by hand and kept.
+    Its rewards are checked against Cobblemon's own items and blocks, written before it."""
     print("Creating Research Tasks...")
     import zipfile
     jar = zipfile.ZipFile(rt_jar())
@@ -11020,61 +11567,71 @@ def create_research_tasks():
     tiers = {int(n): [[item(s["id"]), s.get("count", 1)] for s in stacks] for n, stacks in master["rewards"]["global"]["tiers"].items()}
     missing = [i for i in items if i not in known and not i.startswith("minecraft:")]
     assert not missing, f"reward items the port lacks: {missing}"
-    with open(f"{scriptsBedrock}/research_tasks_data.js", "w", encoding="utf-8", newline="\n") as file:
-        file.write("// generated by port.py from Cobblemon Research Tasks 2.0's default master_config.json: each species' tasks as\n"
-                   "// [id, type, title, amount, target, friendship, move, bait], the id an index into RT_IDS, the type into RT_TYPES and\n"
-                   "// the title into RT_TITLES (-1 none), where @ stands for the species' name; the rewards as [item, count]\n")
-        for name, value in (("RT_TYPES", RT_TYPES), ("RT_IDS", id_table), ("RT_TITLES", title_table), ("RT_ITEMS", items),
-                            ("RT_TASKS", tasks), ("RT_SPECIES_REWARDS", rewards), ("RT_TIERS", tiers)):
-            file.write(f"export const {name} = " + json.dumps(value, separators=(",", ":"), ensure_ascii=False) + ";\n")
-    # the Research Book (ResearchBookItem, one to a stack) and its recipe: three paper and a Blue Apricorn, shapeless
-    with open(f"{texturesItemsBedrock}/cobblemonresearchtasks_research_book.png", "wb") as file:
-        file.write(jar.read("assets/cobblemonresearchtasks/textures/item/research_book.png"))
-    os.makedirs(f"{resourcePack}/textures/gui/research_tasks", exist_ok=True)
-    for icon in ("checkmark", "gift"):
-        with open(f"{resourcePack}/textures/gui/research_tasks/{icon}.png", "wb") as file:
-            file.write(jar.read(f"assets/cobblemonresearchtasks/textures/gui/{icon}.png"))
-    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
-    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
-    itemTextureData["texture_data"]["cobblemonresearchtasks_research_book"] = {"textures": ["textures/items/cobblemonresearchtasks_research_book"]}
-    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
-    os.makedirs(f"{itemsBedrock}/research_tasks", exist_ok=True)
-    with open(f"{itemsBedrock}/research_tasks/research_book.json", "w", encoding="utf-8", newline="\n") as file:
-        file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
-            "description": {"identifier": "cobblemonresearchtasks:research_book", "menu_category": {"category": "items"}},
-            "components": {"minecraft:icon": "cobblemonresearchtasks_research_book",
-                           "minecraft:display_name": {"value": "item.cobblemonresearchtasks:research_book.name"},
-                           "minecraft:max_stack_size": 1, "minecraft:use_modifiers": {"use_duration": 0.05, "movement_modifier": 1.0},
-                           "minecraft:use_animation": "none"}}}, indent=2) + "\n")
-    recipe = json.loads(jar.read("data/cobblemonresearchtasks/recipe/research_book.json").decode("utf-8"))
-    with open(f"{behaviorPack}/recipes/cobblemonresearchtasks_research_book.json", "w", encoding="utf-8", newline="\n") as file:
-        file.write(json.dumps({"format_version": "1.20.10", "minecraft:recipe_shapeless": {
-            "description": {"identifier": "cobblemonresearchtasks:research_book"}, "tags": ["crafting_table"],
-            "ingredients": [{"item": i["item"]} for i in recipe["ingredients"]], "result": {"item": "cobblemonresearchtasks:research_book"},
-            "unlock": [{"item": "cobblemon:blue_apricorn"}]}}, indent=2) + "\n")
-    lang = json.loads(jar.read("assets/cobblemonresearchtasks/lang/en_us.json").decode("utf-8"))
-    lang_add({"item.cobblemonresearchtasks:research_book.name": lang["item.cobblemonresearchtasks.research_book"]})
-    with open(f"{behaviorPack}/RESEARCH_TASKS_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
-        file.write("scripts/research_tasks.js and scripts/research_tasks_data.js in this behavior pack, with their hooks in\n"
-                   "scripts/main.js, the Research Book and its recipe, are a modified version of Cobblemon Research Tasks 2.0 by\n"
-                   "JorgaoMC, ported from Java to Bedrock's scripting API. Official download: https://modrinth.com/mod/zoP5qy7S\n"
-                   f"(the jar {RT_JAR_URL}).\nIt is not the official mod.\n\n"
-                   "The mod is listed on Modrinth under the MIT licence, which this port follows; the jar's own fabric.mod.json\n"
-                   "names MPL-2.0. The MIT licence:\n\n"
-                   "Copyright (c) JorgaoMC\n\n"
-                   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated\n"
-                   "documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation\n"
-                   "the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to\n"
-                   "permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\n"
-                   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of\n"
-                   "the Software.\n\n"
-                   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO\n"
-                   "THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n"
-                   "AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,\n"
-                   "TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n"
-                   "SOFTWARE.\n")
+    bp, rp = addon_packs("cobblemonresearchtasks")
+    for generated in (f"{bp}/items", f"{bp}/recipes", f"{rp}/textures", f"{rp}/texts"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    with into_addon("cobblemonresearchtasks"):
+        with open(f"{scriptsBedrock}/research_tasks_data.js", "w", encoding="utf-8", newline="\n") as file:
+            file.write("// generated by port.py from Cobblemon Research Tasks 2.0's default master_config.json: each species' tasks as\n"
+                       "// [id, type, title, amount, target, friendship, move, bait], the id an index into RT_IDS, the type into RT_TYPES and\n"
+                       "// the title into RT_TITLES (-1 none), where @ stands for the species' name; the rewards as [item, count]\n")
+            for name, value in (("RT_TYPES", RT_TYPES), ("RT_IDS", id_table), ("RT_TITLES", title_table), ("RT_ITEMS", items),
+                                ("RT_TASKS", tasks), ("RT_SPECIES_REWARDS", rewards), ("RT_TIERS", tiers)):
+                file.write(f"export const {name} = " + json.dumps(value, separators=(",", ":"), ensure_ascii=False) + ";\n")
+        # the Research Book (ResearchBookItem, one to a stack) and its recipe: three paper and a Blue Apricorn, shapeless
+        os.makedirs(texturesItemsBedrock, exist_ok=True)
+        with open(f"{texturesItemsBedrock}/cobblemonresearchtasks_research_book.png", "wb") as file:
+            file.write(jar.read("assets/cobblemonresearchtasks/textures/item/research_book.png"))
+        os.makedirs(f"{resourcePack}/textures/gui/research_tasks", exist_ok=True)
+        for icon in ("checkmark", "gift"):
+            with open(f"{resourcePack}/textures/gui/research_tasks/{icon}.png", "wb") as file:
+                file.write(jar.read(f"assets/cobblemonresearchtasks/textures/gui/{icon}.png"))
+        with open(f"{resourcePack}/textures/item_texture.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"resource_pack_name": "cobblemonresearchtasks", "texture_name": "atlas.items", "texture_data": {
+                "cobblemonresearchtasks_research_book": {"textures": ["textures/items/cobblemonresearchtasks_research_book"]}}}, indent=4) + "\n")
+        os.makedirs(itemsBedrock, exist_ok=True)
+        with open(f"{itemsBedrock}/research_book.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                "description": {"identifier": "cobblemonresearchtasks:research_book", "menu_category": {"category": "items"}},
+                "components": {"minecraft:icon": "cobblemonresearchtasks_research_book",
+                               "minecraft:display_name": {"value": "item.cobblemonresearchtasks:research_book.name"},
+                               "minecraft:max_stack_size": 1, "minecraft:use_modifiers": {"use_duration": 0.05, "movement_modifier": 1.0},
+                               "minecraft:use_animation": "none"}}}, indent=2) + "\n")
+        recipe = json.loads(jar.read("data/cobblemonresearchtasks/recipe/research_book.json").decode("utf-8"))
+        os.makedirs(f"{behaviorPack}/recipes", exist_ok=True)
+        with open(f"{behaviorPack}/recipes/cobblemonresearchtasks_research_book.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.20.10", "minecraft:recipe_shapeless": {
+                "description": {"identifier": "cobblemonresearchtasks:research_book"}, "tags": ["crafting_table"],
+                "ingredients": [{"item": i["item"]} for i in recipe["ingredients"]], "result": {"item": "cobblemonresearchtasks:research_book"},
+                "unlock": [{"item": "cobblemon:blue_apricorn"}]}}, indent=2) + "\n")
+        lang = json.loads(jar.read("assets/cobblemonresearchtasks/lang/en_us.json").decode("utf-8"))
+        os.makedirs(textsBedrock, exist_ok=True)
+        with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file:
+            file.write(f"item.cobblemonresearchtasks:research_book.name={lang['item.cobblemonresearchtasks.research_book']}\n")
+        with open(f"{textsBedrock}/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(["en_US"]) + "\n")
+        with open(f"{behaviorPack}/RESEARCH_TASKS_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+            file.write("scripts/main.js, scripts/research_tasks.js and scripts/research_tasks_data.js in this behavior pack, the\n"
+                       "Research Book and its recipe, are a modified version of Cobblemon Research Tasks 2.0 by\n"
+                       "JorgaoMC, ported from Java to Bedrock's scripting API. Official download: https://modrinth.com/mod/zoP5qy7S\n"
+                       f"(the jar {RT_JAR_URL}).\nIt is not the official mod.\n\n"
+                       "The mod is listed on Modrinth under the MIT licence, which this port follows; the jar's own fabric.mod.json\n"
+                       "names MPL-2.0. The MIT licence:\n\n"
+                       "Copyright (c) JorgaoMC\n\n"
+                       "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated\n"
+                       "documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation\n"
+                       "the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to\n"
+                       "permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\n"
+                       "The above copyright notice and this permission notice shall be included in all copies or substantial portions of\n"
+                       "the Software.\n\n"
+                       "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO\n"
+                       "THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n"
+                       "AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,\n"
+                       "TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n"
+                       "SOFTWARE.\n")
     print(f"Research Tasks: {sum(len(r[2]) for r in tasks.values())} tasks of {len(tasks)} species, {len(id_table)} task ids, "
           f"{len(title_table)} titles, {len(rewards)} species rewards, {len(tiers)} tiers of {len(items)} items.")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("cobblemonresearchtasks", version)
 
 
 # Cobblemon PokeNav (gatekeep06/Cobblenav, MPL-2.0), its source cloned once into the git-ignored java_pokenav at the
@@ -11096,11 +11653,14 @@ def pn_source():
 
 
 def create_pokenav():
-    """Cobblemon PokeNav's items (CobbleNavItems: nineteen PokeNavs, the Old PokeNav, seven PokeFinders and the
-    FishingNav) with their icons, names and item tags, the recipes, the Old PokeNav in the fishing treasure
-    (CobbleNavLootInjector), the Wanderer PokeNav at the Wandering Trader, scripts/pokenav_data.js (Cobblemon's species
-    labels, for the PokeFinder's label filter), the screens' icons and the licence notice. The spawn tables carry each
-    spawn's detail id ("id", fishing_spawns, snack_spawns, special_spawns), which the catalogue keeps."""
+    """Cobblemon PokeNav, in its own packs (development_*_packs/cobblenav; tools/split/parts.json marks it extracted): its
+    items (CobbleNavItems: nineteen PokeNavs, the Old PokeNav, seven PokeFinders and the FishingNav) with their icons,
+    names and item tags, the recipes, the Old PokeNav in the fishing treasure (CobbleNavLootInjector, as PokeNav's slot of
+    Cobblemon's table: loot_slot), the Wanderer PokeNav at the Wandering Trader (the add-on's copy of Cobblemon's trades
+    with it added, since PokeNav alone adds to them), the screens' icons, the licence notice and the manifests. Its
+    scripts (main.js, pokenav.js, settings.js and the cobblemon-api library) are written by hand and kept. The spawn
+    tables carry each spawn's detail id ("id", fishing_spawns, snack_spawns, special_spawns), which the catalogue keeps
+    and spawn.ids lists."""
     print("Creating PokeNav...")
     res = pn_source()
     assets, data = f"{res}/assets/cobblenav", f"{res}/data/cobblenav"
@@ -11116,95 +11676,97 @@ def create_pokenav():
     for tag in ("pokenav", "dyed_pokenav", "pokefinder"):
         with open(f"{data}/tags/item/{tag}.json", encoding="utf-8") as file:
             for ident in json.load(file)["values"]: tags.setdefault(ident.split(":", 1)[1], []).append(f"cobblenav:{tag}")
-    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
-    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
-    os.makedirs(f"{itemsBedrock}/pokenav", exist_ok=True)
-    for name, (display, stack) in items.items():
-        shutil.copyfile(f"{assets}/textures/item/{name}.png", f"{texturesItemsBedrock}/cobblenav_{name}.png")
-        itemTextureData["texture_data"][f"cobblenav_{name}"] = {"textures": [f"textures/items/cobblenav_{name}"]}
-        components = {"minecraft:icon": f"cobblenav_{name}", "minecraft:display_name": {"value": f"item.cobblenav:{name}.name"},
-                      "minecraft:max_stack_size": stack}
-        if name != "pokenav_item_old":
-            # a use the script answers (Bedrock ignores use on a plain item)
-            components.update({"minecraft:use_modifiers": {"use_duration": 0.05, "movement_modifier": 1.0}, "minecraft:use_animation": "none"})
-        if name in tags: components["minecraft:tags"] = {"tags": tags[name]}
-        with open(f"{itemsBedrock}/pokenav/{name}.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
-                "description": {"identifier": f"cobblenav:{name}", "menu_category": {"category": "equipment"}}, "components": components}}, indent=2) + "\n")
-    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
-    lang_add({f"item.cobblenav:{name}.name": display for name, (display, _) in items.items()})
-    # the recipes; Bedrock matches a shaped recipe mirrored as well (assume_symmetry), so the mod's two mirrored ones
-    # are the same recipes as their plain ones
-    count = 0
-    for path in sorted(glob.glob(f"{data}/recipe/*.json")):
-        name = os.path.basename(path)[:-len(".json")]
-        if name.endswith("_mirrored"): continue
-        with open(path, encoding="utf-8") as file: recipe = json.load(file)
-        ingredient = lambda i: {"tag": i["tag"]} if "tag" in i else {"item": i["item"]}
-        result = {"item": recipe["result"]["id"], "count": recipe["result"].get("count", 1)}
-        # unlocked by its first plain item, or a PokeNav for one made of the tags alone (a dyed one back to the base)
-        plain = [i["item"] for i in (list(recipe.get("key", {}).values()) + recipe.get("ingredients", [])) if "item" in i]
-        unlock = [{"item": plain[0] if plain else "cobblenav:pokenav_item_base"}]
-        if recipe["type"] == "minecraft:crafting_shaped":
-            body = {"minecraft:recipe_shaped": {"description": {"identifier": f"cobblenav:{name}"}, "tags": ["crafting_table"],
-                                                "pattern": recipe["pattern"], "key": {k: ingredient(v) for k, v in recipe["key"].items()}, "result": result, "unlock": unlock}}
-        else:
-            body = {"minecraft:recipe_shapeless": {"description": {"identifier": f"cobblenav:{name}"}, "tags": ["crafting_table"],
-                                                   "ingredients": [ingredient(i) for i in recipe["ingredients"]], "result": result, "unlock": unlock}}
-        with open(f"{behaviorPack}/recipes/cobblenav_{name}.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"format_version": "1.20.10", **body}, indent=2) + "\n")
-        count += 1
-    # CobbleNavLootInjector: the fishing treasure (only it; the ancient city's table is never injected) takes a pool of
-    # its own, the Old PokeNav at 5%
-    with open(f"{data}/loot_table/injection/gameplay/fishing/treasure.json", encoding="utf-8") as file: pools = json.load(file)["pools"]
-    treasure_path = f"{behaviorPack}/loot_tables/gameplay/fishing/treasure.json"
-    with open(treasure_path, encoding="utf-8") as file: treasure = json.load(file)
-    treasure["pools"] = [p for p in treasure["pools"] if not any(e.get("name") == "cobblenav:pokenav_item_old" for e in p.get("entries", []))]
-    for pool in pools:
-        treasure["pools"].append({"rolls": pool["rolls"], "conditions": [{"condition": "random_chance", "chance": pool["conditions"][0]["chance"]}],
-                                  "entries": [{"type": "item", "name": e["name"], "weight": 1} for e in pool["entries"]]})
-    with open(treasure_path, "w") as file: file.write(json.dumps(treasure, indent=2))
-    # the Wanderer PokeNav among the Wandering Trader's rare wares (registerWanderingTraderOffers level 2):
-    # ItemsForEmeralds(WANDERER_POKENAV, 24, 1, 1, 60); Bedrock's rare wares are the emerald group that picks two
-    trader_path = f"{behaviorPack}/trading/economy_trades/wandering_trader_trades.json"
-    with open(trader_path, encoding="utf-8") as file: trader = json.load(file)
-    rare = next(g for g in trader["tiers"][0]["groups"] if g["trades"][0]["wants"][0]["item"] == "minecraft:emerald" and g.get("num_to_select") == 2)
-    rare["trades"] = [t for t in rare["trades"] if t["gives"][0]["item"] != "cobblenav:pokenav_item_wanderer"]
-    rare["trades"].append(items_for_emeralds("cobblenav:pokenav_item_wanderer", 24, 1, 1, 60))
-    with open(trader_path, "w") as file: file.write(json.dumps(trader, indent=2))
-    # Cobblemon's species labels (gen1, legendary, starter...), for the PokeFinder's label filter, by entity id
-    labels = {}
-    for path in glob.glob(f"{cobblemonData}/species/**/*.json", recursive=True):
-        with open(path, encoding="utf-8") as file: species = json.load(file)
-        if species.get("labels") and species.get("nationalPokedexNumber"):
-            labels[f"cobblemon:p{species['nationalPokedexNumber']:04d}_{os.path.basename(path)[:-len('.json')]}"] = ",".join(species["labels"])
-    with open(f"{scriptsBedrock}/pokenav_data.js", "w", encoding="utf-8", newline="\n") as file:
-        file.write("// generated by port.py from Cobblemon's species: each species' labels, comma separated, by entity id, for\n"
-                   "// Cobblemon PokeNav's label filter\n")
-        file.write("export const PN_LABELS = " + json.dumps(dict(sorted(labels.items())), separators=(",", ":")) + ";\n")
-    # the screens' icons: the finder's, the PokeFinder's filters and the buttons
-    out = f"{uiTextures}/pokenav"
-    os.makedirs(out, exist_ok=True)
-    for folder, names in (("finder", ["ability", "egg_move", "name", "type", "potential_star", "shiny_notification"]),
-                          ("pokefinder", ["name", "label", "pokemon_properties", "ev_yield", "size", "uncaught", "add", "clear", "remove", "logo"]),
-                          ("button", ["find_button", "pokefinder_button", "refresh_button", "sort_button_ascending", "sort_button_descending", "back"])):
-        for name in names:
-            shutil.copyfile(f"{assets}/textures/gui/{folder}/{name}.png", f"{out}/{folder}_{name}.png")
-    # the filter icons are drawn dark for the mod's light green screen and vanish on a form's dark panel: give them the
-    # bright green the mod's own add and clear icons use
-    for name in ("name", "label", "pokemon_properties", "ev_yield", "size", "uncaught"):
-        icon = Image.open(f"{out}/pokefinder_{name}.png").convert("RGBA")
-        icon.putdata([(1, 235, 95, a) if a else (0, 0, 0, 0) for _, _, _, a in icon.getdata()])
-        icon.save(f"{out}/pokefinder_{name}.png")
-    shutil.copyfile(f"{PN_FOLDER}/LICENSE", f"{behaviorPack}/POKENAV_LICENSE.txt")
-    with open(f"{behaviorPack}/POKENAV_LICENSE.txt", encoding="utf-8") as file: mpl = file.read()
-    with open(f"{behaviorPack}/POKENAV_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
-        file.write("scripts/pokenav.js in this behavior pack, the PokeNav, PokeFinder and FishingNav items, their recipes, icons and\n"
-                   "names, are a modified version of Cobblemon PokeNav 2.4.4 by gatekeep06 (Copyright (c) 2024 gatekeep06), ported\n"
-                   f"from Java to Bedrock's scripting API. Source: {PN_REPO} (commit {PN_COMMIT}).\n"
-                   "It is not the official mod. scripts/pokenav.js is the Source Code Form of the port and is subject to the terms of\n"
-                   "the Mozilla Public License, v. 2.0, below.\n\n" + mpl)
-    print(f"PokeNav: {len(items)} items, {count} recipes, {len(labels)} species' labels.")
+    # Cobblemon's side: the fishing treasure names PokeNav's slot, and its Wandering Trader's trades are read for the copy
+    loot_slot("cobblenav", "gameplay/fishing/treasure")
+    with open(f"{behaviorPack}/trading/economy_trades/wandering_trader_trades.json", encoding="utf-8") as file: trader = json.load(file)
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    bp, rp = addon_packs("cobblenav")
+    for generated in (f"{bp}/items", f"{bp}/recipes", f"{bp}/loot_tables", f"{bp}/trading", f"{rp}/textures", f"{rp}/texts"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    with into_addon("cobblenav"):
+        os.makedirs(f"{itemsBedrock}/pokenav", exist_ok=True)
+        os.makedirs(texturesItemsBedrock, exist_ok=True)
+        textures = {}
+        for name, (display, stack) in items.items():
+            shutil.copyfile(f"{assets}/textures/item/{name}.png", f"{texturesItemsBedrock}/cobblenav_{name}.png")
+            textures[f"cobblenav_{name}"] = {"textures": [f"textures/items/cobblenav_{name}"]}
+            components = {"minecraft:icon": f"cobblenav_{name}", "minecraft:display_name": {"value": f"item.cobblenav:{name}.name"},
+                          "minecraft:max_stack_size": stack}
+            if name != "pokenav_item_old":
+                # a use the script answers (Bedrock ignores use on a plain item)
+                components.update({"minecraft:use_modifiers": {"use_duration": 0.05, "movement_modifier": 1.0}, "minecraft:use_animation": "none"})
+            if name in tags: components["minecraft:tags"] = {"tags": tags[name]}
+            with open(f"{itemsBedrock}/pokenav/{name}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                    "description": {"identifier": f"cobblenav:{name}", "menu_category": {"category": "equipment"}}, "components": components}}, indent=2) + "\n")
+        with open(f"{resourcePack}/textures/item_texture.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"resource_pack_name": "cobblenav", "texture_name": "atlas.items", "texture_data": textures}, indent=4) + "\n")
+        os.makedirs(textsBedrock, exist_ok=True)
+        with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file:
+            file.write("".join(f"item.cobblenav:{name}.name={display}\n" for name, (display, _) in items.items()))
+        with open(f"{textsBedrock}/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(["en_US"]) + "\n")
+        # the recipes; Bedrock matches a shaped recipe mirrored as well (assume_symmetry), so the mod's two mirrored ones
+        # are the same recipes as their plain ones
+        os.makedirs(f"{behaviorPack}/recipes", exist_ok=True)
+        count = 0
+        for path in sorted(glob.glob(f"{data}/recipe/*.json")):
+            name = os.path.basename(path)[:-len(".json")]
+            if name.endswith("_mirrored"): continue
+            with open(path, encoding="utf-8") as file: recipe = json.load(file)
+            ingredient = lambda i: {"tag": i["tag"]} if "tag" in i else {"item": i["item"]}
+            result = {"item": recipe["result"]["id"], "count": recipe["result"].get("count", 1)}
+            # unlocked by its first plain item, or a PokeNav for one made of the tags alone (a dyed one back to the base)
+            plain = [i["item"] for i in (list(recipe.get("key", {}).values()) + recipe.get("ingredients", [])) if "item" in i]
+            unlock = [{"item": plain[0] if plain else "cobblenav:pokenav_item_base"}]
+            if recipe["type"] == "minecraft:crafting_shaped":
+                body = {"minecraft:recipe_shaped": {"description": {"identifier": f"cobblenav:{name}"}, "tags": ["crafting_table"],
+                                                    "pattern": recipe["pattern"], "key": {k: ingredient(v) for k, v in recipe["key"].items()}, "result": result, "unlock": unlock}}
+            else:
+                body = {"minecraft:recipe_shapeless": {"description": {"identifier": f"cobblenav:{name}"}, "tags": ["crafting_table"],
+                                                       "ingredients": [ingredient(i) for i in recipe["ingredients"]], "result": result, "unlock": unlock}}
+            with open(f"{behaviorPack}/recipes/cobblenav_{name}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"format_version": "1.20.10", **body}, indent=2) + "\n")
+            count += 1
+        # CobbleNavLootInjector: the fishing treasure (only it; the ancient city's table is never injected) takes a pool of
+        # its own, the Old PokeNav at 5%: PokeNav's slot of Cobblemon's table, filled
+        with open(f"{data}/loot_table/injection/gameplay/fishing/treasure.json", encoding="utf-8") as file: pools = json.load(file)["pools"]
+        slot = f"{behaviorPack}/loot_tables/slots/cobblenav/gameplay/fishing/treasure.json"
+        os.makedirs(os.path.dirname(slot), exist_ok=True)
+        with open(slot, "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"pools": [{"rolls": pool["rolls"], "conditions": [{"condition": "random_chance", "chance": pool["conditions"][0]["chance"]}],
+                                              "entries": [{"type": "item", "name": e["name"], "weight": 1} for e in pool["entries"]]} for pool in pools]}, indent=2) + "\n")
+        # the Wanderer PokeNav among the Wandering Trader's rare wares (registerWanderingTraderOffers level 2):
+        # ItemsForEmeralds(WANDERER_POKENAV, 24, 1, 1, 60); Bedrock's rare wares are the emerald group that picks two.
+        # Bedrock lets one pack own a trade table, so the add-on's is Cobblemon's with it added
+        rare = next(g for g in trader["tiers"][0]["groups"] if g["trades"][0]["wants"][0]["item"] == "minecraft:emerald" and g.get("num_to_select") == 2)
+        rare["trades"] = [t for t in rare["trades"] if t["gives"][0]["item"] != "cobblenav:pokenav_item_wanderer"]
+        rare["trades"].append(items_for_emeralds("cobblenav:pokenav_item_wanderer", 24, 1, 1, 60))
+        os.makedirs(f"{behaviorPack}/trading/economy_trades", exist_ok=True)
+        with open(f"{behaviorPack}/trading/economy_trades/wandering_trader_trades.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps(trader, indent=2) + "\n")
+        # the screens' icons: the finder's, the PokeFinder's filters and the buttons
+        out = f"{resourcePack}/textures/ui/cobblenav"
+        os.makedirs(out, exist_ok=True)
+        for folder, names in (("finder", ["ability", "egg_move", "name", "type", "potential_star", "shiny_notification"]),
+                              ("pokefinder", ["name", "label", "pokemon_properties", "ev_yield", "size", "uncaught", "add", "clear", "remove", "logo"]),
+                              ("button", ["find_button", "pokefinder_button", "refresh_button", "sort_button_ascending", "sort_button_descending", "back"])):
+            for name in names:
+                shutil.copyfile(f"{assets}/textures/gui/{folder}/{name}.png", f"{out}/{folder}_{name}.png")
+        # the filter icons are drawn dark for the mod's light green screen and vanish on a form's dark panel: give them the
+        # bright green the mod's own add and clear icons use
+        for name in ("name", "label", "pokemon_properties", "ev_yield", "size", "uncaught"):
+            icon = Image.open(f"{out}/pokefinder_{name}.png").convert("RGBA")
+            icon.putdata([(1, 235, 95, a) if a else (0, 0, 0, 0) for _, _, _, a in icon.getdata()])
+            icon.save(f"{out}/pokefinder_{name}.png")
+        with open(f"{PN_FOLDER}/LICENSE", encoding="utf-8") as file: mpl = file.read()
+        with open(f"{behaviorPack}/POKENAV_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+            file.write("scripts/pokenav.js and scripts/main.js in this behavior pack, the PokeNav, PokeFinder and FishingNav items, their\n"
+                       "recipes, icons and names, are a modified version of Cobblemon PokeNav 2.4.4 by gatekeep06 (Copyright (c) 2024\n"
+                       f"gatekeep06), ported from Java to Bedrock's scripting API. Source: {PN_REPO} (commit {PN_COMMIT}).\n"
+                       "It is not the official mod. scripts/pokenav.js and scripts/main.js are the Source Code Form of the port and are\n"
+                       "subject to the terms of the Mozilla Public License, v. 2.0, below.\n\n" + mpl)
+    write_addon_manifests("cobblenav", version)
+    print(f"PokeNav: {len(items)} items, {count} recipes.")
 
 
 # SimpleTMs by Dragomordor (MPL-2.0): a TM and a TR item for each of 630 moves, Blank TMs and TRs that copy a known
@@ -11254,12 +11816,37 @@ def st_split_cubes(cubes, at=16):
     return low, high
 
 
+def loot_slot(pid, table, vanilla=True):
+    """An add-on's slot in one of Cobblemon's loot tables (loot_tables/<table>.json, from vanilla's when Cobblemon has
+    none and vanilla is allowed): a pool naming loot_tables/slots/<pid>/<table>.json, which Cobblemon's pack holds empty
+    and the add-on's pack fills, since Bedrock lets one pack own a loot table and the add-ons' packs stand above
+    Cobblemon's. Earlier pools of the add-on's own items in the table (the port's injections before the slots) go.
+    False when there is no such table."""
+    path, slot = f"{behaviorPack}/loot_tables/{table}.json", f"loot_tables/slots/{pid}/{table}.json"
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as file: chest = json.load(file)
+    elif vanilla:
+        try: chest = newest_vanilla_file(f"loot_tables/{table}.json")
+        except FileNotFoundError: return False
+    else: return False
+    own = lambda p: (any(e.get("type") == "loot_table" and e.get("name") == slot for e in p.get("entries", []))
+                     or (p.get("entries") and all(str(e.get("name", "")).startswith(f"{pid}:") for e in p["entries"])))
+    chest["pools"] = [p for p in chest.get("pools", []) if not own(p)] + [{"rolls": 1, "entries": [{"type": "loot_table", "name": slot}]}]
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as file: file.write(json.dumps(chest, indent=2))
+    os.makedirs(os.path.dirname(f"{behaviorPack}/{slot}"), exist_ok=True)
+    with open(f"{behaviorPack}/{slot}", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps({"pools": []}) + "\n")
+    return True
+
+
 def create_simpletms():
-    """SimpleTMs' items (SimpleTMsItems: tm_<move> and tr_<move> from movelearnitems/default.json, tm_blank, tr_blank,
-    case_tm, case_tr) with their icons by the move's type, names and item tags; the TM Machine block (machine_tm, two
-    blocks tall); the recipes; the loot injections (LootInjector) into the chests the port has; scripts/simpletms_data.js
-    (each move's type and category, and each species' learnset as the mod reads it, by category, per form); the
-    licence notice."""
+    """SimpleTMs, in its own packs (development_*_packs/simpletms; tools/split/parts.json marks it extracted): its items
+    (SimpleTMsItems: tm_<move> and tr_<move> from movelearnitems/default.json, tm_blank, tr_blank, case_tm, case_tr) with
+    their icons by the move's type, names and item tags; the TM Machine block (machine_tm, two blocks tall); the recipes;
+    the loot injections (LootInjector), as SimpleTMs' slots of the chests the port has (loot_slot); scripts/simpletms_data.js
+    (each move's type and category, and each species' learnset as the mod reads it, by category, per form); the licence
+    notice. Its other scripts (scripts/main.js, simpletms.js, settings.js and the cobblemon-api library) are written by
+    hand and kept."""
     print("Creating SimpleTMs...")
     res = st_source()
     assets, data = f"{res}/assets/simpletms", f"{res}/data/simpletms"
@@ -11282,96 +11869,11 @@ def create_simpletms():
         kind[m] = layer.rsplit("/", 1)[1]
         category.setdefault(m, (battle.get(m) or {}).get("category", "Status").lower())
     names = {m: lang.get(f"cobblemon.move.{m}", (battle.get(m) or {}).get("name", m)) for m in moves}
-    # icons
-    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
-    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
-    os.makedirs(f"{texturesItemsBedrock}/simpletms", exist_ok=True)
-    for disc in ("tm", "tr"):
-        for t in ST_TYPES + ["blank"]:
-            shutil.copyfile(f"{assets}/textures/item/{disc}/{t}.png", f"{texturesItemsBedrock}/simpletms/{disc}_{t}.png")
-            itemTextureData["texture_data"][f"simpletms_{disc}_{t}"] = {"textures": [f"textures/items/simpletms/{disc}_{t}"]}
-        shutil.copyfile(f"{assets}/textures/item/case/case_{disc}.png", f"{texturesItemsBedrock}/simpletms/case_{disc}.png")
-        itemTextureData["texture_data"][f"simpletms_case_{disc}"] = {"textures": [f"textures/items/simpletms/case_{disc}"]}
-    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
-    # the items: a TM breaks after tmBaseDurability uses (32) and mends with a Block of Diamond in an anvil (a quarter of
-    # its uses each, Java's material repair) or another of the same TM; a TR stacks to trStackSize (16) and is spent on
-    # use; the Blank TM is a durability item of blankTMBaseDurability 1, so one to a slot
-    folder = f"{itemsBedrock}/simpletms"
-    fresh(folder)
-    use = {"minecraft:use_modifiers": {"use_duration": 0.05, "movement_modifier": 1.0}, "minecraft:use_animation": "none"}
-    def item(ident, icon, stack, extra=None):
-        components = {"minecraft:icon": icon, "minecraft:display_name": {"value": f"item.simpletms:{ident}.name"}, "minecraft:max_stack_size": stack, **use, **(extra or {})}
-        if tags.get(ident): components["minecraft:tags"] = {"tags": tags[ident]}
-        with open(f"{folder}/{ident}.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
-                "description": {"identifier": f"simpletms:{ident}", "menu_category": {"category": "items"}}, "components": components}}, indent=1) + "\n")
-    texts = {}
-    for m in moves:
-        item(f"tm_{m}", f"simpletms_tm_{kind[m]}", 1, {
-            "minecraft:durability": {"max_durability": 32},
-            "minecraft:repairable": {"repair_items": [
-                {"items": ["minecraft:diamond_block"], "repair_amount": "q.max_durability * 0.25"},
-                {"items": [f"simpletms:tm_{m}"], "repair_amount": "context.other->q.remaining_durability + 0.12 * context.other->q.max_durability"}]}})
-        item(f"tr_{m}", f"simpletms_tr_{kind[m]}", 16)
-        texts[f"item.simpletms:tm_{m}.name"] = f"TM: {names[m]}"
-        texts[f"item.simpletms:tr_{m}.name"] = f"TR: {names[m]}"
-    item("tm_blank", "simpletms_tm_blank", 1); item("tr_blank", "simpletms_tr_blank", 16)
-    item("case_tm", "simpletms_case_tm", 1); item("case_tr", "simpletms_case_tr", 1)
-    texts.update({"item.simpletms:tm_blank.name": "Blank TM", "item.simpletms:tr_blank.name": "Blank TR",
-                  "item.simpletms:case_tm.name": "TM Case", "item.simpletms:case_tr.name": "TR Case", "tile.simpletms:machine_tm.name": "TM Machine"})
-    lang_add(texts)
-    # the TM Machine (TMMachineBlock): two blocks tall like a door, facing the player who placed it, its whole model
-    # drawn from the lower half; here cut at the lower block's top, the rest drawn by the upper half. Both halves drop
-    # nothing themselves: the script drops the machine (unless broken in creative) and what it holds, as onRemove does
-    model = java_model("simpletms:block/machine_tm")
-    cubes, instances = java_model_cubes(model)
-    low, high = st_split_cubes(cubes)
-    write_block_geometry("geometry.simpletms_machine_tm_lower", low)
-    write_block_geometry("geometry.simpletms_machine_tm_upper", high)
-    materials = material_instances(instances)
-    turns = {"north": 180, "south": 0, "east": 90, "west": 270}
-    machine = {"format_version": "1.21.90", "minecraft:block": {
-        "description": {"identifier": "simpletms:machine_tm", "menu_category": {"category": "equipment"},
-                        "states": {"simpletms:half": ["lower", "upper"]},
-                        "traits": {"minecraft:placement_direction": {"enabled_states": ["minecraft:cardinal_direction"]}}},
-        "components": {"minecraft:geometry": "geometry.simpletms_machine_tm_lower", "minecraft:material_instances": materials,
-                       "minecraft:collision_box": True, "minecraft:selection_box": True,
-                       "minecraft:destructible_by_mining": {"seconds_to_destroy": 1.5}, "minecraft:destructible_by_explosion": {"explosion_resistance": 6},
-                       "minecraft:light_dampening": 0, "minecraft:loot": "loot_tables/empty.json"},
-        "permutations": [{"condition": "q.block_state('simpletms:half') == 'upper'", "components": {"minecraft:geometry": "geometry.simpletms_machine_tm_upper"}}]
-                        + [{"condition": f"q.block_state('minecraft:cardinal_direction') == '{d}'", "components": {"minecraft:transformation": {"rotation": [0, r, 0]}}} for d, r in turns.items()]}}
-    with open(f"{blocksBedrock}/simpletms_machine_tm.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(machine, indent=2) + "\n")
-    rd_terrain(instances.values())
-    # the recipes
-    for stale in glob.glob(f"{behaviorPack}/recipes/simpletms_*.json"): os.remove(stale)
-    count = 0
-    for path in sorted(glob.glob(f"{data}/recipe/*.json")):
-        name = os.path.basename(path)[:-len(".json")]
-        with open(path, encoding="utf-8") as file: recipe = json.load(file)
-        ingredient = lambda i: {"tag": i["tag"]} if "tag" in i else {"item": i["item"]}
-        result = {"item": recipe["result"]["id"], "count": recipe["result"].get("count", 1)}
-        plain = [i["item"] for i in (list(recipe.get("key", {}).values()) + recipe.get("ingredients", [])) if "item" in i]
-        unlock = [{"item": plain[0]}] if plain else [{"item": "simpletms:tm_blank" if "tm_" in name else "simpletms:tr_blank"}]
-        ident = f"simpletms:{name}"
-        if recipe["type"] == "minecraft:crafting_shaped":
-            body = {"minecraft:recipe_shaped": {"description": {"identifier": ident}, "tags": ["crafting_table"], "pattern": recipe["pattern"],
-                                                "key": {k: ingredient(v) for k, v in recipe["key"].items()}, "result": result, "unlock": unlock}}
-        elif recipe["type"] == "minecraft:crafting_shapeless":
-            body = {"minecraft:recipe_shapeless": {"description": {"identifier": ident}, "tags": ["crafting_table"],
-                                                   "ingredients": [ingredient(i) for i in recipe["ingredients"]], "result": result, "unlock": unlock}}
-        else:
-            # smithing_transform: the Blank TR made a Blank TM with the Upgrade as the template. Bedrock's smithing table
-            # takes only armour and tools as the base and its own trim and netherite materials as the addition, so the
-            # three go in a crafting table instead, each used up as the smithing table uses them
-            body = {"minecraft:recipe_shapeless": {"description": {"identifier": ident}, "tags": ["crafting_table"],
-                    "ingredients": [{"item": recipe[k]["item"]} for k in ("template", "base", "addition")], "result": result, "unlock": [{"item": recipe["base"]["item"]}]}}
-        with open(f"{behaviorPack}/recipes/simpletms_{name}.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"format_version": "1.20.10", **body}, indent=2) + "\n")
-        count += 1
-    # LootInjector: each injection table's pools join the chest's own, a tag entry expanded into its items, each at the
-    # entry's weight (Java's expand); the chests Bedrock has under its own name, and the Cobblemon structure chests the
-    # port writes. The bca and pokeloot ones are for mods that have no Bedrock counterpart
-    injected = 0
+    # LootInjector: each injection table's pools join the chest's, a tag entry expanded into its items, each at the entry's
+    # weight (Java's expand); the chests Bedrock has under its own name, and the Cobblemon structure chests the port
+    # writes. The bca and pokeloot ones are for mods that have no Bedrock counterpart. Cobblemon's table names SimpleTMs'
+    # slot of it (loot_slot), empty in Cobblemon's pack; the add-on's pack fills the slot with the pools
+    slots = {}
     def tag_items(tag): return [f"simpletms:{i}" for i, ts in tags.items() if tag in ts]
     for path in sorted(glob.glob(f"{data}/loot_table/injection/**/*.json", recursive=True)):
         rel = os.path.relpath(path, f"{data}/loot_table/injection").replace(os.sep, "/")[:-len(".json")]
@@ -11380,20 +11882,16 @@ def create_simpletms():
         if source == "minecraft":
             folder_name, base = os.path.split(table)
             table = f"{folder_name}/{ST_CHESTS.get(base, base)}"
-        targets = [f"{behaviorPack}/loot_tables/{table}.json"]
+        tables = [table]
         # Cobblemon 1.8 split the shipwreck cove's big treasure, the table the mod names (from 1.7), into one per
         # starter's tutor move; its pools go into each of them
-        if source == "cobblemon" and not os.path.exists(targets[0]): targets = sorted(glob.glob(f"{behaviorPack}/loot_tables/{table}_*.json")) or targets
+        if source == "cobblemon" and not os.path.exists(f"{behaviorPack}/loot_tables/{table}.json"):
+            tables = sorted(os.path.relpath(t, f"{behaviorPack}/loot_tables").replace(os.sep, "/")[:-len(".json")]
+                            for t in glob.glob(f"{behaviorPack}/loot_tables/{table}_*.json")) or tables
         with open(path, encoding="utf-8") as file: pools = json.load(file)["pools"]
-        for target in targets:
-            if os.path.exists(target):
-                with open(target, encoding="utf-8") as file: chest = json.load(file)
-            elif source == "minecraft":
-                try: chest = newest_vanilla_file(f"loot_tables/{table}.json")
-                except FileNotFoundError: print(f"  SimpleTMs: no Bedrock loot table {table}"); continue
-            else:
-                print(f"  SimpleTMs: no Cobblemon loot table {table}"); continue
-            chest["pools"] = [p for p in chest.get("pools", []) if not p.get("entries") or not all(str(e.get("name", "")).startswith("simpletms:") for e in p["entries"])]
+        for target in tables:
+            if not loot_slot("simpletms", target, vanilla=source == "minecraft"):
+                print(f"  SimpleTMs: no {'Bedrock' if source == 'minecraft' else 'Cobblemon'} loot table {target}"); continue
             for pool in pools:
                 entries = []
                 for e in pool["entries"]:
@@ -11404,57 +11902,154 @@ def create_simpletms():
                 out = {"rolls": rolls, "entries": entries}
                 chance = [c["chance"] for c in pool.get("conditions", []) if c.get("condition") == "minecraft:random_chance"]
                 if chance: out["conditions"] = [{"condition": "random_chance", "chance": chance[0]}]
-                chest["pools"].append(out)
-            os.makedirs(os.path.dirname(target), exist_ok=True)
-            with open(target, "w") as file: file.write(json.dumps(chest, indent=2))
-            injected += 1
-    # scripts/simpletms_data.js: each move as [name, type, category]; each species' moves among them by Learnset
-    # category (t TM, u tutor, e egg, g legacy, s special, l level-up as level and move pairs), one set for the species
-    # and one per form with a learnset of its own, and which form each of the entity's variants is (as
-    # variant_battle_overrides finds it), since the drops read the form's own learnset and the TMs every form's
-    index = {m: n for n, m in enumerate(moves)}
-    def learnset(entry):
-        out = {"t": [], "u": [], "e": [], "g": [], "s": [], "l": []}
-        for line in entry.get("moves", []):
-            head, _, move = line.partition(":")
-            if move not in index: continue
-            n = index[move]
-            if head.isdigit(): out["l"] += [int(head), n]
+                slots.setdefault(target, []).append(out)
+    bp, rp = addon_packs("simpletms")
+    for generated in (f"{bp}/items", f"{bp}/blocks", f"{bp}/recipes", f"{bp}/loot_tables", f"{rp}/textures", f"{rp}/texts", f"{rp}/models"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    with into_addon("simpletms"):
+        for folder in (scriptsBedrock, textsBedrock, blocksBedrock, f"{behaviorPack}/recipes", f"{resourcePack}/textures"):
+            os.makedirs(folder, exist_ok=True)
+        with open(f"{textsBedrock}/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(["en_US"]) + "\n")
+        with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file: file.write("")
+        # icons
+        itemTexturePath = f"{resourcePack}/textures/item_texture.json"
+        itemTextureData = {"resource_pack_name": "simpletms", "texture_name": "atlas.items", "texture_data": {}}
+        os.makedirs(f"{texturesItemsBedrock}/simpletms", exist_ok=True)
+        for disc in ("tm", "tr"):
+            for t in ST_TYPES + ["blank"]:
+                shutil.copyfile(f"{assets}/textures/item/{disc}/{t}.png", f"{texturesItemsBedrock}/simpletms/{disc}_{t}.png")
+                itemTextureData["texture_data"][f"simpletms_{disc}_{t}"] = {"textures": [f"textures/items/simpletms/{disc}_{t}"]}
+            shutil.copyfile(f"{assets}/textures/item/case/case_{disc}.png", f"{texturesItemsBedrock}/simpletms/case_{disc}.png")
+            itemTextureData["texture_data"][f"simpletms_case_{disc}"] = {"textures": [f"textures/items/simpletms/case_{disc}"]}
+        with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
+        # the items: a TM breaks after tmBaseDurability uses (32) and mends with a Block of Diamond in an anvil (a quarter of
+        # its uses each, Java's material repair) or another of the same TM; a TR stacks to trStackSize (16) and is spent on
+        # use; the Blank TM is a durability item of blankTMBaseDurability 1, so one to a slot
+        folder = f"{itemsBedrock}/simpletms"
+        fresh(folder)
+        use = {"minecraft:use_modifiers": {"use_duration": 0.05, "movement_modifier": 1.0}, "minecraft:use_animation": "none"}
+        def item(ident, icon, stack, extra=None):
+            components = {"minecraft:icon": icon, "minecraft:display_name": {"value": f"item.simpletms:{ident}.name"}, "minecraft:max_stack_size": stack, **use, **(extra or {})}
+            if tags.get(ident): components["minecraft:tags"] = {"tags": tags[ident]}
+            with open(f"{folder}/{ident}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                    "description": {"identifier": f"simpletms:{ident}", "menu_category": {"category": "items"}}, "components": components}}, indent=1) + "\n")
+        texts = {}
+        for m in moves:
+            item(f"tm_{m}", f"simpletms_tm_{kind[m]}", 1, {
+                "minecraft:durability": {"max_durability": 32},
+                "minecraft:repairable": {"repair_items": [
+                    {"items": ["minecraft:diamond_block"], "repair_amount": "q.max_durability * 0.25"},
+                    {"items": [f"simpletms:tm_{m}"], "repair_amount": "context.other->q.remaining_durability + 0.12 * context.other->q.max_durability"}]}})
+            item(f"tr_{m}", f"simpletms_tr_{kind[m]}", 16)
+            texts[f"item.simpletms:tm_{m}.name"] = f"TM: {names[m]}"
+            texts[f"item.simpletms:tr_{m}.name"] = f"TR: {names[m]}"
+        item("tm_blank", "simpletms_tm_blank", 1); item("tr_blank", "simpletms_tr_blank", 16)
+        item("case_tm", "simpletms_case_tm", 1); item("case_tr", "simpletms_case_tr", 1)
+        texts.update({"item.simpletms:tm_blank.name": "Blank TM", "item.simpletms:tr_blank.name": "Blank TR",
+                      "item.simpletms:case_tm.name": "TM Case", "item.simpletms:case_tr.name": "TR Case", "tile.simpletms:machine_tm.name": "TM Machine"})
+        lang_add(texts)
+        # the TM Machine (TMMachineBlock): two blocks tall like a door, facing the player who placed it, its whole model
+        # drawn from the lower half; here cut at the lower block's top, the rest drawn by the upper half. Both halves drop
+        # nothing themselves: the script drops the machine (unless broken in creative) and what it holds, as onRemove does
+        model = java_model("simpletms:block/machine_tm")
+        cubes, instances = java_model_cubes(model)
+        low, high = st_split_cubes(cubes)
+        write_block_geometry("geometry.simpletms_machine_tm_lower", low)
+        write_block_geometry("geometry.simpletms_machine_tm_upper", high)
+        materials = material_instances(instances)
+        turns = {"north": 180, "south": 0, "east": 90, "west": 270}
+        machine = {"format_version": "1.21.90", "minecraft:block": {
+            "description": {"identifier": "simpletms:machine_tm", "menu_category": {"category": "equipment"},
+                            "states": {"simpletms:half": ["lower", "upper"]},
+                            "traits": {"minecraft:placement_direction": {"enabled_states": ["minecraft:cardinal_direction"]}}},
+            "components": {"minecraft:geometry": "geometry.simpletms_machine_tm_lower", "minecraft:material_instances": materials,
+                           "minecraft:collision_box": True, "minecraft:selection_box": True,
+                           "minecraft:destructible_by_mining": {"seconds_to_destroy": 1.5}, "minecraft:destructible_by_explosion": {"explosion_resistance": 6},
+                           "minecraft:light_dampening": 0, "minecraft:loot": "loot_tables/empty.json"},
+            "permutations": [{"condition": "q.block_state('simpletms:half') == 'upper'", "components": {"minecraft:geometry": "geometry.simpletms_machine_tm_upper"}}]
+                            + [{"condition": f"q.block_state('minecraft:cardinal_direction') == '{d}'", "components": {"minecraft:transformation": {"rotation": [0, r, 0]}}} for d, r in turns.items()]}}
+        with open(f"{blocksBedrock}/simpletms_machine_tm.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(machine, indent=2) + "\n")
+        # the recipes
+        for stale in glob.glob(f"{behaviorPack}/recipes/simpletms_*.json"): os.remove(stale)
+        count = 0
+        for path in sorted(glob.glob(f"{data}/recipe/*.json")):
+            name = os.path.basename(path)[:-len(".json")]
+            with open(path, encoding="utf-8") as file: recipe = json.load(file)
+            ingredient = lambda i: {"tag": i["tag"]} if "tag" in i else {"item": i["item"]}
+            result = {"item": recipe["result"]["id"], "count": recipe["result"].get("count", 1)}
+            plain = [i["item"] for i in (list(recipe.get("key", {}).values()) + recipe.get("ingredients", [])) if "item" in i]
+            unlock = [{"item": plain[0]}] if plain else [{"item": "simpletms:tm_blank" if "tm_" in name else "simpletms:tr_blank"}]
+            ident = f"simpletms:{name}"
+            if recipe["type"] == "minecraft:crafting_shaped":
+                body = {"minecraft:recipe_shaped": {"description": {"identifier": ident}, "tags": ["crafting_table"], "pattern": recipe["pattern"],
+                                                    "key": {k: ingredient(v) for k, v in recipe["key"].items()}, "result": result, "unlock": unlock}}
+            elif recipe["type"] == "minecraft:crafting_shapeless":
+                body = {"minecraft:recipe_shapeless": {"description": {"identifier": ident}, "tags": ["crafting_table"],
+                                                       "ingredients": [ingredient(i) for i in recipe["ingredients"]], "result": result, "unlock": unlock}}
             else:
-                key = {"tm": "t", "tutor": "u", "egg": "e", "legacy": "g", "special": "s"}.get(head)
-                if key and n not in out[key]: out[key].append(n)
-        return {k: v for k, v in out.items() if v}
-    species_data = {}
-    for pokemon in pokemons:
-        species = species_for(pokemon)
-        if not species: continue
-        forms = [learnset(species)]
-        own = {}
-        for f, form in enumerate(species.get("forms", [])):
-            if form.get("moves") and form["moves"] != species.get("moves"):
-                own[f] = len(forms); forms.append(learnset(form))
-        variants = {}
-        for n, variation in enumerate(resolver_variations(pokemon)):
-            listed = species.get("forms", [])
-            form = next((f for f in reversed(range(len(listed))) if listed[f].get("aspects") and set(listed[f]["aspects"]) <= variation["aspects"]), None)
-            if form is None: form = next((f for f in reversed(range(len(listed))) if variation["form"] and variation["form"] in listed[f].get("aspects", [])), None)
-            if form in own: variants[n] = own[form]
-        entry = {"f": forms}
-        if variants: entry["v"] = variants
-        species_data[entity_id(pokemon)] = entry
-    with open(f"{scriptsBedrock}/simpletms_data.js", "w", encoding="utf-8", newline="\n") as file:
-        file.write("// generated by port.py from SimpleTMs' move list and Cobblemon's species: ST_MOVES [id, type, category];\n"
-                   "// ST_SPECIES[entity] {f: learnsets by form (the species' own first) as move indexes by category, v: variant -> form}\n")
-        file.write("export const ST_MOVES = " + json.dumps([[m, kind[m], category[m]] for m in moves], separators=(",", ":")) + ";\n")
-        file.write("export const ST_SPECIES = " + json.dumps(species_data, separators=(",", ":")) + ";\n")
-    with open(f"{ST_FOLDER}/LICENSE", encoding="utf-8") as file: mpl = file.read()
-    with open(f"{behaviorPack}/SIMPLETMS_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
-        file.write("scripts/simpletms.js in this behavior pack, the TM, TR, Blank TM and TR, TM and TR Case items, the TM Machine, their\n"
-                   "recipes, loot, icons and names, are a modified version of SimpleTMs 2.3.3 by Dragomordor, ported from Java to\n"
-                   f"Bedrock's scripting API. Source: {ST_REPO} (commit {ST_COMMIT}).\n"
-                   "It is not the official mod. scripts/simpletms.js is the Source Code Form of the port and is subject to the terms of\n"
-                   "the Mozilla Public License, v. 2.0, below.\n\n" + mpl)
-    print(f"SimpleTMs: {len(moves)} moves ({2 * len(moves) + 4} items), {count} recipes, {injected} loot tables, {len(species_data)} species.")
+                # smithing_transform: the Blank TR made a Blank TM with the Upgrade as the template. Bedrock's smithing table
+                # takes only armour and tools as the base and its own trim and netherite materials as the addition, so the
+                # three go in a crafting table instead, each used up as the smithing table uses them
+                body = {"minecraft:recipe_shapeless": {"description": {"identifier": ident}, "tags": ["crafting_table"],
+                        "ingredients": [{"item": recipe[k]["item"]} for k in ("template", "base", "addition")], "result": result, "unlock": [{"item": recipe["base"]["item"]}]}}
+            with open(f"{behaviorPack}/recipes/simpletms_{name}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"format_version": "1.20.10", **body}, indent=2) + "\n")
+            count += 1
+        # SimpleTMs' slots of the chests (loot_slot), filled
+        for table, pools in slots.items():
+            os.makedirs(os.path.dirname(f"{behaviorPack}/loot_tables/slots/simpletms/{table}.json"), exist_ok=True)
+            with open(f"{behaviorPack}/loot_tables/slots/simpletms/{table}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"pools": pools}, indent=2) + "\n")
+        # scripts/simpletms_data.js: each move as [name, type, category]; each species' moves among them by Learnset
+        # category (t TM, u tutor, e egg, g legacy, s special, l level-up as level and move pairs), one set for the species
+        # and one per form with a learnset of its own, and which form each of the entity's variants is (as
+        # variant_battle_overrides finds it), since the drops read the form's own learnset and the TMs every form's
+        index = {m: n for n, m in enumerate(moves)}
+        def learnset(entry):
+            out = {"t": [], "u": [], "e": [], "g": [], "s": [], "l": []}
+            for line in entry.get("moves", []):
+                head, _, move = line.partition(":")
+                if move not in index: continue
+                n = index[move]
+                if head.isdigit(): out["l"] += [int(head), n]
+                else:
+                    key = {"tm": "t", "tutor": "u", "egg": "e", "legacy": "g", "special": "s"}.get(head)
+                    if key and n not in out[key]: out[key].append(n)
+            return {k: v for k, v in out.items() if v}
+        species_data = {}
+        for pokemon in pokemons:
+            species = species_for(pokemon)
+            if not species: continue
+            forms = [learnset(species)]
+            own = {}
+            for f, form in enumerate(species.get("forms", [])):
+                if form.get("moves") and form["moves"] != species.get("moves"):
+                    own[f] = len(forms); forms.append(learnset(form))
+            variants = {}
+            for n, variation in enumerate(resolver_variations(pokemon)):
+                listed = species.get("forms", [])
+                form = next((f for f in reversed(range(len(listed))) if listed[f].get("aspects") and set(listed[f]["aspects"]) <= variation["aspects"]), None)
+                if form is None: form = next((f for f in reversed(range(len(listed))) if variation["form"] and variation["form"] in listed[f].get("aspects", [])), None)
+                if form in own and variation["form"]: variants[variation["form"]] = own[form]   # by the look's form aspect, as pokemon.get names it
+            entry = {"f": forms}
+            if variants: entry["v"] = variants
+            species_data[entity_id(pokemon)] = entry
+        with open(f"{scriptsBedrock}/simpletms_data.js", "w", encoding="utf-8", newline="\n") as file:
+            file.write("// generated by port.py from SimpleTMs' move list and Cobblemon's species: ST_MOVES [id, type, category];\n"
+                       "// ST_SPECIES[entity] {f: learnsets by form (the species' own first) as move indexes by category, v: a look's form aspect -> form}\n")
+            file.write("export const ST_MOVES = " + json.dumps([[m, kind[m], category[m]] for m in moves], separators=(",", ":")) + ";\n")
+            file.write("export const ST_SPECIES = " + json.dumps(species_data, separators=(",", ":")) + ";\n")
+        with open(f"{ST_FOLDER}/LICENSE", encoding="utf-8") as file: mpl = file.read()
+        with open(f"{behaviorPack}/SIMPLETMS_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+            file.write("scripts/simpletms.js in this behavior pack, the TM, TR, Blank TM and TR, TM and TR Case items, the TM Machine, their\n"
+                       "recipes, loot, icons and names, are a modified version of SimpleTMs 2.3.3 by Dragomordor, ported from Java to\n"
+                       f"Bedrock's scripting API. Source: {ST_REPO} (commit {ST_COMMIT}).\n"
+                       "It is not the official mod. scripts/simpletms.js is the Source Code Form of the port and is subject to the terms of\n"
+                       "the Mozilla Public License, v. 2.0, below.\n\n" + mpl)
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("simpletms", version)
+    print(f"SimpleTMs: {len(moves)} moves ({2 * len(moves) + 4} items), {count} recipes, {len(slots)} loot slots, {len(species_data)} species.")
 
 
 # TMCraft by KiwiFlavoredApollo (https://github.com/KiwiFlavoredApollo/tm-craft, code GPL-3.0-only, assets CC BY-NC-SA
@@ -11499,7 +12094,7 @@ TMC_TABLES = {"movetutor": "move_tutor_table", "pokemonbreeder": "pokemon_breede
 TMC_PROFESSIONS = {"movetutor": (15, "Move Tutor"), "pokemonbreeder": (16, "Pokémon Breeder")}
 TMC_LEVEL_XP = [0, 10, 70, 150, 250]   # VillagerData's xp to reach each level, Bedrock's tiers' total_exp_required alike
 # the client's vanilla resource pack, for villager_v2's client entity and render controller, which take the professions
-VANILLA_CLIENT_RP = "C:/XboxGames/Minecraft for Windows/Content/data/resource_packs/vanilla"
+VANILLA_CLIENT_RP = os.environ.get("BEDROCK_CLIENT_RP", "C:/XboxGames/Minecraft for Windows/Content/data/resource_packs/vanilla")
 
 
 def tmc_source():
@@ -11515,17 +12110,24 @@ def tmc_source():
 
 
 def tmc_vanilla_rp(archive, name):
-    """A file of the client's vanilla resource pack, kept in its __brarchive (entity/villager_v2.entity.json), as bytes."""
+    """A file of the client's vanilla resource pack, kept in its __brarchive (entity/villager_v2.entity.json), as bytes;
+    without the client, the same file from bedrock-samples."""
     path = f"{VANILLA_CLIENT_RP}/__brarchive/{archive}.brarchive"
-    if not os.path.exists(path): return None
-    return brarchive_entries(path).get(name)
+    if os.path.exists(path): return brarchive_entries(path).get(name)
+    loose = os.path.join(pwd, "java", "bedrock-samples", name)   # no client installed (CI): fetch_bedrock_samples' copy
+    if os.path.exists(loose):
+        with open(loose, "rb") as file: return file.read()
+    return None
 
 
 def create_tmcraft():
-    """TMCraft's items (the five move items for each move of its tags, the blanks, the template, the recorders) with
-    their icons, names and tags; the Move Tutor and Pokemon Breeder Tables; the recipes; the two professions on Bedrock's
-    villager_v2 (its behaviour's groups and events, its client entity's textures, the trade tables); scripts/tmcraft_data.js
-    (each move's type, category, power and number, and each species' learnset by category, per form); the licences."""
+    """TMCraft, in its own packs (development_*_packs/tmcraft; tools/split/parts.json marks it extracted): its items (the
+    five move items for each move of its tags, the blanks, the template, the recorders) with their icons, names and tags;
+    the Move Tutor and Pokemon Breeder Tables; the recipes; the two professions on Bedrock's villager_v2 (Cobblemon's
+    villager_v2 with their groups and events added, its client entity's textures, the trade tables);
+    scripts/tmcraft_data.js (each move's type, category, power and number, and each species' learnset by category, per
+    form, by a look's form aspect); the licences and the manifests. Its other scripts (main.js, tmcraft.js, settings.js and
+    the cobblemon-api library) are written by hand and kept."""
     print("Creating TMCraft...")
     res = tmc_source()
     assets, data = f"{res}/assets/tmcraft", f"{res}/data/tmcraft"
@@ -11553,6 +12155,55 @@ def create_tmcraft():
         battle[key] = {"name": field("name", key), "category": field("category", "Status"), "power": int(field("basePower", "0"))}
     names = {m: lang.get(f"cobblemon.move.{m}", (battle.get(m) or {}).get("name", m)) for m in moves}
     with open(f"{assets}/lang/en_us.json", encoding="utf-8") as file: tl = json.load(file)
+    core_items = defined_items()
+    core_villager = f"{entitiesBedrock}/villager_v2.json"
+    core_villager = open(core_villager, encoding="utf-8").read() if os.path.exists(core_villager) else None
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    bp, rp = addon_packs("tmcraft")
+    for generated in (f"{bp}/items", f"{bp}/blocks", f"{bp}/recipes", f"{bp}/loot_tables", f"{bp}/entities", f"{bp}/trading", f"{rp}/textures",
+                      f"{rp}/texts", f"{rp}/models", f"{rp}/entity", f"{rp}/render_controllers"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    with into_addon("tmcraft"):
+        for folder in (scriptsBedrock, textsBedrock, blocksBedrock, entitiesBedrock, entityBedrock, f"{behaviorPack}/recipes", f"{resourcePack}/textures"):
+            os.makedirs(folder, exist_ok=True)
+        with open(f"{textsBedrock}/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(["en_US"]) + "\n")
+        with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file: file.write("")
+        with open(f"{resourcePack}/textures/item_texture.json", "w", encoding="utf-8") as file:
+            file.write(json.dumps({"resource_pack_name": "tmcraft", "texture_name": "atlas.items", "texture_data": {}}, indent=4))
+        if core_villager is not None:
+            with open(f"{entitiesBedrock}/villager_v2.json", "w", encoding="utf-8") as file: file.write(core_villager)
+        with every_species() as species_list:
+            result = make_tmcraft(res, assets, data, tag, moves, kind, nums, battle, names, tl, core_items, species_list)
+    write_addon_manifests("tmcraft", version)
+    print("TMCraft: {} moves, {} items, {} recipes ({} left out: {}), {} species.".format(*result))
+
+
+@contextlib.contextmanager
+def every_species():
+    """Every species a world can have Pokemon of, whatever this run generates: Cobblemon's, Mega Showdown's own
+    (MSD_OWN_SPECIES) and MissingMons' (their add-ons give those entities), as pack folders, with those mods' species files
+    laid over Cobblemon's and their resolvers in reach for as long as the block runs. A separate add-on that reads species
+    (TMCraft's learnsets) is one download for every world, so it carries them all; the run's own state is put back after."""
+    global PARTS, MSD_SPECIES, _msd_resolvers
+    saved = (PARTS, MSD_SPECIES, _msd_resolvers, copy.deepcopy(species_by_number), dict(_variation_cache), dict(_layer_features))
+    _msd_resolvers = None   # worked out again with Mega Showdown's files, and put back after
+    msd_had, mm_had = part_on("mega_showdown"), part_on("missingmons")
+    try:
+        PARTS = None   # every part on: species_folder and resolver_variations reach Mega Showdown's and MissingMons' files
+        MSD_SPECIES = MSD_OWN_SPECIES
+        if not msd_had and os.path.isdir(msdData): merge_msd_species()
+        if not mm_had and os.path.isdir(mmData): merge_mm_additions()
+        if not (msd_had and mm_had): _variation_cache.clear()   # looks worked out without those mods' resolvers
+        extra = set(MSD_OWN_SPECIES) | set(mm_species())
+        yield sorted(set(pokemons) | {p for p in extra if species_for(p)})
+    finally:
+        PARTS, MSD_SPECIES, _msd_resolvers = saved[0], saved[1], saved[2]
+        species_by_number.clear(); species_by_number.update(saved[3])
+        _variation_cache.clear(); _variation_cache.update(saved[4])
+        _layer_features.clear(); _layer_features.update(saved[5])
+
+
+def make_tmcraft(res, assets, data, tag, moves, kind, nums, battle, names, tl, core_items, species_list):
     # icons
     itemTexturePath = f"{resourcePack}/textures/item_texture.json"
     with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
@@ -11611,14 +12262,16 @@ def create_tmcraft():
         with open(f"{behaviorPack}/loot_tables/tmcraft/blocks/{table}.json", "w", encoding="utf-8") as file:
             file.write(json.dumps({"pools": [{"rolls": 1, "entries": [{"type": "item", "name": f"tmcraft:{table}"}]}]}, indent=2))
         texts[f"tile.tmcraft:{table}.name"] = tl[f"block.tmcraft.{table}"]
-    rd_terrain(instances_all)
+    # the tables' textures are this pack's terrain textures, which into_addon writes
     lang_add(texts)
     # the recipes: the crafting ones as they are, a smithing_transform as a crafting one of its three parts (Bedrock's
     # smithing table takes only armour and tools as the base, as for SimpleTMs' Blank TM), a smelting one as a furnace
     # recipe. The Cobblemon TMs (recipe/cobblemon) give the port's cobblemon:tm_<move> where there is one, and SimpleTMs'
     # (recipe/simpletms, loaded when SimpleTMs is) the port has too
     for stale in glob.glob(f"{behaviorPack}/recipes/tmcraft_*.json"): os.remove(stale)
-    items = defined_items() | {f"tmcraft:{t}" for t in TMC_TABLES.values()}
+    # Cobblemon's items with this pack's own. SimpleTMs' (recipe/simpletms, which the mod loads only when SimpleTMs is) are
+    # left out: a pack cannot load a recipe only when another pack is there, and each of them names a SimpleTMs item
+    items = core_items | defined_items() | {f"tmcraft:{t}" for t in TMC_TABLES.values()}
     count, skipped = 0, []
     # a Written Book is Bedrock's own minecraft:written_book, and a Tipped Arrow is Bedrock's arrow of a potion, which a
     # recipe cannot ask for as any potion: a plain arrow stands in
@@ -11634,6 +12287,7 @@ def create_tmcraft():
     for path in sorted(glob.glob(f"{data}/recipe/**/*.json", recursive=True)):
         rel = os.path.relpath(path, f"{data}/recipe").replace(os.sep, "/")[:-len(".json")]
         name = rel.replace("/", "_")
+        if rel.startswith("simpletms/"): skipped.append(name); continue
         with open(path, encoding="utf-8") as file: recipe = json.load(file)
         ident = f"tmcraft:{name}"
         result_id = recipe["result"]["id"]
@@ -11666,7 +12320,7 @@ def create_tmcraft():
     # the professions on villager_v2 (VillagerProfession movetutor and pokemonbreeder, with no secondary job sites or
     # gatherable items): each a component group like the librarian's, with its own variant, family and trade table, and
     # an event that makes an unskilled adult one, as minecraft:become_librarian does
-    path = f"{entitiesBedrock}/villager_v2.json"
+    path = f"{entitiesBedrock}/villager_v2.json"   # Cobblemon's, copied in by create_tmcraft
     if not os.path.exists(path):
         text = newest_vanilla_text("entities/villager_v2.json")
         if text is None: raise FileNotFoundError("TMCraft: no vanilla villager_v2.json")
@@ -11740,7 +12394,7 @@ def create_tmcraft():
             if key and index[move] not in out[key]: out[key].append(index[move])
         return {k: v for k, v in out.items() if v}
     species_data = {}
-    for pokemon in pokemons:
+    for pokemon in species_list:
         species = species_for(pokemon)
         if not species: continue
         forms, own = [learnset(species)], {}
@@ -11752,14 +12406,14 @@ def create_tmcraft():
             listed = species.get("forms", [])
             form = next((f for f in reversed(range(len(listed))) if listed[f].get("aspects") and set(listed[f]["aspects"]) <= variation["aspects"]), None)
             if form is None: form = next((f for f in reversed(range(len(listed))) if variation["form"] and variation["form"] in listed[f].get("aspects", [])), None)
-            if form in own: variants[n] = own[form]
+            if form in own and variation["form"]: variants[variation["form"]] = own[form]   # by the look's form aspect, as pokemon.get names it
         entry = {"f": forms}
         if variants: entry["v"] = variants
         species_data[entity_id(pokemon)] = entry
     move_rows = [[m, kind[m], (battle.get(m) or {}).get("category", "Status").lower(), (battle.get(m) or {}).get("power", 0), nums.get(m, 0)] for m in moves]
     with open(f"{scriptsBedrock}/tmcraft_data.js", "w", encoding="utf-8", newline="\n") as file:
         file.write("// generated by port.py from TMCraft's items and Cobblemon's species: TC_MOVES [id, type, category, power, number];\n"
-                   "// TC_SPECIES[entity] {f: learnsets by form (the species' own first) as move indexes by category, v: variant -> form};\n"
+                   "// TC_SPECIES[entity] {f: learnsets by form (the species' own first) as move indexes by category, v: a look's form aspect -> form};\n"
                    "// TC_TABLES the job site block of each profession, TC_PROFESSIONS its villager_v2 variant\n")
         file.write("export const TC_MOVES = " + json.dumps(move_rows, separators=(",", ":")) + ";\n")
         file.write("export const TC_SPECIES = " + json.dumps(species_data, separators=(",", ":")) + ";\n")
@@ -11778,7 +12432,8 @@ def create_tmcraft():
                    "Attribution-NonCommercial-ShareAlike 4.0 International licence, below. They are unchanged but for being moved\n"
                    "into Bedrock's formats, and remain under that licence.\n\n" + gpl + "\n\n" + ccbyncsa)
     added = len(os.listdir(folder)) + len(TMC_TABLES)
-    print(f"TMCraft: {len(moves)} moves, {added} items, {count} recipes ({len(skipped)} left out: {', '.join(skipped[:8])}{'...' if len(skipped) > 8 else ''}), {len(species_data)} species.")
+    shown = f"{', '.join(skipped[:8])}{'...' if len(skipped) > 8 else ''}"
+    return len(moves), added, count, len(skipped), shown, len(species_data)
 
 
 # CobbleCuisine by Fyre520, tredevelops and EasyMochi (https://github.com/Fyre520/CobbleCuisine-Java): Pokemon-themed
@@ -11889,7 +12544,8 @@ def cc_items():
 
 
 def create_cobblecuisine():
-    """CobbleCuisine's items (beans, curries, cakes, sandwiches, salads, sauces, shakes, drinks, malasadas, Poke Puffs,
+    """CobbleCuisine, in its own packs (development_*_packs/cobblecuisine; tools/split/parts.json marks it extracted): its
+    items (beans, curries, cakes, sandwiches, salads, sauces, shakes, drinks, malasadas, Poke Puffs,
     roasted berries, the candied berries and the legacy items) with their icons, names, food and tags; the bean crop and
     its seeds; the roasted berries' furnace and campfire recipes; the beans in village house chests; and
     scripts/cobblecuisine_data.js, which carries what the script needs of each item. The licence."""
@@ -11915,206 +12571,239 @@ def create_cobblecuisine():
     for name in sorted(tag_files):
         for ident in members(name):
             if ident.startswith("cobblecuisine:"): tags.setdefault(ident, []).append(f"cobblecuisine:{name}")
-    # icons: each item model's layer0
-    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
-    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
-    icons = f"{texturesItemsBedrock}/cobblecuisine"
-    fresh(icons)
-    def icon(ident):
-        with open(f"{assets}/models/item/{ident}.json", encoding="utf-8") as file: layer = json.load(file)["textures"]["layer0"]
-        name = layer.split(":", 1)[1].split("/", 1)[1]
-        shutil.copyfile(f"{assets}/textures/item/{name}.png", f"{icons}/{name}.png")
-        itemTextureData["texture_data"][f"cobblecuisine_{name}"] = {"textures": [f"textures/items/cobblecuisine/{name}"]}
-        return f"cobblecuisine_{name}"
-    folder = f"{itemsBedrock}/cobblecuisine"
-    fresh(folder)
-    texts = {}
-    def write_item(ident, entry):
-        components = {"minecraft:icon": icon(ident), "minecraft:display_name": {"value": f"item.cobblecuisine:{ident}.name"},
-                      "minecraft:max_stack_size": 16 if entry and entry["kind"] == "sauce" else 64}
-        if entry and entry["food"]:
-            nutrition, saturation, snack = entry["food"]
-            # alwaysEdible; a snack eats in 16 ticks, any other food in 32 (FoodComponent.getEatTicks)
-            food = {"nutrition": nutrition, "saturation_modifier": saturation, "can_always_eat": True}
-            if entry["kind"] in ("shake", "deluxe_shake"): food["using_converts_to"] = "minecraft:glass_bottle"
-            components["minecraft:food"] = food
-            components["minecraft:use_modifiers"] = {"use_duration": 0.8 if snack else 1.6, "movement_modifier": 0.35}
-            components["minecraft:use_animation"] = entry["use"]
-        if ident == "bean_seeds": components["minecraft:block_placer"] = {"block": "cobblecuisine:bean_crop", "use_on": ["minecraft:farmland"]}
-        if tags.get(f"cobblecuisine:{ident}"): components["minecraft:tags"] = {"tags": tags[f"cobblecuisine:{ident}"]}
-        with open(f"{folder}/{ident}.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
-                "description": {"identifier": f"cobblecuisine:{ident}", "menu_category": {"category": "items"}}, "components": components}}, indent=1) + "\n")
-        texts[f"item.cobblecuisine:{ident}.name"] = tl[f"item.cobblecuisine.{ident}"]
-    for ident, entry in {**plain, **items}.items(): write_item(ident, entry)
-    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
-    # the bean crop (BeanCropBlock, a CropBlock of ages 0 to 6 on farmland: the crop's settings, no collision, breaking at
-    # once): its age a state the cobblemon:grows component steps (CROP_GROWTH in main.js: the farmland formula, light 9),
-    # each age its own model (blockstates/bean_crop.json) and its loot (loot_table/blocks/bean_crop.json at that age)
-    with open(f"{assets}/blockstates/bean_crop.json", encoding="utf-8") as file: variants = json.load(file)["variants"]
-    with open(f"{data}/loot_table/blocks/bean_crop.json", encoding="utf-8") as file: crop_loot = json.load(file)
-    loot_dir = f"{behaviorPack}/loot_tables/cobblecuisine/blocks"
-    fresh(loot_dir)
-    defined = defined_items()
-    permutations, instances_all = [], []
-    for age in range(7):
-        model = variants[f"age={age}"]["model"]
-        cubes, instances = java_model_cubes(java_model(model))
-        gid = f"geometry.cobblecuisine_bean_crop_{age}"
-        write_block_geometry(gid, cubes)
-        instances_all += instances.values()
-        table = convert_loot_table(crop_loot, defined, {"age": str(age)})
-        # apply_bonus's binomial_with_bonus_count (no Fortune): extra 3 tries at its probability, one seed each
-        for pool in crop_loot["pools"]:
-            if bedrock_conditions(pool.get("conditions", []), {"age": str(age)}, False) is False: continue
-            for entry in pool["entries"]:
-                for fn in entry.get("functions", []):
-                    if fn.get("formula", "").endswith("binomial_with_bonus_count"):
-                        table["pools"] += [{"rolls": 1, "conditions": [{"condition": "random_chance", "chance": fn["parameters"]["probability"]}],
-                                            "entries": [{"type": "item", "name": entry["name"], "weight": 1}]}] * fn["parameters"]["extra"]
-        with open(f"{loot_dir}/bean_crop_{age}.json", "w", encoding="utf-8") as file: file.write(json.dumps(table, indent=2))
-        permutations.append({"condition": f"q.block_state('cobblemon:age') == {age}", "components": {
-            "minecraft:geometry": gid, "minecraft:material_instances": material_instances(instances),
-            "minecraft:selection_box": {"origin": [-8, 0, -8], "size": [16, 2 * (age + 1), 16]},   # CropBlock.AGE_TO_SHAPE
-            "minecraft:loot": f"loot_tables/cobblecuisine/blocks/bean_crop_{age}.json"}})
-    with open(f"{blocksBedrock}/cobblecuisine_bean_crop.json", "w", encoding="utf-8", newline="\n") as file:
-        file.write(json.dumps({"format_version": "1.21.90", "minecraft:block": {
-            "description": {"identifier": "cobblecuisine:bean_crop", "menu_category": {"category": "none"}, "states": {"cobblemon:age": list(range(7))}},
-            "components": {**permutations[0]["components"], "minecraft:collision_box": False,
-                           "minecraft:destructible_by_mining": {"seconds_to_destroy": 0}, "minecraft:light_dampening": 0,
-                           "cobblemon:grows": {}, "minecraft:placement_filter": {"conditions": [{"allowed_faces": ["up"], "block_filter": ["minecraft:farmland"]}]}},
-            "permutations": permutations}}, indent=2) + "\n")
-    texts["tile.cobblecuisine:bean_crop.name"] = tl["block.cobblecuisine.bean_crop"]
-    # the Mixers (MixerBlock): seven colours, Iron Block's settings at strength 5 and 6 needing a pickaxe, a shape of
-    # 1 to 15 by 14.25 high, facing the player who placed it, light 7 (12 while it mixes), the empty, cooking or filled
-    # model (blockstates/mixer_<colour>.json: filled whenever there is a result), dropping itself unless blown up.
-    # scripts/main.js runs it (openMixer, the mixer tick) and the screen is create_mixer_ui's
-    for colour in CC_MIXER_COLOURS:
-        name = f"mixer_{colour}"
-        with open(f"{assets}/blockstates/{name}.json", encoding="utf-8") as file: mvars = json.load(file)["variants"]
-        # its item icon for the screens that list the inventory (item_icons), the mod's textures/item/mixer_<colour>.png
-        os.makedirs(f"{resourcePack}/textures/items/cobblecuisine", exist_ok=True)
-        shutil.copyfile(f"{assets}/textures/item/{name}.png", f"{resourcePack}/textures/items/cobblecuisine/{name}.png")
-        geos, permutations = {}, []
-        for model_kind in ("empty", "cooking", "filled"):
-            cubes, instances = java_model_cubes(java_model(f"cobblecuisine:block/{name}_{model_kind}"))
-            gid = f"geometry.cobblecuisine_{name}_{model_kind}"
+    # read of Cobblemon's packs (its items, for the recipes; its village chests, which the add-on's copies stand in for)
+    # before the paths point at the add-on's
+    core_defined, core_village = defined_items(), f"{behaviorPack}/loot_tables/chests/village"
+    bp, rp = addon_packs("cobblecuisine")
+    for generated in (f"{bp}/items", f"{bp}/loot_tables", f"{bp}/blocks", f"{bp}/recipes", f"{rp}/textures/items", f"{rp}/textures/blocks",
+                      f"{rp}/models", f"{rp}/texts"):   # the Mixer's screen (ui/, textures/ui, scripts/mixer_layout.js) is create_battle_ui's
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    with into_addon("cobblecuisine"):
+        for folder in (scriptsBedrock, texturesItemsBedrock, textsBedrock, itemsBedrock, blocksBedrock, blockModelsBedrock,
+                       f"{behaviorPack}/recipes"): os.makedirs(folder, exist_ok=True)
+        with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file: file.write("")
+        with open(f"{resourcePack}/textures/item_texture.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"resource_pack_name": "cobblecuisine", "texture_name": "atlas.items", "texture_data": {}}))
+        # icons: each item model's layer0
+        itemTexturePath = f"{resourcePack}/textures/item_texture.json"
+        with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
+        icons = f"{texturesItemsBedrock}/cobblecuisine"
+        fresh(icons)
+        def icon(ident):
+            with open(f"{assets}/models/item/{ident}.json", encoding="utf-8") as file: layer = json.load(file)["textures"]["layer0"]
+            name = layer.split(":", 1)[1].split("/", 1)[1]
+            shutil.copyfile(f"{assets}/textures/item/{name}.png", f"{icons}/{name}.png")
+            itemTextureData["texture_data"][f"cobblecuisine_{name}"] = {"textures": [f"textures/items/cobblecuisine/{name}"]}
+            return f"cobblecuisine_{name}"
+        folder = f"{itemsBedrock}/cobblecuisine"
+        fresh(folder)
+        texts = {}
+        def write_item(ident, entry):
+            components = {"minecraft:icon": icon(ident), "minecraft:display_name": {"value": f"item.cobblecuisine:{ident}.name"},
+                          "minecraft:max_stack_size": 16 if entry and entry["kind"] == "sauce" else 64}
+            if entry and entry["food"]:
+                nutrition, saturation, snack = entry["food"]
+                # alwaysEdible; a snack eats in 16 ticks, any other food in 32 (FoodComponent.getEatTicks)
+                food = {"nutrition": nutrition, "saturation_modifier": saturation, "can_always_eat": True}
+                if entry["kind"] in ("shake", "deluxe_shake"): food["using_converts_to"] = "minecraft:glass_bottle"
+                components["minecraft:food"] = food
+                components["minecraft:use_modifiers"] = {"use_duration": 0.8 if snack else 1.6, "movement_modifier": 0.35}
+                components["minecraft:use_animation"] = entry["use"]
+            if ident == "bean_seeds": components["minecraft:block_placer"] = {"block": "cobblecuisine:bean_crop", "use_on": ["minecraft:farmland"]}
+            if tags.get(f"cobblecuisine:{ident}"): components["minecraft:tags"] = {"tags": tags[f"cobblecuisine:{ident}"]}
+            with open(f"{folder}/{ident}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                    "description": {"identifier": f"cobblecuisine:{ident}", "menu_category": {"category": "items"}}, "components": components}}, indent=1) + "\n")
+            texts[f"item.cobblecuisine:{ident}.name"] = tl[f"item.cobblecuisine.{ident}"]
+        for ident, entry in {**plain, **items}.items(): write_item(ident, entry)
+        with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
+        # the bean crop (BeanCropBlock, a CropBlock of ages 0 to 6 on farmland: the crop's settings, no collision, breaking at
+        # once): its age a state the cobblemon:grows component steps (CROP_GROWTH in main.js: the farmland formula, light 9),
+        # each age its own model (blockstates/bean_crop.json) and its loot (loot_table/blocks/bean_crop.json at that age)
+        with open(f"{assets}/blockstates/bean_crop.json", encoding="utf-8") as file: variants = json.load(file)["variants"]
+        with open(f"{data}/loot_table/blocks/bean_crop.json", encoding="utf-8") as file: crop_loot = json.load(file)
+        loot_dir = f"{behaviorPack}/loot_tables/cobblecuisine/blocks"
+        fresh(loot_dir)
+        defined = core_defined | defined_items()
+        permutations, instances_all = [], []
+        for age in range(7):
+            model = variants[f"age={age}"]["model"]
+            cubes, instances = java_model_cubes(java_model(model))
+            gid = f"geometry.cobblecuisine_bean_crop_{age}"
             write_block_geometry(gid, cubes)
             instances_all += instances.values()
-            geos[model_kind] = (gid, material_instances(instances))
-        for facing in ("north", "east", "south", "west"):
-            for cooking in (False, True):
-                for filled in (False, True):
-                    v = mvars[f"facing={facing},cooking={str(cooking).lower()},has_result={str(filled).lower()}"]
-                    gid, mats = geos[v["model"].rsplit("_", 1)[1]]
-                    permutations.append({"condition": f"q.block_state('minecraft:cardinal_direction') == '{facing}' && q.block_state('cobblemon:cooking') == {str(cooking).lower()} && q.block_state('cobblemon:has_result') == {str(filled).lower()}",
-                                         "components": {"minecraft:geometry": gid, "minecraft:material_instances": mats,
-                                                        "minecraft:transformation": {"rotation": [0, -v.get("y", 0) % 360, 0]}, "minecraft:light_emission": 12 if cooking else 7}})
-        with open(f"{data}/loot_table/blocks/{name}.json", encoding="utf-8") as file: mloot = json.load(file)
-        os.makedirs(f"{behaviorPack}/loot_tables/cobblecuisine/blocks", exist_ok=True)
-        with open(f"{behaviorPack}/loot_tables/cobblecuisine/blocks/{name}.json", "w", encoding="utf-8") as file:
-            file.write(json.dumps(convert_loot_table(mloot, defined | {f"cobblecuisine:{name}"}), indent=2))
-        box = {"origin": [-7, 0, -7], "size": [14, 14.25, 14]}
-        with open(f"{blocksBedrock}/cobblecuisine_{name}.json", "w", encoding="utf-8", newline="\n") as file:
+            table = convert_loot_table(crop_loot, defined, {"age": str(age)})
+            # apply_bonus's binomial_with_bonus_count (no Fortune): extra 3 tries at its probability, one seed each
+            for pool in crop_loot["pools"]:
+                if bedrock_conditions(pool.get("conditions", []), {"age": str(age)}, False) is False: continue
+                for entry in pool["entries"]:
+                    for fn in entry.get("functions", []):
+                        if fn.get("formula", "").endswith("binomial_with_bonus_count"):
+                            table["pools"] += [{"rolls": 1, "conditions": [{"condition": "random_chance", "chance": fn["parameters"]["probability"]}],
+                                                "entries": [{"type": "item", "name": entry["name"], "weight": 1}]}] * fn["parameters"]["extra"]
+            with open(f"{loot_dir}/bean_crop_{age}.json", "w", encoding="utf-8") as file: file.write(json.dumps(table, indent=2))
+            permutations.append({"condition": f"q.block_state('cobblemon:age') == {age}", "components": {
+                "minecraft:geometry": gid, "minecraft:material_instances": material_instances(instances),
+                "minecraft:selection_box": {"origin": [-8, 0, -8], "size": [16, 2 * (age + 1), 16]},   # CropBlock.AGE_TO_SHAPE
+                "minecraft:loot": f"loot_tables/cobblecuisine/blocks/bean_crop_{age}.json"}})
+        with open(f"{blocksBedrock}/cobblecuisine_bean_crop.json", "w", encoding="utf-8", newline="\n") as file:
             file.write(json.dumps({"format_version": "1.21.90", "minecraft:block": {
-                "description": {"identifier": f"cobblecuisine:{name}", "menu_category": {"category": "items"},
-                                "states": {"cobblemon:cooking": [False, True], "cobblemon:has_result": [False, True]},
-                                "traits": {"minecraft:placement_direction": {"enabled_states": ["minecraft:cardinal_direction"]}}},
-                "components": {"minecraft:geometry": geos["empty"][0], "minecraft:material_instances": geos["empty"][1],
-                               "minecraft:collision_box": box, "minecraft:selection_box": box, "minecraft:light_dampening": 0, "minecraft:light_emission": 7,
-                               "minecraft:destructible_by_mining": {"seconds_to_destroy": 5.0 * 1.5, "item_specific_speeds": [
-                                   {"item": {"tags": "q.any_tag('minecraft:is_pickaxe')"}, "destroy_speed": 5.0 * 1.5 / 4}]},
-                               "minecraft:destructible_by_explosion": {"explosion_resistance": 6},
-                               "minecraft:loot": f"loot_tables/cobblecuisine/blocks/{name}.json", "tag:cobblecuisine:mixer": {}},
+                "description": {"identifier": "cobblecuisine:bean_crop", "menu_category": {"category": "none"}, "states": {"cobblemon:age": list(range(7))}},
+                "components": {**permutations[0]["components"], "minecraft:collision_box": False,
+                               "minecraft:destructible_by_mining": {"seconds_to_destroy": 0}, "minecraft:light_dampening": 0,
+                               "cobblemon:grows": {}, "minecraft:placement_filter": {"conditions": [{"allowed_faces": ["up"], "block_filter": ["minecraft:farmland"]}]}},
                 "permutations": permutations}}, indent=2) + "\n")
-        texts[f"tile.cobblecuisine:{name}.name"] = tl[f"block.cobblecuisine.{name}"]
-    rd_terrain(instances_all)
-    write_flipbooks()   # the Mixers' liquid (mixer_liquid_<colour>_animated, two ticks a frame)
-    lang_add(texts)
-    # the recipes: the roasted berries in a furnace (smelting) and on a campfire (campfire_cooking); the pot and Mixer
-    # recipes are the pot's and the Mixer's
-    for stale in glob.glob(f"{behaviorPack}/recipes/cobblecuisine_*.json"): os.remove(stale)
-    defined = defined_items()
-    count, skipped = 0, []
-    for path in sorted(glob.glob(f"{data}/recipe/*.json")):
-        with open(path, encoding="utf-8") as file: recipe = json.load(file)
-        kind = recipe["type"]
-        name = os.path.basename(path)[:-5]
-        if kind == "minecraft:crafting_shaped":
-            # the Mixers: iron ingots round two glass and an apricorn of the colour
-            key = {k: {"item": "minecraft:iron_ingot"} if v.get("tag") == "c:ingots/iron" else {"item": bedrock_item(v["item"])} for k, v in recipe["key"].items()}
-            result = recipe["result"]["id"]
-            if result not in defined | {f"cobblecuisine:mixer_{c}" for c in CC_MIXER_COLOURS}: skipped.append(name); continue
+        texts["tile.cobblecuisine:bean_crop.name"] = tl["block.cobblecuisine.bean_crop"]
+        # the Mixers (MixerBlock): seven colours, Iron Block's settings at strength 5 and 6 needing a pickaxe, a shape of
+        # 1 to 15 by 14.25 high, facing the player who placed it, light 7 (12 while it mixes), the empty, cooking or filled
+        # model (blockstates/mixer_<colour>.json: filled whenever there is a result), dropping itself unless blown up.
+        # scripts/main.js runs it (openMixer, the mixer tick) and the screen is create_mixer_ui's
+        for colour in CC_MIXER_COLOURS:
+            name = f"mixer_{colour}"
+            with open(f"{assets}/blockstates/{name}.json", encoding="utf-8") as file: mvars = json.load(file)["variants"]
+            # its item icon for the screens that list the inventory (item_icons), the mod's textures/item/mixer_<colour>.png
+            os.makedirs(f"{resourcePack}/textures/items/cobblecuisine", exist_ok=True)
+            shutil.copyfile(f"{assets}/textures/item/{name}.png", f"{resourcePack}/textures/items/cobblecuisine/{name}.png")
+            geos, permutations = {}, []
+            for model_kind in ("empty", "cooking", "filled"):
+                cubes, instances = java_model_cubes(java_model(f"cobblecuisine:block/{name}_{model_kind}"))
+                gid = f"geometry.cobblecuisine_{name}_{model_kind}"
+                write_block_geometry(gid, cubes)
+                instances_all += instances.values()
+                geos[model_kind] = (gid, material_instances(instances))
+            for facing in ("north", "east", "south", "west"):
+                for cooking in (False, True):
+                    for filled in (False, True):
+                        v = mvars[f"facing={facing},cooking={str(cooking).lower()},has_result={str(filled).lower()}"]
+                        gid, mats = geos[v["model"].rsplit("_", 1)[1]]
+                        permutations.append({"condition": f"q.block_state('minecraft:cardinal_direction') == '{facing}' && q.block_state('cobblemon:cooking') == {str(cooking).lower()} && q.block_state('cobblemon:has_result') == {str(filled).lower()}",
+                                             "components": {"minecraft:geometry": gid, "minecraft:material_instances": mats,
+                                                            "minecraft:transformation": {"rotation": [0, -v.get("y", 0) % 360, 0]}, "minecraft:light_emission": 12 if cooking else 7}})
+            with open(f"{data}/loot_table/blocks/{name}.json", encoding="utf-8") as file: mloot = json.load(file)
+            os.makedirs(f"{behaviorPack}/loot_tables/cobblecuisine/blocks", exist_ok=True)
+            with open(f"{behaviorPack}/loot_tables/cobblecuisine/blocks/{name}.json", "w", encoding="utf-8") as file:
+                file.write(json.dumps(convert_loot_table(mloot, defined | {f"cobblecuisine:{name}"}), indent=2))
+            box = {"origin": [-7, 0, -7], "size": [14, 14.25, 14]}
+            with open(f"{blocksBedrock}/cobblecuisine_{name}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"format_version": "1.21.90", "minecraft:block": {
+                    "description": {"identifier": f"cobblecuisine:{name}", "menu_category": {"category": "items"},
+                                    "states": {"cobblemon:cooking": [False, True], "cobblemon:has_result": [False, True]},
+                                    "traits": {"minecraft:placement_direction": {"enabled_states": ["minecraft:cardinal_direction"]}}},
+                    "components": {"minecraft:geometry": geos["empty"][0], "minecraft:material_instances": geos["empty"][1],
+                                   "minecraft:collision_box": box, "minecraft:selection_box": box, "minecraft:light_dampening": 0, "minecraft:light_emission": 7,
+                                   "minecraft:destructible_by_mining": {"seconds_to_destroy": 5.0 * 1.5, "item_specific_speeds": [
+                                       {"item": {"tags": "q.any_tag('minecraft:is_pickaxe')"}, "destroy_speed": 5.0 * 1.5 / 4}]},
+                                   "minecraft:destructible_by_explosion": {"explosion_resistance": 6},
+                                   "minecraft:loot": f"loot_tables/cobblecuisine/blocks/{name}.json", "tag:cobblecuisine:mixer": {}},
+                    "permutations": permutations}}, indent=2) + "\n")
+            texts[f"tile.cobblecuisine:{name}.name"] = tl[f"block.cobblecuisine.{name}"]
+        rd_terrain(instances_all)
+        write_flipbooks()   # the Mixers' liquid (mixer_liquid_<colour>_animated, two ticks a frame)
+        lang_add(texts)
+        # the recipes: the roasted berries in a furnace (smelting) and on a campfire (campfire_cooking); the pot and Mixer
+        # recipes are the pot's and the Mixer's
+        for stale in glob.glob(f"{behaviorPack}/recipes/cobblecuisine_*.json"): os.remove(stale)
+        defined = core_defined | defined_items()
+        core_smelted = set()
+        for path in glob.glob(f"{pwd}/java/common/src/main/resources/data/cobblemon/recipe/*.json"):
+            with open(path, encoding="utf-8") as file: recipe = json.load(file)
+            if recipe.get("type") == "minecraft:smelting" and "item" in recipe.get("ingredient", {}):
+                core_smelted.add(bedrock_item(recipe["ingredient"]["item"]))
+        count, skipped = 0, []
+        for path in sorted(glob.glob(f"{data}/recipe/*.json")):
+            with open(path, encoding="utf-8") as file: recipe = json.load(file)
+            kind = recipe["type"]
+            name = os.path.basename(path)[:-5]
+            if kind == "minecraft:crafting_shaped":
+                # the Mixers: iron ingots round two glass and an apricorn of the colour
+                key = {k: {"item": "minecraft:iron_ingot"} if v.get("tag") == "c:ingots/iron" else {"item": bedrock_item(v["item"])} for k, v in recipe["key"].items()}
+                result = recipe["result"]["id"]
+                if result not in defined | {f"cobblecuisine:mixer_{c}" for c in CC_MIXER_COLOURS}: skipped.append(name); continue
+                with open(f"{behaviorPack}/recipes/cobblecuisine_{name}.json", "w", encoding="utf-8", newline="\n") as file:
+                    file.write(json.dumps({"format_version": "1.20.10", "minecraft:recipe_shaped": {
+                        "description": {"identifier": f"cobblecuisine:{name}"}, "tags": ["crafting_table"], "pattern": recipe["pattern"], "key": key,
+                        "result": {"item": result, "count": recipe["result"].get("count", 1)}, "unlock": [{"item": "minecraft:iron_ingot"}]}}, indent=1) + "\n")
+                count += 1
+                continue
+            if kind not in ("minecraft:smelting", "minecraft:campfire_cooking"): continue
+            source, result = bedrock_item(recipe["ingredient"]["item"]), recipe["result"]["id"]
+            if source not in defined or result not in defined: skipped.append(name); continue
+            # Bedrock keeps one furnace recipe per input and drops the other at random with an error: Cobblemon already
+            # smelts every berry into dye, so the roasted berries come from the campfire recipes alone
+            if kind == "minecraft:smelting" and source in core_smelted: skipped.append(name); continue
+            tags_ = {"minecraft:smelting": ["furnace"], "minecraft:campfire_cooking": ["campfire", "soul_campfire"]}[kind]
             with open(f"{behaviorPack}/recipes/cobblecuisine_{name}.json", "w", encoding="utf-8", newline="\n") as file:
-                file.write(json.dumps({"format_version": "1.20.10", "minecraft:recipe_shaped": {
-                    "description": {"identifier": f"cobblecuisine:{name}"}, "tags": ["crafting_table"], "pattern": recipe["pattern"], "key": key,
-                    "result": {"item": result, "count": recipe["result"].get("count", 1)}, "unlock": [{"item": "minecraft:iron_ingot"}]}}, indent=1) + "\n")
+                file.write(json.dumps({"format_version": "1.20.10", "minecraft:recipe_furnace": {
+                    "description": {"identifier": f"cobblecuisine:{name}"}, "tags": tags_, "input": source, "output": result}}, indent=1) + "\n")
             count += 1
-            continue
-        if kind not in ("minecraft:smelting", "minecraft:campfire_cooking"): continue
-        source, result = bedrock_item(recipe["ingredient"]["item"]), recipe["result"]["id"]
-        if source not in defined or result not in defined: skipped.append(name); continue
-        tags_ = {"minecraft:smelting": ["furnace"], "minecraft:campfire_cooking": ["campfire", "soul_campfire"]}[kind]
-        with open(f"{behaviorPack}/recipes/cobblecuisine_{name}.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"format_version": "1.20.10", "minecraft:recipe_furnace": {
-                "description": {"identifier": f"cobblecuisine:{name}"}, "tags": tags_, "input": source, "output": result}}, indent=1) + "\n")
-        count += 1
-    # the beans in the village house chests (CobbleCuisineLootInjector): a pool for each, one roll at beanDropRate,
-    # two to five. A table already carrying them (a single step run again) has them taken out first
-    for biome, beans in CC_VILLAGE_BEANS.items():
-        path = f"{behaviorPack}/loot_tables/chests/village/village_{biome}_house.json"
-        if os.path.exists(path):
-            with open(path, encoding="utf-8") as file: table = json.load(file)
-        else: table = newest_vanilla_file(f"loot_tables/chests/village/village_{biome}_house.json")
-        table["pools"] = [p for p in table.get("pools", []) if not all(e.get("name", "").startswith("cobblecuisine:") for e in p.get("entries", []))]
-        table["pools"] += [{"rolls": 1, "conditions": [{"condition": "random_chance", "chance": CC_BEAN_DROP_RATE}],
-                            "entries": [{"type": "item", "name": f"cobblecuisine:{bean}_bean", "weight": 1,
-                                         "functions": [{"function": "set_count", "count": {"min": 2, "max": 5}}]}]} for bean in beans]
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(table, indent=2))
-    # scripts/cobblecuisine_data.js: each item as the script reads it
-    with open(f"{scriptsBedrock}/cobblecuisine_data.js", "w", encoding="utf-8", newline="\n") as file:
-        file.write("// generated by port.py from CobbleCuisine's item enums: CC_ITEMS[id] {kind, food [nutrition, saturation, snack],\n"
-                   "// use, effect [effect, ticks], and the kind's own fields}; CC_COMPOST the composter chances;\n"
-                   "// CC_BEAN_SEEDS_DROP_RATE the chance short grass drops bean seeds\n")
-        file.write("export const CC_ITEMS = " + json.dumps({f"cobblecuisine:{k}": v for k, v in items.items()}, separators=(",", ":")) + ";\n")
-        file.write("export const CC_COMPOST = " + json.dumps(CC_COMPOST) + ";\n")
-        file.write(f"export const CC_BEAN_SEEDS_DROP_RATE = {CC_BEAN_SEEDS_DROP_RATE};\n")
-        # MealPotencyIngredients: the seasonings that raise a meal's potency (sugar, the fruits, the IV sweets, gold nuggets)
-        potency = {name: sorted({bedrock_item(i) or i for i in cc_tag_values(tag)}) for name, tag in
-                   (("fruits", "minecraft:fruits"), ("iv_sweets", "cobblecuisine:seasoning_groups/iv_sweets"), ("gold_nuggets", "cobblecuisine:seasoning_groups/gold_nuggets"))}
-        potency["sugar"] = ["minecraft:sugar"]
-        file.write("export const CC_POTENCY = " + json.dumps(potency, separators=(",", ":")) + ";\n")
-        # the effect, power and message names (lang/en_us.json), for the lore and the messages
-        file.write("export const CC_TEXT = " + json.dumps({k: v for k, v in tl.items() if k.startswith(("effect.", "message.", "tooltip.", "item.cobblecuisine."))}, ensure_ascii=False, separators=(",", ":")) + ";\n")
-        # CobbleCuisine's own item tags (the feeding kinds, the shake berry colours and ranks) and Cobblemon's vitamins, as
-        # the Bedrock ids in each
-        tag_dir = f"{CC_FOLDER}/src/main/resources/data/cobblecuisine/tags/item"
-        tags = {f"cobblecuisine:{n[:-5]}": sorted({bedrock_item(i) or i for i in cc_tag_values(f"cobblecuisine:{n[:-5]}")})
-                for n in sorted(os.listdir(tag_dir)) if n.endswith(".json")}
-        tags["cobblemon:vitamins"] = sorted({bedrock_item(i) or i for i in cc_tag_values("cobblemon:vitamins")})
-        file.write("export const CC_TAGS = " + json.dumps(tags, separators=(",", ":")) + ";\n")
-    # the licence
-    with open(f"{behaviorPack}/COBBLECUISINE_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
-        file.write(f"scripts/cobblecuisine.js and the cobblecuisine: items, blocks, recipes, textures and names in these packs are a port\n"
-                   f"of CobbleCuisine {CC_VERSION} by Fyre520, tredevelops and EasyMochi (https://github.com/Fyre520/CobbleCuisine-Java,\n"
-                   "https://modrinth.com/mod/cobblecuisine) from Java to Bedrock. It is not the official mod.\n\n"
-                   "CobbleCuisine's Modrinth page lists its licence as MIT, below, and the port is offered under it. The LICENSE.txt\n"
-                   "in its source repository says \"All rights reserved\"; the two disagree, and the port follows the published\n"
-                   "licence on its download page.\n\n"
-                   "MIT License\n\nCopyright (c) Fyre520, tredevelops and EasyMochi\n\n"
-                   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated\n"
-                   "documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation\n"
-                   "the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to\n"
-                   "permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\n"
-                   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of\n"
-                   "the Software.\n\n"
-                   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO\n"
-                   "THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n"
-                   "AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,\n"
-                   "TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n"
-                   "SOFTWARE.\n")
-    write_pot_data()   # the pot's recipes and icons again, with CobbleCuisine's items among them
+        # the beans in the village house chests (CobbleCuisineLootInjector): a pool for each, one roll at beanDropRate,
+        # two to five. A table already carrying them (a single step run again) has them taken out first
+        for biome, beans in CC_VILLAGE_BEANS.items():
+            path, core = f"{behaviorPack}/loot_tables/chests/village/village_{biome}_house.json", f"{core_village}/village_{biome}_house.json"
+            if os.path.exists(core):   # Cobblemon's table, which the add-on's copy stands in for
+                with open(core, encoding="utf-8") as file: table = json.load(file)
+            else: table = newest_vanilla_file(f"loot_tables/chests/village/village_{biome}_house.json")
+            table["pools"] = [p for p in table.get("pools", []) if not all(e.get("name", "").startswith("cobblecuisine:") for e in p.get("entries", []))]
+            table["pools"] += [{"rolls": 1, "conditions": [{"condition": "random_chance", "chance": CC_BEAN_DROP_RATE}],
+                                "entries": [{"type": "item", "name": f"cobblecuisine:{bean}_bean", "weight": 1,
+                                             "functions": [{"function": "set_count", "count": {"min": 2, "max": 5}}]}]} for bean in beans]
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(table, indent=2))
+        # scripts/cobblecuisine_data.js: each item as the script reads it
+        with open(f"{scriptsBedrock}/cobblecuisine_data.js", "w", encoding="utf-8", newline="\n") as file:
+            file.write("// generated by port.py from CobbleCuisine's item enums: CC_ITEMS[id] {kind, food [nutrition, saturation, snack],\n"
+                       "// use, effect [effect, ticks], and the kind's own fields}; CC_COMPOST the composter chances;\n"
+                       "// CC_BEAN_SEEDS_DROP_RATE the chance short grass drops bean seeds\n")
+            file.write("export const CC_ITEMS = " + json.dumps({f"cobblecuisine:{k}": v for k, v in items.items()}, separators=(",", ":")) + ";\n")
+            file.write("export const CC_COMPOST = " + json.dumps(CC_COMPOST) + ";\n")
+            file.write(f"export const CC_BEAN_SEEDS_DROP_RATE = {CC_BEAN_SEEDS_DROP_RATE};\n")
+            # MealPotencyIngredients: the seasonings that raise a meal's potency (sugar, the fruits, the IV sweets, gold nuggets)
+            potency = {name: sorted({bedrock_item(i) or i for i in cc_tag_values(tag)}) for name, tag in
+                       (("fruits", "minecraft:fruits"), ("iv_sweets", "cobblecuisine:seasoning_groups/iv_sweets"), ("gold_nuggets", "cobblecuisine:seasoning_groups/gold_nuggets"))}
+            potency["sugar"] = ["minecraft:sugar"]
+            file.write("export const CC_POTENCY = " + json.dumps(potency, separators=(",", ":")) + ";\n")
+            # the effect, power and message names (lang/en_us.json), for the lore and the messages
+            file.write("export const CC_TEXT = " + json.dumps({k: v for k, v in tl.items() if k.startswith(("effect.", "message.", "tooltip.", "item.cobblecuisine."))}, ensure_ascii=False, separators=(",", ":")) + ";\n")
+            # CobbleCuisine's own item tags (the feeding kinds, the shake berry colours and ranks) and Cobblemon's vitamins, as
+            # the Bedrock ids in each
+            tag_dir = f"{CC_FOLDER}/src/main/resources/data/cobblecuisine/tags/item"
+            tags = {f"cobblecuisine:{n[:-5]}": sorted({bedrock_item(i) or i for i in cc_tag_values(f"cobblecuisine:{n[:-5]}")})
+                    for n in sorted(os.listdir(tag_dir)) if n.endswith(".json")}
+            tags["cobblemon:vitamins"] = sorted({bedrock_item(i) or i for i in cc_tag_values("cobblemon:vitamins")})
+            file.write("export const CC_TAGS = " + json.dumps(tags, separators=(",", ":")) + ";\n")
+        # the licence
+        with open(f"{behaviorPack}/COBBLECUISINE_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+            file.write(f"scripts/cobblecuisine.js and the cobblecuisine: items, blocks, recipes, textures and names in these packs are a port\n"
+                       f"of CobbleCuisine {CC_VERSION} by Fyre520, tredevelops and EasyMochi (https://github.com/Fyre520/CobbleCuisine-Java,\n"
+                       "https://modrinth.com/mod/cobblecuisine) from Java to Bedrock. It is not the official mod.\n\n"
+                       "CobbleCuisine's Modrinth page lists its licence as MIT, below, and the port is offered under it. The LICENSE.txt\n"
+                       "in its source repository says \"All rights reserved\"; the two disagree, and the port follows the published\n"
+                       "licence on its download page.\n\n"
+                       "MIT License\n\nCopyright (c) Fyre520, tredevelops and EasyMochi\n\n"
+                       "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated\n"
+                       "documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation\n"
+                       "the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to\n"
+                       "permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\n"
+                       "The above copyright notice and this permission notice shall be included in all copies or substantial portions of\n"
+                       "the Software.\n\n"
+                       "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO\n"
+                       "THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n"
+                       "AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,\n"
+                       "TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n"
+                       "SOFTWARE.\n")
+    # its share of the pot (scripts/content.js, which main.js hands content.register: its recipes, seasonings and filters
+    # with its items' icons) and the Mixer's recipes
+    core, full = cooking_recipes(), cooking_recipes(cc=True)
+    lists = {"POT_SHAPED": [r for r in full[0] if r not in core[0]], "POT_SHAPELESS": [r for r in full[1] if r not in core[1]]}
+    tables = {"ITEM_ICONS": {f"cobblecuisine:mixer_{c}": f"items/cobblecuisine/mixer_{c}" for c in CC_MIXER_COLOURS},   # blocks, no item file
+              "SEASONINGS": {k: v for k, v in full[2].items() if core[2].get(k) != v},
+              "SEASONING_FILTERS": {k: v for k, v in full[3].items() if core[3].get(k) != v}}
+    with open(f"{bp}/scripts/mixer_recipes.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// generated by port.py: CobbleCuisine's Mixer recipes (MixerShapelessRecipe: up to six ingredients, shapeless)\n")
+        file.write("export const MIXER_RECIPES = " + json.dumps(full[4], separators=(",", ":")) + ";\n")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("cobblecuisine", version)
+    write_addon_content("cobblecuisine", tables, lists)
     print(f"CobbleCuisine: {len(plain) + len(items)} items, the bean crop, {count} recipes ({len(skipped)} left out: {', '.join(skipped[:8])}).")
 
 
@@ -12238,7 +12927,7 @@ def cl_biomes(res, ref):
 
 
 def create_cobbleloots():
-    """Cobbleloots: the Loot Ball entity (its model, the opening animation, Cobblemon's Poke Ball textures and the mod's
+    """Cobbleloots, in its own packs (development_*_packs/cobbleloots; tools/split/parts.json marks it extracted): the Loot Ball entity (its model, the opening animation, Cobblemon's Poke Ball textures and the mod's
     two), the 22 loot balls' tables and where each may turn up, the generation markers and their feature rules, the
     loot ball items (the one a ball drops and the creative tab's), the ten valuables, the fanfare, the names, and
     scripts/cobbleloots_data.js, which carries what the script needs. The licence."""
@@ -12247,209 +12936,220 @@ def create_cobbleloots():
     assets, data = f"{res}/assets/cobbleloots", f"{res}/data/cobbleloots"
     with open(f"{assets}/lang/en_us.json", encoding="utf-8") as file: tl = json.load(file)
     texts = {}
-    # the entity textures: Cobblemon's Poke Balls (the renderer's default the Strange Ball, first) and the mod's own
-    tex_dir = f"{texturesEntityBedrock}/cobbleloots"
-    fresh(tex_dir)
+    # what is read of the core's packs (its Poke Balls' textures and items, every item the loot may name), before the
+    # paths point at the add-on's
+    core_items = itemsBedrock
     balls = sorted(os.path.basename(p)[:-4] for p in glob.glob(f"{texturesEntityBedrock}/poke_ball/*.png"))
-    textures = {"cobblemon:textures/poke_balls/strange_ball.png": "textures/entity/poke_ball/strange_ball"}
-    textures.update({f"cobblemon:textures/poke_balls/{b}.png": f"textures/entity/poke_ball/{b}" for b in balls})
-    for path in sorted(glob.glob(f"{assets}/textures/loot_ball/*.png")):
-        name = os.path.basename(path)[:-4]
-        shutil.copyfile(path, f"{tex_dir}/{name}.png")
-        textures[f"cobbleloots:textures/loot_ball/{name}.png"] = f"textures/entity/cobbleloots/{name}"
-    tex_index = {k: n for n, k in enumerate(textures)}
-    # the model, the animation and its controller (the opening plays while cobbleloots:opening holds), the render
-    # controller (the texture by cobbleloots:texture; nothing drawn while cobbleloots:invisible holds)
-    os.makedirs(f"{modelsBedrock}/cobbleloots", exist_ok=True)
-    with open(f"{modelsBedrock}/cobbleloots/loot_ball.geo.json", "w", encoding="utf-8") as file: file.write(json.dumps(cl_model(), indent=2))
-    with open(f"{animationsBedrock}/cobbleloots_loot_ball.animation.json", "w", encoding="utf-8") as file: file.write(json.dumps(cl_animation(), indent=2))
-    with open(f"{animationControllersBedrock}/cobbleloots_loot_ball.animation_controllers.json", "w", encoding="utf-8") as file:
-        file.write(json.dumps({"format_version": "1.10.0", "animation_controllers": {"controller.animation.cobbleloots.loot_ball": {
-            "initial_state": "default", "states": {
-                "default": {"transitions": [{"opening": "q.property('cobbleloots:opening')"}]},
-                "opening": {"animations": ["open"], "transitions": [{"default": "!q.property('cobbleloots:opening')"}]}}}}}, indent=2))
-    with open(f"{renderControllersBedrock}/cobbleloots_loot_ball.render_controllers.json", "w", encoding="utf-8") as file:
-        file.write(json.dumps({"format_version": "1.10.0", "render_controllers": {"controller.render.cobbleloots_loot_ball": {
-            "arrays": {"textures": {"Array.skins": [f"Texture.t{n}" for n in range(len(textures))]}},
-            "geometry": "Geometry.default", "materials": [{"*": "Material.default"}],
-            "textures": ["Array.skins[q.property('cobbleloots:texture')]"]}}}, indent=2))
-    with open(f"{entityBedrock}/cobbleloots_loot_ball.entity.json", "w", encoding="utf-8") as file:
-        file.write(json.dumps({"format_version": "1.10.0", "minecraft:client_entity": {"description": {
-            "identifier": "cobbleloots:loot_ball", "materials": {"default": "entity_alphatest"},
-            "textures": {f"t{n}": path for n, path in enumerate(textures.values())},
-            "geometry": {"default": "geometry.cobbleloots_loot_ball"},
-            "animations": {"open": "animation.cobbleloots.loot_ball.open", "controller": "controller.animation.cobbleloots.loot_ball"},
-            "scripts": {"animate": ["controller"]},
-            "render_controllers": [{"controller.render.cobbleloots_loot_ball": "!q.property('cobbleloots:invisible')"}]}}}, indent=2))
-    # the behaviour (CobblelootsLootBall: a 0.5 block living entity, fire immune, breathing under water, not pushed, hurt
-    # by nothing; a player's hit is the script's, entityHitEntity). One slot holds the item a creative player put in
-    with open(f"{entitiesBedrock}/cobbleloots_loot_ball.behavior.json", "w", encoding="utf-8") as file:
-        file.write(json.dumps({"format_version": "1.21.50", "minecraft:entity": {
-            "description": {"identifier": "cobbleloots:loot_ball", "is_spawnable": False, "is_summonable": True, "is_experimental": False,
-                            "properties": {"cobbleloots:texture": {"type": "int", "range": [0, len(textures) - 1], "default": 0, "client_sync": True},
-                                           "cobbleloots:invisible": {"type": "bool", "default": False, "client_sync": True},
-                                           "cobbleloots:opening": {"type": "bool", "default": False, "client_sync": True}}},
-            "components": {
-                "minecraft:type_family": {"family": ["cobbleloots_loot_ball", "inanimate"]},
-                "minecraft:collision_box": {"width": 0.5, "height": 0.5},
-                "minecraft:health": {"value": 1, "max": 1},
-                "minecraft:damage_sensor": {"triggers": [{"cause": "all", "deals_damage": "no"}]},
-                "minecraft:fire_immune": True,
-                "minecraft:breathable": {"breathes_air": True, "breathes_water": True},
-                "minecraft:physics": {}, "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": True},
-                "minecraft:knockback_resistance": {"value": 1.0},
-                "minecraft:inventory": {"container_type": "container", "inventory_size": 1, "private": True},
-                "minecraft:interact": {"interactions": [{"interact_text": "action.interact.open"}]},
-                "minecraft:persistent": {}}}}, indent=2))
-    texts["entity.cobbleloots:loot_ball.name"] = tl["entity.cobbleloots.loot_ball"]
-    # the rising item (CobblelootsLootBallRenderer: the GROUND item at three quarters) is a display case's item entity,
-    # cobbleloots:small its scale
-    path = f"{entitiesBedrock}/display_case_item.behavior.json"
-    with open(path, encoding="utf-8") as file: holder = json.load(file)
-    body = holder["minecraft:entity"]
-    body.setdefault("component_groups", {})["cobbleloots:small"] = {"minecraft:scale": {"value": 0.75}}
-    body.setdefault("events", {})["cobbleloots:small"] = {"add": {"component_groups": ["cobbleloots:small"]}}
-    with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(holder, indent=2))
-    # the loot tables: each ball's, with the shared ones it names converted beside it (convert_loot_table)
     defined = pack_item_ids()   # the blocks too: the Lure ball's Relic Coin Pouch is one
-    loot_dir = f"{behaviorPack}/loot_tables/cobbleloots"
-    fresh(loot_dir)
-    for rel in [r for r in converted_sets if r.startswith("cobbleloots/")]: converted_sets.discard(rel)
-    for path in sorted(glob.glob(f"{data}/loot_table/loot_ball/*.json")):
-        name = os.path.basename(path)[:-5]
-        with open(path, encoding="utf-8") as file: table = convert_loot_table(json.load(file), defined)
-        os.makedirs(f"{loot_dir}/loot_ball", exist_ok=True)
-        with open(f"{loot_dir}/loot_ball/{name}.json", "w", encoding="utf-8") as file: file.write(json.dumps(table, indent=2))
-    # the loot balls (data/cobbleloots/loot_ball): name, table, texture, XP and each source's rules as the script tests
-    # them, a rule's biomes as the Bedrock biomes it holds in
-    kinds, unplaced = {}, set()
-    for path in sorted(glob.glob(f"{data}/loot_ball/*.json")):
-        name = os.path.basename(path)[:-5]
-        with open(path, encoding="utf-8") as file: ball = json.load(file)
-        sources = {}
-        for source, rules in ball.get("sources", {}).items():
-            out = []
-            for rule in rules:
-                r = {"w": rule.get("weight", 1)}
-                if "biome" in rule:
-                    r["biomes"] = cl_biomes(res, rule["biome"])
-                    if not r["biomes"]: unplaced.add(f"{name} {rule['biome']}")
-                if "dimension" in rule: r["dims"] = [CL_DIMENSIONS.get(d, d) for d in rule["dimension"]]
-                if "fluid" in rule: r["fluid"] = rule["fluid"].lstrip("#")
-                if "light" in rule:
-                    light = rule["light"]
-                    r["light"] = {k: [light.get(k, {}).get("min", 0), light.get(k, {}).get("max", 15)] for k in ("block", "sky")}
-                if "time" in rule: r["time"] = [rule["time"]["value"].get("min", 0), rule["time"]["value"].get("max", 24000), rule["time"].get("period", 0)]
-                if "date" in rule: r["date"] = [rule["date"].get("from", ""), rule["date"].get("to", "")]
-                if "poke_rod" in rule: r["rods"] = rule["poke_rod"]
-                if "weather" in rule: r["weather"] = rule["weather"]
-                if "position" in rule: r["position"] = rule["position"]
-                out.append(r)
-            sources[source] = out
-        kinds[f"cobbleloots:loot_ball/{name}"] = {"name": java_text_legacy(ball.get("name", "")), "table": ball.get("loot_table", "").replace("cobbleloots:", "cobbleloots/"),
-                                                  "texture": tex_index.get(ball.get("texture", ""), 0), "xp": ball.get("xp", 0), "sources": sources}
-    # the items: the Loot Ball (what an emptied ball drops; one to a stack, its ball's data on it), the creative tab's
-    # balls (each a Poke Ball's texture, by that ball's own icon; the mod's two by the loot ball's) and the valuables
-    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
-    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
-    icons = f"{texturesItemsBedrock}/cobbleloots"
-    fresh(icons)
-    for name in ["loot_ball"] + list(CL_VALUABLES):
-        shutil.copyfile(f"{assets}/textures/item/{name}.png", f"{icons}/{name}.png")
-        itemTextureData["texture_data"][f"cobbleloots_{name}"] = {"textures": [f"textures/items/cobbleloots/{name}"]}
-    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
-    folder = f"{itemsBedrock}/cobbleloots"
-    fresh(folder)
-    def write_item(ident, icon, name_key, stack=64, rarity=None):
-        components = {"minecraft:icon": icon, "minecraft:display_name": {"value": name_key}, "minecraft:max_stack_size": stack}
-        if rarity: components["minecraft:rarity"] = rarity
-        with open(f"{folder}/{ident}.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
-                "description": {"identifier": f"cobbleloots:{ident}", "menu_category": {"category": "items"}},
-                "components": components}}, indent=1) + "\n")
-    write_item("loot_ball", "cobbleloots_loot_ball", "item.cobbleloots:loot_ball.name", stack=1)
-    texts["item.cobbleloots:loot_ball.name"] = tl["item.cobbleloots.loot_ball"]
-    creative = {}
-    for ball in CL_CREATIVE_TEXTURES:
-        key = f"cobblemon:textures/poke_balls/{ball}_ball.png"
-        if key in tex_index: creative[f"cobbleloots:loot_ball_{ball}"] = tex_index[key]
-    for key in [k for k in textures if k.startswith("cobbleloots:")]:
-        creative[f"cobbleloots:loot_ball_{key.rsplit('/', 1)[1][:-4]}"] = tex_index[key]
-    for ident in creative:
-        ball = ident.split(":", 1)[1][len("loot_ball_"):]
-        item_json = f"{itemsBedrock}/{ball}_ball.json"
-        icon = "cobbleloots_loot_ball"
-        if os.path.exists(item_json):
-            with open(item_json, encoding="utf-8") as file: icon = json.load(file)["minecraft:item"]["components"].get("minecraft:icon", icon)
-        write_item(ident.split(":", 1)[1], icon, "item.cobbleloots:loot_ball_custom.name")
-    texts["item.cobbleloots:loot_ball_custom.name"] = tl["item.cobbleloots.loot_ball.custom_texture"]
-    rarity = {"common": None, "uncommon": "uncommon", "rare": "rare"}
-    for name, r in CL_VALUABLES.items():
-        write_item(name, f"cobbleloots_{name}", f"item.cobbleloots:{name}.name", rarity=rarity[r])
-        texts[f"item.cobbleloots:{name}.name"] = tl[f"item.cobbleloots.{name}"]
-    # the messages the script sends, by their Java keys (translated with their %s filled in)
-    for key in ("error.is_opening", "error.already_opened", "error.cooldown", "info.no_loot", "open.success", "open.success.bonus",
-                "set.item", "toggle.visibility", "toggle.sparks"):
-        texts[f"cobbleloots.loot_ball.{key}"] = tl[f"entity.cobbleloots.loot_ball.{key}"]
-    lang_add(texts)
-    # the fanfare (CobblelootsLootBallSounds.getFanfare, a variable range event)
-    os.makedirs(f"{soundsBedrock}/cobbleloots", exist_ok=True)
-    shutil.copyfile(f"{assets}/sounds/loot_ball_open.ogg", f"{soundsBedrock}/cobbleloots/loot_ball_open.ogg")
-    with open(f"{soundsBedrock}/sound_definitions.json", encoding="utf-8") as file: sounds = json.load(file)
-    sounds["sound_definitions"]["cobbleloots.loot_ball_open"] = {"category": "block", "sounds": [{"name": "sounds/cobbleloots/loot_ball_open"}]}
-    with open(f"{soundsBedrock}/sound_definitions.json", "w") as file: file.write(json.dumps(sounds, indent=4))
-    # generation (CobblelootsEventManager.onChunkGenerate): each try is a marker block a feature puts in a new chunk at
-    # generation_chance; the marker's tick (cobbleloots:spot, scripts/cobbleloots.js) makes the try where it is and
-    # goes. On the surface in the Overworld and the End, in open air anywhere in the Nether, whose top is its roof
-    with open(f"{blocksBedrock}/cobbleloots_loot_ball_spot.json", "w", encoding="utf-8", newline="\n") as file:
-        file.write(json.dumps({"format_version": "1.21.90", "minecraft:block": {
-            "description": {"identifier": "cobbleloots:loot_ball_spot", "menu_category": {"category": "none"}},
-            "components": {"minecraft:geometry": "minecraft:geometry.full_block", "minecraft:material_instances": {"*": {"texture": "cobbleloots_spot", "render_method": "alpha_test"}},
-                           "minecraft:collision_box": False, "minecraft:selection_box": False, "minecraft:light_dampening": 0,
-                           "minecraft:destructible_by_mining": {"seconds_to_destroy": 0}, "minecraft:loot": "loot_tables/empty.json",
-                           "minecraft:tick": {"interval_range": [1, 1], "looping": True}, "cobbleloots:spot": {}}}}, indent=2) + "\n")
-    os.makedirs(f"{resourcePack}/textures/blocks/cobbleloots", exist_ok=True)
-    Image.new("RGBA", (16, 16), (0, 0, 0, 0)).save(f"{resourcePack}/textures/blocks/cobbleloots/spot.png")
-    terrainPath = f"{resourcePack}/textures/terrain_texture.json"
-    with open(terrainPath, encoding="utf-8") as file: terrain = json.load(file)
-    terrain["texture_data"]["cobbleloots_spot"] = {"textures": "textures/blocks/cobbleloots/spot"}
-    with open(terrainPath, "w", encoding="utf-8") as file: file.write(json.dumps(terrain, indent=4))
-    for stale in glob.glob(f"{featureRulesBedrock}/cobbleloots_*.json") + glob.glob(f"{featuresBedrock}/cobbleloots_*.json"): os.remove(stale)
-    write_feature("cobbleloots_loot_ball_spot", "minecraft:single_block_feature", {
-        "places_block": "cobbleloots:loot_ball_spot", "enforce_placement_rules": False, "enforce_survivability_rules": False,
-        "may_replace": ["minecraft:air"]})
-    chance = round(1 / CL_GENERATION_CHANCE)
-    for attempt in range(CL_GENERATION_ATTEMPTS):
-        rule = {"description": {"identifier": f"cobblemon:cobbleloots_spot_{attempt + 1}_rule", "places_feature": "cobblemon:cobbleloots_loot_ball_spot"},
-                "conditions": {"placement_pass": "after_surface_pass", "minecraft:biome_filter": _any(_tag("overworld"), _tag("overworld_generation"), _tag("the_end"))},
-                "distribution": {"iterations": 1, "x": {"distribution": "uniform", "extent": [0, 15]}, "y": "query.heightmap(variable.worldx, variable.worldz)",
-                                 "z": {"distribution": "uniform", "extent": [0, 15]}, "scatter_chance": {"numerator": 1, "denominator": chance}}}
-        with open(f"{featureRulesBedrock}/cobbleloots_spot_{attempt + 1}_rule.json", "w") as file: file.write(json.dumps({"format_version": "1.13.0", "minecraft:feature_rules": rule}, indent=2))
-        rule = json.loads(json.dumps(rule))
-        rule["description"]["identifier"] = f"cobblemon:cobbleloots_spot_nether_{attempt + 1}_rule"
-        rule["conditions"]["minecraft:biome_filter"] = _tag("nether")
-        rule["distribution"]["y"] = {"distribution": "uniform", "extent": [1, 120]}
-        with open(f"{featureRulesBedrock}/cobbleloots_spot_nether_{attempt + 1}_rule.json", "w") as file: file.write(json.dumps({"format_version": "1.13.0", "minecraft:feature_rules": rule}, indent=2))
-    # scripts/cobbleloots_data.js
-    with open(f"{scriptsBedrock}/cobbleloots_data.js", "w", encoding="utf-8", newline="\n") as file:
-        file.write("// generated by port.py (create_cobbleloots) from Cobbleloots' data/cobbleloots/loot_ball: CL_BALLS[id] {name, table, texture,\n"
-                   "// xp, sources {generation, spawning, fishing: [{w, biomes, dims, fluid, light {block, sky}, time [min, max, period],\n"
-                   "// date [from, to], rods}]}}; CL_TEXTURES the entity's textures by their Java paths (cobbleloots:texture);\n"
-                   "// CL_CREATIVE the creative tab's balls and their textures; CL_VALUABLES the valuables' lore\n")
-        file.write("export const CL_BALLS = " + json.dumps(kinds, ensure_ascii=False, separators=(",", ":")) + ";\n")
-        file.write("export const CL_TEXTURES = " + json.dumps(list(textures), separators=(",", ":")) + ";\n")
-        file.write("export const CL_CREATIVE = " + json.dumps(creative, separators=(",", ":")) + ";\n")
-        file.write("export const CL_VALUABLES = " + json.dumps({f"cobbleloots:{n}": ["§o" + tl[f"item.cobbleloots.{n}.desc"], "§6" + tl["item.cobbleloots.valuable.commercial_value"]] for n in CL_VALUABLES},
-                                                                ensure_ascii=False, separators=(",", ":")) + ";\n")
-        file.write("export const CL_LOOT_BALL_LORE = " + json.dumps(tl["item.cobbleloots.loot_ball.tooltip.1"]) + ";\n")
-        file.write("export const CL_CUSTOM_LORE = " + json.dumps(tl["item.cobbleloots.loot_ball.custom_texture.lore"]) + ";\n")
-    write_mit_notice("COBBLELOOTS_LICENSE.txt",
-                     f"scripts/cobbleloots.js in this behavior pack, with its hooks in scripts/main.js, and the cobbleloots: entity, items,\n"
-                     f"loot tables, textures, sound and names in these packs are a port of Cobbleloots {CL_VERSION} by Ripio\n"
-                     "(https://github.com/ResistorCat/cobbleloots, https://modrinth.com/mod/cobbleloots) from Java to Bedrock.\n",
-                     "2026 Ripio (@ResistorCat)")
+    bp, rp = addon_packs("cobbleloots")
+    for generated in ("items", "loot_tables", "entities", "blocks", "features", "feature_rules"):
+        if os.path.isdir(f"{bp}/{generated}"): shutil.rmtree(f"{bp}/{generated}")
+    for generated in ("animation_controllers", "animations", "entity", "models", "render_controllers", "sounds", "texts", "textures"):
+        if os.path.isdir(f"{rp}/{generated}"): shutil.rmtree(f"{rp}/{generated}")
+    with into_addon("cobbleloots"):
+        for folder in (scriptsBedrock, texturesItemsBedrock, textsBedrock, soundsBedrock, itemsBedrock, entitiesBedrock, entityBedrock,
+                       animationsBedrock, animationControllersBedrock, renderControllersBedrock, blocksBedrock, featuresBedrock,
+                       featureRulesBedrock): os.makedirs(folder, exist_ok=True)
+        with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file: file.write("")
+        with open(f"{resourcePack}/textures/item_texture.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"resource_pack_name": "cobbleloots", "texture_name": "atlas.items", "texture_data": {}}))
+        with open(f"{soundsBedrock}/sound_definitions.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.14.0", "sound_definitions": {}}))
+        # the entity textures: Cobblemon's Poke Balls (the renderer's default the Strange Ball, first) and the mod's own
+        tex_dir = f"{texturesEntityBedrock}/cobbleloots"
+        fresh(tex_dir)
+        textures = {"cobblemon:textures/poke_balls/strange_ball.png": "textures/entity/poke_ball/strange_ball"}
+        textures.update({f"cobblemon:textures/poke_balls/{b}.png": f"textures/entity/poke_ball/{b}" for b in balls})
+        for path in sorted(glob.glob(f"{assets}/textures/loot_ball/*.png")):
+            name = os.path.basename(path)[:-4]
+            shutil.copyfile(path, f"{tex_dir}/{name}.png")
+            textures[f"cobbleloots:textures/loot_ball/{name}.png"] = f"textures/entity/cobbleloots/{name}"
+        tex_index = {k: n for n, k in enumerate(textures)}
+        # the model, the animation and its controller (the opening plays while cobbleloots:opening holds), the render
+        # controller (the texture by cobbleloots:texture; nothing drawn while cobbleloots:invisible holds)
+        os.makedirs(f"{modelsBedrock}/cobbleloots", exist_ok=True)
+        with open(f"{modelsBedrock}/cobbleloots/loot_ball.geo.json", "w", encoding="utf-8") as file: file.write(json.dumps(cl_model(), indent=2))
+        with open(f"{animationsBedrock}/cobbleloots_loot_ball.animation.json", "w", encoding="utf-8") as file: file.write(json.dumps(cl_animation(), indent=2))
+        with open(f"{animationControllersBedrock}/cobbleloots_loot_ball.animation_controllers.json", "w", encoding="utf-8") as file:
+            file.write(json.dumps({"format_version": "1.10.0", "animation_controllers": {"controller.animation.cobbleloots.loot_ball": {
+                "initial_state": "default", "states": {
+                    "default": {"transitions": [{"opening": "q.property('cobbleloots:opening')"}]},
+                    "opening": {"animations": ["open"], "transitions": [{"default": "!q.property('cobbleloots:opening')"}]}}}}}, indent=2))
+        with open(f"{renderControllersBedrock}/cobbleloots_loot_ball.render_controllers.json", "w", encoding="utf-8") as file:
+            file.write(json.dumps({"format_version": "1.10.0", "render_controllers": {"controller.render.cobbleloots_loot_ball": {
+                "arrays": {"textures": {"Array.skins": [f"Texture.t{n}" for n in range(len(textures))]}},
+                "geometry": "Geometry.default", "materials": [{"*": "Material.default"}],
+                "textures": ["Array.skins[q.property('cobbleloots:texture')]"]}}}, indent=2))
+        with open(f"{entityBedrock}/cobbleloots_loot_ball.entity.json", "w", encoding="utf-8") as file:
+            file.write(json.dumps({"format_version": "1.10.0", "minecraft:client_entity": {"description": {
+                "identifier": "cobbleloots:loot_ball", "materials": {"default": "entity_alphatest"},
+                "textures": {f"t{n}": path for n, path in enumerate(textures.values())},
+                "geometry": {"default": "geometry.cobbleloots_loot_ball"},
+                "animations": {"open": "animation.cobbleloots.loot_ball.open", "controller": "controller.animation.cobbleloots.loot_ball"},
+                "scripts": {"animate": ["controller"]},
+                "render_controllers": [{"controller.render.cobbleloots_loot_ball": "!q.property('cobbleloots:invisible')"}]}}}, indent=2))
+        # the behaviour (CobblelootsLootBall: a 0.5 block living entity, fire immune, breathing under water, not pushed, hurt
+        # by nothing; a player's hit is the script's, entityHitEntity). One slot holds the item a creative player put in
+        with open(f"{entitiesBedrock}/cobbleloots_loot_ball.behavior.json", "w", encoding="utf-8") as file:
+            file.write(json.dumps({"format_version": "1.21.50", "minecraft:entity": {
+                "description": {"identifier": "cobbleloots:loot_ball", "is_spawnable": False, "is_summonable": True, "is_experimental": False,
+                                "properties": {"cobbleloots:texture": {"type": "int", "range": [0, len(textures) - 1], "default": 0, "client_sync": True},
+                                               "cobbleloots:invisible": {"type": "bool", "default": False, "client_sync": True},
+                                               "cobbleloots:opening": {"type": "bool", "default": False, "client_sync": True}}},
+                "components": {
+                    "minecraft:type_family": {"family": ["cobbleloots_loot_ball", "inanimate"]},
+                    "minecraft:collision_box": {"width": 0.5, "height": 0.5},
+                    "minecraft:health": {"value": 1, "max": 1},
+                    "minecraft:damage_sensor": {"triggers": [{"cause": "all", "deals_damage": "no"}]},
+                    "minecraft:fire_immune": True,
+                    "minecraft:breathable": {"breathes_air": True, "breathes_water": True},
+                    "minecraft:physics": {}, "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": True},
+                    "minecraft:knockback_resistance": {"value": 1.0},
+                    "minecraft:inventory": {"container_type": "container", "inventory_size": 1, "private": True},
+                    "minecraft:interact": {"interactions": [{"interact_text": "action.interact.open"}]},
+                    "minecraft:persistent": {}}}}, indent=2))
+        texts["entity.cobbleloots:loot_ball.name"] = tl["entity.cobbleloots.loot_ball"]
+        # the rising item (CobblelootsLootBallRenderer: the GROUND item at three quarters) is a display case's item entity,
+        # which the core's cobblemon:small event scales (create_display_case)
+        # the loot tables: each ball's, with the shared ones it names converted beside it (convert_loot_table)
+        loot_dir = f"{behaviorPack}/loot_tables/cobbleloots"
+        fresh(loot_dir)
+        for rel in [r for r in converted_sets if r.startswith("cobbleloots/")]: converted_sets.discard(rel)
+        for path in sorted(glob.glob(f"{data}/loot_table/loot_ball/*.json")):
+            name = os.path.basename(path)[:-5]
+            with open(path, encoding="utf-8") as file: table = convert_loot_table(json.load(file), defined)
+            os.makedirs(f"{loot_dir}/loot_ball", exist_ok=True)
+            with open(f"{loot_dir}/loot_ball/{name}.json", "w", encoding="utf-8") as file: file.write(json.dumps(table, indent=2))
+        # the loot balls (data/cobbleloots/loot_ball): name, table, texture, XP and each source's rules as the script tests
+        # them, a rule's biomes as the Bedrock biomes it holds in
+        kinds, unplaced = {}, set()
+        for path in sorted(glob.glob(f"{data}/loot_ball/*.json")):
+            name = os.path.basename(path)[:-5]
+            with open(path, encoding="utf-8") as file: ball = json.load(file)
+            sources = {}
+            for source, rules in ball.get("sources", {}).items():
+                out = []
+                for rule in rules:
+                    r = {"w": rule.get("weight", 1)}
+                    if "biome" in rule:
+                        r["biomes"] = cl_biomes(res, rule["biome"])
+                        if not r["biomes"]: unplaced.add(f"{name} {rule['biome']}")
+                    if "dimension" in rule: r["dims"] = [CL_DIMENSIONS.get(d, d) for d in rule["dimension"]]
+                    if "fluid" in rule: r["fluid"] = rule["fluid"].lstrip("#")
+                    if "light" in rule:
+                        light = rule["light"]
+                        r["light"] = {k: [light.get(k, {}).get("min", 0), light.get(k, {}).get("max", 15)] for k in ("block", "sky")}
+                    if "time" in rule: r["time"] = [rule["time"]["value"].get("min", 0), rule["time"]["value"].get("max", 24000), rule["time"].get("period", 0)]
+                    if "date" in rule: r["date"] = [rule["date"].get("from", ""), rule["date"].get("to", "")]
+                    if "poke_rod" in rule: r["rods"] = rule["poke_rod"]
+                    if "weather" in rule: r["weather"] = rule["weather"]
+                    if "position" in rule: r["position"] = rule["position"]
+                    out.append(r)
+                sources[source] = out
+            kinds[f"cobbleloots:loot_ball/{name}"] = {"name": java_text_legacy(ball.get("name", "")), "table": ball.get("loot_table", "").replace("cobbleloots:", "cobbleloots/"),
+                                                      "texture": tex_index.get(ball.get("texture", ""), 0), "xp": ball.get("xp", 0), "sources": sources}
+        # the items: the Loot Ball (what an emptied ball drops; one to a stack, its ball's data on it), the creative tab's
+        # balls (each a Poke Ball's texture, by that ball's own icon; the mod's two by the loot ball's) and the valuables
+        itemTexturePath = f"{resourcePack}/textures/item_texture.json"
+        with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
+        icons = f"{texturesItemsBedrock}/cobbleloots"
+        fresh(icons)
+        for name in ["loot_ball"] + list(CL_VALUABLES):
+            shutil.copyfile(f"{assets}/textures/item/{name}.png", f"{icons}/{name}.png")
+            itemTextureData["texture_data"][f"cobbleloots_{name}"] = {"textures": [f"textures/items/cobbleloots/{name}"]}
+        with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
+        folder = f"{itemsBedrock}/cobbleloots"
+        fresh(folder)
+        def write_item(ident, icon, name_key, stack=64, rarity=None):
+            components = {"minecraft:icon": icon, "minecraft:display_name": {"value": name_key}, "minecraft:max_stack_size": stack}
+            if rarity: components["minecraft:rarity"] = rarity
+            with open(f"{folder}/{ident}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                    "description": {"identifier": f"cobbleloots:{ident}", "menu_category": {"category": "items"}},
+                    "components": components}}, indent=1) + "\n")
+        write_item("loot_ball", "cobbleloots_loot_ball", "item.cobbleloots:loot_ball.name", stack=1)
+        texts["item.cobbleloots:loot_ball.name"] = tl["item.cobbleloots.loot_ball"]
+        creative = {}
+        for ball in CL_CREATIVE_TEXTURES:
+            key = f"cobblemon:textures/poke_balls/{ball}_ball.png"
+            if key in tex_index: creative[f"cobbleloots:loot_ball_{ball}"] = tex_index[key]
+        for key in [k for k in textures if k.startswith("cobbleloots:")]:
+            creative[f"cobbleloots:loot_ball_{key.rsplit('/', 1)[1][:-4]}"] = tex_index[key]
+        for ident in creative:
+            ball = ident.split(":", 1)[1][len("loot_ball_"):]
+            item_json = f"{core_items}/{ball}_ball.json"
+            icon = "cobbleloots_loot_ball"
+            if os.path.exists(item_json):
+                with open(item_json, encoding="utf-8") as file: icon = json.load(file)["minecraft:item"]["components"].get("minecraft:icon", icon)
+            write_item(ident.split(":", 1)[1], icon, "item.cobbleloots:loot_ball_custom.name")
+        texts["item.cobbleloots:loot_ball_custom.name"] = tl["item.cobbleloots.loot_ball.custom_texture"]
+        rarity = {"common": None, "uncommon": "uncommon", "rare": "rare"}
+        for name, r in CL_VALUABLES.items():
+            write_item(name, f"cobbleloots_{name}", f"item.cobbleloots:{name}.name", rarity=rarity[r])
+            texts[f"item.cobbleloots:{name}.name"] = tl[f"item.cobbleloots.{name}"]
+        # the messages the script sends, by their Java keys (translated with their %s filled in)
+        for key in ("error.is_opening", "error.already_opened", "error.cooldown", "info.no_loot", "open.success", "open.success.bonus",
+                    "set.item", "toggle.visibility", "toggle.sparks"):
+            texts[f"cobbleloots.loot_ball.{key}"] = tl[f"entity.cobbleloots.loot_ball.{key}"]
+        lang_add(texts)
+        # the fanfare (CobblelootsLootBallSounds.getFanfare, a variable range event)
+        os.makedirs(f"{soundsBedrock}/cobbleloots", exist_ok=True)
+        shutil.copyfile(f"{assets}/sounds/loot_ball_open.ogg", f"{soundsBedrock}/cobbleloots/loot_ball_open.ogg")
+        with open(f"{soundsBedrock}/sound_definitions.json", encoding="utf-8") as file: sounds = json.load(file)
+        sounds["sound_definitions"]["cobbleloots.loot_ball_open"] = {"category": "block", "sounds": [{"name": "sounds/cobbleloots/loot_ball_open"}]}
+        with open(f"{soundsBedrock}/sound_definitions.json", "w") as file: file.write(json.dumps(sounds, indent=4))
+        # generation (CobblelootsEventManager.onChunkGenerate): each try is a marker block a feature puts in a new chunk at
+        # generation_chance; the marker's tick (cobbleloots:spot, scripts/cobbleloots.js) makes the try where it is and
+        # goes. On the surface in the Overworld and the End, in open air anywhere in the Nether, whose top is its roof
+        with open(f"{blocksBedrock}/cobbleloots_loot_ball_spot.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.21.90", "minecraft:block": {
+                "description": {"identifier": "cobbleloots:loot_ball_spot", "menu_category": {"category": "none"}},
+                "components": {"minecraft:geometry": "minecraft:geometry.full_block", "minecraft:material_instances": {"*": {"texture": "cobbleloots_spot", "render_method": "alpha_test"}},
+                               "minecraft:collision_box": False, "minecraft:selection_box": False, "minecraft:light_dampening": 0,
+                               "minecraft:destructible_by_mining": {"seconds_to_destroy": 0}, "minecraft:loot": "loot_tables/empty.json",
+                               "minecraft:tick": {"interval_range": [1, 1], "looping": True}, "cobbleloots:spot": {}}}}, indent=2) + "\n")
+        os.makedirs(f"{resourcePack}/textures/blocks/cobbleloots", exist_ok=True)
+        Image.new("RGBA", (16, 16), (0, 0, 0, 0)).save(f"{resourcePack}/textures/blocks/cobbleloots/spot.png")
+        terrain_textures["cobbleloots_spot"] = {"textures": "textures/blocks/cobbleloots/spot"}   # into_addon writes the list
+        for stale in glob.glob(f"{featureRulesBedrock}/cobbleloots_*.json") + glob.glob(f"{featuresBedrock}/cobbleloots_*.json"): os.remove(stale)
+        write_feature("cobbleloots_loot_ball_spot", "minecraft:single_block_feature", {
+            "places_block": "cobbleloots:loot_ball_spot", "enforce_placement_rules": False, "enforce_survivability_rules": False,
+            "may_replace": ["minecraft:air"]})
+        chance = round(1 / CL_GENERATION_CHANCE)
+        for attempt in range(CL_GENERATION_ATTEMPTS):
+            rule = {"description": {"identifier": f"cobblemon:cobbleloots_spot_{attempt + 1}_rule", "places_feature": "cobblemon:cobbleloots_loot_ball_spot"},
+                    "conditions": {"placement_pass": "after_surface_pass", "minecraft:biome_filter": _any(_tag("overworld"), _tag("overworld_generation"), _tag("the_end"))},
+                    "distribution": {"iterations": 1, "x": {"distribution": "uniform", "extent": [0, 15]}, "y": "query.heightmap(variable.worldx, variable.worldz)",
+                                     "z": {"distribution": "uniform", "extent": [0, 15]}, "scatter_chance": {"numerator": 1, "denominator": chance}}}
+            with open(f"{featureRulesBedrock}/cobbleloots_spot_{attempt + 1}_rule.json", "w") as file: file.write(json.dumps({"format_version": "1.13.0", "minecraft:feature_rules": rule}, indent=2))
+            rule = json.loads(json.dumps(rule))
+            rule["description"]["identifier"] = f"cobblemon:cobbleloots_spot_nether_{attempt + 1}_rule"
+            rule["conditions"]["minecraft:biome_filter"] = _tag("nether")
+            rule["distribution"]["y"] = {"distribution": "uniform", "extent": [1, 120]}
+            with open(f"{featureRulesBedrock}/cobbleloots_spot_nether_{attempt + 1}_rule.json", "w") as file: file.write(json.dumps({"format_version": "1.13.0", "minecraft:feature_rules": rule}, indent=2))
+        # scripts/cobbleloots_data.js
+        with open(f"{scriptsBedrock}/cobbleloots_data.js", "w", encoding="utf-8", newline="\n") as file:
+            file.write("// generated by port.py (create_cobbleloots) from Cobbleloots' data/cobbleloots/loot_ball: CL_BALLS[id] {name, table, texture,\n"
+                       "// xp, sources {generation, spawning, fishing: [{w, biomes, dims, fluid, light {block, sky}, time [min, max, period],\n"
+                       "// date [from, to], rods}]}}; CL_TEXTURES the entity's textures by their Java paths (cobbleloots:texture);\n"
+                       "// CL_CREATIVE the creative tab's balls and their textures; CL_VALUABLES the valuables' lore\n")
+            file.write("export const CL_BALLS = " + json.dumps(kinds, ensure_ascii=False, separators=(",", ":")) + ";\n")
+            file.write("export const CL_TEXTURES = " + json.dumps(list(textures), separators=(",", ":")) + ";\n")
+            file.write("export const CL_CREATIVE = " + json.dumps(creative, separators=(",", ":")) + ";\n")
+            file.write("export const CL_VALUABLES = " + json.dumps({f"cobbleloots:{n}": ["§o" + tl[f"item.cobbleloots.{n}.desc"], "§6" + tl["item.cobbleloots.valuable.commercial_value"]] for n in CL_VALUABLES},
+                                                                    ensure_ascii=False, separators=(",", ":")) + ";\n")
+            file.write("export const CL_LOOT_BALL_LORE = " + json.dumps(tl["item.cobbleloots.loot_ball.tooltip.1"]) + ";\n")
+            file.write("export const CL_CUSTOM_LORE = " + json.dumps(tl["item.cobbleloots.loot_ball.custom_texture.lore"]) + ";\n")
+        write_mit_notice("COBBLELOOTS_LICENSE.txt",
+                         f"scripts/cobbleloots.js in this behavior pack, with its hooks in scripts/main.js, and the cobbleloots: entity, items,\n"
+                         f"loot tables, textures, sound and names in these packs are a port of Cobbleloots {CL_VERSION} by Ripio\n"
+                         "(https://github.com/ResistorCat/cobbleloots, https://modrinth.com/mod/cobbleloots) from Java to Bedrock.\n",
+                         "2026 Ripio (@ResistorCat)")
     if unplaced: print(f"  Cobbleloots: biome entries no Bedrock biome holds: {sorted(unplaced)}")
     print(f"Cobbleloots: {len(kinds)} loot balls, {len(textures)} textures, {len(creative)} creative balls, {len(CL_VALUABLES)} valuables.")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("cobbleloots", version)
+    write_addon_content("cobbleloots")
 
 
 # Myths and Legends by D0ctorLeon (Leon Rudolph; https://modrinth.com/mod/cobblemon-myths-and-legends-sidemod), ported
@@ -12461,6 +13161,7 @@ def create_cobbleloots():
 # scripts/myths_and_legends.js carries its behaviour.
 MAL_FOLDER = f"{pwd}/java_mythsandlegends"
 MAL_JAR = f"{MAL_FOLDER}/MythsAndLegends-mc1.21.1-fabric-2.0.0.jar"
+MAL_JAR_URL = "https://cdn.modrinth.com/data/CaOWby9K/versions/ITE5KLDq/MythsAndLegends-mc1.21.1-fabric-2.0.0.jar"
 MAL_RES = f"{MAL_FOLDER}/res"
 MAL_DATA = f"{MAL_RES}/data/mythsandlegends"
 MAL_ASSETS = f"{MAL_RES}/assets/mythsandlegends"
@@ -12497,11 +13198,12 @@ def mal_source():
     """The mod's resources: the jar unpacked into res/ once, and its licence text fetched from the author's gist."""
     if not os.path.exists(f"{MAL_RES}/fabric.mod.json"):
         if not os.path.exists(MAL_JAR):
-            raise FileNotFoundError(f"Myths and Legends: put MythsAndLegends-mc1.21.1-fabric-2.0.0.jar from Modrinth in {MAL_FOLDER}")
+            os.makedirs(MAL_FOLDER, exist_ok=True)
+            print("Downloading Myths and Legends from Modrinth...")
+            urllib.request.urlretrieve(MAL_JAR_URL, MAL_JAR)
         import zipfile
         with zipfile.ZipFile(MAL_JAR) as jar: jar.extractall(MAL_RES)
     if not os.path.exists(f"{MAL_FOLDER}/LICENSE_gist.md"):
-        import urllib.request
         with urllib.request.urlopen(MAL_LICENCE_URL) as page, open(f"{MAL_FOLDER}/LICENSE_gist.md", "wb") as file: file.write(page.read())
     return MAL_RES
 
@@ -12555,9 +13257,8 @@ def mal_spawns():
         for spawn in pool.get("spawns", []):
             if spawn.get("type", "pokemon") != "pokemon": continue
             words = spawn.get("pokemon", "").replace("cobblemon:", "", 1).split(" ")
-            pokemon = pokemon_for_species_name(words[0])
-            behavior = pokemon and f"{entitiesBedrock}/{pokemon}.behavior.json"
-            if not pokemon or not os.path.exists(behavior): missing.add(re.sub(r"[^a-z0-9]", "", words[0].lower())); continue
+            pokemon = pack_species(words[0])
+            if not pokemon: missing.add(re.sub(r"[^a-z0-9]", "", words[0].lower())); continue
             cond, anti = merged_spawn_conditions(spawn, {k: v for k, v in presets.items() if k not in SURFACE_PRESETS})
             if cond.get("zygarde_spawn") or cond.get("consume_charge") or cond.get("required_cells") or cond.get("required_cores"): continue
             biome = biome_filter_for(cond.get("biomes", ["#cobblemon:is_overworld"]))
@@ -12582,7 +13283,7 @@ def mal_spawns():
             if pos != "grounded": entry["pos"] = pos
             if (drops := entry_drops(spawn.get("drops"))): entry["drops"] = drops
             if pokemon not in events_of:
-                with open(behavior, encoding="utf-8") as file: events_of[pokemon] = json.load(file)["minecraft:entity"].get("events", {})
+                with open(pack_entity(pokemon), encoding="utf-8") as file: events_of[pokemon] = json.load(file)["minecraft:entity"].get("events", {})
             form = spawn_form(words[1:], events_of[pokemon])
             if form: entry["event"] = f"cobblemon:spawn_form_{form}"
             items, party = mal_requirements(cond)
@@ -12612,105 +13313,146 @@ def mal_transformations():
     rules = {"held": [], "interaction": [], "fusion": []}
     for path in sorted(glob.glob(f"{MAL_DATA}/mal_transformations/*.json")):
         with open(path, encoding="utf-8") as file: rule = json.load(file)
-        pokemon = pokemon_for_species_name(rule["pokemon"])
-        if not pokemon or not os.path.exists(f"{entitiesBedrock}/{pokemon}.behavior.json"): continue
+        pokemon = pack_species(rule["pokemon"])
+        if not pokemon: continue
         aspect = mal_form_aspect(pokemon, rule["form"])
         if aspect is False: print(f"  Myths and Legends: no form {rule['form']} for {rule['pokemon']}"); continue
         out = {"species": entity_id(pokemon), "name": rule["pokemon"], "item": rule["item"], "form": aspect, "tradable": rule.get("tradable", True),
                "priority": rule.get("priority", 0)}
         if rule["type"] == "fusion":
-            partner = pokemon_for_species_name(rule["partner"])
-            if not partner or not os.path.exists(f"{entitiesBedrock}/{partner}.behavior.json"): continue
+            partner = pack_species(rule["partner"])
+            if not partner: continue
             out["partner"] = entity_id(partner); out["partnerName"] = rule["partner"]
         rules[rule["type"]].append(out)
     for kind in rules: rules[kind].sort(key=lambda r: r["priority"])
     return rules
 
 
-def create_myths_and_legends():
-    """The mod's 87 items (KeyItem, the Zygarde Cell, Core and Cube) with their icons and English names; scripts/
+def mal_chest_loot():
+    """Myths and Legends' slot (loot_slot) in each chest table its LootTableModifier names, vanilla's taken where
+    Cobblemon has none. Cobblemon's pack holds the slots empty, and the add-on's pack fills them (create_myths_and_legends).
+    -> (how many tables, the ones left out, each table's chance)"""
+    with open(f"{MAL_DATA}/loot_defaults.json", encoding="utf-8") as file: loot = json.load(file)
+    injected, skipped, slots = 0, [], {}
+    for table, chance in {**loot["common_chest_chances"], **loot["rare_chest_chances"]}.items():
+        ns, path = table.split(":", 1)
+        if ns != "minecraft" or path.startswith("archaeology/") or path.startswith("gameplay/hero_of_the_village/"): skipped.append(table); continue
+        path = MAL_TABLES.get(path, path)
+        if not loot_slot("mythsandlegends", path): skipped.append(table); continue
+        slots[path] = chance
+        injected += 1
+    return injected, skipped, slots
+
+
+def after_cuts():
+    """What a release does once Mega Showdown's and MissingMons' packs are cut from their runs (release.yml,
+    tools/release_local.py): their manifests, which the cut leaves alone and an empty tree lacks, at Cobblemon's version;
+    then Myths and Legends again."""
+    with open(f"{behaviorPack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    for pid, part in json.load(open(f"{pwd}/tools/split/parts.json", encoding="utf-8"))["parts"].items():
+        if part.get("cut") and os.path.isdir(addon_packs(pid)[0]): write_addon_manifests(pid, version)
+    myths_and_legends_after_cuts()
+
+
+def myths_and_legends_after_cuts():
+    """Myths and Legends again once Mega Showdown's and MissingMons' packs exist (release.yml runs it after cutting
+    them): its spawns and form changes name species only those packs have, and read each one's form events from its
+    entity. Its chest slots in Cobblemon's tables are written again as they were."""
+    global pokemons
+    get_cobblemon()
+    load_cobblemon_data()
+    pokemons = sorted(d for d in next(os.walk(texturesEntityBedrock))[1] if re.match(r"\d{4}_", d))
+    mal_source()
+    create_myths_and_legends(mal_chest_loot())
+
+
+def create_myths_and_legends(loot):
+    """Myths and Legends, in its own packs (development_*_packs/mythsandlegends; tools/split/parts.json marks it extracted):
+    the mod's 87 items (KeyItem, the Zygarde Cell, Core and Cube) with their icons and English names; scripts/
     myths_and_legends_data.js with its spawns, transformations, key items, loot weights and text; the key items in
     the chests LootTableModifier names; MYTHS_AND_LEGENDS_LICENSE.txt."""
     print("Creating Myths and Legends...")
     res = mal_source()
     with open(f"{MAL_ASSETS}/lang/en_us.json", encoding="utf-8") as file: text = json.load(file)
-    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
-    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
-    fresh(f"{itemsBedrock}/myths_and_legends")
-    langPath = f"{textsBedrock}/en_US.lang"
-    with open(langPath, encoding="utf-8") as file: lang_lines = [l for l in file.read().split("\n") if not l.startswith("item.mythsandlegends:")]
-    for name in MAL_ITEMS:
-        key = f"mythsandlegends_{name}"
-        shutil.copyfile(f"{MAL_ASSETS}/textures/item/{name}.png", f"{texturesItemsBedrock}/{key}.png")
-        itemTextureData["texture_data"][key] = {"textures": [f"textures/items/{key}"]}
-        components = {"minecraft:icon": key, "minecraft:display_name": {"value": f"item.mythsandlegends:{name}.name"},
-                      "minecraft:max_stack_size": 1 if name == "zygarde_cube" else 64,
-                      "minecraft:rarity": "rare" if name == "zygarde_cell" else "epic"}   # Rarity.RARE and EPIC
-        # a key item and the Cube are used in the air (KeyItem.use: the force spawn; the Cube's menu), and Bedrock
-        # reports that only for an item with a use
-        if name != "zygarde_cell" and name != "zygarde_core":
-            components["minecraft:use_modifiers"] = {"use_duration": 0.05, "movement_modifier": 1.0}
-            components["minecraft:use_animation"] = "none"
-            # the force spawn's cooldown on the item (ItemCooldowns), which the script starts by this category
-            if name != "zygarde_cube": components["minecraft:cooldown"] = {"category": key, "duration": 0.05}
-        with open(f"{itemsBedrock}/myths_and_legends/{name}.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
-                "description": {"identifier": f"mythsandlegends:{name}", "menu_category": {"category": "items"}},
-                "components": components}}, indent=2) + "\n")
-        lang_lines.append(f"item.mythsandlegends:{name}.name={text[f'item.mythsandlegends.{name}']}")
-    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
-    with open(langPath, "w", encoding="utf-8", newline="\n") as file: file.write("\n".join(l for l in lang_lines if l) + "\n")
-    # the chests: one pool a table at its chance, one roll, each item at its rarity's weight (LootTableModifier.
-    # defaultGroup), the cells and cores in their configured counts
-    with open(f"{MAL_DATA}/loot_defaults.json", encoding="utf-8") as file: loot = json.load(file)
-    def weight(item): return 1 if item in loot["ULTRA_RARE_ITEMS"] else 5 if item in loot["RARE_ITEMS"] else 30 if item in loot["COMMON_ITEMS"] else 10
-    counts = {"mythsandlegends:zygarde_cell": (1, 16), "mythsandlegends:zygarde_core": (1, 3)}
-    entries = []
-    for name in MAL_ITEMS:
-        item = f"mythsandlegends:{name}"
-        entry = {"type": "item", "name": item, "weight": weight(item)}
-        if item in counts: entry["functions"] = [{"function": "set_count", "count": {"min": counts[item][0], "max": counts[item][1]}}]
-        entries.append(entry)
-    injected, skipped = 0, []
-    for table, chance in {**loot["common_chest_chances"], **loot["rare_chest_chances"]}.items():
-        ns, path = table.split(":", 1)
-        if ns != "minecraft" or path.startswith("archaeology/") or path.startswith("gameplay/hero_of_the_village/"): skipped.append(table); continue
-        path = MAL_TABLES.get(path, path)
-        target = f"{behaviorPack}/loot_tables/{path}.json"
-        if os.path.exists(target):
-            with open(target, encoding="utf-8") as file: chest = json.load(file)
-        else:
-            try: chest = newest_vanilla_file(f"loot_tables/{path}.json")
-            except FileNotFoundError: skipped.append(table); continue
-        chest["pools"] = [p for p in chest.get("pools", []) if not p.get("entries") or not all(str(e.get("name", "")).startswith("mythsandlegends:") for e in p["entries"])]
-        chest["pools"].append({"rolls": 1, "conditions": [{"condition": "random_chance", "chance": chance}], "entries": entries})
-        os.makedirs(os.path.dirname(target), exist_ok=True)
-        with open(target, "w", encoding="utf-8") as file: file.write(json.dumps(chest, indent=2))
-        injected += 1
+    # the core's slots (main wrote them empty, mal_chest_loot), and the species every pack has, read before the paths point
+    # at the add-on's
+    injected, skipped, slots = loot
     spawns, missing = mal_spawns()
     rules = mal_transformations()
-    keep = ("commands.mythsandlegends.", "chat.mythsandlegends.", "mythsandlegends.", "force_spawning_disabled", "gui.mythsandlegends.")
-    words = {k: v for k, v in text.items() if k.startswith(keep) and not k.startswith("commands.mythsandlegends.spawn_debug.")}
-    words.update({f"item.{n}": text[f"item.mythsandlegends.{n}"] for n in MAL_ITEMS})
-    words.update({f"desc.{n}": text[f"item.mythsandlegends.{n}.description"] for n in MAL_ITEMS if f"item.mythsandlegends.{n}.description" in text})
-    with open(f"{scriptsBedrock}/myths_and_legends_data.js", "w", encoding="utf-8", newline="\n") as file:
-        file.write("// generated by port.py from Myths and Legends (D0ctorLeon): its spawns for the Pokemon the port has (MAL_SPAWNS,\n"
-                   "// SPECIAL_SPAWNS' form with their item and party requirements), its form changes (MAL_RULES), its key items and\n"
-                   "// its English text\n")
-        file.write("export const MAL_KEY_ITEMS = " + json.dumps([f"mythsandlegends:{n}" for n in MAL_KEY_ITEMS] + ["mythsandlegends:zygarde_cube"]) + ";\n")
-        file.write("export const MAL_SPAWNS = " + json.dumps(spawns, separators=(",", ":")) + ";\n")
-        file.write("export const MAL_RULES = " + json.dumps(rules, separators=(",", ":")) + ";\n")
-        file.write("export const MAL_TEXT = " + json.dumps(words, ensure_ascii=False, separators=(",", ":")) + ";\n")
-    with open(f"{MAL_FOLDER}/LICENSE_gist.md", encoding="utf-8") as file: licence = file.read()
-    with open(f"{behaviorPack}/MYTHS_AND_LEGENDS_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
-        file.write("Myths and Legends, by D0ctorLeon (Leon Rudolph), with contributions from Dawn Felstar, Stardust Hurricane,\n"
-                   "Rubenimun and Jay Grimalkind: https://modrinth.com/mod/cobblemon-myths-and-legends-sidemod\n\n"
-                   "Ported to Bedrock in this pack with the author's permission (December 2026): its item textures, names and\n"
-                   "descriptions, spawn data and loot settings are the mod's own (items/myths_and_legends, scripts/\n"
-                   "myths_and_legends_data.js and the item textures named mythsandlegends_*); scripts/myths_and_legends.js\n"
-                   "re-implements its behaviour. The mod's licence follows.\n\n" + licence)
+    bp, rp = addon_packs("mythsandlegends")
+    for generated in (f"{bp}/items", f"{bp}/loot_tables", f"{rp}/textures/items", f"{rp}/texts"):   # the wheel's buttons are create_interact_ui's
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    with into_addon("mythsandlegends"):
+        for folder in (scriptsBedrock, texturesItemsBedrock, textsBedrock, itemsBedrock): os.makedirs(folder, exist_ok=True)
+        with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file: file.write("")
+        with open(f"{resourcePack}/textures/item_texture.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"resource_pack_name": "mythsandlegends", "texture_name": "atlas.items", "texture_data": {}}))
+        itemTexturePath = f"{resourcePack}/textures/item_texture.json"
+        with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
+        fresh(f"{itemsBedrock}/myths_and_legends")
+        langPath = f"{textsBedrock}/en_US.lang"
+        with open(langPath, encoding="utf-8") as file: lang_lines = [l for l in file.read().split("\n") if not l.startswith("item.mythsandlegends:")]
+        for name in MAL_ITEMS:
+            key = f"mythsandlegends_{name}"
+            shutil.copyfile(f"{MAL_ASSETS}/textures/item/{name}.png", f"{texturesItemsBedrock}/{key}.png")
+            itemTextureData["texture_data"][key] = {"textures": [f"textures/items/{key}"]}
+            components = {"minecraft:icon": key, "minecraft:display_name": {"value": f"item.mythsandlegends:{name}.name"},
+                          "minecraft:max_stack_size": 1 if name == "zygarde_cube" else 64,
+                          "minecraft:rarity": "rare" if name == "zygarde_cell" else "epic"}   # Rarity.RARE and EPIC
+            # a key item and the Cube are used in the air (KeyItem.use: the force spawn; the Cube's menu), and Bedrock
+            # reports that only for an item with a use
+            if name != "zygarde_cell" and name != "zygarde_core":
+                components["minecraft:use_modifiers"] = {"use_duration": 0.05, "movement_modifier": 1.0}
+                components["minecraft:use_animation"] = "none"
+                # the force spawn's cooldown on the item (ItemCooldowns), which the script starts by this category
+                if name != "zygarde_cube": components["minecraft:cooldown"] = {"category": key, "duration": 0.05}
+            with open(f"{itemsBedrock}/myths_and_legends/{name}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                    "description": {"identifier": f"mythsandlegends:{name}", "menu_category": {"category": "items"}},
+                    "components": components}}, indent=2) + "\n")
+            lang_lines.append(f"item.mythsandlegends:{name}.name={text[f'item.mythsandlegends.{name}']}")
+        with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
+        with open(langPath, "w", encoding="utf-8", newline="\n") as file: file.write("\n".join(l for l in lang_lines if l) + "\n")
+        # the chests: one pool a table at its chance, one roll, each item at its rarity's weight (LootTableModifier.
+        # defaultGroup), the cells and cores in their configured counts
+        with open(f"{MAL_DATA}/loot_defaults.json", encoding="utf-8") as file: loot = json.load(file)
+        def weight(item): return 1 if item in loot["ULTRA_RARE_ITEMS"] else 5 if item in loot["RARE_ITEMS"] else 30 if item in loot["COMMON_ITEMS"] else 10
+        counts = {"mythsandlegends:zygarde_cell": (1, 16), "mythsandlegends:zygarde_core": (1, 3)}
+        entries = []
+        for name in MAL_ITEMS:
+            item = f"mythsandlegends:{name}"
+            entry = {"type": "item", "name": item, "weight": weight(item)}
+            if item in counts: entry["functions"] = [{"function": "set_count", "count": {"min": counts[item][0], "max": counts[item][1]}}]
+            entries.append(entry)
+        for path, chance in slots.items():
+            os.makedirs(os.path.dirname(f"{behaviorPack}/loot_tables/slots/mythsandlegends/{path}.json"), exist_ok=True)
+            with open(f"{behaviorPack}/loot_tables/slots/mythsandlegends/{path}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"pools": [{"rolls": 1, "conditions": [{"condition": "random_chance", "chance": chance}], "entries": entries}]}, indent=2) + "\n")
+        keep = ("commands.mythsandlegends.", "chat.mythsandlegends.", "mythsandlegends.", "force_spawning_disabled", "gui.mythsandlegends.")
+        words = {k: v for k, v in text.items() if k.startswith(keep) and not k.startswith("commands.mythsandlegends.spawn_debug.")}
+        words.update({f"item.{n}": text[f"item.mythsandlegends.{n}"] for n in MAL_ITEMS})
+        words.update({f"desc.{n}": text[f"item.mythsandlegends.{n}.description"] for n in MAL_ITEMS if f"item.mythsandlegends.{n}.description" in text})
+        with open(f"{scriptsBedrock}/myths_and_legends_data.js", "w", encoding="utf-8", newline="\n") as file:
+            file.write("// generated by port.py from Myths and Legends (D0ctorLeon): its spawns for the Pokemon the port has (MAL_SPAWNS,\n"
+                       "// SPECIAL_SPAWNS' form with their item and party requirements), its form changes (MAL_RULES), its key items and\n"
+                       "// its English text\n")
+            file.write("export const MAL_KEY_ITEMS = " + json.dumps([f"mythsandlegends:{n}" for n in MAL_KEY_ITEMS] + ["mythsandlegends:zygarde_cube"]) + ";\n")
+            file.write("export const MAL_SPAWNS = " + json.dumps(spawns, separators=(",", ":")) + ";\n")
+            file.write("export const MAL_RULES = " + json.dumps(rules, separators=(",", ":")) + ";\n")
+            file.write("export const MAL_TEXT = " + json.dumps(words, ensure_ascii=False, separators=(",", ":")) + ";\n")
+        with open(f"{MAL_FOLDER}/LICENSE_gist.md", encoding="utf-8") as file: licence = file.read()
+        with open(f"{behaviorPack}/MYTHS_AND_LEGENDS_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+            file.write("Myths and Legends, by D0ctorLeon (Leon Rudolph), with contributions from Dawn Felstar, Stardust Hurricane,\n"
+                       "Rubenimun and Jay Grimalkind: https://modrinth.com/mod/cobblemon-myths-and-legends-sidemod\n\n"
+                       "Ported to Bedrock in this pack with the author's permission (December 2026): its item textures, names and\n"
+                       "descriptions, spawn data and loot settings are the mod's own (items/myths_and_legends, scripts/\n"
+                       "myths_and_legends_data.js and the item textures named mythsandlegends_*); scripts/myths_and_legends.js\n"
+                       "re-implements its behaviour. The mod's licence follows.\n\n" + licence)
     print(f"Myths and Legends: {len(MAL_ITEMS)} items, loot in {injected} tables ({len(skipped)} left out), {len(spawns)} spawns, "
           f"{sum(len(r) for r in rules.values())} form rules; {len(missing)} species not in the port: {', '.join(missing)}")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("mythsandlegends", version)
+    write_addon_content("mythsandlegends")
 
 
 # Cobblemon Spawn Notification by Timothy Metcalfe (timinc; https://github.com/timinc-cobble/cobblemon-spawn-notification,
@@ -12733,9 +13475,11 @@ def sn_source():
 
 
 def create_spawn_notification():
-    """scripts/spawn_notification_data.js: the mod's situations, segments, segment additions and broadcasts by their ids,
-    its English text with Tim Core's bucket names, and each Pokemon's labels (FormData.labels: a form's own, or its
-    species'), which Tim Core's matcher reads. The licence."""
+    """Spawn Notification, in its own packs (development_*_packs/spawn_notification; tools/split/parts.json marks it
+    extracted): scripts/spawn_notification_data.js (the mod's situations, segments, segment additions and broadcasts by
+    their ids, its English text with Tim Core's bucket names) and the licence. Its other scripts (scripts/main.js,
+    spawn_notification.js, settings.js and the cobblemon-api library) are written by hand and kept. A Pokemon's labels,
+    which the matchers read, are Cobblemon's answer to species.get, through Tim Core."""
     print("Creating Spawn Notification...")
     res = sn_source()
     data = f"{res}/data/spawn_notification/notification"
@@ -12750,37 +13494,24 @@ def create_spawn_notification():
     timcore = unchained_source("timcore")
     with open(f"{timcore}/assets/tim_core/lang/en_us.json", encoding="utf-8") as file: tim_text = json.load(file)
     text.update({k: v for k, v in tim_text.items() if k.startswith("tim_core.buckets.")})
-    # each Pokemon's labels, and the looks whose form has labels of its own
-    labels, form_labels = {}, {}
-    for pokemon in pokemons:
-        species = species_for(pokemon)
-        if not species: continue
-        own = sorted(species.get("labels", []))
-        if own: labels[entity_id(pokemon)] = own
-        forms = species.get("forms", [])
-        looks = {}
-        for n, variation in enumerate(resolver_variations(pokemon)):
-            form = next((f for f in reversed(forms) if f.get("aspects") and set(f["aspects"]) <= variation["aspects"]), None)
-            form = form or next((f for f in reversed(forms) if variation["form"] and variation["form"] in f.get("aspects", [])), None)
-            if form and "labels" in form and sorted(form["labels"]) != own: looks[n] = sorted(form["labels"])
-        if looks: form_labels[entity_id(pokemon)] = looks
-    with open(f"{scriptsBedrock}/spawn_notification_data.js", "w", encoding="utf-8", newline="\n") as file:
-        file.write("// generated by port.py (create_spawn_notification) from Spawn Notification's data/spawn_notification/notification:\n"
-                   "// its situations, segments, segment additions and broadcasts by id, its English text and Tim Core's bucket names;\n"
-                   "// SN_LABELS each Pokemon's labels, SN_FORM_LABELS the looks whose form has its own\n")
-        for name, value in (("SN_SITUATIONS", situations), ("SN_SEGMENTS", segments), ("SN_ADDITIONS", additions), ("SN_BROADCASTS", broadcasts)):
-            file.write(f"export const {name} = " + json.dumps(value, ensure_ascii=False, separators=(",", ":")) + ";\n")
-        file.write("export const SN_TEXT = " + json.dumps(text, ensure_ascii=False, indent=1) + ";\n")
-        file.write("export const SN_LABELS = " + json.dumps(labels, separators=(",", ":")) + ";\n")
-        file.write("export const SN_FORM_LABELS = " + json.dumps(form_labels, separators=(",", ":")) + ";\n")
-    with open(f"{SN_FOLDER}/LICENSE", encoding="utf-8") as file: licence = file.read().strip()
-    with open(f"{behaviorPack}/SPAWN_NOTIFICATION_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
-        file.write(f"scripts/spawn_notification.js in this behavior pack, with its hooks in scripts/main.js, is a port of Cobblemon Spawn\n"
-                   f"Notification {SN_VERSION} by Timothy Metcalfe (https://github.com/timinc-cobble/cobblemon-spawn-notification,\n"
-                   "https://modrinth.com/mod/cobblemon-spawn-notification) from Java to Bedrock, and scripts/spawn_notification_data.js\n"
-                   "carries its data and text.\n\nIt is not the official mod. The mod's licence, as its repository gives it:\n\n" + licence + "\n")
-    print(f"Spawn Notification: {len(situations)} situations, {len(segments)} segments, {len(broadcasts)} broadcasts, "
-          f"{len(labels)} labelled Pokemon, {sum(len(v) for v in form_labels.values())} looks with labels of their own.")
+    bp, rp = addon_packs("spawn_notification")
+    with into_addon("spawn_notification"):
+        os.makedirs(scriptsBedrock, exist_ok=True)
+        with open(f"{scriptsBedrock}/spawn_notification_data.js", "w", encoding="utf-8", newline="\n") as file:
+            file.write("// generated by port.py (create_spawn_notification) from Spawn Notification's data/spawn_notification/notification:\n"
+                       "// its situations, segments, segment additions and broadcasts by id, its English text and Tim Core's bucket names\n")
+            for name, value in (("SN_SITUATIONS", situations), ("SN_SEGMENTS", segments), ("SN_ADDITIONS", additions), ("SN_BROADCASTS", broadcasts)):
+                file.write(f"export const {name} = " + json.dumps(value, ensure_ascii=False, separators=(",", ":")) + ";\n")
+            file.write("export const SN_TEXT = " + json.dumps(text, ensure_ascii=False, indent=1) + ";\n")
+        with open(f"{SN_FOLDER}/LICENSE", encoding="utf-8") as file: licence = file.read().strip()
+        with open(f"{behaviorPack}/SPAWN_NOTIFICATION_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+            file.write(f"scripts/main.js and scripts/spawn_notification.js in this behavior pack are a port of Cobblemon Spawn\n"
+                       f"Notification {SN_VERSION} by Timothy Metcalfe (https://github.com/timinc-cobble/cobblemon-spawn-notification,\n"
+                       "https://modrinth.com/mod/cobblemon-spawn-notification) from Java to Bedrock, and scripts/spawn_notification_data.js\n"
+                       "carries its data and text.\n\nIt is not the official mod. The mod's licence, as its repository gives it:\n\n" + licence + "\n")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("spawn_notification", version)
+    print(f"Spawn Notification: {len(situations)} situations, {len(segments)} segments, {len(broadcasts)} broadcasts in {os.path.relpath(bp, pwd)}.")
 
 
 # Cobblemon Trainer Battle by KiwiFlavoredApollo (https://github.com/KiwiFlavoredApollo/cobblemon-trainer-battle,
@@ -12876,7 +13607,8 @@ def tb_member(m, by_key, items):
 
 
 def create_trainerbattle():
-    """Cobblemon Trainer Battle: scripts/trainerbattle_data.js (every trainer preset with its team, the skins, tickets,
+    """Cobblemon Trainer Battle, in its own packs (development_*_packs/cobblemontrainerbattle; tools/split/parts.json marks it
+    extracted): scripts/trainerbattle_data.js (every trainer preset with its team, the skins, tickets,
     seekers and advancements), the items (six VS Seekers, the Trainer Token, 60 trainer tokens and 60 tickets) with their
     icons, names and the mod's 67 recipes, the trainer and mannequin entities (the slim player model in the preset's
     skin, picked by a property) and their spawn eggs, the trainer's loot, and the GPL-3.0 licence."""
@@ -12931,185 +13663,202 @@ def create_trainerbattle():
                 if p.get(f"{kind}_{what}"): entry.setdefault("c", {})[f"{kind}_{what}"] = p[f"{kind}_{what}"]
         trainers[ident.split(":", 1)[1] if ident.startswith(f"{TB_NS}:") else ident] = entry
     # the skins the presets use, from the mod's slim trainer textures
-    os.makedirs(f"{texturesEntityBedrock}/trainerbattle", exist_ok=True)
-    for name in skins: shutil.copyfile(f"{assets}/textures/entity/trainer/slim/{name}.png", f"{texturesEntityBedrock}/trainerbattle/{name}.png")
-    # the items: their icons (the token and ticket tiers by their item models), names, the VS Seekers' tag
-    itemTexturePath = f"{resourcePack}/textures/item_texture.json"
-    with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
-    os.makedirs(f"{texturesItemsBedrock}/trainerbattle", exist_ok=True)
-    folder = f"{itemsBedrock}/trainerbattle"
-    fresh(folder)
-    texts, tickets, made = {}, {}, []
-    for path in sorted(glob.glob(f"{assets}/models/item/*.json")):
-        name = os.path.basename(path)[:-len(".json")]
-        if name in ("empty_poke_ball", "filled_poke_ball") or name.endswith("spawn_egg"): continue   # deprecated, and Bedrock's own eggs
-        with open(path, encoding="utf-8") as file: model = json.load(file)
-        icon = model.get("textures", {}).get("layer0", "").split("/")[-1]
-        if not icon: continue
-        if f"tb_{icon}" not in itemTextureData["texture_data"]:
+    # the core's items and icons, for the advancements' icons, read before the paths point at the add-on's packs
+    core_items, core_tex_path = itemsBedrock, f"{resourcePack}/textures/item_texture.json"
+    bp, rp = addon_packs(TB_NS)
+    for generated in (f"{bp}/items", f"{bp}/recipes", f"{bp}/entities", f"{bp}/loot_tables", f"{rp}/entity", f"{rp}/render_controllers",
+                      f"{rp}/textures", f"{rp}/texts"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    with into_addon(TB_NS):
+        for folder in (scriptsBedrock, texturesItemsBedrock, textsBedrock, itemsBedrock, f"{behaviorPack}/recipes", entitiesBedrock,
+                       entityBedrock, renderControllersBedrock): os.makedirs(folder, exist_ok=True)
+        with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file: file.write("")
+        with open(f"{resourcePack}/textures/item_texture.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"resource_pack_name": TB_NS, "texture_name": "atlas.items", "texture_data": {}}))
+        os.makedirs(f"{texturesEntityBedrock}/trainerbattle", exist_ok=True)
+        for name in skins: shutil.copyfile(f"{assets}/textures/entity/trainer/slim/{name}.png", f"{texturesEntityBedrock}/trainerbattle/{name}.png")
+        # the items: their icons (the token and ticket tiers by their item models), names, the VS Seekers' tag
+        itemTexturePath = f"{resourcePack}/textures/item_texture.json"
+        with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
+        os.makedirs(f"{texturesItemsBedrock}/trainerbattle", exist_ok=True)
+        folder = f"{itemsBedrock}/trainerbattle"
+        fresh(folder)
+        texts, tickets, made = {}, {}, []
+        for path in sorted(glob.glob(f"{assets}/models/item/*.json")):
+            name = os.path.basename(path)[:-len(".json")]
+            if name in ("empty_poke_ball", "filled_poke_ball") or name.endswith("spawn_egg"): continue   # deprecated, and Bedrock's own eggs
+            with open(path, encoding="utf-8") as file: model = json.load(file)
+            icon = model.get("textures", {}).get("layer0", "").split("/")[-1]
+            if not icon: continue
+            # copied every run: a key left in the item textures by an earlier run once stopped the copy, and the cut
+            # Trainer Battle pack shipped with no icons at all
             shutil.copyfile(f"{assets}/textures/item/{icon}.png", f"{texturesItemsBedrock}/trainerbattle/{icon}.png")
             itemTextureData["texture_data"][f"tb_{icon}"] = {"textures": [f"textures/items/trainerbattle/{icon}"]}
-        components = {"minecraft:icon": f"tb_{icon}", "minecraft:display_name": {"value": f"item.{TB_NS}:{name}.name"}, "minecraft:max_stack_size": 64}
-        if name in TB_SEEKERS:
-            components["minecraft:max_stack_size"] = 1
-            components["minecraft:tags"] = {"tags": [f"{TB_NS}:vs_seekers"]}
-        if name.endswith("_ticket"):
-            components["minecraft:use_modifiers"] = {"use_duration": 0.05, "movement_modifier": 1.0}
-            tickets[f"{TB_NS}:{name}"] = f"entity/{name[:-len('_ticket')]}"
-        with open(f"{folder}/{name}.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
-                "description": {"identifier": f"{TB_NS}:{name}", "menu_category": {"category": "items"}}, "components": components}}, indent=1) + "\n")
-        texts[f"item.{TB_NS}:{name}.name"] = names.get(f"item.{TB_NS}.{name}", name)
-        made.append(f"{TB_NS}:{name}")
-    with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
-    texts.update({f"entity.{TB_NS}:trainer.name": names[f"entity.{TB_NS}.trainer"], f"entity.{TB_NS}:mannequin.name": names[f"entity.{TB_NS}.mannequin"],
-                  f"item.spawn_egg.entity.{TB_NS}:trainer.name": names[f"item.{TB_NS}.trainer_spawn_egg"],
-                  f"item.spawn_egg.entity.{TB_NS}:mannequin.name": names[f"item.{TB_NS}.mannequin_spawn_egg"]})
-    lang_add(texts)
-    # the recipes, from the mod's generated ones; one naming an item the pack lacks is left out
-    for stale in glob.glob(f"{behaviorPack}/recipes/{TB_NS}_*.json"): os.remove(stale)
-    known, recipes, skipped = items | set(made), 0, []
-    for path in sorted(glob.glob(f"{gen}/recipes/*.json")):
-        name = os.path.basename(path)[:-len(".json")]
-        with open(path, encoding="utf-8") as file: recipe = json.load(file)
-        ingredient = lambda i: {"tag": i["tag"]} if "tag" in i else {"item": bedrock_item(i["item"])}   # Bedrock's id (cobweb is web)
-        plain = [i["item"] for i in (list(recipe.get("key", {}).values()) + recipe.get("ingredients", [])) if "item" in i]
-        missing = [i for i in plain + [recipe["result"]["item"]] if ((not bedrock_item(i)) if i.startswith("minecraft:") else i not in known)]
-        if missing: skipped.append(f"{name} ({', '.join(missing)})"); continue
-        result = {"item": recipe["result"]["item"], "count": recipe["result"].get("count", 1)}
-        unlock = [{"item": next((i for i in plain if not i.startswith("minecraft:")), plain[0])}] if plain else [{"item": "minecraft:iron_ingot"}]
-        ident = f"{TB_NS}:{name}"
-        if recipe["type"] == "minecraft:crafting_shaped":
-            body = {"minecraft:recipe_shaped": {"description": {"identifier": ident}, "tags": ["crafting_table"], "pattern": recipe["pattern"],
-                                                "key": {k: ingredient(v) for k, v in recipe["key"].items()}, "result": result, "unlock": unlock}}
-        else:
-            body = {"minecraft:recipe_shapeless": {"description": {"identifier": ident}, "tags": ["crafting_table"],
-                                                   "ingredients": [ingredient(i) for i in recipe["ingredients"]], "result": result, "unlock": unlock}}
-        with open(f"{behaviorPack}/recipes/{TB_NS}_{name}.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"format_version": "1.20.10", **body}, indent=2) + "\n")
-        recipes += 1
-    # the entities: TrainerEntity (a wanderer that fights back for 20 to 39 seconds once a player hurts it, can not be hurt
-    # in a battle and stands still in one, despawning as a hostile mob does) and MannequinEntity (stays, looks at players
-    # within 4 blocks, hurt by nothing but /kill, not pushed). Both are 0.6 by 1.8 with 20 health and 2 attack damage
-    skin_prop = {f"{TB_NS}:skin": {"type": "int", "range": [0, len(skins) - 1], "default": 0, "client_sync": True},
-                 f"{TB_NS}:busy": {"type": "bool", "default": False}}
-    base = {"minecraft:nameable": {"allow_name_tag_renaming": True},
-            "minecraft:collision_box": {"width": 0.6, "height": 1.8}, "minecraft:health": {"value": 20, "max": 20},
-            "minecraft:physics": {}, "minecraft:jump.static": {}, "minecraft:movement.basic": {},
-            "minecraft:navigation.walk": {"can_path_over_water": True, "can_open_doors": False, "avoid_damage_blocks": True},
-            "minecraft:attack": {"damage": 2}, "minecraft:behavior.float": {"priority": 0}}
-    busy = {"set_property": {f"{TB_NS}:busy": True}, "add": {"component_groups": [f"{TB_NS}:still"]}}
-    free = {"set_property": {f"{TB_NS}:busy": False}, "remove": {"component_groups": [f"{TB_NS}:still"]}}
-    trainer = {"format_version": "1.21.0", "minecraft:entity": {
-        "description": {"identifier": f"{TB_NS}:trainer", "is_spawnable": True, "is_summonable": True, "is_experimental": False, "properties": skin_prop},
-        "component_groups": {
-            f"{TB_NS}:roaming": {"minecraft:despawn": {"despawn_from_distance": {"min_distance": 32, "max_distance": 128}}},
-            f"{TB_NS}:still": {"minecraft:movement": {"value": 0}},
-            f"{TB_NS}:angry": {"minecraft:angry": {"duration": 29, "duration_delta": 10, "broadcast_anger": False, "calm_event": {"event": f"{TB_NS}:calm", "target": "self"}},
-                               "minecraft:behavior.melee_attack": {"priority": 2, "speed_multiplier": 1.0, "track_target": False},
-                               "minecraft:behavior.hurt_by_target": {"priority": 1}}},
-        "components": {**base,
-            "minecraft:type_family": {"family": ["npc", f"{TB_NS}_trainer", "cobblemon_npc"]},
-            "minecraft:movement": {"value": 0.25},
-            "minecraft:loot": {"table": f"loot_tables/entities/{TB_NS}_trainer.json"},
-            "minecraft:damage_sensor": {"triggers": [
-                {"on_damage": {"filters": {"test": "bool_property", "domain": f"{TB_NS}:busy"}}, "deals_damage": False},
-                {"on_damage": {"filters": {"test": "is_family", "subject": "other", "value": "player"}, "event": f"{TB_NS}:anger"}, "deals_damage": True}]},
-            "minecraft:behavior.random_look_around": {"priority": 3},
-            "minecraft:behavior.random_stroll": {"priority": 3, "speed_multiplier": 1.0}},
-        "events": {
-            "minecraft:entity_spawned": {"add": {"component_groups": [f"{TB_NS}:roaming"]}},
-            f"{TB_NS}:anger": {"add": {"component_groups": [f"{TB_NS}:angry"]}},
-            f"{TB_NS}:calm": {"remove": {"component_groups": [f"{TB_NS}:angry"]}},
-            f"{TB_NS}:busy": {**busy, "remove": {"component_groups": [f"{TB_NS}:angry", f"{TB_NS}:roaming"]}},
-            f"{TB_NS}:free": {**free, "add": {"component_groups": [f"{TB_NS}:roaming"]}}}}}
-    mannequin = {"format_version": "1.21.0", "minecraft:entity": {
-        "description": {"identifier": f"{TB_NS}:mannequin", "is_spawnable": True, "is_summonable": True, "is_experimental": False, "properties": skin_prop},
-        "component_groups": {f"{TB_NS}:still": {}},
-        "components": {**base,
-            "minecraft:type_family": {"family": ["npc", f"{TB_NS}_mannequin", "cobblemon_npc"]},
-            "minecraft:persistent": {}, "minecraft:movement": {"value": 0},
-            "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": False}, "minecraft:knockback_resistance": {"value": 1},
-            "minecraft:damage_sensor": {"triggers": [{"cause": "all", "deals_damage": False}]},
-            "minecraft:behavior.look_at_player": {"priority": 0, "look_distance": 4, "probability": 1.0}},
-        "events": {f"{TB_NS}:busy": busy, f"{TB_NS}:free": free}}}
-    for name, body in (("trainer", trainer), ("mannequin", mannequin)):
-        with open(f"{entitiesBedrock}/{TB_NS}_{name}.behavior.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(body, indent=2) + "\n")
-        client = {"format_version": "1.10.0", "minecraft:client_entity": {"description": {
-            "identifier": f"{TB_NS}:{name}", "materials": {"default": "entity_alphatest"},
-            "textures": {s: f"textures/entity/trainerbattle/{s}" for s in skins},
-            "geometry": {"default": "geometry.humanoid.customSlim"},
-            "animations": {"base": "animation.humanoid.base_pose", "look": "animation.humanoid.look_at_target.default",
-                           "move": "animation.humanoid.move", "bob": "animation.humanoid.bob"},
-            # animation.humanoid.move swings the limbs by v.tcos0, which every vanilla humanoid sets before animating
-            "scripts": {"pre_animation": ["variable.tcos0 = (math.cos(query.modified_distance_moved * 38.17) * query.modified_move_speed) * 57.3;"],
-                        "animate": ["base", "look", "move", "bob"]},
-            "render_controllers": [f"controller.render.{TB_NS}_skin"],
-            "spawn_egg": {"base_color": "#d43b2f" if name == "trainer" else "#e8e2d0", "overlay_color": "#ffffff" if name == "trainer" else "#5a8f3c"}}}}
-        with open(f"{entityBedrock}/{TB_NS}_{name}.entity.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(client, indent=2) + "\n")
-    with open(f"{renderControllersBedrock}/{TB_NS}.render_controllers.json", "w", encoding="utf-8", newline="\n") as file:
-        file.write(json.dumps({"format_version": "1.10.0", "render_controllers": {f"controller.render.{TB_NS}_skin": {
-            "arrays": {"textures": {"Array.skins": [f"Texture.{s}" for s in skins]}},
-            "geometry": "Geometry.default", "materials": [{"*": "Material.default"}],
-            "textures": [f"Array.skins[q.property('{TB_NS}:skin')]"]}}}, indent=2) + "\n")
-    # trainer.json's second pool: a Poke Ball half the times a player kills one (the first, a token when beaten in a
-    # battle, is the script's: Bedrock's loot has no defeated_in_battle condition)
-    os.makedirs(f"{behaviorPack}/loot_tables/entities", exist_ok=True)
-    with open(f"{behaviorPack}/loot_tables/entities/{TB_NS}_trainer.json", "w", encoding="utf-8", newline="\n") as file:
-        file.write(json.dumps({"pools": [{"rolls": 1, "conditions": [{"condition": "killed_by_player"}, {"condition": "random_chance", "chance": 0.5}],
-                                          "entries": [{"type": "item", "name": "cobblemon:poke_ball", "weight": 1}]}]}, indent=2) + "\n")
-    # the advancements (Bedrock has none: the script keeps each player's, toasts them and announces them in chat)
-    icons = {}
-    with open(itemTexturePath, encoding="utf-8") as file: tex = json.load(file)["texture_data"]
-    def icon_of(item):
-        if item in icons: return icons[item]
-        ns, name = item.split(":", 1)
-        path = f"textures/items/{name}"
-        if ns != "minecraft":
-            for p in glob.glob(f"{itemsBedrock}/**/{name}.json", recursive=True):
-                with open(p, encoding="utf-8") as file: d = json.load(file)["minecraft:item"]
-                if d["description"]["identifier"] == item:
-                    key = d["components"].get("minecraft:icon")
-                    key = key if isinstance(key, str) else (key or {}).get("textures", {}).get("default")
-                    t = tex.get(key, {}).get("textures", path)
-                    path = t[0] if isinstance(t, list) else t
-                    break
-        icons[item] = path
-        return path
-    advancements = []
-    for path in sorted(glob.glob(f"{gen}/advancements/*.json")):
-        name = os.path.basename(path)[:-len(".json")]
-        with open(path, encoding="utf-8") as file: a = json.load(file)
-        (criterion,) = a["criteria"].values()
-        trigger = criterion["trigger"].split(":")[-1]
-        cond = criterion.get("conditions", {})
-        kind = {"defeat_trainer": "defeat", "kill_trainer": "kill"}.get(trigger, "interact")
-        trainer_id = cond.get("trainer", "").split(":", 1)[-1] or None
-        d = a["display"]
-        advancements.append([name, (a.get("parent") or "").split(":", 1)[-1] or None, names.get(d["title"]["translate"], name),
-                             names.get(d["description"]["translate"], ""), kind, cond.get("count", 1), trainer_id, icon_of(d["icon"]["item"])])
-    seekers = {f"{TB_NS}:{k}": list(v) for k, v in TB_SEEKERS.items()}
-    with open(f"{scriptsBedrock}/trainerbattle_data.js", "w", encoding="utf-8", newline="\n") as file:
-        file.write("// generated by port.py from Cobblemon Trainer Battle's trainer presets and teams (GPL-3.0, see TRAINER_BATTLE_LICENSE.txt).\n"
-                   "// TB_TRAINERS[id]: {m: team [entity or \"random\", level, nature, ability, moves, ivs, evs, held, gender, shiny, form],\n"
-                   "// x: skin, n: name, l: level mode, f: battle format, ai, s: spawns, nr: no rematch, cd: cooldown, v/d: victory and\n"
-                   "// defeat commands, c: battle conditions}; TB_SKINS; TB_TICKETS item -> trainer; TB_SEEKERS item -> [group, prefix];\n"
-                   "// TB_ADVANCEMENTS [id, parent, title, description, defeat|kill|interact, count, trainer, icon]\n")
-        file.write("export const TB_SKINS = " + json.dumps(skins, separators=(",", ":")) + ";\n")
-        file.write("export const TB_TICKETS = " + json.dumps(tickets, separators=(",", ":")) + ";\n")
-        file.write("export const TB_SEEKERS = " + json.dumps(seekers, separators=(",", ":")) + ";\n")
-        file.write("export const TB_ADVANCEMENTS = " + json.dumps(advancements, separators=(",", ":")) + ";\n")
-        file.write("export const TB_TRAINERS = " + json.dumps(trainers, separators=(",", ":")) + ";\n")
-    with open(f"{TB_FOLDER}/LICENSE", encoding="utf-8") as file: gpl = file.read()
-    with open(f"{behaviorPack}/TRAINER_BATTLE_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
-        file.write("scripts/trainerbattle.js and scripts/trainerbattle_data.js in this behavior pack, the trainer and mannequin\n"
-                   "entities, the VS Seekers, trainer tokens and tickets, their recipes, icons and names, and the trainer skins, are a\n"
-                   "modified version of Cobblemon Trainer Battle 1.11.13 by KiwiFlavoredApollo, ported from Java to Bedrock's scripting\n"
-                   f"API. Source: {TB_REPO} (commit {TB_COMMIT}). It is not the official mod.\n\n"
-                   "Cobblemon Trainer Battle is licensed under the GNU General Public License, version 3 only, below. Because this\n"
-                   "add-on contains that port, the add-on as a whole is offered under the GNU GPL version 3; the parts of it that are\n"
-                   "the add-on's own and MIT-licensed stay available under the MIT licence as well (see the repository's LICENSE).\n"
-                   "The trainer skins are the mod's (textures/entity/trainer/slim, by piikapiika and the mod's contributors).\n\n" + gpl)
+            components = {"minecraft:icon": f"tb_{icon}", "minecraft:display_name": {"value": f"item.{TB_NS}:{name}.name"}, "minecraft:max_stack_size": 64}
+            if name in TB_SEEKERS:
+                components["minecraft:max_stack_size"] = 1
+                components["minecraft:tags"] = {"tags": [f"{TB_NS}:vs_seekers"]}
+            if name.endswith("_ticket"):
+                components["minecraft:use_modifiers"] = {"use_duration": 0.05, "movement_modifier": 1.0}
+                tickets[f"{TB_NS}:{name}"] = f"entity/{name[:-len('_ticket')]}"
+            with open(f"{folder}/{name}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                    "description": {"identifier": f"{TB_NS}:{name}", "menu_category": {"category": "items"}}, "components": components}}, indent=1) + "\n")
+            texts[f"item.{TB_NS}:{name}.name"] = names.get(f"item.{TB_NS}.{name}", name)
+            made.append(f"{TB_NS}:{name}")
+        with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
+        texts.update({f"entity.{TB_NS}:trainer.name": names[f"entity.{TB_NS}.trainer"], f"entity.{TB_NS}:mannequin.name": names[f"entity.{TB_NS}.mannequin"],
+                      f"item.spawn_egg.entity.{TB_NS}:trainer.name": names[f"item.{TB_NS}.trainer_spawn_egg"],
+                      f"item.spawn_egg.entity.{TB_NS}:mannequin.name": names[f"item.{TB_NS}.mannequin_spawn_egg"]})
+        lang_add(texts)
+        # the recipes, from the mod's generated ones; one naming an item the pack lacks is left out
+        for stale in glob.glob(f"{behaviorPack}/recipes/{TB_NS}_*.json"): os.remove(stale)
+        known, recipes, skipped = items | set(made), 0, []
+        for path in sorted(glob.glob(f"{gen}/recipes/*.json")):
+            name = os.path.basename(path)[:-len(".json")]
+            with open(path, encoding="utf-8") as file: recipe = json.load(file)
+            ingredient = lambda i: {"tag": i["tag"]} if "tag" in i else {"item": bedrock_item(i["item"])}   # Bedrock's id (cobweb is web)
+            plain = [i["item"] for i in (list(recipe.get("key", {}).values()) + recipe.get("ingredients", [])) if "item" in i]
+            missing = [i for i in plain + [recipe["result"]["item"]] if ((not bedrock_item(i)) if i.startswith("minecraft:") else i not in known)]
+            if missing: skipped.append(f"{name} ({', '.join(missing)})"); continue
+            result = {"item": recipe["result"]["item"], "count": recipe["result"].get("count", 1)}
+            unlock = [{"item": next((i for i in plain if not i.startswith("minecraft:")), plain[0])}] if plain else [{"item": "minecraft:iron_ingot"}]
+            ident = f"{TB_NS}:{name}"
+            if recipe["type"] == "minecraft:crafting_shaped":
+                body = {"minecraft:recipe_shaped": {"description": {"identifier": ident}, "tags": ["crafting_table"], "pattern": recipe["pattern"],
+                                                    "key": {k: ingredient(v) for k, v in recipe["key"].items()}, "result": result, "unlock": unlock}}
+            else:
+                body = {"minecraft:recipe_shapeless": {"description": {"identifier": ident}, "tags": ["crafting_table"],
+                                                       "ingredients": [ingredient(i) for i in recipe["ingredients"]], "result": result, "unlock": unlock}}
+            with open(f"{behaviorPack}/recipes/{TB_NS}_{name}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"format_version": "1.20.10", **body}, indent=2) + "\n")
+            recipes += 1
+        # the entities: TrainerEntity (a wanderer that fights back for 20 to 39 seconds once a player hurts it, can not be hurt
+        # in a battle and stands still in one, despawning as a hostile mob does) and MannequinEntity (stays, looks at players
+        # within 4 blocks, hurt by nothing but /kill, not pushed). Both are 0.6 by 1.8 with 20 health and 2 attack damage
+        skin_prop = {f"{TB_NS}:skin": {"type": "int", "range": [0, len(skins) - 1], "default": 0, "client_sync": True},
+                     f"{TB_NS}:busy": {"type": "bool", "default": False}}
+        base = {"minecraft:nameable": {"allow_name_tag_renaming": True},
+                "minecraft:collision_box": {"width": 0.6, "height": 1.8}, "minecraft:health": {"value": 20, "max": 20},
+                "minecraft:physics": {}, "minecraft:jump.static": {}, "minecraft:movement.basic": {},
+                "minecraft:navigation.walk": {"can_path_over_water": True, "can_open_doors": False, "avoid_damage_blocks": True},
+                "minecraft:attack": {"damage": 2}, "minecraft:behavior.float": {"priority": 0}}
+        busy = {"set_property": {f"{TB_NS}:busy": True}, "add": {"component_groups": [f"{TB_NS}:still"]}}
+        free = {"set_property": {f"{TB_NS}:busy": False}, "remove": {"component_groups": [f"{TB_NS}:still"]}}
+        trainer = {"format_version": "1.21.0", "minecraft:entity": {
+            "description": {"identifier": f"{TB_NS}:trainer", "is_spawnable": True, "is_summonable": True, "is_experimental": False, "properties": skin_prop},
+            "component_groups": {
+                f"{TB_NS}:roaming": {"minecraft:despawn": {"despawn_from_distance": {"min_distance": 32, "max_distance": 128}}},
+                f"{TB_NS}:still": {"minecraft:movement": {"value": 0}},
+                f"{TB_NS}:angry": {"minecraft:angry": {"duration": 29, "duration_delta": 10, "broadcast_anger": False, "calm_event": {"event": f"{TB_NS}:calm", "target": "self"}},
+                                   "minecraft:behavior.melee_attack": {"priority": 2, "speed_multiplier": 1.0, "track_target": False},
+                                   "minecraft:behavior.hurt_by_target": {"priority": 1}}},
+            "components": {**base,
+                "minecraft:type_family": {"family": ["npc", f"{TB_NS}_trainer", "cobblemon_npc"]},
+                "minecraft:movement": {"value": 0.25},
+                "minecraft:loot": {"table": f"loot_tables/entities/{TB_NS}_trainer.json"},
+                "minecraft:damage_sensor": {"triggers": [
+                    {"on_damage": {"filters": {"test": "bool_property", "domain": f"{TB_NS}:busy"}}, "deals_damage": False},
+                    {"on_damage": {"filters": {"test": "is_family", "subject": "other", "value": "player"}, "event": f"{TB_NS}:anger"}, "deals_damage": True}]},
+                "minecraft:behavior.random_look_around": {"priority": 3},
+                "minecraft:behavior.random_stroll": {"priority": 3, "speed_multiplier": 1.0}},
+            "events": {
+                "minecraft:entity_spawned": {"add": {"component_groups": [f"{TB_NS}:roaming"]}},
+                f"{TB_NS}:anger": {"add": {"component_groups": [f"{TB_NS}:angry"]}},
+                f"{TB_NS}:calm": {"remove": {"component_groups": [f"{TB_NS}:angry"]}},
+                f"{TB_NS}:busy": {**busy, "remove": {"component_groups": [f"{TB_NS}:angry", f"{TB_NS}:roaming"]}},
+                f"{TB_NS}:free": {**free, "add": {"component_groups": [f"{TB_NS}:roaming"]}}}}}
+        mannequin = {"format_version": "1.21.0", "minecraft:entity": {
+            "description": {"identifier": f"{TB_NS}:mannequin", "is_spawnable": True, "is_summonable": True, "is_experimental": False, "properties": skin_prop},
+            "component_groups": {f"{TB_NS}:still": {}},
+            "components": {**base,
+                "minecraft:type_family": {"family": ["npc", f"{TB_NS}_mannequin", "cobblemon_npc"]},
+                "minecraft:persistent": {}, "minecraft:movement": {"value": 0},
+                "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": False}, "minecraft:knockback_resistance": {"value": 1},
+                "minecraft:damage_sensor": {"triggers": [{"cause": "all", "deals_damage": False}]},
+                "minecraft:behavior.look_at_player": {"priority": 0, "look_distance": 4, "probability": 1.0}},
+            "events": {f"{TB_NS}:busy": busy, f"{TB_NS}:free": free}}}
+        for name, body in (("trainer", trainer), ("mannequin", mannequin)):
+            with open(f"{entitiesBedrock}/{TB_NS}_{name}.behavior.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(body, indent=2) + "\n")
+            client = {"format_version": "1.10.0", "minecraft:client_entity": {"description": {
+                "identifier": f"{TB_NS}:{name}", "materials": {"default": "entity_alphatest"},
+                "textures": {s: f"textures/entity/trainerbattle/{s}" for s in skins},
+                "geometry": {"default": "geometry.humanoid.customSlim"},
+                "animations": {"base": "animation.humanoid.base_pose", "look": "animation.humanoid.look_at_target.default",
+                               "move": "animation.humanoid.move", "bob": "animation.humanoid.bob"},
+                # animation.humanoid.move swings the limbs by v.tcos0, which every vanilla humanoid sets before animating
+                "scripts": {"pre_animation": ["variable.tcos0 = (math.cos(query.modified_distance_moved * 38.17) * query.modified_move_speed) * 57.3;"],
+                            "animate": ["base", "look", "move", "bob"]},
+                "render_controllers": [f"controller.render.{TB_NS}_skin"],
+                "spawn_egg": {"base_color": "#d43b2f" if name == "trainer" else "#e8e2d0", "overlay_color": "#ffffff" if name == "trainer" else "#5a8f3c"}}}}
+            with open(f"{entityBedrock}/{TB_NS}_{name}.entity.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(client, indent=2) + "\n")
+        with open(f"{renderControllersBedrock}/{TB_NS}.render_controllers.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.10.0", "render_controllers": {f"controller.render.{TB_NS}_skin": {
+                "arrays": {"textures": {"Array.skins": [f"Texture.{s}" for s in skins]}},
+                "geometry": "Geometry.default", "materials": [{"*": "Material.default"}],
+                "textures": [f"Array.skins[q.property('{TB_NS}:skin')]"]}}}, indent=2) + "\n")
+        # trainer.json's second pool: a Poke Ball half the times a player kills one (the first, a token when beaten in a
+        # battle, is the script's: Bedrock's loot has no defeated_in_battle condition)
+        os.makedirs(f"{behaviorPack}/loot_tables/entities", exist_ok=True)
+        with open(f"{behaviorPack}/loot_tables/entities/{TB_NS}_trainer.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"pools": [{"rolls": 1, "conditions": [{"condition": "killed_by_player"}, {"condition": "random_chance", "chance": 0.5}],
+                                              "entries": [{"type": "item", "name": "cobblemon:poke_ball", "weight": 1}]}]}, indent=2) + "\n")
+        # the advancements (Bedrock has none: the script keeps each player's, toasts them and announces them in chat)
+        icons = {}
+        with open(core_tex_path, encoding="utf-8") as file: tex = json.load(file)["texture_data"]
+        with open(itemTexturePath, encoding="utf-8") as file: tex.update(json.load(file)["texture_data"])
+        def icon_of(item):
+            if item in icons: return icons[item]
+            ns, name = item.split(":", 1)
+            path = f"textures/items/{name}"
+            if ns != "minecraft":
+                for p in glob.glob(f"{itemsBedrock}/**/{name}.json", recursive=True) + glob.glob(f"{core_items}/**/{name}.json", recursive=True):
+                    with open(p, encoding="utf-8") as file: d = json.load(file)["minecraft:item"]
+                    if d["description"]["identifier"] == item:
+                        key = d["components"].get("minecraft:icon")
+                        key = key if isinstance(key, str) else (key or {}).get("textures", {}).get("default")
+                        t = tex.get(key, {}).get("textures", path)
+                        path = t[0] if isinstance(t, list) else t
+                        break
+            icons[item] = path
+            return path
+        advancements = []
+        for path in sorted(glob.glob(f"{gen}/advancements/*.json")):
+            name = os.path.basename(path)[:-len(".json")]
+            with open(path, encoding="utf-8") as file: a = json.load(file)
+            (criterion,) = a["criteria"].values()
+            trigger = criterion["trigger"].split(":")[-1]
+            cond = criterion.get("conditions", {})
+            kind = {"defeat_trainer": "defeat", "kill_trainer": "kill"}.get(trigger, "interact")
+            trainer_id = cond.get("trainer", "").split(":", 1)[-1] or None
+            d = a["display"]
+            advancements.append([name, (a.get("parent") or "").split(":", 1)[-1] or None, names.get(d["title"]["translate"], name),
+                                 names.get(d["description"]["translate"], ""), kind, cond.get("count", 1), trainer_id, icon_of(d["icon"]["item"])])
+        seekers = {f"{TB_NS}:{k}": list(v) for k, v in TB_SEEKERS.items()}
+        with open(f"{scriptsBedrock}/trainerbattle_data.js", "w", encoding="utf-8", newline="\n") as file:
+            file.write("// generated by port.py from Cobblemon Trainer Battle's trainer presets and teams (GPL-3.0, see TRAINER_BATTLE_LICENSE.txt).\n"
+                       "// TB_TRAINERS[id]: {m: team [entity or \"random\", level, nature, ability, moves, ivs, evs, held, gender, shiny, form],\n"
+                       "// x: skin, n: name, l: level mode, f: battle format, ai, s: spawns, nr: no rematch, cd: cooldown, v/d: victory and\n"
+                       "// defeat commands, c: battle conditions}; TB_SKINS; TB_TICKETS item -> trainer; TB_SEEKERS item -> [group, prefix];\n"
+                       "// TB_ADVANCEMENTS [id, parent, title, description, defeat|kill|interact, count, trainer, icon]\n")
+            file.write("export const TB_SKINS = " + json.dumps(skins, separators=(",", ":")) + ";\n")
+            file.write("export const TB_TICKETS = " + json.dumps(tickets, separators=(",", ":")) + ";\n")
+            file.write("export const TB_SEEKERS = " + json.dumps(seekers, separators=(",", ":")) + ";\n")
+            file.write("export const TB_ADVANCEMENTS = " + json.dumps(advancements, separators=(",", ":")) + ";\n")
+            file.write("export const TB_TRAINERS = " + json.dumps(trainers, separators=(",", ":")) + ";\n")
+        with open(f"{TB_FOLDER}/LICENSE", encoding="utf-8") as file: gpl = file.read()
+        with open(f"{behaviorPack}/TRAINER_BATTLE_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+            file.write("scripts/trainerbattle.js and scripts/trainerbattle_data.js in this behavior pack, the trainer and mannequin\n"
+                       "entities, the VS Seekers, trainer tokens and tickets, their recipes, icons and names, and the trainer skins, are a\n"
+                       "modified version of Cobblemon Trainer Battle 1.11.13 by KiwiFlavoredApollo, ported from Java to Bedrock's scripting\n"
+                       f"API. Source: {TB_REPO} (commit {TB_COMMIT}). It is not the official mod.\n\n"
+                       "Cobblemon Trainer Battle is licensed under the GNU General Public License, version 3 only, below. Because this\n"
+                       "add-on contains that port, the add-on as a whole is offered under the GNU GPL version 3; the parts of it that are\n"
+                       "the add-on's own and MIT-licensed stay available under the MIT licence as well (see the repository's LICENSE).\n"
+                       "The trainer skins are the mod's (textures/entity/trainer/slim, by piikapiika and the mod's contributors).\n\n" + gpl)
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests(TB_NS, version)
+    write_addon_content(TB_NS)
     print(f"Trainer Battle: {len(trainers)} trainers ({members - dropped} of {members} team members, {dropped} with no species left out), "
           f"{len(skins)} skins, {len(made)} items, {recipes} recipes" + (f" ({len(skipped)} left out: {', '.join(skipped[:6])})" if skipped else "")
           + f", {len(advancements)} advancements.")
@@ -13148,25 +13897,31 @@ def rp_head_geometry(identifier, wall, turn):
 
 
 def create_repel():
-    """Cobblemon Repel: the Repel, Super Repel and Max Repel, Polymer player heads in the mod (a RepelBlock drawn as a
-    player head in the block's skin, on the floor at one of 16 turns or on a wall facing out), here blocks with a head's
-    geometry in those skins; their names, the mod's three recipes (any Apricorn, Berry, Experience Candy or evolution item,
-    by Cobblemon's item tags, which the items get), and the Apache-2.0 licence."""
+    """Cobblemon Repel, in its own packs (development_*_packs/cobblemonrepel; tools/split/parts.json marks it extracted):
+    the Repel, Super Repel and Max Repel, Polymer player heads in the mod (a RepelBlock drawn as a player head in the
+    block's skin, on the floor at one of 16 turns or on a wall facing out), here blocks with a head's geometry in those
+    skins; their names, the mod's three recipes (any Apricorn, Berry, Experience Candy or evolution item, by Cobblemon's
+    item tags, which create_item_tags puts on Cobblemon's items), and the Apache-2.0 licence. Its scripts
+    (scripts/main.js, repel.js and the cobblemon-api library) are written by hand and kept."""
     res = rp_source()
     assets = f"{res}/assets/{RP_NS}"
+    bp, rp = addon_packs(RP_NS)
+    for generated in (f"{bp}/blocks", f"{bp}/recipes", f"{rp}/textures", f"{rp}/models", f"{rp}/texts"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
     with open(f"{res}/data/{RP_NS}/lang/en_us.json", encoding="utf-8") as file: names = json.load(file)
     # the textures: each block's skin, a 64 by 64 player skin of which the head and hat are used
-    keys = []
-    os.makedirs(f"{resourcePack}/textures/blocks/{RP_NS}", exist_ok=True)
+    os.makedirs(f"{rp}/textures/blocks/{RP_NS}", exist_ok=True)
+    terrain = {}
     for block, skin in RP_BLOCKS.items():
-        shutil.copyfile(f"{assets}/{skin}.png", f"{resourcePack}/textures/blocks/{RP_NS}/{block}.png")
-        terrain_textures[f"{RP_NS}_{block}"] = {"textures": f"textures/blocks/{RP_NS}/{block}"}
-        keys.append(f"{RP_NS}_{block}")
-    rd_terrain(keys)
+        shutil.copyfile(f"{assets}/{skin}.png", f"{rp}/textures/blocks/{RP_NS}/{block}.png")
+        terrain[f"{RP_NS}_{block}"] = {"textures": f"textures/blocks/{RP_NS}/{block}"}
+    with open(f"{rp}/textures/terrain_texture.json", "w", encoding="utf-8", newline="\n") as file:
+        file.write(json.dumps({"resource_pack_name": RP_NS, "texture_name": "atlas.terrain", "padding": 8, "num_mip_levels": 4,
+                               "texture_data": terrain}, indent=2) + "\n")
     # the geometry: four floor heads a sixteenth of a turn apart, which the block turns by quarters, and the wall head
-    os.makedirs(blockModelsBedrock, exist_ok=True)
+    os.makedirs(f"{rp}/models/blocks", exist_ok=True)
     geos = [rp_head_geometry(f"geometry.{RP_NS}.head_{k}", False, 22.5 * k) for k in range(4)] + [rp_head_geometry(f"geometry.{RP_NS}.wall_head", True, 0)]
-    with open(f"{blockModelsBedrock}/{RP_NS}_heads.geo.json", "w", encoding="utf-8", newline="\n") as file:
+    with open(f"{rp}/models/blocks/{RP_NS}_heads.geo.json", "w", encoding="utf-8", newline="\n") as file:
         file.write(json.dumps({"format_version": "1.21.0", "minecraft:geometry": geos}, indent=2) + "\n")
     # the blocks (RepelBlock: strength 2.5 and 3.5, not opaque, dropping itself; the shape the client sees is the head's:
     # SkullBlock's 4 to 12 across and 0 to 8 up, WallSkullBlock's 4 to 12 across, 4 to 12 up and 8 to 16 deep)
@@ -13186,7 +13941,8 @@ def create_repel():
             permutations.append({"condition": f"q.block_state('minecraft:block_face') == '{face}'", "components": {
                 "minecraft:geometry": f"geometry.{RP_NS}.wall_head", "minecraft:transformation": {"rotation": [0, turn, 0]},
                 "minecraft:collision_box": wall_box, "minecraft:selection_box": wall_box}})
-        with open(f"{blocksBedrock}/{RP_NS}_{block}.json", "w", encoding="utf-8", newline="\n") as file:
+        os.makedirs(f"{bp}/blocks", exist_ok=True)
+        with open(f"{bp}/blocks/{RP_NS}_{block}.json", "w", encoding="utf-8", newline="\n") as file:
             file.write(json.dumps({"format_version": "1.26.40", "minecraft:block": {
                 "description": {"identifier": ident, "menu_category": {"category": "items"},
                                 "states": {f"{RP_NS}:rotation": list(range(16))},
@@ -13198,8 +13954,38 @@ def create_repel():
                                "minecraft:destructible_by_explosion": {"explosion_resistance": 3.5},
                                f"{RP_NS}:repel": {}},
                 "permutations": permutations}}, indent=2) + "\n")
-    lang_add({f"tile.{RP_NS}:{block}.name": names[f"block.{RP_NS}.{block}"] for block in RP_BLOCKS})
-    # Cobblemon's item tags the recipes take (any Apricorn, Berry, Experience Candy, evolution item), onto the items
+    os.makedirs(f"{rp}/texts", exist_ok=True)
+    with open(f"{rp}/texts/en_US.lang", "w", encoding="utf-8", newline="\n") as file:
+        file.write("".join(f"tile.{RP_NS}:{block}.name={names[f'block.{RP_NS}.{block}']}\n" for block in RP_BLOCKS))
+    # the recipes
+    os.makedirs(f"{bp}/recipes", exist_ok=True)
+    for path in sorted(glob.glob(f"{res}/data/{RP_NS}/recipe/*.json")):
+        name = os.path.basename(path)[:-len(".json")]
+        with open(path, encoding="utf-8") as file: recipe = json.load(file)
+        key = {k: {"tag": v["tag"]} if "tag" in v else {"item": v["item"]} for k, v in recipe["key"].items()}
+        unlock = [{"item": v["item"]} for v in recipe["key"].values() if "item" in v and not v["item"].startswith("minecraft:")] or [{"item": "minecraft:rotten_flesh"}]
+        with open(f"{bp}/recipes/{RP_NS}_{name}.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.20.10", "minecraft:recipe_shaped": {
+                "description": {"identifier": f"{RP_NS}:{name}"}, "tags": ["crafting_table"], "pattern": recipe["pattern"],
+                "key": key, "result": {"item": recipe["result"]["id"]}, "unlock": unlock}}, indent=2) + "\n")
+    with open(f"{RP_FOLDER}/LICENSE", encoding="utf-8") as file: apache = file.read()
+    with open(f"{bp}/REPEL_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+        file.write("scripts/main.js and scripts/repel.js in this behavior pack, the Repel, Super Repel and Max Repel blocks, their\n"
+                   "recipes and names, and their head textures are a modified version of Cobblemon Repel 1.8-1.4 by deuli, ported\n"
+                   f"from Java to Bedrock's scripting API. Source: {RP_REPO}. It is not the official mod. Changed: the Polymer\n"
+                   "player heads are blocks with a head's geometry, the game rules are world settings set by commands, the\n"
+                   "point-of-interest storage is a list of the placed Repels kept in the world, and Cobblemon is told where Repels\n"
+                   "stand through the cobblemon-api (rule.spawn_exclusion) instead of hooking its spawn event.\n\n"
+                   "Cobblemon Repel is licensed under the Apache License, version 2.0, below.\n\n" + apache)
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests(RP_NS, version)
+    print(f"Repel: {len(RP_BLOCKS)} blocks in {os.path.relpath(bp, pwd)} and {os.path.relpath(rp, pwd)}.")
+
+
+def create_item_tags():
+    """Cobblemon's item tags (data/cobblemon/tags/item) on its items, for the recipes that take any of a kind: any
+    Apricorn, Berry, Experience Candy or evolution item (Cobblemon Repel's recipes take these four). Run after every item
+    is written."""
     tag_dir = f"{cobblemonData}/tags/item"
     def tag_members(tag, seen=()):
         path = f"{tag_dir}/{tag.split(':', 1)[1]}.json"
@@ -13229,26 +14015,7 @@ def create_repel():
                 with open(files[item], "w", encoding="utf-8", newline="\n") as file:
                     file.write(json.dumps(body, indent=len(indent.group(1)) if indent else 2) + ("\n" if text.endswith("\n") else ""))
             tagged[tag] = tagged.get(tag, 0) + 1
-    # the recipes
-    for stale in glob.glob(f"{behaviorPack}/recipes/{RP_NS}_*.json"): os.remove(stale)
-    for path in sorted(glob.glob(f"{res}/data/{RP_NS}/recipe/*.json")):
-        name = os.path.basename(path)[:-len(".json")]
-        with open(path, encoding="utf-8") as file: recipe = json.load(file)
-        key = {k: {"tag": v["tag"]} if "tag" in v else {"item": v["item"]} for k, v in recipe["key"].items()}
-        unlock = [{"item": v["item"]} for v in recipe["key"].values() if "item" in v and not v["item"].startswith("minecraft:")] or [{"item": "minecraft:rotten_flesh"}]
-        with open(f"{behaviorPack}/recipes/{RP_NS}_{name}.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"format_version": "1.20.10", "minecraft:recipe_shaped": {
-                "description": {"identifier": f"{RP_NS}:{name}"}, "tags": ["crafting_table"], "pattern": recipe["pattern"],
-                "key": key, "result": {"item": recipe["result"]["id"]}, "unlock": unlock}}, indent=2) + "\n")
-    with open(f"{RP_FOLDER}/LICENSE", encoding="utf-8") as file: apache = file.read()
-    with open(f"{behaviorPack}/REPEL_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
-        file.write("scripts/repel.js in this behavior pack, the Repel, Super Repel and Max Repel blocks, their recipes and names,\n"
-                   "and their head textures are a modified version of Cobblemon Repel 1.8-1.4 by deuli, ported from Java to\n"
-                   f"Bedrock's scripting API. Source: {RP_REPO}. It is not the official mod. Changed: the Polymer player heads are\n"
-                   "blocks with a head's geometry, the game rules are world settings set by commands, and the point-of-interest\n"
-                   "storage is a list of the placed Repels kept in the world.\n\n"
-                   "Cobblemon Repel is licensed under the Apache License, version 2.0, below.\n\n" + apache)
-    print(f"Repel: {len(RP_BLOCKS)} blocks, " + ", ".join(f"{n} {t.split(':')[1]}" for t, n in tagged.items()) + " tagged.")
+    print("Item tags: " + ", ".join(f"{n} {t.split(':')[1]}" for t, n in tagged.items()) + ".")
 
 
 def create_raid_dens_items():
@@ -13303,13 +14070,53 @@ def create_raid_dens_items():
 
 
 def create_cobbledollars():
-    """CobbleDollars: the shops' data for scripts/cobbledollars.js, the Cobble Merchant entity and its spawn egg, and the
-    textures the money box and the merchant use."""
+    """CobbleDollars, in its own packs (development_*_packs/cobbledollars; tools/split/parts.json marks it extracted): the
+    shops' data for scripts/cobbledollars.js (with the League Shopkeeper's stock and every offer's icon), the Cobble
+    Merchant entity and its spawn egg, the textures the money box and the merchant use, and the credits. Its other
+    scripts (scripts/main.js, cobbledollars.js and the cobblemon-api library) are written by hand and kept. The money box
+    itself is Cobblemon's HUD (create_money_hud)."""
     import urllib.request, zipfile
     if not os.path.exists(cobbledollarsJar):
         os.makedirs(os.path.dirname(cobbledollarsJar), exist_ok=True)
         urllib.request.urlretrieve(COBBLEDOLLARS_JAR, cobbledollarsJar)
     items = defined_items()
+    icons = item_icons()   # Cobblemon's, read before the paths point at the add-on's packs
+    balls = sorted(i for i in item_tag_values("#cobblemon:poke_balls") if i in items)
+    bp, rp = addon_packs("cobbledollars")
+    for generated in (f"{bp}/entities", f"{rp}/entity", f"{rp}/render_controllers", f"{rp}/textures", f"{rp}/texts"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    with into_addon("cobbledollars"):
+        for folder in (scriptsBedrock, entitiesBedrock, entityBedrock, f"{resourcePack}/render_controllers", textsBedrock):
+            os.makedirs(folder, exist_ok=True)
+        with open(f"{textsBedrock}/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(["en_US"]) + "\n")
+        with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file: file.write("")
+        shop, bank, mart, league = cobbledollars_packs(items, icons, balls)
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("cobbledollars", version)
+    print(f"  CobbleDollars: {sum(len(c['offers']) for c in shop)} shop offers in {len(shop)} categories, {len(bank)} bank offers, "
+          f"the Poke Mart's {sum(len(c['offers']) for c in mart)}, the League's {sum(len(c['offers']) for c in league)}, "
+          f"{len(balls)} balls tempt the merchant, in {os.path.relpath(bp, pwd)}")
+
+
+def get_rgs():
+    """Radical Gyms & Structures 0.7 from Modrinth: the jar's data/ (the nine buildings as .nbt, their worldgen and tags, and
+    its changes to RCT's gym leaders) extracted into java_radical_gyms/. Its MIT licence, which the jar does not carry, is
+    src/licenses/RADICAL_GYMS_LICENSE.txt, the licence its Modrinth page declares."""
+    import hashlib, urllib.request, zipfile
+    if os.path.isdir(gymsData): return
+    print("Fetching Radical Gyms & Structures...")
+    os.makedirs(rgsRoot, exist_ok=True)
+    jar = f"{rgsRoot}/rgs.jar"
+    urllib.request.urlretrieve(RGS_JAR, jar)
+    with open(jar, "rb") as file: digest = hashlib.sha1(file.read()).hexdigest()
+    if digest != RGS_SHA1: raise RuntimeError(f"Radical Gyms jar sha1 {digest}, expected {RGS_SHA1}")
+    with zipfile.ZipFile(jar) as archive:
+        archive.extractall(rgsRoot, [n for n in archive.namelist() if n.startswith("data/")])
+
+
+def cobbledollars_packs(items, icons, balls):
+    """What create_cobbledollars writes, into the add-on's packs (the paths into_addon points there)."""
+    import zipfile
     def jar_json(jar, path):
         raw = jar.read(path)
         try: return json.loads(raw.decode("utf-8"))
@@ -13323,7 +14130,8 @@ def create_cobbledollars():
         os.makedirs(f"{uiTextures}/cobbledollars", exist_ok=True)
         with open(f"{uiTextures}/cobbledollars/background.png", "wb") as file: file.write(jar.read("assets/cobbledollars/textures/gui/cobbledollars_background.png"))
     # the hub clerk's list, priced from the League Shopkeeper's categories
-    with open(f"{pwd}/radical_gyms/data/rgs/structure/kanto_league.nbt", "rb") as file: raw = file.read()
+    get_rgs()
+    with open(f"{gymsData}/rgs/structure/kanto_league.nbt", "rb") as file: raw = file.read()
     try: raw = gzip.decompress(raw)
     except OSError: pass
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools"))
@@ -13335,17 +14143,21 @@ def create_cobbledollars():
         offers.sort(key=lambda o: POKE_MART_ITEMS.index(o["item"].split(":")[1]))
         if offers: mart.append({"name": category["name"], "offers": offers})
     mart += [{"name": name, "offers": offers} for name, offers in POKE_MART_EXTRA.items()]
+    offered = sorted({o["item"] for c in shop + mart + league for o in c["offers"]} | {o["item"] for o in bank if o.get("item")}
+                     | {i for o in bank for i in o.get("items", [])})
     with open(f"{scriptsBedrock}/cobbledollars_data.js", "w", encoding="utf-8", newline="\n") as file:
         file.write("// Generated by port.py (create_cobbledollars): CobbleDollars' default shop and bank (the jar's data/cobbledollars/cobbledollars),\n"
-                   "// and the hub Poke Mart clerk's shop at the League Shopkeeper's prices\n")
+                   "// the hub Poke Mart clerk's shop at the League Shopkeeper's prices, the League Shopkeeper's own (Radical Gyms'\n"
+                   "// kanto_league), and the icon under textures/ of every item they name\n")
         file.write(f"export const DEFAULT_SHOP = {json.dumps(shop, ensure_ascii=False)};\n")
         file.write(f"export const DEFAULT_BANK = {json.dumps(bank, ensure_ascii=False)};\n")
         file.write(f"export const POKE_MART_SHOP = {json.dumps(mart, ensure_ascii=False)};\n")
+        file.write(f"export const LEAGUE_SHOP = {json.dumps(league, ensure_ascii=False)};\n")
+        file.write(f"export const ITEM_ICONS = {json.dumps({i: icons[i] for i in offered if i in icons}, separators=(',', ':'))};\n")
     # CobbleMerchant: a PathfinderMob of 20 health (0.6 by 1.95, eyes at 1.62) at movement 0.25 that never despawns, with
     # its goals in their priorities (registerGoals): FloatGoal, PanicGoal 1.5, TemptGoal 1.25 to a held Poke Ball,
     # WaterAvoidingRandomStrollGoal 1.0, LookAtPlayerGoal 6 and RandomLookAroundGoal. It opens doors (setCanOpenDoors) and
     # keeps out of water (WATER's path malus -1)
-    balls = sorted(i for i in item_tag_values("#cobblemon:poke_balls") if i in items)
     # finalizeSpawn: a merchant spawned (by worldgen, an egg, a command) takes its biome's villager type, which Bedrock's
     # villager_v2 reads from these biome tags at minecraft:entity_spawned (plains when none match)
     tag = lambda value, op="==": {"test": "has_biome_tag", "operator": op, "value": value}
@@ -13405,17 +14217,13 @@ def create_cobbledollars():
     with open(f"{resourcePack}/render_controllers/cobble_merchant.render_controllers.json", "w", encoding="utf-8") as file: file.write(json.dumps(controller, indent=4))
     with open(f"{entityBedrock}/cobble_merchant.entity.json", "w", encoding="utf-8") as file: file.write(json.dumps(client, indent=4))
     names = ["entity.cobbledollars:cobble_merchant.name=Cobble Merchant", "item.spawn_egg.entity.cobbledollars:cobble_merchant.name=Cobble Merchant Spawn Egg"]
-    with open(f"{textsBedrock}/en_US.lang", encoding="utf-8") as file: have = set(file.read().splitlines())
-    with open(f"{textsBedrock}/en_US.lang", "a", encoding="utf-8") as file:
-        for line in names:
-            if line not in have: file.write(line + "\n")
+    with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file: file.write("".join(line + "\n" for line in names))
     with open(f"{behaviorPack}/COBBLEDOLLARS_CREDITS.txt", "w", encoding="utf-8", newline="\n") as file:
         file.write("The money (CobbleDollars), the Cobble Merchant with its shop and bank, and the /cobbledollars and /cobblemerchant\n"
                    "commands follow CobbleDollars by Harmex (https://modrinth.com/mod/cobbledollars), version 2.0.0 Beta-6.1. The\n"
                    "merchant's profession texture, the money box texture and the default shop and bank come from its jar. They\n"
                    "remain Harmex's work (the mod is All Rights Reserved) and are used with credit.\n")
-    print(f"  CobbleDollars: {sum(len(c['offers']) for c in shop)} shop offers in {len(shop)} categories, {len(bank)} bank offers, "
-          f"the Poke Mart's {sum(len(c['offers']) for c in mart)}, {len(balls)} balls tempt the merchant")
+    return shop, bank, mart, league
 
 
 LEAGUE_ANCHORS = 16
@@ -13462,11 +14270,12 @@ def tile_probe(template, tile, overrides):
 
 def create_trainer_card():
     """RCT's Trainer Card (TrainerCard.java): one to a stack, made from paper round a name tag, a glass pane and redstone
-    (data/rctmod/recipe/trainer_card.json), on RCT's icon (rct_trainers/trainer_card.png, MCOML)."""
+    (data/rctmod/recipe/trainer_card.json), on RCT's icon (textures/item/trainer_card.png, MCOML)."""
     itemTexturePath = f"{resourcePack}/textures/item_texture.json"
     with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
     os.makedirs(f"{texturesItemsBedrock}/rct", exist_ok=True)
-    shutil.copyfile(f"{pwd}/rct_trainers/trainer_card.png", f"{texturesItemsBedrock}/rct/trainer_card.png")
+    get_rct()
+    shutil.copyfile(f"{rctData}/assets/rctmod/textures/item/trainer_card.png", f"{texturesItemsBedrock}/rct/trainer_card.png")
     itemTextureData["texture_data"]["rct_trainer_card"] = {"textures": ["textures/items/rct/trainer_card"]}
     with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
     item = {"format_version": "1.21.90", "minecraft:item": {
@@ -13497,11 +14306,11 @@ def write_terrain_textures():
 # ---------------------------------------------------------------------------
 # Radical Cobblemon Trainers' own data, from a git-ignored clone of the mod (java_rct, the 1.21.1 branch): every one of
 # its 1559 trainers' teams and mob files (type, series, required defeats, spawning), the trainers' dialogue, the series,
-# the trainer types and its two blocks. The 14 gym and League trainers in rct_trainers/ stay the gym markers' list.
+# the trainer types and its two blocks. The 14 gym and League trainers (RCT_GYM_TRAINERS) stay the gym markers' list.
 # ---------------------------------------------------------------------------
 
 rctRepo = f"{pwd}/java_rct"
-RCT_COMMIT = "80260c6"   # RCT 0.19.2-beta, the 1.21.1 branch (rct_trainers/README.md)
+RCT_COMMIT = "80260c6"   # RCT 0.19.2-beta, the 1.21.1 branch (docs/gyms.md)
 rctData = f"{rctRepo}/common/src/main/resources"
 # TrainerSpawner's and TrainerMob's numbers, RCT's defaults (IServerConfig, TrainerSpawner.java, ForceIntoBattleGoal)
 RCT_SPAWN = {"interval": 180, "intervalMax": 2400, "chance": 0.85, "chanceMin": 0.1, "minDistance": 25, "maxDistance": 70, "vertical": 30,
@@ -13560,6 +14369,7 @@ def rct_mob_files():
     base = f"{rctData}/data/rctmod/mobs/trainers"
     default = rct_json(f"{base}/default.json")
     singles = {os.path.basename(f)[:-5]: rct_json(f) for f in glob.glob(f"{base}/single/*.json")}
+    get_rgs()
     for f in glob.glob(f"{gymsData}/rctmod/mobs/trainers/single/*.json"): singles[os.path.basename(f)[:-5]] = rct_json(f)
     groups = {os.path.basename(f)[:-5]: rct_json(f) for f in glob.glob(f"{base}/groups/*.json")}
     def of(tid):
@@ -13630,8 +14440,8 @@ def rct_all_ids():
 
 
 def rct_skin(tid):
-    """A trainer's skin: RCT's own (textures/trainers/single/<id>.png), else the copy in rct_trainers/, else RCT's default."""
-    for path in (f"{rctData}/assets/rctmod/textures/trainers/single/{tid}.png", f"{pwd}/rct_trainers/skins/{tid}.png"):
+    """A trainer's skin: RCT's own (textures/trainers/single/<id>.png), else RCT's default."""
+    for path in (f"{rctData}/assets/rctmod/textures/trainers/single/{tid}.png",):
         if os.path.exists(path): return path
     return f"{rctData}/assets/rctmod/textures/trainers/default.png"
 
@@ -13697,132 +14507,176 @@ def create_rct_blocks():
 
 
 def create_gyms():
-    """Radical Gyms' buildings and worldgen, the marker block, the trainer entity and the trainers' data."""
+    """Radical Gyms & Structures, in its own packs (development_*_packs/radical_gyms; tools/split/parts.json marks it
+    extracted): the buildings and their worldgen, the marker and League anchor blocks, scripts/gyms.js (the markers'
+    trainers, rematch gems, badges, display cases and the League's tiles) and the licence. Its other scripts
+    (scripts/main.js, gym_world.js and the cobblemon-api library) are written by hand and kept."""
+    get_rgs()
     print("Creating gyms...")
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools"))
     import nbt_to_mcstructure
     from nbt_to_mcstructure import convert, load_invalid, read_nbt, Tag, INT
     nbt_to_mcstructure.FURNITURE.update(FURNITURE_STATES)
     league = None
+    # Cobblemon's own blocks (the display cases), read before the paths point at the add-on's packs
     nbt_to_mcstructure.PACK_BLOCKS.update(os.path.basename(f)[:-len(".json")] for f in glob.glob(f"{blocksBedrock}/*.json"))
     trainers = rct_trainer_ids()   # the 14 the buildings summon, the markers' index
+    names = [rct_json(f"{rctTrainers}/{t}.json").get("name") or t for t in trainers]   # for the rematch button's message
     every = rct_all_ids()          # all of RCT's, the entity's skin index
-    invalid, unmapped, gems, placed, cases = load_invalid(), {}, {}, [], {}
-    # the marker: a plain block under the floor, where the command block was
-    # a random tick of a spot marker records where its trainer stands, for the Trainer Card's arrow (scripts/main.js)
-    full_block("cobblemon:gym_marker", {"*": "minecraft:block/stone"}, states={
-        "cobblemon:role": GYM_ROLES, "cobblemon:trainer": list(range(len(trainers))), "cobblemon:rise": GYM_RISES},
-        extra={"cobblemon:gym_site": {}})
-    full_block("cobblemon:league_anchor", {"*": "minecraft:block/stone"}, states={"cobblemon:anchor": list(range(LEAGUE_ANCHORS))},
-               extra={"cobblemon:league_anchor": {}})
-    for path in sorted(glob.glob(f"{gymsData}/rgs/worldgen/structure/*.json")):
-        name = os.path.basename(path)[:-len(".json")]
-        with open(path, encoding="utf-8") as file: data = json.load(file)
-        with open(f"{gymsData}/rgs/worldgen/template_pool/{data['start_pool'].split(':')[-1]}.json", encoding="utf-8") as file: pool = json.load(file)
-        with open(f"{gymsData}/rgs/worldgen/structure_set/{name}.json", encoding="utf-8") as file: placement = json.load(file)["placement"]
-        with open(f"{gymsData}/rgs/tags/worldgen/biome/{data['biomes'].split(':')[-1]}.json", encoding="utf-8") as file: biome_ids = json.load(file)["values"]
-        source = f"{gymsData}/rgs/structure/{pool['elements'][0]['element']['location'].split(':')[-1]}.nbt"
-        with open(source, "rb") as file: template = read_nbt(gzip.decompress(file.read()))
-        overrides, its_gems, its_sites = gym_commands(template, trainers)
-        gems.update(its_gems)
-        # a gym's display cases, found by its door plate and trainer spot (the building faces any way); the League's
-        # lie at fixed offsets from its origin, which the script knows
-        for trainer, site in its_sites.items():
-            if len(template["size"]) == 3 and max(template["size"]) <= 64: cases[str(trainer)] = {**site, "size": list(template["size"]), "cases": gym_cases(template)}
-        # a building wider than 64 blocks (the League, 73 by 78) is cut into tiles that fit. Worldgen places only a seed,
-        # the bottom LEAGUE_SEED layers of a gym-sized corner, facing one way, with LEAGUE_ANCHORS of its bottom blocks
-        # swapped for cobblemon:league_anchor; the first random tick of an anchor has scripts/main.js place every tile
-        # over it and put the anchors' blocks back. Worldgen stalled chunk generation placing the tiles themselves,
-        # together or the first alone (37 by 170 by 39), on BDS 1.26.52.
-        sx, _, sz = template["size"]
-        cuts_x, cuts_z = [0] + ([sx // 2] if sx > 64 else []) + [sx], [0] + ([sz // 2] if sz > 64 else []) + [sz]
-        tiles = [(cuts_x[i], cuts_z[j], cuts_x[i + 1], cuts_z[j + 1]) for i in range(len(cuts_x) - 1) for j in range(len(cuts_z) - 1)]
-        nether, end = data["step"] == "underground_decoration", "end_" in biome_ids[0]
-        plinth = GYM_FOUNDATION if len(tiles) == 1 and not nether else 0   # the League is placed by script, Cinnabar in the Nether's caves
-        for n, tile in enumerate(tiles):
-            convert(source, f"{structuresBedrock}/{f'rgs_{name}' if len(tiles) == 1 else f'rgs_{name}_{n}'}.mcstructure", invalid, unmapped, overrides=overrides, region=tile,
-                    foundation=plinth)
-        if len(tiles) > 1:
-            seed = (0, 0, min(LEAGUE_SEED_SIDE[0], sx), min(LEAGUE_SEED_SIDE[1], sz), LEAGUE_SEED)
-            anchors = league_anchors(template, seed[:4], overrides)
-            # each tile with a block of its own to check it landed by (a structure placed into chunks that are not
-            # ticking is silently left out), the first tile last, since it covers the anchors
-            league = {"tiles": [[f"cobblemon:rgs_{name}_{n}", tx, tz, *tile_probe(template, tile, overrides)] for n, (tx, tz, *_), tile in
-                                sorted(((n, t, t) for n, t in enumerate(tiles)), key=lambda e: e[0] == 0)],
-                      "size": [sx, template["size"][1], sz], "anchors": [[x, y, z, block] for x, y, z, block in anchors],
-                      # the League's villagers (its CobbleDollars "Shopkeeper"), which the script stands the Poke Mart clerk in for
-                      "npcs": [[*e["blockPos"], json.loads(str(e["nbt"].get("CustomName", '""')))] for e in template.get("entities", [])
-                               if str(e.get("nbt", {}).get("id", "")) == "minecraft:villager"],
-                      # the Shopkeeper's CobbleDollars stock, and the League's display cases with their items
-                      "shop": rct_shop(template.get("entities", [])), "cases": gym_cases(template)}
-            here = {**overrides, **{(x, y, z): ("cobblemon:league_anchor", {"cobblemon:anchor": Tag(INT, i)}) for i, (x, y, z, _) in enumerate(anchors)}}
-            convert(source, f"{structuresBedrock}/rgs_{name}_seed.mcstructure", invalid, unmapped, overrides=here, region=seed)
-        filters = [GYM_BIOMES.get(b) or biome_filter_for([b]) for b in biome_ids]
-        filters = [f for f in filters if f]
-        if nether: constraints = {"block_intersection": {"block_allowlist": NETHER_BLOCKS}}
-        elif plinth: constraints = {"block_intersection": {"block_allowlist": GYM_REPLACEABLE}}   # the plinth stands in for "grounded"
-        else: constraints = {"block_intersection": {"block_allowlist": STRUCTURE_REPLACEABLE}, "grounded": {}, "unburied": {}}
-        first = f"rgs_{name}" if len(tiles) == 1 else f"rgs_{name}_seed"
-        with open(f"{featuresBedrock}/rgs_{name}.json", "w") as file:
-            file.write(json.dumps({"format_version": "1.13.0", "minecraft:structure_template_feature": {
-                "description": {"identifier": f"cobblemon:rgs_{name}"}, "structure_name": f"cobblemon:{first}",
-                "adjustment_radius": 4 if len(tiles) == 1 else 0, "facing_direction": "random" if len(tiles) == 1 else "north",
-                "constraints": constraints}}, indent=4))
-        # a structure set's spacing gives one per spacing-by-spacing chunk square; Cinnabar's starts 32 to 70 high
-        # a plinth goes in below the ground, so the floor lies where the ground was
-        y = {"distribution": "uniform", "extent": [32, 70]} if nether else f"query.heightmap(variable.worldx, variable.worldz) - {1 + plinth}"
-        with open(f"{featureRulesBedrock}/rgs_{name}_rule.json", "w") as file:
-            file.write(json.dumps({"format_version": "1.13.0", "minecraft:feature_rules": {
-                "description": {"identifier": f"cobblemon:rgs_{name}_rule", "places_feature": f"cobblemon:rgs_{name}"},
-                "conditions": {"placement_pass": "surface_pass", "minecraft:biome_filter": filters[0] if len(filters) == 1 else _any(*filters)},
-                "distribution": {"iterations": 1, "scatter_chance": {"numerator": 1, "denominator": placement["spacing"] ** 2},
-                                 "x": {"distribution": "uniform", "extent": [0, 15]}, "y": y,
-                                 "z": {"distribution": "uniform", "extent": [0, 15]}}}}, indent=4))
-        placed.append(name)
-    if unmapped: print("  Gym blocks with no Bedrock equivalent, placed as air:", ", ".join(f"{k} ({v})" for k, v in sorted(unmapped.items())))
-    create_rct_blocks()   # before the terrain textures are written, which the rod's and the spawner's join
-    write_terrain_textures()   # the marker's texture, after create_model_blocks wrote the rest
-    data, lang = rct_trainer_data(defined_items()), rct_lang()
-    with open(f"{scriptsBedrock}/rct_trainers.js", "w", encoding="utf-8", newline="\n") as file:
-        file.write("// Generated by port.py from Radical Cobblemon Trainers by HDainester (https://gitlab.com/srcmc/rct/mod): every trainer's team\n"
-                   "// and mob data, the series, the trainer types, the dialogue and the English text, read from a clone of the mod (java_rct).\n"
-                   "// This file is licensed under the Mod Community License (MCOML) v1, the licence of the work it derives from; the\n"
-                   "// licence text ships as RCT_LICENSE.txt in this behavior pack. Changes: see rct_trainers/README.md.\n")
-        file.write("export const RCT_TRAINER_IDS = " + json.dumps(every) + ";\n")
-        file.write(RCT_DECODER)
-        file.write("export const RCT_TRAINERS = decodeTrainers(" + json.dumps(data, separators=(",", ":")) + ");\n")
-        file.write(f"export const RCT_INITIAL_CAP = {RCT_INITIAL_CAP};\n")
-        file.write("export const RCT_LOOT = " + json.dumps(rct_loot(every, defined_items()), separators=(",", ":")) + ";\n")
-        # the series (SeriesMetaData), RCT's English (its gui, dialogue, series and type text), the trainers' lines by
-        # context, the types and the spawner's numbers
-        file.write("export const RCT_SERIES_DATA = " + json.dumps(rct_series(lang), ensure_ascii=False) + ";\n")
-        file.write("export const RCT_TEXT = " + json.dumps({k: v for k, v in lang.items() if k.startswith(("gui.", "entity.", "trainer_type.", "item.", "block."))}, ensure_ascii=False) + ";\n")
-        file.write("export const RCT_DIALOG = " + json.dumps(rct_dialog(lang), ensure_ascii=False) + ";\n")
-        file.write("export const RCT_TYPES = " + json.dumps(rct_types(lang), ensure_ascii=False) + ";\n")
-        file.write("export const RCT_BIOMES = " + json.dumps(rct_biomes(), separators=(",", ":")) + ";\n")
-        file.write("export const RCT_SPAWN = " + json.dumps(RCT_SPAWN) + ";\n")
-    with open(f"{scriptsBedrock}/gyms.js", "w", encoding="utf-8", newline="\n") as file:
-        file.write("// generated by port.py: the Radical Gyms markers' states and the gem each building's rematch button takes\n")
-        file.write("export const GYM_ROLES = " + json.dumps(GYM_ROLES) + ";\n")
-        file.write("export const GYM_TRAINER_IDS = " + json.dumps(trainers) + ";\n")
-        file.write("export const GYM_GEMS = " + json.dumps({str(k): v for k, v in sorted(gems.items())}) + ";\n")
-        file.write("export const GYM_BADGES = " + json.dumps({k: f"cobblemonpokemonbadges:{v}" for k, v in GYM_BADGES.items()}) + ";\n")
-        file.write("// each gym's door plate, trainer spot and size in its template, and its display cases' items, by its trainer's marker index\n")
-        file.write("export const GYM_CASES = " + json.dumps(cases) + ";\n")
-        file.write("// the League's other tiles by their offset from the first, and the first tile's anchors with the block each stands for\n")
-        file.write("export const GYM_LEAGUE = " + json.dumps(league) + ";\n")
-    create_trainer_entity(every)
-    create_badges()
-    create_trainer_card()
-    create_trainer_association()
-    with open(f"{textsBedrock}/en_US.lang", "a", encoding="utf-8") as file:
-        file.write("tile.cobblemon:gym_marker.name=Gym Marker\ntile.cobblemon:league_anchor.name=League Anchor\nentity.cobblemon:rct_trainer.name=Trainer\nentity.cobblemon:trainer_association.name=Trainer Association\nitem.spawn_egg.entity.cobblemon:trainer_association.name=Spawn Trainer Association\n")
-    shutil.copyfile(f"{pwd}/radical_gyms/LICENSE", f"{behaviorPack}/RADICAL_GYMS_LICENSE.txt")
-    shutil.copyfile(f"{pwd}/rct_trainers/LICENSE.txt", f"{behaviorPack}/RCT_LICENSE.txt")
-    for tid in trainers:
+    invalid, unmapped, gems, placed, cases, plates = load_invalid(), {}, {}, [], {}, {}
+    bp, rp = addon_packs("radical_gyms")
+    for generated in (f"{bp}/structures", f"{bp}/features", f"{bp}/feature_rules", f"{bp}/blocks", f"{rp}/textures", f"{rp}/texts"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    with into_addon("radical_gyms"):
+        for folder in (structuresBedrock, featuresBedrock, featureRulesBedrock, blocksBedrock, scriptsBedrock, textsBedrock):
+            os.makedirs(folder, exist_ok=True)
+        with open(f"{textsBedrock}/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(["en_US"]) + "\n")
+        # the marker: a plain block under the floor, where the command block was
+        # a random tick of a spot marker records where its trainer stands, for the Trainer Card's arrow (scripts/main.js)
+        full_block("cobblemon:gym_marker", {"*": "minecraft:block/stone"}, states={
+            "cobblemon:role": GYM_ROLES, "cobblemon:trainer": list(range(len(trainers))), "cobblemon:rise": GYM_RISES},
+            extra={"cobblemon:gym_site": {}})
+        full_block("cobblemon:league_anchor", {"*": "minecraft:block/stone"}, states={"cobblemon:anchor": list(range(LEAGUE_ANCHORS))},
+                   extra={"cobblemon:league_anchor": {}})
+        for path in sorted(glob.glob(f"{gymsData}/rgs/worldgen/structure/*.json")):
+            name = os.path.basename(path)[:-len(".json")]
+            with open(path, encoding="utf-8") as file: data = json.load(file)
+            with open(f"{gymsData}/rgs/worldgen/template_pool/{data['start_pool'].split(':')[-1]}.json", encoding="utf-8") as file: pool = json.load(file)
+            with open(f"{gymsData}/rgs/worldgen/structure_set/{name}.json", encoding="utf-8") as file: placement = json.load(file)["placement"]
+            with open(f"{gymsData}/rgs/tags/worldgen/biome/{data['biomes'].split(':')[-1]}.json", encoding="utf-8") as file: biome_ids = json.load(file)["values"]
+            source = f"{gymsData}/rgs/structure/{pool['elements'][0]['element']['location'].split(':')[-1]}.nbt"
+            with open(source, "rb") as file: template = read_nbt(gzip.decompress(file.read()))
+            overrides, its_gems, its_sites, its_plates = gym_commands(template, trainers)
+            gems.update(its_gems); plates.update(its_plates)
+            # a gym's display cases, found by its door plate and trainer spot (the building faces any way); the League's
+            # lie at fixed offsets from its origin, which the script knows
+            for trainer, site in its_sites.items():
+                if len(template["size"]) == 3 and max(template["size"]) <= 64: cases[str(trainer)] = {**site, "size": list(template["size"]), "cases": gym_cases(template)}
+            # a building wider than 64 blocks (the League, 73 by 78) is cut into tiles that fit. Worldgen places only a seed,
+            # the bottom LEAGUE_SEED layers of a gym-sized corner, facing one way, with LEAGUE_ANCHORS of its bottom blocks
+            # swapped for cobblemon:league_anchor; the first random tick of an anchor has scripts/main.js place every tile
+            # over it and put the anchors' blocks back. Worldgen stalled chunk generation placing the tiles themselves,
+            # together or the first alone (37 by 170 by 39), on BDS 1.26.52.
+            sx, _, sz = template["size"]
+            cuts_x, cuts_z = [0] + ([sx // 2] if sx > 64 else []) + [sx], [0] + ([sz // 2] if sz > 64 else []) + [sz]
+            tiles = [(cuts_x[i], cuts_z[j], cuts_x[i + 1], cuts_z[j + 1]) for i in range(len(cuts_x) - 1) for j in range(len(cuts_z) - 1)]
+            nether, end = data["step"] == "underground_decoration", "end_" in biome_ids[0]
+            plinth = GYM_FOUNDATION if len(tiles) == 1 and not nether else 0   # the League is placed by script, Cinnabar in the Nether's caves
+            for n, tile in enumerate(tiles):
+                convert(source, f"{structuresBedrock}/{f'rgs_{name}' if len(tiles) == 1 else f'rgs_{name}_{n}'}.mcstructure", invalid, unmapped, overrides=overrides, region=tile,
+                        foundation=plinth)
+            if len(tiles) > 1:
+                seed = (0, 0, min(LEAGUE_SEED_SIDE[0], sx), min(LEAGUE_SEED_SIDE[1], sz), LEAGUE_SEED)
+                anchors = league_anchors(template, seed[:4], overrides)
+                # each tile with a block of its own to check it landed by (a structure placed into chunks that are not
+                # ticking is silently left out), the first tile last, since it covers the anchors
+                league = {"tiles": [[f"cobblemon:rgs_{name}_{n}", tx, tz, *tile_probe(template, tile, overrides)] for n, (tx, tz, *_), tile in
+                                    sorted(((n, t, t) for n, t in enumerate(tiles)), key=lambda e: e[0] == 0)],
+                          "size": [sx, template["size"][1], sz], "anchors": [[x, y, z, block] for x, y, z, block in anchors],
+                          # the League's villagers (its CobbleDollars "Shopkeeper"), which the script stands the Poke Mart clerk in for
+                          "npcs": [[*e["blockPos"], json.loads(str(e["nbt"].get("CustomName", '""')))] for e in template.get("entities", [])
+                                   if str(e.get("nbt", {}).get("id", "")) == "minecraft:villager"],
+                          # the Shopkeeper's CobbleDollars stock, and the League's display cases with their items
+                          "shop": rct_shop(template.get("entities", [])), "cases": gym_cases(template)}
+                here = {**overrides, **{(x, y, z): ("cobblemon:league_anchor", {"cobblemon:anchor": Tag(INT, i)}) for i, (x, y, z, _) in enumerate(anchors)}}
+                convert(source, f"{structuresBedrock}/rgs_{name}_seed.mcstructure", invalid, unmapped, overrides=here, region=seed)
+            filters = [GYM_BIOMES.get(b) or biome_filter_for([b]) for b in biome_ids]
+            filters = [f for f in filters if f]
+            if nether: constraints = {"block_intersection": {"block_allowlist": NETHER_BLOCKS}}
+            elif plinth: constraints = {"block_intersection": {"block_allowlist": GYM_REPLACEABLE}}   # the plinth stands in for "grounded"
+            else: constraints = {"block_intersection": {"block_allowlist": STRUCTURE_REPLACEABLE}, "grounded": {}, "unburied": {}}
+            first = f"rgs_{name}" if len(tiles) == 1 else f"rgs_{name}_seed"
+            with open(f"{featuresBedrock}/rgs_{name}.json", "w") as file:
+                file.write(json.dumps({"format_version": "1.13.0", "minecraft:structure_template_feature": {
+                    "description": {"identifier": f"cobblemon:rgs_{name}"}, "structure_name": f"cobblemon:{first}",
+                    "adjustment_radius": 4 if len(tiles) == 1 else 0, "facing_direction": "random" if len(tiles) == 1 else "north",
+                    "constraints": constraints}}, indent=4))
+            # a structure set's spacing gives one per spacing-by-spacing chunk square; Cinnabar's starts 32 to 70 high
+            # a plinth goes in below the ground, so the floor lies where the ground was
+            y = {"distribution": "uniform", "extent": [32, 70]} if nether else f"query.heightmap(variable.worldx, variable.worldz) - {1 + plinth}"
+            with open(f"{featureRulesBedrock}/rgs_{name}_rule.json", "w") as file:
+                file.write(json.dumps({"format_version": "1.13.0", "minecraft:feature_rules": {
+                    "description": {"identifier": f"cobblemon:rgs_{name}_rule", "places_feature": f"cobblemon:rgs_{name}"},
+                    "conditions": {"placement_pass": "surface_pass", "minecraft:biome_filter": filters[0] if len(filters) == 1 else _any(*filters)},
+                    "distribution": {"iterations": 1, "scatter_chance": {"numerator": 1, "denominator": placement["spacing"] ** 2},
+                                     "x": {"distribution": "uniform", "extent": [0, 15]}, "y": y,
+                                     "z": {"distribution": "uniform", "extent": [0, 15]}}}}, indent=4))
+            placed.append(name)
+        if unmapped: print("  Gym blocks with no Bedrock equivalent, placed as air:", ", ".join(f"{k} ({v})" for k, v in sorted(unmapped.items())))
+        with open(f"{scriptsBedrock}/gyms.js", "w", encoding="utf-8", newline="\n") as file:
+            file.write("// generated by port.py: the Radical Gyms markers' states and the gem each building's rematch button takes\n")
+            file.write("export const GYM_ROLES = " + json.dumps(GYM_ROLES) + ";\n")
+            file.write("export const GYM_TRAINER_IDS = " + json.dumps(trainers) + ";\n")
+            file.write("export const GYM_TRAINER_NAMES = " + json.dumps(names) + ";\n")
+            file.write("export const GYM_GEMS = " + json.dumps({str(k): v for k, v in sorted(gems.items())}) + ";\n")
+            file.write("// each gym's door plate, trainer spot and size in its template, and its display cases' items, by its trainer's marker index\n")
+            file.write("export const GYM_CASES = " + json.dumps(cases) + ";\n")
+            file.write("// each doorway's pressure plate by its trainer's marker index, put back where one was taken\n")
+            file.write("export const GYM_PLATES = " + json.dumps({str(k): v for k, v in sorted(plates.items())}) + ";\n")
+            file.write("// the League's other tiles by their offset from the first, and the first tile's anchors with the block each stands for\n")
+            file.write("export const GYM_LEAGUE = " + json.dumps(league) + ";\n")
+        with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file:
+            file.write("tile.cobblemon:gym_marker.name=Gym Marker\ntile.cobblemon:league_anchor.name=League Anchor\n")
+        shutil.copyfile(f"{pwd}/src/licenses/RADICAL_GYMS_LICENSE.txt", f"{behaviorPack}/RADICAL_GYMS_LICENSE.txt")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("radical_gyms", version)
+    print(f"Create gyms complete: {len(placed)} buildings ({', '.join(placed)}), {len(trainers)} gym trainers of RCT's {len(every)}, rematch gems {len(gems)}.")
+
+
+def create_rct():
+    """Radical Cobblemon Trainers, in its own packs (development_*_packs/rctmod; tools/split/parts.json marks it extracted):
+    scripts/rct_trainers.js (every trainer's team and mob data, the series, the types, the dialogue and the English
+    text), the trainer and Trainer Association entities with the trainers' skins and dialogue faces, the Trainer Card,
+    the Trainer Spawner and Trainer Repel Rod, their names and the MCOML licence. Its other scripts (scripts/main.js,
+    rct.js, rct_world.js, rct_ai.js and the cobblemon-api library) are written by hand and kept."""
+    print("Creating Radical Cobblemon Trainers...")
+    get_rct()
+    bp, rp = addon_packs("rctmod")
+    for generated in (f"{bp}/entities", f"{bp}/items", f"{bp}/blocks", f"{bp}/recipes", f"{bp}/loot_tables", f"{rp}/textures", f"{rp}/models",
+                      f"{rp}/entity", f"{rp}/render_controllers", f"{rp}/texts"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    every, gym = rct_all_ids(), rct_trainer_ids()
+    items = defined_items()
+    with into_addon("rctmod"):
+        for folder in (f"{behaviorPack}/recipes", entitiesBedrock, itemsBedrock, blocksBedrock, lootBlocksBedrock, entityBedrock, renderControllersBedrock,
+                       textsBedrock, f"{resourcePack}/textures", scriptsBedrock):
+            os.makedirs(folder, exist_ok=True)
+        with open(f"{resourcePack}/textures/item_texture.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"resource_pack_name": "rctmod", "texture_name": "atlas.items", "texture_data": {}}, indent=4))
+        with open(f"{textsBedrock}/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(["en_US"]) + "\n")
+        with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file:
+            file.write("entity.cobblemon:rct_trainer.name=Trainer\nentity.cobblemon:trainer_association.name=Trainer Association\n"
+                       "item.spawn_egg.entity.cobblemon:trainer_association.name=Spawn Trainer Association\n")
+        create_rct_blocks()
+        data, lang = rct_trainer_data(items), rct_lang()
+        with open(f"{scriptsBedrock}/rct_trainers.js", "w", encoding="utf-8", newline="\n") as file:
+            file.write("// Generated by port.py from Radical Cobblemon Trainers by HDainester (https://gitlab.com/srcmc/rct/mod): every trainer's team\n"
+                       "// and mob data, the series, the trainer types, the dialogue and the English text, read from a clone of the mod (java_rct).\n"
+                       "// This file is licensed under the Mod Community License (MCOML) v1, the licence of the work it derives from; the\n"
+                       "// licence text ships as RCT_LICENSE.txt in this behavior pack. Changes: see docs/gyms.md in https://github.com/kirbycope/cobblemon-bedrock.\n")
+            file.write("export const RCT_TRAINER_IDS = " + json.dumps(every) + ";\n")
+            file.write(RCT_DECODER)
+            file.write("export const RCT_TRAINERS = decodeTrainers(" + json.dumps(data, separators=(",", ":")) + ");\n")
+            file.write(f"export const RCT_INITIAL_CAP = {RCT_INITIAL_CAP};\n")
+            file.write("export const RCT_LOOT = " + json.dumps(rct_loot(every, items), separators=(",", ":")) + ";\n")
+            # the series (SeriesMetaData), RCT's English (its gui, dialogue, series and type text), the trainers' lines by
+            # context, the types and the spawner's numbers
+            file.write("export const RCT_SERIES_DATA = " + json.dumps(rct_series(lang), ensure_ascii=False) + ";\n")
+            file.write("export const RCT_TEXT = " + json.dumps({k: v for k, v in lang.items() if k.startswith(("gui.", "entity.", "trainer_type.", "item.", "block."))}, ensure_ascii=False) + ";\n")
+            file.write("export const RCT_DIALOG = " + json.dumps(rct_dialog(lang), ensure_ascii=False) + ";\n")
+            file.write("export const RCT_TYPES = " + json.dumps(rct_types(lang), ensure_ascii=False) + ";\n")
+            file.write("export const RCT_BIOMES = " + json.dumps(rct_biomes(), separators=(",", ":")) + ";\n")
+            file.write("export const RCT_SPAWN = " + json.dumps(RCT_SPAWN) + ";\n")
+        create_trainer_entity(every)
+        create_trainer_card()
+        create_trainer_association()
+    shutil.copyfile(f"{rctRepo}/LICENSE.txt", f"{bp}/RCT_LICENSE.txt")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("rctmod", version)
+    for tid in gym:
         caps = data[tid]
         print(f"  {caps['n']}: {len(caps['team'])} Pokemon, level {caps['lv']}, requires {caps.get('req', [])}")
-    print(f"Create gyms complete: {len(placed)} buildings ({', '.join(placed)}), {len(trainers)} gym trainers of RCT's {len(every)}, rematch gems {len(gems)}.")
+    print(f"Radical Cobblemon Trainers: {len(every)} trainers in {os.path.relpath(bp, pwd)}.")
 
 
 # ---------------------------------------------------------------------------
@@ -14113,11 +14967,18 @@ def corners_inside(origin, size, rotation, pivot):
     return overflow(origin, size, rotation, pivot) == [0, 0, 0]
 
 
+def launcher_or_fetched_jars():
+    """The launcher's Minecraft jars, oldest first, after the release java_client_jars fetched from Mojang: reversed, the
+    newest installed jar is tried first and the fetched one last, the only one on a machine with no launcher (CI)."""
+    installed = sorted(glob.glob(os.path.join(os.environ.get("APPDATA", ""), ".minecraft", "versions", "*", "*.jar")), key=os.path.getmtime)
+    return [j for j in java_client_jars() if j not in installed][:1] + installed
+
+
 def minecraft_model(name):
     """A model from the Java client's own assets (block/template_campfire), read from the newest Minecraft jar the
-    launcher has under .minecraft/versions; None when there is none."""
+    launcher has under .minecraft/versions, else the one java_client_jars fetched; None when there is none."""
     import zipfile
-    jars = sorted(glob.glob(os.path.join(os.environ.get("APPDATA", ""), ".minecraft", "versions", "*", "*.jar")), key=os.path.getmtime)
+    jars = launcher_or_fetched_jars()
     for jar in reversed(jars):
         try:
             with zipfile.ZipFile(jar) as z: return json.loads(z.read(f"assets/minecraft/models/{name}.json"))
@@ -14129,7 +14990,7 @@ def minecraft_texture(path, prefer=None):
     """A texture from the Java client's own assets (item/bowl), read from the newest Minecraft jar (or the newest whose
     version starts with prefer, "1.21" for the GUI sprites of Cobblemon's own Minecraft), as an image."""
     import zipfile, io
-    jars = sorted(glob.glob(os.path.join(os.environ.get("APPDATA", ""), ".minecraft", "versions", "*", "*.jar")), key=os.path.getmtime)
+    jars = launcher_or_fetched_jars()
     if prefer: jars = [j for j in jars if not os.path.basename(j).startswith(prefer)] + [j for j in jars if os.path.basename(j).startswith(prefer)]
     for jar in reversed(jars):
         try:
@@ -14895,15 +15756,11 @@ def create_blocks():
                    ("q.block_state('cobblemon:part') == 'top' && !q.block_state('cobblemon:on')", ["pc_top"]),
                    ("q.block_state('cobblemon:part') == 'top' && q.block_state('cobblemon:on')", ["pc_top_on"])], component="cobblemon:pc")
     # the pasture, the same shape, its lamp lit while it has Pokemon out
-    # with Cobbreeding's states (PastureBlockMixin): has_egg draws its egg model on the bottom (pasture_bottom_egg), and
-    # breeding_activated is the breeding toggle's; both are kept on the bottom block
-    cobbreeding_source()
-    machine_block("pasture", "Pasture", {"cobblemon:part": ["bottom", "top"], "cobblemon:on": [False, True],
-                                         "cobbreeding:has_egg": [False, True], "cobbreeding:breeding": [False, True]},
-                  [("q.block_state('cobblemon:part') == 'bottom' && !q.block_state('cobbreeding:has_egg')", ["pasture_bottom"]),
-                   ("q.block_state('cobblemon:part') == 'bottom' && q.block_state('cobbreeding:has_egg')", ["cobbreeding:block/pasture_bottom_egg"]),
-                   ("q.block_state('cobblemon:part') == 'top' && !q.block_state('cobblemon:on')", ["pasture_top_off"]),
-                   ("q.block_state('cobblemon:part') == 'top' && q.block_state('cobblemon:on')", ["pasture_top_on"])], component="cobblemon:pasture")
+    pasture_states = {"cobblemon:part": ["bottom", "top"], "cobblemon:on": [False, True]}
+    pasture_looks = [("q.block_state('cobblemon:part') == 'bottom'", ["pasture_bottom"])]
+    machine_block("pasture", "Pasture", pasture_states,
+                  pasture_looks + [("q.block_state('cobblemon:part') == 'top' && !q.block_state('cobblemon:on')", ["pasture_top_off"]),
+                                   ("q.block_state('cobblemon:part') == 'top' && q.block_state('cobblemon:on')", ["pasture_top_on"])], component="cobblemon:pasture")
     fossils = create_fossil_display()
     create_machine_recipes()
     with open(f"{resourcePack}/textures/terrain_texture.json", "w") as file:
@@ -15474,7 +16331,7 @@ def create_fossil_formations(convert, parse_processors, invalid, unmapped):
 # ---------------------------------------------------------------------------
 
 rodsMain = f"{cobblemonData}/pokerods"
-vanillaBiomes = "C:/GitHub/bedrock-server/behavior_packs/vanilla/biomes"
+vanillaBiomes = f"{BDS_DIR}/behavior_packs/vanilla/biomes"
 
 
 def poke_rods():
@@ -16844,18 +17701,19 @@ def create_recipes():
     made, skipped = 0, 0
     missing = collections.Counter()
     msd_recipes = f"{msdResources}/data/mega_showdown/recipe"
-    sources = [(p, "cobblemon") for p in sorted(glob.glob(f"{cobblemonData}/recipe/*.json"))] +         [(p, "mega_showdown") for p in [f"{msd_recipes}/keystone.json"] + sorted(glob.glob(f"{msd_recipes}/mega_stones/*.json")) + sorted(glob.glob(f"{msd_recipes}/mega_accessories/*.json"))
-                                                  + [f"{msd_recipes}/{n}.json" for n in DYNAMAX_RECIPES]
-                                                  # the Z-Moves phase's: the crystals (from Blank Z, a type's gem round it; a signature one from a
-                                                  # type's crystal), the Z-Rings and the Pedestal
-                                                  + sorted(glob.glob(f"{msd_recipes}/z_crystals/*.json")) + sorted(glob.glob(f"{msd_recipes}/z_crystals/unique/*.json"))
-                                                  + sorted(glob.glob(f"{msd_recipes}/z_rings/*.json")) + [f"{msd_recipes}/blocks/pedestal.json"]
-                                                  # the Terastallization phase's: the Tera Orb, the Omni Ring, the pouches and the shards cut from gems
-                                                  + [f"{msd_recipes}/tera_orb.json", f"{msd_recipes}/omni_ring.json"] + sorted(glob.glob(f"{msd_recipes}/tera_pouches/*.json"))
-                                                  + sorted(glob.glob(f"{msd_recipes}/stonecutter/*_tera_shard.json"))
-                                                  + sorted(glob.glob(f"{msd_recipes}/fusions/*.json"))
-                                                  # the Ogerpon and Terapagos phase's: Liko's Pendant, from the Dormant Crystal
-                                                  + [f"{msd_recipes}/likos_pendant.json"]]
+    msd_sources = ([f"{msd_recipes}/keystone.json"] + sorted(glob.glob(f"{msd_recipes}/mega_stones/*.json")) + sorted(glob.glob(f"{msd_recipes}/mega_accessories/*.json"))
+                   + [f"{msd_recipes}/{n}.json" for n in DYNAMAX_RECIPES]
+                   # the Z-Moves phase's: the crystals (from Blank Z, a type's gem round it; a signature one from a
+                   # type's crystal), the Z-Rings and the Pedestal
+                   + sorted(glob.glob(f"{msd_recipes}/z_crystals/*.json")) + sorted(glob.glob(f"{msd_recipes}/z_crystals/unique/*.json"))
+                   + sorted(glob.glob(f"{msd_recipes}/z_rings/*.json")) + [f"{msd_recipes}/blocks/pedestal.json"]
+                   # the Terastallization phase's: the Tera Orb, the Omni Ring, the pouches and the shards cut from gems
+                   + [f"{msd_recipes}/tera_orb.json", f"{msd_recipes}/omni_ring.json"] + sorted(glob.glob(f"{msd_recipes}/tera_pouches/*.json"))
+                   + sorted(glob.glob(f"{msd_recipes}/stonecutter/*_tera_shard.json"))
+                   + sorted(glob.glob(f"{msd_recipes}/fusions/*.json"))
+                   # the Ogerpon and Terapagos phase's: Liko's Pendant, from the Dormant Crystal
+                   + [f"{msd_recipes}/likos_pendant.json"]) if part_on("mega_showdown") else []
+    sources = [(p, "cobblemon") for p in sorted(glob.glob(f"{cobblemonData}/recipe/*.json"))] + [(p, "mega_showdown") for p in msd_sources]
     for path, namespace in sources:
         name = os.path.basename(path)[:-len(".json")]
         if namespace != "cobblemon": name = f"mega_showdown_{name}"
@@ -17134,7 +17992,7 @@ def create_wearables():
         if display is None: display = {}
         if not model or not model.get("elements") or not refs: continue
         entries.append((f"cobblemon:{name}", name, model, display, f"{cobblemon}/textures/{refs[0].split(':', 1)[1]}.png", 1.0))
-    entries += missingmons_wearables()
+    entries += missingmons_wearables() if part_on("missingmons") else []
     for ident, name, model, display, texture, held_k in entries:
         if not os.path.exists(texture): continue
         image = Image.open(texture)
@@ -17280,7 +18138,9 @@ def create_general_items():
             lines = [line for text in texts for line in textwrap.wrap(text, 46)][:20]
             if lines: tooltips[item] = lines
         # Mega Showdown's ToolTipItem lines, its "tooltip.mega_showdown.<item>.tooltip" key
-        with open(f"{msdItems}/lang/en_us.json", encoding="utf-8") as msd: msd_lang = json.load(msd)
+        msd_lang = {}
+        if part_on("mega_showdown"):
+            with open(f"{msdItems}/lang/en_us.json", encoding="utf-8") as msd: msd_lang = json.load(msd)
         for item in sorted(i for i in defined if i.startswith("mega_showdown:")):
             text = msd_lang.get(f"tooltip.mega_showdown.{re.sub(r'^tera_pouch_.*', 'tera_pouch', item.split(':', 1)[1])}.tooltip")   # one for every pouch
             if text and item not in tooltips: tooltips[item] = textwrap.wrap(re.sub(r"^§7", "", text), 46)[:20]   # the lore is gray already
@@ -17650,9 +18510,14 @@ def held_item_ids(defined):
     hat, and every berry; the summary's Give button takes anything else but containers."""
     return sorted((item_tag("held/is_held_item") | item_tag("held/visibility/face") | item_tag("held/visibility/hat")) & defined
                   | {i for i in defined if i.endswith("_berry")}
-                  | {f"mega_showdown:{s}" for s in mega_stones()} & defined   # Mega Showdown's Mega Stones
-                  | set(msd_item_tag("z_crystal")) & defined   # and its Z-Crystals
-                  | {f"mega_showdown:{m}" for m in HELD_FORM_ITEMS} & defined)   # and Ogerpon's masks, which Cobblemon draws held as any other
+                  | held_msd_items(defined))
+
+
+def held_msd_items(defined):
+    """Mega Showdown's held items among those: its Mega Stones, Z-Crystals and Ogerpon's masks, which Cobblemon draws
+    held as any other."""
+    if not part_on("mega_showdown"): return set()
+    return ({f"mega_showdown:{s}" for s in mega_stones()} | set(msd_item_tag("z_crystal")) | {f"mega_showdown:{m}" for m in HELD_FORM_ITEMS}) & defined
 
 
 def msd_item_tag(name):
@@ -17887,12 +18752,15 @@ def create_display_case():
     state, 0 empty, 3 a Poke Ball, 2 a block, 1 anything else."""
     defined = defined_items()
     order = [i for i in sorted(defined) if item_icon_path(i)]
+    addon = [i for i in order if item_part(i)]
+    order = [i for i in order if not item_part(i)]
     vanilla = [v for v in vanilla_held_icons() if v[0] not in defined]
-    paths = [item_icon_path(i) for i in order] + [t for _, t in vanilla]
-    order += [i for i, _ in vanilla]
+    slots = slot_block("display", addon)   # the add-ons' items in their slots, after Cobblemon's and the vanilla ones
+    paths = [item_icon_path(i) for i in order] + [t for _, t in vanilla] + [t for _, t in slots]
+    order += [i for i, _ in vanilla] + [i for i, _ in slots]
     with open(f"{scriptsBedrock}/display_case.js", "w", encoding="utf-8") as file:
         file.write("// generated by port.py: the index of each item's icon in a display case (0 shows nothing)" + chr(10))
-        file.write("export const DISPLAY_INDEX = " + json.dumps({i: n + 1 for n, i in enumerate(order)}) + ";" + chr(10))
+        file.write("export const DISPLAY_INDEX = " + json.dumps({i: n + 1 for n, i in enumerate(order) if i}) + ";" + chr(10))
     os.makedirs(f"{modelsBedrock}/display_case_item", exist_ok=True)
     face = {"uv": [0, 0], "uv_size": [16, 16]}
     with open(f"{modelsBedrock}/display_case_item/display_case_item.geo.json", "w", encoding="utf-8") as file:
@@ -17934,7 +18802,10 @@ def create_display_case():
                 "minecraft:physics": {"has_gravity": False, "has_collision": False},
                 "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": False},
                 "minecraft:damage_sensor": {"triggers": [{"cause": "all", "deals_damage": "no"}]},
-                "minecraft:health": {"value": 1, "max": 1}, "minecraft:persistent": {}}}}, indent=2))
+                "minecraft:health": {"value": 1, "max": 1}, "minecraft:persistent": {}},
+            # cobblemon:small: three quarters the size, for an add-on that shows a smaller item (Cobbleloots' rising loot)
+            "component_groups": {"cobblemon:small": {"minecraft:scale": {"value": 0.75}}},
+            "events": {"cobblemon:small": {"add": {"component_groups": ["cobblemon:small"]}}}}}, indent=2))
     with open(f"{textsBedrock}/en_US.lang", "a", encoding="utf-8") as file: file.write("entity.cobblemon:display_case_item.name=Display Case" + chr(10))
     path = f"{blocksBedrock}/display_case.json"
     with open(path, encoding="utf-8") as file: block = json.load(file)
@@ -17960,16 +18831,19 @@ def create_held_display():
     held = held_item_ids(defined)
     order = [i for i in held if i not in tags["face"] and i not in tags["hat"]] + [i for i in held if i in tags["face"]] + [i for i in held if i in tags["hat"]]
     order = [i for i in order if i not in tags["hidden"] and item_icon_path(i)]
+    addon = [i for i in order if item_part(i)]
+    order = [i for i in order if not item_part(i)]
     vanilla = vanilla_held_icons()
     face_from = 1 + sum(1 for i in order if i not in tags["face"] and i not in tags["hat"])
     hat_from = face_from + sum(1 for i in order if i in tags["face"])
-    # the vanilla items go after the hat items, so they are held in the hand
+    # the vanilla items go after the hat items, so they are held in the hand, and the add-ons' slots after them (slot_block)
     vanilla_from = 1 + len(order)
-    paths = [item_icon_path(i) for i in order] + [t for _, t in vanilla]
-    order = order + [i for i, _ in vanilla]
+    slots = slot_block("held", addon)
+    paths = [item_icon_path(i) for i in order] + [t for _, t in vanilla] + [t for _, t in slots]
+    order = order + [i for i, _ in vanilla] + [i for i, _ in slots]
     with open(f"{scriptsBedrock}/held_display.js", "w", encoding="utf-8") as file:
         file.write("// generated by port.py: the index of each held item's icon on the model (0 shows nothing)" + chr(10))
-        file.write("export const HELD_INDEX = " + json.dumps({i: n + 1 for n, i in enumerate(order)}) + ";" + chr(10))
+        file.write("export const HELD_INDEX = " + json.dumps({i: n + 1 for n, i in enumerate(order) if i}) + ";" + chr(10))
         file.write("export const HELD_ICONS = " + json.dumps(paths) + ";" + chr(10))
     made = 0
     for path in glob.glob(f"{entityBedrock}/*.entity.json"):
@@ -18474,13 +19348,15 @@ def gilded_chest_loot_tables():
                 loot = (rule.get("block_entity_modifier") or {}).get("loot_table")
                 if loot and name.startswith("cobblemon:") and name.endswith(("gilded_chest", "gimmighoul_chest")): tables.add(loot)
     # and Mega Showdown's Wishing Weald's (create_wishing_weald)
-    for path in glob.glob(f"{structuresMain}/**/*.nbt", recursive=True) + [f"{msdResources}/data/mega_showdown/structure/wishing_weald/wishing_weald.nbt"]:
+    weald = [f"{msdResources}/data/mega_showdown/structure/wishing_weald/wishing_weald.nbt"] if part_on("mega_showdown") else []
+    for path in glob.glob(f"{structuresMain}/**/*.nbt", recursive=True) + weald:
         with open(path, "rb") as file: java = read_nbt(gzip.decompress(file.read()))
         palette = java.get("palette", [])
         for block in java.get("blocks", []):
             loot = (block.get("nbt") or {}).get("LootTable")
             if loot and "gilded_chest" in palette[block["state"]]["Name"]: tables.add(loot)
-    return sorted(tables)
+    # Cobblemon's first, then each add-on's, so an add-on's tables take numbers after Cobblemon's in every run
+    return sorted(tables, key=lambda t: (item_part(t) is not None, t))
 
 
 def add_chest_loot_states():
@@ -18492,7 +19368,8 @@ def add_chest_loot_states():
         if not name.endswith(("gilded_chest", "gimmighoul_chest")): continue
         with open(path, encoding="utf-8") as file: block = json.load(file)
         states = block["minecraft:block"]["description"].setdefault("states", {})
-        states["cobblemon:loot_set"] = list(range((len(tables) + 1 + 15) // 16)); states["cobblemon:loot"] = list(range(16))
+        # room for 64 tables whatever this run has, so an add-on's chests (numbered after Cobblemon's) need no other block
+        states["cobblemon:loot_set"] = list(range(max(4, (len(tables) + 1 + 15) // 16))); states["cobblemon:loot"] = list(range(16))
         with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(block, indent=4))
     with open(f"{scriptsBedrock}/chest_loot.js", "w", encoding="utf-8") as file:
         file.write("// generated by port.py (add_chest_loot_states): the loot tables a structure's gilded and Gimmighoul chests name, by number" + chr(10))
@@ -18701,10 +19578,6 @@ def cobblemon_marks():
                     "name": lang.get(mark["name"], key), "title": title.replace("%1$s", "{}"), "colour": mark.get("titleColor", "FFFFFF"),
                     "desc": lang.get(mark.get("description", ""), ""), "group": mark.get("group"), "chance": mark.get("chance", 0),
                     "texture": mark.get("texture", "")})
-    # Pokerus's marks after Cobblemon's, so every code before them stays the same
-    for mark in pokerus_marks():
-        k = len(out)
-        out.append({**mark, "code": "k" + digits[k // 36] + digits[k % 36]})
     return out
 
 
@@ -18745,6 +19618,27 @@ FORM_BUTTON = {"focus_enabled": True, "focus_magnet_enabled": True, "focus_wrap_
                "default_control": "default", "hover_control": "hover", "pressed_control": "pressed",
                "button_mappings": [{"from_button_id": "button.menu_select", "to_button_id": "button.form_button_click", "mapping_type": "pressed"},
                                    {"from_button_id": "button.menu_ok", "to_button_id": "button.form_button_click", "mapping_type": "focused"}]}
+
+
+def share_pressed_faces(node):
+    """Points a button's pressed state at its hover face when the two are the same, dropping the copy. Every action form
+    builds every screen of server_form.json, so each control costs every form; 4174 of Cobblemon EX's 11056 were
+    pressed faces equal to their button's hover face (tools/battle_test/tests/ui_budget.mjs). Returns how many it shared."""
+    shared = 0
+    if isinstance(node, list):
+        return sum(share_pressed_faces(v) for v in node)
+    if not isinstance(node, dict):
+        return 0
+    if node.get("type") == "button" and isinstance(node.get("controls"), list):
+        hover_name, pressed_name = node.get("hover_control", "hover"), node.get("pressed_control", "pressed")
+        named = {next(iter(c)).split("@")[0]: c for c in node["controls"] if isinstance(c, dict) and len(c) == 1}
+        hover, pressed = named.get(hover_name), named.get(pressed_name)
+        if hover is not None and pressed is not None and hover is not pressed and hover_name != pressed_name \
+                and next(iter(hover.values())) == next(iter(pressed.values())) and "@" not in next(iter(pressed)):
+            node["controls"] = [c for c in node["controls"] if c is not pressed]
+            node["pressed_control"] = hover_name
+            shared += 1
+    return shared + sum(share_pressed_faces(v) for v in node.values())
 
 
 def focus_frame(image):
@@ -19397,7 +20291,7 @@ def create_summary_ui():
     # click plays the cry
     stat_tab_buttons.append(button(85 + SWAP_SLOTS, (20, 104), (7, 7)))
     stat_tab_buttons.append(button(86 + SWAP_SLOTS, (6, 32), (66, 66)))
-    # Cobbreeding's ToggleNeuterButton, 19 square at -16, 31 from the base
+    # an add-on's button (summary.buttons), 19 square at -16, 31 from the base
     stat_tab_buttons.append(button(87 + SWAP_SLOTS, (-16, 31), (19, 19)))
     for b in buttons + stat_tab_buttons:
         name, body = next(iter(b.items()))
@@ -19497,8 +20391,9 @@ def create_summary_ui():
             picture("gender", field("gender"), (69, 15), (5, 7), prefix="g"),
             picture("status", field("status"), (34, 4), (39, 7), prefix="st"),
             picture("shiny", field("shiny"), (62.5, 33.5), (8, 8), 5, prefix="shiny_"),   # Summary's shiny icon
-            # Mega Showdown's SummaryMixin: the Tera Type's icon, 32 by 30 at half scale at 58, 84
-            picture("tera", field("tera"), (58, 84), (16, 15), 5, prefix="tera_"),
+            # Mega Showdown's SummaryMixin: the Tera Type's icon, 32 by 30 at half scale at 58, 84 (its textures are Mega
+            # Showdown's, so without it the field stays and the picture goes, or it shows a missing texture)
+            picture("tera", field("tera"), (58, 84), (16, 15), 5, prefix="tera_"),   # clear unless Mega Showdown's pack draws its icons
             image("types_bg", "type_spacer_double", (5.5, 126), (67, 12)),
             picture("type1", field("type1"), (21, 123), (18, 18), 5), picture("type2", field("type2"), (39, 123), (18, 18), 5),
             {"item_icon": {"type": "image", "offset": [3, 104], "size": [16, 16], "layer": 4, "anchor_from": "top_left", "anchor_to": "top_left",
@@ -19696,7 +20591,7 @@ def create_pc_ui():
                 picture("shiny", "summary/shiny_", field("shiny"), (62.5, 28.5), (8, 8), 5),
                 picture("status", "summary/st", field("status"), (34, 1), (39, 7), 5),
                 # Mega Showdown's PCGUIMixin: the Tera Type's icon at 48.5, 57 from a Summary-sized box centred where the PC is
-                picture("tera", "summary/tera_", field("tera"), (57.5, 79), (16, 15), 5),
+                picture("tera", "summary/tera_", field("tera"), (57.5, 79), (16, 15), 5),   # clear unless Mega Showdown's pack draws its icons
                 image("types_bg", "pc/type_spacer_double", (9, 118.5), (63, 6)),
                 picture("type1", "summary/", field("type1"), (22.5, 112), (18, 18), 5), picture("type2", "summary/", field("type2"), (40.5, 112), (18, 18), 5),
                 {"item_icon": {"type": "image", "offset": [3, 98], "size": [16, 16], "layer": 4, "anchor_from": "top_left", "anchor_to": "top_left",
@@ -19950,7 +20845,7 @@ def create_pc_ui():
     twins = [twin(c, int(re.match(r"button_(\d+)", next(iter(c))).group(1))) for c in buttons + box_opts
              if int(re.match(r"button_(\d+)", next(iter(c))).group(1)) in PC_FOCUS_RETURN]
     pc = screen("cbm:pc", [while_("n", c) for c in party_controls] + [wall_panel], buttons + box_opts + info_arrow + twins)
-    # Cobbreeding's PastureBreedingButton, 20 by 18 at 270, -10 from the base, after the defend toggles
+    # an add-on's button (pasture.buttons), 20 by 18 at 270, -10 from the base, after the defend toggles
     pasture_buttons.append(button(66, (270, -10), (20, 18)))
     pasture = screen("cbm:pasture", pasture_controls + [fixed("recall_all_l", "Recall All", (273, 165), 1.0, size=(70, 10), align="center", layer=12)], pasture_buttons)
     with open(f"{scriptsBedrock}/pc_layout.js", "w", encoding="utf-8") as file:
@@ -20241,7 +21136,7 @@ def create_dex_evolution():
             node["x"] += total
             for c in node["children"]: mods(c, total + node["offset"])
         mods(setup(tree, 0), 0)
-    trees, tree_of, index = [], {}, {}
+    trees, tree_of, index = {}, {}, {}
     for key, sp in by_key.items():
         if number_of.get(key) not in folder_of or not sp.get("implemented", True): continue
         for form in [{"name": "Normal", "aspects": []}] + [f for f in sp.get("forms", []) if f.get("aspects")]:
@@ -20272,7 +21167,8 @@ def create_dex_evolution():
             # rows from the tree's middle (getDrawingCoordinates' xCenter), counted in half rows
             for nd in nodes: nd[3] = int(round((nd[3] - centre) * 2))
             body = json.dumps([max(nd[2] for nd in nodes) + 1, nodes, edges], separators=(",", ":"), ensure_ascii=False)
-            if body not in index: index[body] = len(trees); trees.append(json.loads(body))
+            # keyed by the tree's own content, not its place in a list, so an add-on's trees (Kyurem's fusions) shift no other
+            if body not in index: index[body] = hashlib.sha1(body.encode("utf-8")).hexdigest()[:10]; trees[index[body]] = json.loads(body)
             aspect = form["aspects"][0] if form["aspects"] else ""
             tree_of[f"cobblemon:p{folder_of[number_of[key]]}" + (f"|{aspect}" if aspect else "")] = index[body]
     with open(f"{scriptsBedrock}/dex_evolution.js", "w", encoding="utf-8") as file:
@@ -21023,7 +21919,7 @@ def item_icons():
     return {k: v[len("textures/"):] if v.startswith("textures/") else v for k, v in icons.items()}
 
 
-def cooking_recipes():
+def cooking_recipes(cc=False):
     """Cobblemon's campfire pot recipes (recipe/campfire_pot): shaped ones as their pattern rows and keys, shapeless as
     their ingredients, each ingredient the items it accepts (tags resolved), the result and count, and the seasoning
     tag and processors, shaped first as CampfireBlockEntity looks them up; and the seasonings (data/seasonings)."""
@@ -21048,7 +21944,8 @@ def cooking_recipes():
         return sorted(set(out))
     # CobbleCuisine, where its source is cloned: its pot recipes (recipe, the cooking_pot types), its seasonings and
     # seasoning filters, and its additions to Cobblemon's and Minecraft's item tags (cc_tag_values)
-    cc = os.path.exists(f"{CC_FOLDER}/src/main/resources/data/cobblecuisine")
+    # CobbleCuisine's recipes, seasonings and filters too, for the add-on's share (create_cobblecuisine)
+    cc = cc and os.path.exists(f"{CC_FOLDER}/src/main/resources/data/cobblecuisine")
     ccData = f"{CC_FOLDER}/src/main/resources/data/cobblecuisine"
     # the items that unlock a recipe in the recipe book: its advancement's inventory_changed criteria
     # (advancement/recipes/campfire_pot), a recipe with none being always known
@@ -21074,7 +21971,8 @@ def cooking_recipes():
         mixer.append({"id": "cobblecuisine_" + os.path.basename(path)[:-5], "out": bedrock(result.get("id") or result.get("item", "")), "n": result.get("count", 1),
                       "cat": r.get("category", "misc"), "grp": r.get("group", ""), "tag": r.get("seasoningTag", "cobblemon:empty"),
                       "proc": r.get("seasoningProcessors", []), "ing": [accepts(i) for i in r.get("ingredients", [])]})
-    for path in sorted(glob.glob(f"{cobblemonData}/recipe/campfire_pot/*.json")) + [f"{msdResources}/data/mega_showdown/recipe/cooking_pot/{n}.json" for n in ("max_honey", "max_soup")] + cc_pot:
+    msd_pot = [f"{msdResources}/data/mega_showdown/recipe/cooking_pot/{n}.json" for n in ("max_honey", "max_soup")] if part_on("mega_showdown") else []
+    for path in sorted(glob.glob(f"{cobblemonData}/recipe/campfire_pot/*.json")) + msd_pot + cc_pot:
         with open(path, encoding="utf-8") as file: r = json.load(file)
         result = r.get("result", {})
         prefix = "mega_showdown_" if "mega_showdown" in path else "cobblecuisine_" if path.startswith(CC_FOLDER) else ""
@@ -21105,15 +22003,14 @@ def cooking_recipes():
 
 
 def write_pot_data():
-    """scripts/pot.js: the campfire pot's recipes, seasonings and seasoning filters (cooking_recipes, CobbleCuisine's
-    among them), the snack palette, the Aprijuice rules, the broths and every item's icon. create_cobblecuisine writes it
-    again once its items have icons."""
+    """scripts/pot.js: the campfire pot's recipes, seasonings and seasoning filters (cooking_recipes), the snack palette,
+    the Aprijuice rules, the broths and every item's icon. CobbleCuisine's share is its own content.js
+    (create_cobblecuisine)."""
     shaped, shapeless, seasonings, filters, mixer = cooking_recipes()
     with open(f"{scriptsBedrock}/pot.js", "w", encoding="utf-8") as file:
         file.write("// generated by port.py: Cobblemon's campfire pot recipes (shaped, shapeless), seasonings and seasoning filters, and every item's icon\n")
         file.write("export const POT_SHAPED = " + json.dumps(shaped, separators=(",", ":")) + ";\n")
         file.write("export const POT_SHAPELESS = " + json.dumps(shapeless, separators=(",", ":")) + ";\n")
-        file.write("export const MIXER_RECIPES = " + json.dumps(mixer, separators=(",", ":")) + ";\n")
         file.write("export const SEASONINGS = " + json.dumps(seasonings, separators=(",", ":")) + ";\n")
         # the snack's tint: each dye's colour (FoodColourComponent.COLORS) and the palette its blocks are drawn in
         dyes, palette = snack_palette()
@@ -22006,11 +22903,18 @@ def create_interact_ui():
     move = Image.open(f"{guiMain}/pasture/pasture_slot_icon_move.png").convert("RGBA")
     icons["follow"] = move.crop((0, 0, move.width, move.height // 2))
     # Mega Showdown's Ultra Burst option (CobbleClientEvents: a Necrozma's wheel)
-    icons["ultra"] = Image.open(f"{msdItems}/textures/gui/interact/ultra_burst_wheel.png").convert("RGBA")
-    # Myths and Legends' Fuse / Unfuse and Change Form (CobblemonGuiEventHandler)
-    mal_source()
-    icons["mal_fuse"] = Image.open(f"{MAL_ASSETS}/textures/gui/interact/icon_fuse.png").convert("RGBA")
-    icons["mal_form"] = Image.open(f"{MAL_ASSETS}/textures/gui/interact/icon_change_form.png").convert("RGBA")
+    if part_on("mega_showdown"): icons["ultra"] = Image.open(f"{msdItems}/textures/gui/interact/ultra_burst_wheel.png").convert("RGBA")
+    # an add-on's options, drawn into its own resource pack, which stands above Cobblemon's: Myths and Legends' Fuse /
+    # Unfuse and Change Form (CobblemonGuiEventHandler)
+    owner = {}
+    if "mythsandlegends" in EXTRACTED:
+        mal_source()
+        icons["mal_fuse"] = Image.open(f"{MAL_ASSETS}/textures/gui/interact/icon_fuse.png").convert("RGBA")
+        icons["mal_form"] = Image.open(f"{MAL_ASSETS}/textures/gui/interact/icon_change_form.png").convert("RGBA")
+        owner.update({"mal_fuse": "mythsandlegends", "mal_form": "mythsandlegends"})
+    for pid in set(owner.values()):
+        if os.path.isdir(f"{addon_packs(pid)[1]}/textures/ui/cobblemon/interact"): shutil.rmtree(f"{addon_packs(pid)[1]}/textures/ui/cobblemon/interact")
+        os.makedirs(f"{addon_packs(pid)[1]}/textures/ui/cobblemon/interact")
     for name, _, (w, h) in WHEEL:
         frames = Image.open(f"{src}/interact_wheel_button_{name}.png").convert("RGBA")
         normal, hover = (frames.crop((0, top, w, top + h)).resize((w * 2, h * 2), Image.NEAREST) for top in (0, h))
@@ -22018,10 +22922,11 @@ def create_interact_ui():
         ix, iy = WHEEL_ICON[name]
         for key, icon in icons.items():
             icon = icon.resize((32, 32), Image.NEAREST)
+            folder = f"{addon_packs(owner[key])[1]}/textures/ui/cobblemon/interact" if key in owner else W
             for state, frame in (("", normal), ("_hover", hover)):
                 out = frame.copy(); out.alpha_composite(icon, (int(ix * 2), int(iy * 2)))
-                out.save(f"{W}/{name}_{key}{state}.png")
-                dim(out).save(f"{W}/{name}_{key}_off{state}.png")
+                out.save(f"{folder}/{name}_{key}{state}.png")
+                dim(out).save(f"{folder}/{name}_{key}_off{state}.png")
                 if key in ("trade", "battle"):   # a pending trade request or battle challenge
                     top = int(iy * 2) - 32
                     out.alpha_composite(exclamation.crop((0, max(0, -top), 32, 32)), (int(ix * 2), max(0, top)))
@@ -22489,7 +23394,7 @@ def create_battle_ui():
                                                                                        {"pokedex@server_form.cobblemon_pokedex": {}}, {"starter@server_form.cobblemon_starter": {}},
                                                                                        {"interact@server_form.cobblemon_interact": {}},
                                                                                        {"dialogue@server_form.cobblemon_dialogue": {}},
-                                                                                       {"tm@server_form.cobblemon_tm": {}}, {"pot@server_form.cobblemon_pot": {}}, {"mixer@server_form.cobblemon_mixer": {}},
+                                                                                       {"tm@server_form.cobblemon_tm": {}}, {"pot@server_form.cobblemon_pot": {}},
                                                                                        {"trade@server_form.cobblemon_trade": {}},
                                                                                        {"challenge@server_form.cobblemon_challenge": {}}]},
         "cobblemon_battle": {"type": "panel", "size": ["100%", "100%"],
@@ -22526,12 +23431,22 @@ def create_battle_ui():
     ui.update(create_dialogue_ui())
     ui.update(create_tm_ui())
     ui.update(create_pot_ui())
-    ui.update(create_mixer_ui())
     ui.update(create_trade_ui())
     ui.update(create_challenge_ui())
-    add_focus_links(ui)
-    os.makedirs(f"{resourcePack}/ui", exist_ok=True)
-    with open(f"{resourcePack}/ui/server_form.json", "w", encoding="utf-8") as file: file.write(json.dumps(ui, indent=2))
+    # CobbleCuisine's Mixers: the add-on's own copy of this file with the Mixer's screen in it, which stands above
+    # Cobblemon's (its textures and scripts/mixer_layout.js in the add-on's packs too)
+    cuisine = None
+    if "cobblecuisine" in EXTRACTED:
+        cuisine = copy.deepcopy(ui)
+        with into_addon("cobblecuisine"): cuisine.update(create_mixer_ui())
+        forms = cuisine["cobblemon_forms"]["controls"]
+        forms.insert(forms.index({"pot@server_form.cobblemon_pot": {}}) + 1, {"mixer@server_form.cobblemon_mixer": {}})
+    for form, folder in ((ui, resourcePack), (cuisine, addon_packs("cobblecuisine")[1])):
+        if form is None: continue
+        add_focus_links(form)
+        share_pressed_faces(form)
+        os.makedirs(f"{folder}/ui", exist_ok=True)
+        with open(f"{folder}/ui/server_form.json", "w", encoding="utf-8") as file: file.write(json.dumps(form, indent=2))
     print("  battle screen: Cobblemon's battle tiles and move tiles as a JSON UI layout")
 
 
@@ -22686,13 +23601,14 @@ def create_scan_hud():
 
 RIDE_MARKER = "cbm:ride"
 TOAST_MARKER = "cbm:toast"
+TOAST_ICON = 64   # the icon field's width, TOAST_ICON in scripts/main.js
 
 
 def create_toast_hud():
     """CobblemonToast at the screen's top right, as Minecraft's ToastManager places a toast: the Java client's
     advancement toast frame (160 by 32), the toast's item at 8, 8, its title at 30, 7 in its colour and its description
-    under it at 30, 18. main.js sends "cbm:toast", "y" or "n" for shown or not, the item's icon field (40), the title (40)
-    and the description; PartyOverlay's starter toast is the one sent, while a player has no starter."""
+    under it at 30, 18. main.js sends "cbm:toast", "y" or "n" for shown or not, the item's icon field (TOAST_ICON, 64: the
+    block and Trainer Battle token paths run to 50), the title (40) and the description; PartyOverlay's starter toast is the one sent, while a player has no starter."""
     out = f"{uiTextures}/toast"
     os.makedirs(out, exist_ok=True)
     frame = minecraft_texture("gui/sprites/toast/advancement", prefer="1.21")
@@ -22709,13 +23625,13 @@ def create_toast_hud():
     place = {"anchor_from": "top_right", "anchor_to": "top_right"}
     parts = [{"frame": {"type": "image", "texture": f"{T}/advancement", "size": [160, 32], "offset": [0, 0], "layer": 70, **place, "bindings": [shown]}},
              {"icon": {"type": "image", "size": [16, 16], "offset": [-(160 - 8 - 16), 8], "layer": 71, **place, "keep_ratio": False,
-                       "bindings": [shown, from_data(part(1, 41), "#texture")]}},
+                       "bindings": [shown, from_data(part(1, 1 + TOAST_ICON), "#texture")]}},
              # the title wide enough that its padding never ends it in "..." (taking the spaces off would take its own);
              # a sibling of data_control, as every part must be for its view binding to find it
              {"title": {"type": "label", "text": "#value", "size": [400, 9], "offset": [-(160 - 30 - 400), 7], "layer": 71, **place, "shadow": False,
-                        "color": [1.0, 85 / 255, 85 / 255], "bindings": [shown, from_data(f"(('%.{start + 81}s' * #preserved_text) - ('%.{start + 41}s' * #preserved_text))", "#value")]}},
+                        "color": [1.0, 85 / 255, 85 / 255], "bindings": [shown, from_data(f"(('%.{start + 1 + TOAST_ICON + 40}s' * #preserved_text) - ('%.{start + 1 + TOAST_ICON}s' * #preserved_text))", "#value")]}},
              {"description": {"type": "label", "text": "#value", "size": [125, 10], "offset": [-(160 - 30 - 125), 18], "layer": 71, **place, "shadow": False,
-                              "color": [85 / 255, 85 / 255, 85 / 255], "bindings": [shown, from_data(part(81), "#value")]}}]
+                              "color": [85 / 255, 85 / 255, 85 / 255], "bindings": [shown, from_data(part(1 + TOAST_ICON + 40), "#value")]}}]
     controls = [
         {"data_control": {"type": "panel", "size": [0, 0], "property_bag": {"#preserved_text": ""}, "bindings": [
             {"binding_name": "#hud_title_text_string"},
@@ -23257,6 +24173,7 @@ def get_cobblefurnies():
 
 def gym_block_names(namespace):
     """Every block of a namespace the Radical Gyms structures use."""
+    get_rgs()
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools"))
     from nbt_to_mcstructure import read_nbt
     names = set()
@@ -23431,7 +24348,7 @@ def model_furniture(name, variants):
     traits = {}
     if horizontal: traits["minecraft:placement_direction"] = {"enabled_states": ["minecraft:cardinal_direction"]}
     if two_part: traits["minecraft:multi_block"] = {"enabled_states": ["minecraft:multi_block_part"], "parts": 2, "direction": "up"}
-    extra = {"cobblemon:openable": {}} if "open" in props else {}
+    extra = {"cobblefurnies:curtain": {}} if "open" in props else {}   # a curtain draws both its halves (scripts/furniture.js)
     write_furniture(name, states, traits, {**{k: v for k, v in base.items() if k != "minecraft:transformation"}, **furniture_base(name), **extra},
                     [pm for pm in permutations if pm["condition"] != "1"] or permutations)
     FURNITURE_STATES[name] = mapping
@@ -23520,8 +24437,10 @@ def furniture_icon(name):
 
 
 def furniture_behaviour_blocks(classes, blocks, seats):
-    """A seat gets cobblemon:seat, a cobblemon:signal state and the comparator's 15 (redstone_producer) while it is sat on;
-    a lamp cobblemon:lamp, a cobblemon:powered state and a tick every ten to watch its redstone; the TV cobblemon:tv."""
+    """A seat gets cobblefurnies:seat, a cobblemon:signal state and the comparator's 15 (redstone_producer) while it is sat
+    on; a lamp cobblefurnies:lamp, a cobblemon:powered state and a tick every ten to watch its redstone; the TV
+    cobblefurnies:tv. The states keep the names they had inside Cobblemon's packs, so the furniture in an old world keeps
+    its state."""
     for name in sorted(blocks):
         kind = classes.get(name)
         path = f"{blocksBedrock}/{name}.json"
@@ -23531,16 +24450,16 @@ def furniture_behaviour_blocks(classes, blocks, seats):
         permutations = body.setdefault("permutations", [])
         if f"cobblefurnies:{name}" in seats:
             states["cobblemon:signal"] = [0, 15]
-            body["components"]["cobblemon:seat"] = {}
+            body["components"]["cobblefurnies:seat"] = {}
             # a block of format 1.26.20 or later may raise redstone_producer in a permutation only over a base one
             body["components"]["minecraft:redstone_producer"] = {"power": 0}
             permutations[:] = [p for p in permutations if "cobblemon:signal" not in p["condition"]]
             permutations.append({"condition": "q.block_state('cobblemon:signal') == 15", "components": {"minecraft:redstone_producer": {"power": 15}}})
         elif kind == "LampBlock":
             states["cobblemon:powered"] = [False, True]
-            body["components"]["cobblemon:lamp"] = {}
+            body["components"]["cobblefurnies:lamp"] = {}
             body["components"]["minecraft:tick"] = {"interval_range": [10, 10], "looping": True}
-        elif kind == "TVBlock": body["components"]["cobblemon:tv"] = {}
+        elif kind == "TVBlock": body["components"]["cobblefurnies:tv"] = {}
         else: continue
         if not body["description"]["states"]: del body["description"]["states"]
         if not permutations: del body["permutations"]
@@ -23557,7 +24476,7 @@ def write_seat_entity():
             "bones": [{"name": "seat", "pivot": [0, 0, 0]}]}]}, indent=2))
     with open(f"{entityBedrock}/seat.entity.json", "w", encoding="utf-8") as file:
         file.write(json.dumps({"format_version": "1.10.0", "minecraft:client_entity": {"description": {
-            "identifier": "cobblemon:seat", "materials": {"default": "entity_alphatest"}, "textures": {"default": "textures/entity/blank"},
+            "identifier": "cobblemon:seat", "materials": {"default": "entity_alphatest"}, "textures": {"default": "textures/entity/cobblefurnies_seat"},
             "geometry": {"default": "geometry.cobblemon_seat"}, "render_controllers": ["controller.render.default"]}}}, indent=2))
     with open(f"{entitiesBedrock}/seat.behavior.json", "w", encoding="utf-8") as file:
         file.write(json.dumps({"format_version": "1.21.50", "minecraft:entity": {
@@ -23571,14 +24490,18 @@ def write_seat_entity():
                 "minecraft:health": {"value": 1, "max": 1},
                 "minecraft:rideable": {"seat_count": 1, "family_types": ["player", "mob"], "crouching_skip_interact": True, "pull_in_entities": False,
                                        "seats": [{"position": [0, 0.35, 0], "min_rider_count": 0, "max_rider_count": 1}]}}}}, indent=2))
-    with open(f"{textsBedrock}/en_US.lang", "a", encoding="utf-8") as file: file.write("entity.cobblemon:seat.name=Seat" + chr(10))
+    os.makedirs(texturesEntityBedrock, exist_ok=True)
+    Image.new("RGBA", (16, 16)).save(f"{texturesEntityBedrock}/cobblefurnies_seat.png")   # nothing to draw
+    with open(f"{textsBedrock}/en_US.lang", "a", encoding="utf-8") as file:
+        file.write("entity.cobblemon:seat.name=Seat" + chr(10))
+        file.write("action.hint.exit.cobblemon:seat=Sneak to stand up" + chr(10))   # the hint Bedrock shows a rider, else its raw key
 
 
-def furniture_recipe_table(blocks, names):
+def furniture_recipe_table(blocks, names, items):
     """FurniCraftingRecipe (recipe/furni_crafting/*.json): [result, count, name, icon, [[material, count], ...]] for each
     recipe whose result and materials the pack has, in recipe id order as FurniCrafterMenu lists them; a material is one
-    item (CountedIngredient), a pack item, a pack block or a vanilla one."""
-    items = defined_items() | {f"cobblemon:{os.path.basename(p)[:-5]}" for p in glob.glob(f"{blocksBedrock}/*.json")} | {f"cobblefurnies:{b}" for b in blocks}
+    item (CountedIngredient), a Cobblemon item or block (items), a furniture block or a vanilla one."""
+    items = items | {f"cobblefurnies:{b}" for b in blocks}
     out, dropped, seen = [], 0, set()
     for path in sorted(glob.glob(f"{furniRepo}/common/src/main/resources/data/cobblefurnies/recipe/furni_crafting/*.json")):
         with open(path, encoding="utf-8") as file: recipe = json.load(file)
@@ -23593,10 +24516,10 @@ def furniture_recipe_table(blocks, names):
     return out, dropped
 
 
-def furniture_table_recipes(blocks):
+def furniture_table_recipes(blocks, items):
     """CobbleFurnies' crafting table recipes (recipe/*.json: the Poke Wool carpets, the fridges and toilets, and the Furni
     Crafter from shears and an iron axe over two planks) as Bedrock recipes, for the pieces the pack has."""
-    items = defined_items() | {f"cobblemon:{os.path.basename(p)[:-5]}" for p in glob.glob(f"{blocksBedrock}/*.json")} | {f"cobblefurnies:{b}" for b in blocks}
+    items = items | {f"cobblefurnies:{b}" for b in blocks}
     def ingredient(entry):
         if "tag" in entry: return {"tag": entry["tag"]} if entry["tag"] in BEDROCK_TAGS else None
         item = entry.get("item")
@@ -23632,18 +24555,47 @@ def write_furniture_data(seats, recipes):
         file.write("export const FURNI_RECIPES = " + json.dumps(recipes) + ";" + chr(10))
 
 
-def create_furniture_behaviours():
-    """The seats, lamps, TV and Furni Crafter of the furniture blocks, after create_furniture wrote them."""
+def create_furniture_behaviours(items):
+    """The seats, lamps, TV and Furni Crafter of the furniture blocks, after create_furniture wrote them; items are
+    Cobblemon's items and blocks, which recipes may take."""
     print("Creating furniture behaviours...")
     classes, blocks = furniture_classes(), furniture_blocks()
     seats = furniture_seats(classes, blocks)
     furniture_behaviour_blocks(classes, blocks, seats)
     write_seat_entity()
     with open(f"{cobblefurnies}/lang/en_us.json", encoding="utf-8") as file: names = json.load(file)
-    recipes, dropped = furniture_recipe_table(blocks, names)
+    recipes, dropped = furniture_recipe_table(blocks, names, items)
     write_furniture_data(seats, recipes)
-    table = furniture_table_recipes(blocks)
+    table = furniture_table_recipes(blocks, items)
     print(f"Create furniture behaviours complete: {len(seats)} seats, {len(recipes)} Furni Crafter recipes ({dropped} for pieces the pack lacks left out), {table} crafting table recipes.")
+
+
+def create_cobblefurnies():
+    """CobbleFurnies, in its own packs (development_*_packs/cobblefurnies; tools/split/parts.json marks it extracted): the
+    furniture blocks Radical Gyms' buildings use and the Furni Crafter (create_furniture), their textures, models, loot,
+    sounds and names, the seat entity, the recipes and the crafter's table (create_furniture_behaviours), and the
+    credits. Its scripts (scripts/main.js, furniture.js) are written by hand and kept; furniture_data.js is generated."""
+    print("Creating CobbleFurnies...")
+    # Cobblemon's items and blocks, which a recipe may take, read while the pack paths are still Cobblemon's
+    items = defined_items() | {f"cobblemon:{os.path.basename(p)[:-5]}" for p in glob.glob(f"{blocksBedrock}/*.json")}
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    bp, rp = addon_packs("cobblefurnies")
+    for generated in (f"{bp}/blocks", f"{bp}/entities", f"{bp}/loot_tables", f"{bp}/recipes", f"{rp}/models", f"{rp}/textures", f"{rp}/texts", f"{rp}/entity"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    with into_addon("cobblefurnies"):
+        for folder in (blocksBedrock, lootBlocksBedrock, blockModelsBedrock, entitiesBedrock, entityBedrock, modelsBedrock, textsBedrock, scriptsBedrock, f"{behaviorPack}/recipes"):
+            os.makedirs(folder, exist_ok=True)
+        with open(f"{textsBedrock}/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(["en_US"]) + "\n")
+        open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8").close()
+        made = create_furniture()
+        create_furniture_behaviours(items)
+        # blocks.json: each piece's SoundType (CFBlocks' Properties), Bedrock's own sounds
+        sounds = {"format_version": [1, 1, 0]}
+        for block, kind in sorted(furniture_block_sounds().items()):
+            if block in made: sounds[f"cobblefurnies:{block}"] = {"sound": kind}
+        with open(f"{resourcePack}/blocks.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(sounds, indent=4) + "\n")
+    write_addon_manifests("cobblefurnies", version)
+    print(f"CobbleFurnies: {len(made)} blocks in {os.path.relpath(bp, pwd)}.")
 
 
 def create_building_blocks():
@@ -23857,20 +24809,78 @@ def check_block_permutations():
 fix_only = False   # python port.py --fix: the fixes and the generated files only, nothing copied or downloaded afresh
 
 
+# the folders Cobblemon's packs have always had, which the steps write into: made first, as on an empty tree nothing
+# else does (a run from the committed packs found them there)
+CORE_BP_FOLDERS = ("animation_controllers", "blocks", "dialogue", "entities", "feature_rules", "features", "items",
+    "items/apricorns", "items/balls", "items/berries", "items/evolution", "items/fossils", "items/general",
+    "items/pokedex", "items/rods", "items/tms", "items/wood", "loot_tables", "loot_tables/alpha",
+    "loot_tables/blocks", "loot_tables/chests", "loot_tables/entities", "loot_tables/fossils",
+    "loot_tables/gameplay", "loot_tables/interactions", "loot_tables/pots", "loot_tables/ruins", "loot_tables/sets",
+    "loot_tables/shipwreck_coves", "loot_tables/slots", "loot_tables/villages", "recipes", "scripts", "spawn_rules",
+    "structures", "structures/cobblemon", "trading", "trading/economy_trades")
+CORE_RP_FOLDERS = ("animation_controllers", "animations", "animations/alpha_eyes", "animations/fossils",
+    "animations/gilded_chest", "animations/npcs", "animations/poke_ball", "animations/pokedex", "animations/special",
+    "animations/wearable", "attachables", "entity", "font", "models", "models/blocks", "models/entity", "particles",
+    "particles/activates", "particles/aspects", "particles/balls", "particles/cooking", "particles/fishing",
+    "particles/generic", "particles/misc", "particles/moves", "particles/pokemon", "render_controllers", "sounds",
+    "sounds/animation", "sounds/block", "sounds/entity", "sounds/evolution", "sounds/fishing", "sounds/gui",
+    "sounds/item", "sounds/move", "sounds/pc", "sounds/poke_ball", "sounds/pokemon", "sounds/ride", "sounds/shiny",
+    "sounds/status", "sounds/stepsound", "texts", "textures", "textures/blocks", "textures/entity", "textures/items",
+    "textures/particles", "textures/ui", "ui")
+
+
+def lay_sources(missing_only=False):
+    """The packs' hand-written files, which no step generates: src/packs/ (the add-ons' scripts, Cobblemon's books, pack
+    icons and manifests, and the empty lists the steps add to) at their pack paths, and api/cobblemon-api.js into every
+    pack whose scripts import it. Run first, and again before the versions are bumped for any a step's rebuilt folder
+    left out (missing_only, so the lists the steps filled and the manifests they extended stay)."""
+    root = f"{pwd}/src/packs"
+    count = 0
+    for base, folders in ((behaviorPack, CORE_BP_FOLDERS), (resourcePack, CORE_RP_FOLDERS)):
+        for folder in folders: os.makedirs(f"{base}/{folder}", exist_ok=True)
+    for dirpath, _, files in os.walk(root):
+        for name in files:
+            rel = os.path.relpath(os.path.join(dirpath, name), root)
+            if missing_only and os.path.exists(f"{pwd}/{rel}"): continue
+            os.makedirs(os.path.dirname(f"{pwd}/{rel}"), exist_ok=True)
+            shutil.copyfile(os.path.join(dirpath, name), f"{pwd}/{rel}")
+            count += 1
+    api = 0
+    for scripts in glob.glob(f"{pwd}/development_behavior_packs/*/scripts"):
+        for js in glob.glob(f"{scripts}/*.js"):
+            if os.path.basename(js) == "cobblemon-api.js": continue
+            with open(js, encoding="utf-8") as file:
+                if "./cobblemon-api.js" in file.read():
+                    shutil.copyfile(f"{pwd}/api/cobblemon-api.js", f"{scripts}/cobblemon-api.js")
+                    api += 1
+                    break
+    print(f"Hand-written files laid: {count} from src/packs, cobblemon-api.js into {api} packs.")
+
+
+def write_core_scripts():
+    """Cobblemon's hand-written scripts: src/scripts with the add-ons' code stripped (tools/split/build_vanilla.py)."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "split"))
+    import build_vanilla
+    if not build_vanilla.build_scripts(pwd): raise RuntimeError("Cobblemon's scripts: the problems above")
+
+
 def main():
     global pokemons, fix_only
     fix_only = "--fix" in sys.argv
+    lay_sources()
     get_cobblemon()
     fetch_bedrock_samples()
     if not fix_only:
         copy_animations()
         copy_models()
         copy_textures()
-        get_mega_showdown()
-        copy_mega_showdown()   # after Cobblemon's own files, which it never overwrites
-    get_missingmons()
-    if not fix_only:
-        copy_missingmons()   # after Cobblemon's and Mega Showdown's, whose files of the same name it replaces
+        if part_on("mega_showdown"):
+            get_mega_showdown()
+            copy_mega_showdown()   # after Cobblemon's own files, which it never overwrites
+    if part_on("missingmons"):
+        get_missingmons()
+        if not fix_only:
+            copy_missingmons()   # after Cobblemon's and Mega Showdown's, whose files of the same name it replaces
     load_cobblemon_data()
     fix_animations()
     fix_models()
@@ -23898,11 +24908,12 @@ def main():
     create_berry_groves()
     create_fishing()
     create_pokedex()
-    create_mega_items()   # before the general items, whose held list takes the Mega Stones
-    create_dynamax_items()   # after create_sounds, whose definitions it adds to
-    create_zmove_items()   # the same
-    create_tera_items()   # the same
-    create_fusion_items()   # the same
+    if part_on("mega_showdown"):
+        create_mega_items()   # before the general items, whose held list takes the Mega Stones
+        create_dynamax_items()   # after create_sounds, whose definitions it adds to
+        create_zmove_items()   # the same
+        create_tera_items()   # the same
+        create_fusion_items()   # the same
     general_items = create_general_items()
     create_aprijuice_qualities()
     create_revival_herb()   # after the items, whose Revival Herb it makes plantable
@@ -23915,7 +24926,6 @@ def main():
     create_habitat_pools()
     create_berry_care()
     write_item_names(general_items)
-    create_furniture()   # before create_model_blocks, which writes the terrain textures
     create_lectern()   # the same
     create_model_blocks()
     create_leaf_decay()   # after every block is written, the saccharine leaves among the model blocks
@@ -23931,11 +24941,13 @@ def main():
     separate_model_layers()   # after the bone renames, on the files as written
     hide_scaled_out_parts()
     add_owned_protection()
-    add_fof_health()
+    if part_on("fightorflight"):
+        add_fof_health()
     add_pasture_conflict()
     add_wild_behaviours()
     add_world_rules()   # after the groups, on the files as written
-    add_safe_pastures()   # after add_owned_protection and add_world_rules, which put triggers first too, so its trigger comes first
+    add_pasture_safe()   # after add_owned_protection and add_world_rules, which put triggers first too, so its trigger comes first
+    add_herd_api()   # after add_wild_behaviours, which clears the groups
     create_world_rules()
     create_campfire_blocks()
     add_decor_components()   # after every block they touch, the campfire pots the last
@@ -23957,48 +24969,94 @@ def main():
     add_bait_offhand()   # after every item is written
     add_party_select_use()   # after every item is written, and items.js
     refresh_block_loot()   # after every item is written
-    create_pedestal()   # before create_recipes, which checks its recipe's result is a block the pack has
+    if part_on("mega_showdown"):
+        create_pedestal()   # before create_recipes, which checks its recipe's result is a block the pack has
     create_recipes()
-    create_furniture_behaviours()   # after the furniture blocks and the recipes folder
+    if "cobblefurnies" in EXTRACTED:
+        create_cobblefurnies()   # after the recipes and the items its recipes take, before the gyms that place its blocks
     add_chest_loot_states()   # after the blocks, before the structures that set the states
-    create_mega_blocks()   # before the structures, whose pieces place them
-    create_dynamax_blocks()   # the same, before create_structures writes the terrain textures
+    if part_on("mega_showdown"):
+        create_mega_blocks()   # before the structures, whose pieces place them
+        create_dynamax_blocks()   # the same, before create_structures writes the terrain textures
     create_structures()
-    create_mega_structures()
-    create_wishing_weald()   # after create_structures numbers the chests' loot tables
-    create_z_sites()   # after create_pedestal, whose block the observatory places, and create_structures, which fills the converter's block list
-    create_dynamax_clouds()
-    create_tera_visuals()
+    if part_on("mega_showdown"):
+        create_mega_structures()
+        create_wishing_weald()   # after create_structures numbers the chests' loot tables
+        create_z_sites()   # after create_pedestal, whose block the observatory places, and create_structures, which fills the converter's block list
+        create_dynamax_clouds()
+        create_tera_visuals()
+    else:
+        create_gimmick_placeholders()   # what every Pokemon's client entity draws its Dynamax and Tera looks with
     create_pokecenters()   # after the blocks it places and the entity folders
     create_villager_gathering()
     create_loot_injections()
     create_trade_injections()
-    create_gyms()   # after the furniture and the structures' folders
-    create_cobbledollars()   # after every item is written, and the entity folders
-    create_pasture_loot_license()
-    create_fight_or_flight()
-    create_raid_dens()
-    create_capture_xp()
-    create_safe_pastures_license()
-    create_player_xp_license()
-    create_size_variations()   # after every item is written, and the sounds
-    create_catch_rate_display_license()
-    create_pokerus_license()
-    create_cobbreeding()   # after every item is written, before add_focus_frames frames its buttons
-    create_alpha_project()   # after the blocks and the wild behaviours, before create_block_sounds pairs its block
-    create_unchained()
-    create_research_tasks()   # after every item and block is written, whose ids its rewards are checked against
-    create_pokenav()   # after the loot and trade injections, whose fishing treasure and Wandering Trader it adds to
-    create_simpletms()   # after the loot injections and the structures' chests, whose tables it adds to
-    create_tmcraft()   # after create_tms and create_simpletms, whose items its recipes turn into, and the villager's gathering
-    create_cobblecuisine()   # after the loot injections and create_simpletms, whose village chests it adds to
-    create_cobbleloots()   # after create_display_case, whose item entity it scales, and every item its tables name
-    create_spawn_notification()
-    create_myths_and_legends()   # after the loot injections and every other chest table it adds to
-    create_missingmons()   # after the general items, whose texture list it adds to
-    create_trainerbattle()   # after every item is written, whose ids its teams and recipes are checked against
-    create_repel()   # after every item is written, which its recipes tag
+    # the add-ons, each after what it adds to
+    if "radical_gyms" in EXTRACTED:
+        create_gyms()   # after the furniture and the structures' folders, and Cobblemon's blocks
+    if "cobbledollars" in EXTRACTED:
+        create_cobbledollars()   # after every item is written, whose icons its shops show
+    if "pastureloot" in EXTRACTED:
+        create_pasture_loot_license()
+    if "fightorflight" in EXTRACTED:
+        create_fight_or_flight()
+    if "cobblemonraiddens" in EXTRACTED:
+        create_raid_dens()
+    if "capture_xp" in EXTRACTED:
+        create_capture_xp()
+    if "safepastures" in EXTRACTED:
+        create_safe_pastures()
+    if "playerxp" in EXTRACTED:
+        create_player_xp()
+    if "cobblemonsizevariation" in EXTRACTED:
+        create_size_variations()
+    if "catchrate_display" in EXTRACTED:
+        create_catch_rate_display()
+    if "pokerus" in EXTRACTED:
+        create_pokerus()
+    if "cobblemonalphas" in EXTRACTED:
+        create_alpha_project()
+    if "unchained" in EXTRACTED:
+        create_unchained()
+    if "cobblemonresearchtasks" in EXTRACTED:
+        create_research_tasks()   # after every item and block is written, whose ids its rewards are checked against
+    if "cobblenav" in EXTRACTED:
+        create_pokenav()   # after the loot and trade injections, whose fishing treasure and Wandering Trader it adds to
+    if "simpletms" in EXTRACTED:
+        create_simpletms()   # after the loot injections and the structures' chests, whose tables it adds to
+    if "tmcraft" in EXTRACTED:
+        create_tmcraft()   # after create_tms and create_simpletms, whose items its recipes turn into, and the villager's gathering
+    if "mythsandlegends" in EXTRACTED:
+        mal_source()
+        mal_loot = mal_chest_loot()   # Cobblemon's empty slots in the chests Myths and Legends fills: after the loot injections and
+                                      # the structures' chests; before create_cobblecuisine, whose village tables keep its slot
+    if "cobblecuisine" in EXTRACTED:
+        create_cobblecuisine()   # after the loot injections and create_simpletms, whose village chests it adds to
+    if "cobbleloots" in EXTRACTED:
+        create_cobbleloots()   # after create_display_case, whose item entity it scales, and every item its tables name
+    if "spawn_notification" in EXTRACTED:
+        create_spawn_notification()
+    if part_on("missingmons"):
+        create_missingmons()   # after the general items, whose texture list it adds to
+    if TB_NS in EXTRACTED:
+        create_trainerbattle()
+    if "mythsandlegends" in EXTRACTED:
+        create_myths_and_legends(mal_loot)   # after MissingMons and Mega Showdown, whose species its spawns and forms name   # after every item is written, whose ids its teams and recipes are checked against
+    create_item_tags()   # after every item is written; Cobblemon's own data, which Repel's recipes take
+    if part_on("cobblemonrepel") or "cobblemonrepel" in EXTRACTED:
+        create_repel()
+    if "tim_core" in EXTRACTED:
+        create_tim_core()
+    if "cobbled_counter" in EXTRACTED:
+        create_counter()
+    if "cobblemonpokemonbadges" in EXTRACTED:
+        create_badges()   # after every item is written: Cobblemon's recipe for the Counter takes vanilla items only
+    if "rctmod" in EXTRACTED:
+        create_rct()   # after every item is written, whose ids the teams and the loot are checked against
+    if "rct_badges" in EXTRACTED:
+        create_rct_badges()
     create_battle_data()
+    write_pot_data()   # every item's icon again, the add-ons' items made since among them (the pot and the Mixer show '?' without)
     create_block_sounds()   # after the blocks and sounds, whose ids it pairs
     create_move_fx()   # after the client entities and particles, whose clips and ids it keeps
     add_focus_frames()   # after every screen's textures are written
@@ -24008,6 +25066,8 @@ def main():
     check_structure_blocks()
     check_block_permutations()
     write_flipbooks()   # after every block's textures
+    lay_sources(missing_only=True)
+    write_core_scripts()
     bump_pack_versions()
 
 

@@ -1,19 +1,14 @@
 // Radical Cobblemon Trainers in the world: the full series graph and its stepped level cap, a trainer's own record
 // against a player (rematches), the cooldown growth, RCT's dialogue by context, the spawner's weights and biome rules,
-// the Trainer Spawner's signature items and the gyms' display case geometry (scripts/rct_world.js and main.js)
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { M, check } from "../harness.mjs";
-import { system } from "../stub_server.mjs";
+// the loot's defeat count and the level cap as the score Cobblemon reads (the rctmod add-on's rct.js and rct_world.js)
+import { readFileSync } from "node:fs";
+import { M, mon, battle, check, addonMod } from "../harness.mjs";
+import { system, world } from "../stub_server.mjs";
 
-// the harness copies the scripts to a temporary folder (an ES module package) and main.js imports its modules from
-// there, so the same instances are read from the newest such copy, not from the scripts folder itself
-const copy = readdirSync(tmpdir()).filter((d) => d.startsWith("cobblemon-battle-")).map((d) => join(tmpdir(), d)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
-const W = await import(pathToFileURL(join(copy, "rct_world.js")).href);
-const { RCT_TRAINERS, RCT_TRAINER_IDS, RCT_TYPES, RCT_DIALOG, RCT_BIOMES, RCT_LOOT, RCT_SPAWN } = await import(pathToFileURL(join(copy, "rct_trainers.js")).href);
-const { GYM_CASES, GYM_TRAINER_IDS, GYM_LEAGUE } = await import(pathToFileURL(join(copy, "gyms.js")).href);
+// rct.js imports rct_world.js from the same copy, so both are the same instances here
+const R = await addonMod("rctmod", "rct.js");
+const W = await addonMod("rctmod", "rct_world.js");
+const { RCT_TRAINERS, RCT_TRAINER_IDS, RCT_TYPES, RCT_DIALOG, RCT_BIOMES, RCT_LOOT, RCT_SPAWN } = await addonMod("rctmod", "rct_trainers.js");
 
 // a stand-in player: its dynamic properties, a party of one Pokemon at a level
 function player(series, defeats = {}, level = 10) {
@@ -26,16 +21,15 @@ function trainer(id) {
     return { id: `npc-${id}`, typeId: "cobblemon:rct_trainer", isValid: true, nameTag: "", location: { x: 0, y: 64, z: 0 }, getProperty: () => n, setProperty() { },
         getDynamicProperty: (k) => store.get(k), setDynamicProperty: (k, v) => (v === undefined ? store.delete(k) : store.set(k, v)), triggerEvent() { } };
 }
-// main.js's hooks read the party through summaryParty, which the stub world cannot give; the level cap and the
-// requirements need only the player, so gymCanBattle's party checks are driven through a party of our own
-W.initRctWorld({ party: () => [], levelOf: () => 1, series: M.rctSeries, levelCap: M.rctLevelCap, unlocked: M.rctUnlocked, next: M.rctNext, canBattle: () => null, startBattle() { }, inBattle: () => false });
+// rct.js's own hooks ask Cobblemon for the party, which nothing answers here; the level cap and the requirements need
+// only the player, and gymCanBattle takes the party as an argument
+W.initRctWorld({ level: () => 1, series: R.rctSeries, levelCap: R.rctLevelCap, unlocked: R.rctUnlocked, next: R.rctNext, canBattle: () => null, startBattle() { }, inBattle: () => false });
 
 {
     const all = RCT_TRAINER_IDS.length, withTeams = RCT_TRAINER_IDS.filter((id) => RCT_TRAINERS[id].team.length).length;
     check("RCT's trainers are all in the table, nearly every one with a team", all > 1500 && withTeams > all - 10, `${withTeams} of ${all}`);
-    check("the 14 gym trainers are among them", GYM_TRAINER_IDS.every((id) => RCT_TRAINERS[id]?.team.length > 0));
-    check("a trainer with no series belongs to every series, a leader to its own", M.rctInSeries("leader_brock_019e", "radicalred") && !M.rctInSeries("leader_brock_019e", "bdsp")
-        && RCT_TRAINER_IDS.some((id) => !RCT_TRAINERS[id].series.length && M.rctInSeries(id, undefined) && M.rctInSeries(id, "unbound")));
+    check("a trainer with no series belongs to every series, a leader to its own", R.rctInSeries("leader_brock_019e", "radicalred") && !R.rctInSeries("leader_brock_019e", "bdsp")
+        && RCT_TRAINER_IDS.some((id) => !RCT_TRAINERS[id].series.length && R.rctInSeries(id, undefined) && R.rctInSeries(id, "unbound")));
     check("Brock's Radical Gyms data: no natural spawning, three wins at most", RCT_TRAINERS.leader_brock_019e.swf === 0 && RCT_TRAINERS.leader_brock_019e.maxWins === 3);
     check("types carry RCT's names, symbols and colours", RCT_TYPES.leader.name === "Leader" && RCT_TYPES.leader.symbol === "[L]" && RCT_TYPES.leader.colour === "a" && RCT_TYPES.e4.colour === "3");
     check("a leader's name is green, a champion's purple", W.rctName("leader_brock_019e").startsWith("§aLeader Brock") && W.rctName("champion_terry_01b8").startsWith("§5"));
@@ -43,55 +37,61 @@ W.initRctWorld({ party: () => [], levelOf: () => 1, series: M.rctSeries, levelCa
 {
     // the series graph: the cap climbs in steps through Radical Red's key trainers, not leader to leader
     const fresh = player("radicalred");
-    const cap0 = M.rctLevelCap(fresh), next0 = M.rctNext(fresh);
+    const cap0 = R.rctLevelCap(fresh), next0 = R.rctNext(fresh);
     check("a fresh Radical Red player faces Brock first, at the initial cap of 15", next0.includes("leader_brock_019e") && cap0 === 15, `${cap0} ${next0.join(",")}`);
     const afterBrock = player("radicalred", { leader_brock_019e: 1 });
-    const cap1 = M.rctLevelCap(afterBrock), next1 = M.rctNext(afterBrock);
+    const cap1 = R.rctLevelCap(afterBrock), next1 = R.rctNext(afterBrock);
     check("after Brock the next key trainer is not Misty yet (Archer and the rival come first)", !next1.includes("leader_misty_019f") && next1.length > 0, next1.join(","));
     check("so the cap rises in a step below Misty's level", cap1 >= cap0 && cap1 < RCT_TRAINERS.leader_misty_019f.level, `${cap1} < ${RCT_TRAINERS.leader_misty_019f.level}`);
-    check("Misty is unlocked once one of Terry's three first teams is beaten", !M.rctUnlocked(afterBrock, "leader_misty_019f") && M.rctUnlocked(player("radicalred", { leader_brock_019e: 1, rival_terry_014d: 1 }), "leader_misty_019f"));
-    check("no cap outside a series or in Freeroam", M.rctLevelCap(player(undefined)) === 100 && M.rctLevelCap(player("freeroam")) === 100);
-    const graph = M.rctGraph("radicalred"), everyone = player("radicalred", Object.fromEntries(graph.map((id) => [id, 1])));
-    check("the series is done once every key trainer is beaten, and the cap is 100", graph.length > 14 && !M.rctSeriesDone(fresh) && M.rctSeriesDone(everyone) && M.rctLevelCap(everyone) === 100, String(graph.length));
-    check("bdsp and unbound have graphs of their own", M.rctGraph("bdsp").length > 5 && M.rctGraph("unbound").length > 5 && !M.rctGraph("bdsp").includes("leader_brock_019e"));
+    check("Misty is unlocked once one of Terry's three first teams is beaten", !R.rctUnlocked(afterBrock, "leader_misty_019f") && R.rctUnlocked(player("radicalred", { leader_brock_019e: 1, rival_terry_014d: 1 }), "leader_misty_019f"));
+    check("no cap outside a series or in Freeroam", R.rctLevelCap(player(undefined)) === 100 && R.rctLevelCap(player("freeroam")) === 100);
+    const graph = R.rctGraph("radicalred"), everyone = player("radicalred", Object.fromEntries(graph.map((id) => [id, 1])));
+    check("the series is done once every key trainer is beaten, and the cap is 100", graph.length > 14 && !R.rctSeriesDone(fresh) && R.rctSeriesDone(everyone) && R.rctLevelCap(everyone) === 100, String(graph.length));
+    check("bdsp and unbound have graphs of their own", R.rctGraph("bdsp").length > 5 && R.rctGraph("unbound").length > 5 && !R.rctGraph("bdsp").includes("leader_brock_019e"));
     // the three Champion Terry teams are siblings (one group of a later requirement), so beating one counts for the others
-    check("Terry is key only once the Elite Four are beaten", !M.rctIsKey(fresh, "champion_terry_01b8") && M.rctIsKey(player("radicalred", Object.fromEntries(graph.filter((id) => !id.startsWith("champion_terry")).map((id) => [id, 1]))), "champion_terry_01b8"));
+    check("Terry is key only once the Elite Four are beaten", !R.rctNext(fresh).includes("champion_terry_01b8") && R.rctNext(player("radicalred", Object.fromEntries(graph.filter((id) => !id.startsWith("champion_terry")).map((id) => [id, 1])))).includes("champion_terry_01b8"));
 }
 {
     // TrainerMob.canBattleAgainst as the port asks it: the entity's own record, the series, the requirements
     const brock = trainer("leader_brock_019e"), p = player("radicalred");
-    check("a trainer in no series refuses with wrong_series", M.gymCanBattle(player(undefined), brock) === "wrong_series");
-    check("Misty names the leader requirement first", M.gymCanBattle(player("radicalred"), trainer("leader_misty_019f")).startsWith("missing_required_trainer"));
+    check("a trainer in no series refuses with wrong_series", R.gymCanBattle(player(undefined), brock) === "wrong_series");
+    check("Misty names the leader requirement first", R.gymCanBattle(player("radicalred"), trainer("leader_misty_019f")).startsWith("missing_required_trainer"));
     W.addRecord(brock, p, 0, 1);
-    check("a trainer beaten by the player (its own record) says trainer_lost", M.gymCanBattle(p, brock) === "trainer_lost" && W.record(brock, p)[1] === 1);
+    check("a trainer beaten by the player (its own record) says trainer_lost", R.gymCanBattle(p, brock) === "trainer_lost" && W.record(brock, p)[1] === 1);
     const fresh = trainer("leader_brock_019e");
-    check("a fresh Brock, called back by the button, battles a player who beat another", M.gymCanBattle(p, fresh) !== "trainer_lost" && M.gymCanBattle(p, fresh) !== "wrong_series");
+    check("a fresh Brock, called back by the button, battles a player who beat another", R.gymCanBattle(p, fresh) !== "trainer_lost" && R.gymCanBattle(p, fresh) !== "wrong_series");
     W.addRecord(fresh, p, 3, 0);
-    check("three wins over the player (Radical Gyms' maxTrainerWins) and it says trainer_won", M.gymCanBattle(p, fresh) === "trainer_won");
-    const agatha = trainer("elite_four_agatha_0054"), done = player("radicalred", Object.fromEntries(M.rctGraph("radicalred").filter((id) => !id.startsWith("champion")).map((id) => [id, 1])));
+    check("three wins over the player (Radical Gyms' maxTrainerWins) and it says trainer_won", R.gymCanBattle(p, fresh) === "trainer_won");
+    const agatha = trainer("elite_four_agatha_0054"), done = player("radicalred", Object.fromEntries(R.rctGraph("radicalred").filter((id) => !id.startsWith("champion")).map((id) => [id, 1])));
     // the stub player has no party, so the answer here is missing_pokemon, past the record, series and requirement checks
-    check("Agatha's rematch team can still be fought once her first was beaten", M.gymCanBattle(done, agatha) === "missing_pokemon", String(M.gymCanBattle(done, agatha)));
+    check("Agatha's rematch team can still be fought once her first was beaten", R.gymCanBattle(done, agatha) === "missing_pokemon", String(R.gymCanBattle(done, agatha)));
     check("every refusal has RCT's lines to speak", ["trainer_busy", "trainer_lost", "trainer_won", "on_cooldown", "player_busy", "wrong_series", "missing_required_trainer_leader", "over_level_cap", "missing_pokemon", "on_battle_start", "on_battle_won", "on_battle_lost"].every((c) => RCT_DIALOG[c]?.length >= 16));
     check("rctLine draws one of them", RCT_DIALOG.on_battle_start.includes(W.rctLine("on_battle_start", "x")) && W.rctLine("no_such_context", "fallback") === "fallback");
 }
 {
-    // TrainerMob.finishBattle: the rest grows with each battle in a row and wears off afterwards
+    // TrainerMob.finishBattle: the rest grows with each battle in a row and wears off afterwards (no player given, so
+    // only the rest is taken, not the record that would answer trainer_lost first)
     const npc = trainer("leader_erika_01a1"), p = player("radicalred", { leader_brock_019e: 1 });
     const battle = { gym: { npc, won: true, id: "leader_erika_01a1" }, player: p, doubles: false, foe: {} };
     system.currentTick = 1000;
-    M.gymEnded(battle);
-    check("after one battle the trainer rests 240 ticks", M.gymCanBattle(p, npc) === "on_cooldown" && (system.currentTick = 1239, M.gymCanBattle(p, npc) === "on_cooldown") && (system.currentTick = 1240, M.gymCanBattle(p, npc) !== "on_cooldown"));
-    system.currentTick = 1240; M.gymEnded(battle);   // straight away again: 240 + the extra 240
+    R.finishBattle(undefined, battle.gym.npc, battle.gym.id, true);
+    check("after one battle the trainer rests 240 ticks", R.gymCanBattle(p, npc) === "on_cooldown" && (system.currentTick = 1239, R.gymCanBattle(p, npc) === "on_cooldown") && (system.currentTick = 1240, R.gymCanBattle(p, npc) !== "on_cooldown"));
+    system.currentTick = 1240; R.finishBattle(undefined, battle.gym.npc, battle.gym.id, true);   // straight away again: 240 + the extra 240
     system.currentTick = 1240 + 479;
-    const stillResting = M.gymCanBattle(p, npc) === "on_cooldown";
+    const stillResting = R.gymCanBattle(p, npc) === "on_cooldown";
     system.currentTick = 1240 + 480;
-    check("the next battle in a row rests 480, the extra carried over", stillResting && M.gymCanBattle(p, npc) !== "on_cooldown");
+    check("the next battle in a row rests 480, the extra carried over", stillResting && R.gymCanBattle(p, npc) !== "on_cooldown");
     system.currentTick = 1240 + 480 + 10000;   // long after: the extra has worn off
-    M.gymEnded(battle); system.currentTick += 241;
-    check("the extra wears off a tick at a time once the rest is over", M.gymCanBattle(p, npc) !== "on_cooldown");
+    R.finishBattle(undefined, battle.gym.npc, battle.gym.id, true); system.currentTick += 241;
+    check("the extra wears off a tick at a time once the rest is over", R.gymCanBattle(p, npc) !== "on_cooldown");
     const lost = { gym: { npc: trainer("leader_koga_01a2"), won: false, id: "leader_koga_01a2" }, player: p, doubles: false, foe: {} };
-    M.gymEnded(lost);
+    R.finishBattle(lost.player, lost.gym.npc, lost.gym.id, lost.gym.won);
     check("a battle the player lost is a win on the trainer's record", W.record(lost.gym.npc, p)[0] === 1);
+    const winner = player("radicalred"), brock = trainer("leader_brock_019e");
+    winner.onScreenDisplay = { setTitle() { } };
+    R.finishBattle(winner, brock, "leader_brock_019e", true);
+    check("a win counts the defeat, marks the entity's record and moves the cap score on", R.rctDefeats(winner).leader_brock_019e === 1 && W.record(brock, winner)[1] === 1
+        && world.scoreboard.getObjective("cobblemon_api.level_cap")?.getScore(winner) === R.rctLevelCap(winner) && R.rctLevelCap(winner) > 15, String(R.rctLevelCap(winner)));
     system.currentTick = 0;
 }
 {
@@ -141,7 +141,7 @@ W.initRctWorld({ party: () => [], levelOf: () => 1, series: M.rctSeries, levelCa
     const world = { ...column([63]), getBiome: () => ({ id: "minecraft:plains" }),
         spawnEntity: (type, where) => { const npc = Object.assign(trainer(id), { location: where }); spawned.push(npc); return npc; } };
     const hiker = { ...player(undefined), dimension: world, location: { x: 0, y: 64, z: 0 } };
-    W.initRctWorld({ party: () => [{}], levelOf: () => 20, series: () => undefined, levelCap: () => 100, unlocked: () => true, next: () => [], canBattle: () => null, startBattle() { }, inBattle: () => false });
+    W.initRctWorld({ level: () => 20, series: () => undefined, levelCap: () => 100, unlocked: () => true, next: () => [], canBattle: () => null, startBattle() { }, inBattle: () => false });
     Math.random = () => 0.5;   // under the 0.85 global chance, over any non-key trainer's computeChance (0.105 at most)
     const npc = W.attemptSpawnFor(hiker, []);
     Math.random = random;
@@ -191,26 +191,9 @@ W.initRctWorld({ party: () => [], levelOf: () => 1, series: M.rctSeries, levelCa
     const leader = stand([watcher(20)], true);
     W.despawnUnseen(leader, 9000);
     check("a summoned leader from before (no lastTimeSeen) starts its count rather than going", !leader.removed && leader.getDynamicProperty("cobblemon:rct_near") === 9000);
-    const behavior = JSON.parse(readFileSync(new URL("../../../development_behavior_packs/cobblemon/entities/rct_trainer.behavior.json", import.meta.url), "utf8"));
+    const behavior = JSON.parse(readFileSync(new URL("../../../development_behavior_packs/rctmod/entities/rct_trainer.behavior.json", import.meta.url), "utf8"));
     check("the trainer entity has no minecraft:despawn (no simulation edge): the script's despawns are the only ones", !JSON.stringify(behavior).includes("minecraft:despawn"));
-    W.initRctWorld({ party: () => [], levelOf: () => 1, series: M.rctSeries, levelCap: M.rctLevelCap, unlocked: M.rctUnlocked, next: M.rctNext, canBattle: () => null, startBattle() { }, inBattle: () => false });
-}
-{
-    // the gyms' display cases: the template's door-to-spot line turned onto the world's
-    const n = GYM_TRAINER_IDS.indexOf("leader_brock_019e"), g = GYM_CASES[String(n)];
-    check("Pewter's template knows its door, spot, size and the Metal Coat in its case", g && g.cases.length === 1 && g.cases[0][3] === "cobblemon:metal_coat" && g.size[0] === 25);
-    const ex = 100, ez = 200, dt = [g.spot[0] - g.entrance[0], g.spot[2] - g.entrance[2]];
-    const asIs = W.gymTransform(n, { x: ex + dt[0], y: 70, z: ez + dt[1] }, { x: ex, y: 70, z: ez });
-    check("a building placed as its template was maps its case straight", asIs && asIs.cases[0][0].x === ex + (g.cases[0][0] - g.entrance[0]) && asIs.cases[0][0].z === ez + (g.cases[0][2] - g.entrance[2]));
-    const turned = W.gymTransform(n, { x: ex - dt[1], y: 70, z: ez + dt[0] }, { x: ex, y: 70, z: ez });   // a quarter turn
-    check("a building turned a quarter maps its case with it", turned && turned.cases[0][0].x === ex - (g.cases[0][2] - g.entrance[2]) && turned.cases[0][0].z === ez + (g.cases[0][0] - g.entrance[0]));
-    check("and its box spans 25 by 26 blocks around", asIs.box[3] - asIs.box[0] === 24 && asIs.box[5] - asIs.box[2] === 25 && turned.box[3] - turned.box[0] === 25);
-    check("a line that is no rotation of the template's is refused", W.gymTransform(n, { x: ex + 3, y: 70, z: ez + 3 }, { x: ex, y: 70, z: ez }) === undefined);
-    // the Shopkeeper's CobbleDollars shop as Radical Gyms wrote it: three categories, 20 offers at their own prices
-    const offers = GYM_LEAGUE.shop.flatMap((c) => c.offers);
-    check("the League keeps its seven cases of medicine and its CobbleDollars shop of 20 offers", GYM_LEAGUE.cases.length === 7 && GYM_LEAGUE.shop.length === 3
-        && GYM_LEAGUE.shop[0].name === "Poké Balls" && offers.length === 20 && offers.every((o) => o.item.startsWith("cobblemon:") && Number(o.price) >= 1)
-        && offers.some((o) => o.item === "cobblemon:max_elixir" && o.price === "3000"), JSON.stringify(GYM_LEAGUE.shop).slice(0, 200));
+    W.initRctWorld({ level: () => 1, series: R.rctSeries, levelCap: R.rctLevelCap, unlocked: R.rctUnlocked, next: R.rctNext, canBattle: () => null, startBattle() { }, inBattle: () => false });
 }
 {
     // the loot's defeat_count condition: an entry for the first defeat only
@@ -219,9 +202,28 @@ W.initRctWorld({ party: () => [], levelOf: () => 1, series: M.rctSeries, levelCa
     const [table] = tables[0] ?? [];
     if (table) {
         const random = Math.random; Math.random = () => 0;
-        const first = M.rollRctLoot(table, 60, 0, [], 1), third = M.rollRctLoot(table, 60, 0, [], 3);
+        const first = R.rollRctLoot(table, 60, 0, [], 1), third = R.rollRctLoot(table, 60, 0, [], 3);
         Math.random = random;
         const gated = RCT_LOOT.tables[table].flatMap((p) => p.entries).filter((e) => e.d).map((e) => e.i);
         check("the gated item drops on the first defeat and not the third", first.some(([i]) => gated.includes(i)) && !third.some(([i]) => gated.includes(i)), `${first.map((d) => d[0])} | ${third.map((d) => d[0])}`);
     }
+}
+{
+    // RCT's onExperienceGained: past the level cap the gain is cut to what reaches it, and the message says that much
+    const a = mon("Raticate", { level: 14 }), p = player("radicalred"), lines = [];
+    p.sendMessage = (t) => lines.push(String(t).replace(/§./g, ""));
+    p.location = { x: 0, y: 0, z: 0 }; p.getComponent = () => ({ container: { size: 0, addItem() { } } }); p.onScreenDisplay = { setActionBar() { } };
+    const b = battle(a, mon("Pidgey", { level: 5 }), { player: p });
+    R.rctSyncCap(p);   // RCT keeps the cobblemon_api.level_cap score the core reads
+    check("RCT's level cap is in the score", world.scoreboard.getObjective("cobblemon_api.level_cap")?.getScore(p) === R.rctLevelCap(p), `${world.scoreboard.getObjective("cobblemon_api.level_cap")?.getScore(p)} for ${R.rctLevelCap(p)}`);
+    M.gainExperience(b, a, null, 5000);
+    const expOf = (f) => M.prop(f.entity, "cobblemon:exp") ?? 0, allowed = M.expFor("medium_fast", 15) - M.expFor("medium_fast", 14);
+    check("the level cap stops the gain at the cap", expOf(a) === M.expFor("medium_fast", 15) && a.level === 15, `${expOf(a)} Lv ${a.level}`);
+    check("and the gain said is the part let through", lines.some((l) => l.includes("level cap (Lv. 15)")) && lines.some((l) => l.includes(`gained ${allowed} Exp. Points`)), lines.join(" / "));
+}
+{
+    // the trainer table is port.py's compact form, decoded by rct_trainers.js itself ("dbl" becomes doubles); RCT's full
+    // set has 50 doubles trainers, Lorelei among them
+    const doubles = RCT_TRAINER_IDS.filter((id) => RCT_TRAINERS[id].doubles).length;
+    check("Lorelei fights a Double Battle (RCT's GEN_9_DOUBLES), as do some 50 others", RCT_TRAINERS.elite_four_lorelei_004e?.doubles === true && doubles >= 40 && doubles <= 60, String(doubles));
 }

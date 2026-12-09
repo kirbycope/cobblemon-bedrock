@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { M, D, mon, move, battle, check } from "../harness.mjs";
 
 // the table is compact (port.py's RCT_DECODER): a team member is an array whose fifth entry is its moves
-const text = readFileSync(new URL("../../../development_behavior_packs/cobblemon/scripts/rct_trainers.js", import.meta.url), "utf-8");
+const text = readFileSync(new URL("../../../development_behavior_packs/rctmod/scripts/rct_trainers.js", import.meta.url), "utf-8");
 // \r?: a checkout on Windows gives the generated file CRLF endings, and the whole suite failed to run this file on them
 const raw = JSON.parse(text.match(/export const RCT_TRAINERS = decodeTrainers\(([\s\S]*?)\);\r?\n/)[1]);
 const used = new Set(Object.values(raw).flatMap((t) => (t.team ?? []).flatMap((m) => m[4])));

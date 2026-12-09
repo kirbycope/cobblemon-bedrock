@@ -33,7 +33,7 @@ def known_blocks():
     blocks = {}
     for b in data["data_items"]:
         blocks[b["name"]] = {p["name"]: props.get(p["name"], set()) for p in b.get("properties", [])}
-    for path in glob.glob(f"{REPO}/development_behavior_packs/cobblemon/blocks/*.json"):
+    for path in glob.glob(f"{REPO}/development_behavior_packs/*/blocks/*.json"):
         desc = json.load(open(path, encoding="utf-8"))["minecraft:block"]["description"]
         states = {k: set(v) if isinstance(v, list) else set(range(v["values"]["min"], v["values"]["max"] + 1)) if isinstance(v, dict) and "values" in v else set()
                   for k, v in desc.get("states", {}).items()}
@@ -54,7 +54,7 @@ def known_blocks():
 def check():
     blocks = known_blocks()
     problems = {}
-    for path in sorted(glob.glob(f"{REPO}/development_behavior_packs/cobblemon/structures/**/*.mcstructure", recursive=True)):
+    for path in sorted(glob.glob(f"{REPO}/development_behavior_packs/*/structures/**/*.mcstructure", recursive=True)):
         root = val(N.read_nbt(open(path, "rb").read(), little=True))
         palette = val(val(val(val(root)["structure"])["palette"])["default"])["block_palette"]
         for entry in val(palette):

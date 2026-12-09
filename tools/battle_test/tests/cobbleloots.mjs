@@ -1,14 +1,20 @@
-// scripts/cobbleloots.js (Cobbleloots): the rules that choose a ball, the weighted pick, the spawn search, the uses,
-// openers, cooldowns and world resets, opening (loot in, items out, the bonus multiplier), the empty behaviours, the
-// creative interactions, and what port.py writes for it (the data, the entity, the loot tables, the markers)
-import { check, mod } from "../harness.mjs";
+// Cobbleloots, an add-on in its own packs (development_*_packs/cobbleloots): cobbleloots.js's rules that choose a ball,
+// the weighted pick, the spawn search, the uses, openers, cooldowns and world resets, opening (loot in, items out, the
+// bonus multiplier), the empty behaviours, the creative interactions; main.js through Cobblemon's API (fishing.reeled,
+// rule.item_lore, display.icon); and what the cut wrote for it (the data, the entity, the loot tables, the markers)
+import { check, mod, addonMod, startAddon } from "../harness.mjs";
 import { clock } from "../stub_server.mjs";
 import { readFileSync, existsSync } from "node:fs";
 
-const L = await mod("cobbleloots.js");
-const { CL_BALLS, CL_TEXTURES, CL_CREATIVE, CL_VALUABLES } = await mod("cobbleloots_data.js");
+const EX = !!process.env.COBBLEMON_EX;
+const own = (name) => (EX ? mod(`addons/cobbleloots/${name}`) : addonMod("cobbleloots", name));
+await startAddon("cobbleloots");
+const L = await own("cobbleloots.js");
+const XM = await own("main.js");
+const host = await mod("api_host.js");
+const { CL_BALLS, CL_TEXTURES, CL_CREATIVE, CL_VALUABLES } = await own("cobbleloots_data.js");
 const root = new URL("../../../", import.meta.url);
-const BP = "development_behavior_packs/cobblemon", RP = "development_resource_packs/cobblemon";
+const BP = "development_behavior_packs/cobbleloots", RP = "development_resource_packs/cobbleloots", CORE = "development_behavior_packs/cobblemon";
 const json = (p) => JSON.parse(readFileSync(new URL(p, root), "utf-8"));
 
 // a loot ball as the script sees one: dynamic properties, its entity properties, a one-slot inventory
@@ -161,8 +167,46 @@ check("cl: the Lure ball's Relic Coin Pouch, a block", JSON.stringify(json(`${BP
 check("cl: two generation markers a chunk", ["1", "2"].every((n) => existsSync(new URL(`${BP}/feature_rules/cobbleloots_spot_${n}_rule.json`, root)))
     && json(`${BP}/feature_rules/cobbleloots_spot_1_rule.json`)["minecraft:feature_rules"].distribution.scatter_chance.denominator === Math.round(1 / 0.0513));
 check("cl: the marker ticks to the script", "cobbleloots:spot" in json(`${BP}/blocks/cobbleloots_loot_ball_spot.json`)["minecraft:block"].components);
-check("cl: the display case's item scales to three quarters", json(`${BP}/entities/display_case_item.behavior.json`)["minecraft:entity"].events["cobbleloots:small"] !== undefined);
+const holder = json(`${CORE}/entities/display_case_item.behavior.json`)["minecraft:entity"];
+check("cl: the core's display case item scales to three quarters on cobblemon:small", holder.events["cobblemon:small"]?.add?.component_groups?.[0] === "cobblemon:small"
+    && holder.component_groups["cobblemon:small"]["minecraft:scale"].value === 0.75);
+check("cl: and this pack does not carry the core's holder", !existsSync(new URL(`${BP}/entities/display_case_item.behavior.json`, root)));
+
+// --- through Cobblemon's API -----------------------------------------------------------------------------------------
+const core = readFileSync(new URL("src/scripts/main.js", root), "utf-8");
+check("cl: the core names nothing of Cobbleloots", !/cobbleloots/i.test(core.replace(/\/\/.*$/gm, "")));
+check("cl: the core tells add-ons of a reel with a bite", /apiEmit\("fishing\.reeled", \{ player: player\.id, rod: cast\.rod \?\? null, luck: cast\.luck \?\? 0, dimension: dim\.id, at,/.test(core));
+check("cl: the add-on listens for it", (XM.api.handlers.get("fishing.reeled") ?? []).length === 1 && (EX || host.apiWants("fishing.reeled")));
+const lore = host.apiRule("rule.item_lore").find(([id]) => id === "cobbleloots")?.[1]?.items ?? {};
+check("cl: the tooltips as rule.item_lore: valuables, the Loot Ball, the creative balls", lore["cobbleloots:comet_shard"]?.length === 2 && lore[L.BALL_ITEM]?.[0] === "A mysterious ball that contains loot!"
+    && Object.keys(lore).length === Object.keys(CL_VALUABLES).length + 1 + Object.keys(CL_CREATIVE).length, `${Object.keys(lore).length}`);
+// a reel's ball: with the chance at 1, a Poke Rod brings one up by the bobber, flung at the player, set to despawn
+L.SETTINGS.fishing_chance = 1;
+const spawned = [];
+const sea = { id: "minecraft:overworld", getBiome: () => ({ id: "minecraft:plains" }), getBlock: () => ({ typeId: "minecraft:water", isWaterlogged: false }),
+    getLightLevel: () => 15, getSkyLightLevel: () => 15, playSound() { },
+    spawnEntity(type, at) { const e = ball({}); e.typeId = type; e.location = at; e.impulse = null; e.setRotation = () => { }; e.applyImpulse = (v) => { e.impulse = v; }; spawned.push(e); return e; } };
+const angler = { id: "p", location: { x: 4, y: 64, z: 0 } };
+const caught = L.onFishingSuccess(angler, sea, { x: 0.4, y: 62.7, z: 0.6 }, "cobblemon:poke_rod", 0);
+check("cl: a reel brings up a Loot Ball by the bobber", caught && spawned.length === 1 && spawned[0].typeId === L.BALL && Math.floor(spawned[0].location.y) === 62 && L.dataId(spawned[0]).startsWith("cobbleloots:loot_ball/"));
+check("cl: flung towards the player, with its despawn time", caught?.impulse?.x > 0 && L.despawnAt(caught) > 0);
+L.SETTINGS.fishing_chance = 0.01;
+L.SETTINGS.fishing_disabled_dimensions = ["minecraft:overworld"];
+check("cl: none from a dimension fishing is off in", L.onFishingSuccess(angler, sea, { x: 0, y: 62, z: 0 }, "cobblemon:poke_rod", 0) === undefined);
+L.SETTINGS.fishing_disabled_dimensions = [];
+// the rising item: the core's display.icon picks the holder's icon, which is tagged so the core's sweep leaves it
+const risen = [];
+L.useIcons(async () => ({ index: 7, block: 0 }));
+const shown = ball({ "cl:data": "cobbleloots:loot_ball/poke" });
+shown.dimension.spawnEntity = (type, at) => { const tags = [], props = {}, events = [];
+    const h = { typeId: type, location: at, isValid: true, tags, props, events, addTag: (t) => tags.push(t), triggerEvent: (n) => events.push(n), setProperty: (k, v) => { props[k] = v; } };
+    risen.push(h); return h; };
+L.setContents(shown, stack("cobblemon:poke_ball", 2));
+L.tryOpen({ ...player, id: "r" }, shown);
+await new Promise((r) => setImmediate(r));
+check("cl: the item rises in the core's holder, three quarters, kept from the core's sweep", risen.length === 1 && risen[0].typeId === "cobblemon:display_case_item" && risen[0].events[0] === "cobblemon:small"
+    && risen[0].tags.includes("cobblemon:display_kept") && risen[0].props["cobblemon:display_index"] === 7, JSON.stringify(risen[0] ?? {}));
 const main = readFileSync(new URL(`${BP}/scripts/main.js`, root), "utf-8");
-check("cl: main.js starts it, registers the spot and commands, hooks fishing and lore", /cl\.start\(\)/.test(main) && /cl\.registerComponents/.test(main) && /cl\.registerCommands/.test(main)
-    && /cl\.onFishingSuccess\(player, dim, at, cast\.rod/.test(main) && (main.match(/cl\.loreOf/g) ?? []).length === 2);
+check("cl: main.js starts it, registers the spot and the command, and its settings event", /cl\.start\(\)/.test(main) && /cl\.registerComponents/.test(main) && /cl\.registerCommands/.test(main)
+    && main.includes("${ns}:cobbleloots_config"));
 check("cl: the licence", readFileSync(new URL(`${BP}/COBBLELOOTS_LICENSE.txt`, root), "utf-8").includes("Copyright (c) 2026 Ripio (@ResistorCat)"));

@@ -1,6 +1,7 @@
 // Riding (scripts/riding.js and main.js's ride tick helpers): the air behaviours, the boat's jump, the submarine
 // rider's air, who may mount and drive, the double jump, the Party item's dismount, the style changes and the hints
 import { M, check } from "../harness.mjs";
+import { system } from "../stub_server.mjs";
 import { cpSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -213,7 +214,7 @@ const ctx = (kind, st, m, input = {}, over = {}) => ({ st, mount: m, player: {},
     check("eyes under, it swims", M.rideStyle(ride, under, air) === "liquid");
     const swimming = mount({ onGround: false, inWater: true }), land = { airborne: false, styleLock: 0, style: "land" };
     check("a walker touching water swims at once", M.rideStyle(ride, swimming, land) === "liquid");
-    const landing = mount({ onGround: true }), locked = { airborne: true, styleLock: 1000, style: "air" };
+    const landing = mount({ onGround: true }), locked = { airborne: true, styleLock: system.currentTick + 10, style: "air" };
     check("the style holds for ten ticks after a change", M.rideStyle(ride, landing, locked) === "air" && locked.airborne);
     const free = { airborne: true, styleLock: 0, style: "air" };
     check("on the ground again, a flier lands", M.rideStyle(ride, landing, free) === "land" && !free.airborne);

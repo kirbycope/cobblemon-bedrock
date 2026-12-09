@@ -151,10 +151,3 @@ const lv = { level: 50 };
     M.useMove(s, s.ally, s.foe, move("allyswitch"));
     check("Ally Switch fails in a single battle", s.log.some((l) => /But it failed/.test(l)));
 }
-{
-    // the trainer table is port.py's compact form, decoded by rct_trainers.js itself ("dbl" becomes doubles)
-    const { RCT_TRAINERS } = await mod("rct_trainers.js"), { GYM_TRAINER_IDS } = await mod("gyms.js");
-    // RCT's full set has 50 doubles trainers; among the 14 gym and League trainers Lorelei is the one
-    const marked = GYM_TRAINER_IDS.filter((id) => RCT_TRAINERS[id]?.doubles).length;
-    check("Lorelei is the gym trainer who fights a Double Battle (RCT's GEN_9_DOUBLES)", marked === 1 && RCT_TRAINERS.elite_four_lorelei_004e?.doubles === true, String(marked));
-}
