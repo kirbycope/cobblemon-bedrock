@@ -10,10 +10,11 @@
 // - the cobblemon_api.level_cap score is the cap Cobblemon holds experience at.
 // Radical Gyms, another add-on, asks this one for its gym trainers (trainer.spawn) and tells it where they stand
 // (trainer.sites), for the Trainer Card to point at; the card asks it to look about a player (gym.scan) when it has none.
+// RCT Badges asks it for a player's defeat counts (defeats) when a leader is beaten.
 import { system, world } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
 import { setChart } from "./rct_ai.js";
-import { initRct, choose, next, rctSyncCap, setTrainerSites } from "./rct.js";
+import { initRct, choose, next, rctSyncCap, setTrainerSites, rctDefeats } from "./rct.js";
 import { spawnTrainer, trainerOf, TRAINER } from "./rct_world.js";
 
 export const api = createAddon({ id: "rctmod", name: "Radical Cobblemon Trainers", version: "2.0.0" });
@@ -34,6 +35,13 @@ api.answer("trainer.spawn", ({ dimension, location, trainer, replace }) => {
     const npc = spawnTrainer(dim, location, String(trainer));
     if (!npc) throw Object.assign(new Error(`no trainer ${trainer}`), { code: "not_found" });
     return { entity: npc.id };
+});
+// defeats: { player } -> { trainer id: how many times the player has beaten it } (TrainerPlayerData's defeat counts),
+// which RCT Badges reads for a leader's first win, as the datapack's rctmod:defeat_count condition does
+api.answer("defeats", ({ player }) => {
+    const p = world.getPlayers().find((x) => x.id === String(player));
+    if (!p) throw Object.assign(new Error(`no player ${player}`), { code: "not_found" });
+    return rctDefeats(p);
 });
 // trainer.sites: { sites: { trainer id: [[dimension, x, y, z], ...] } }, where trainers stand that are not out yet (the
 // gyms'), replacing what was told before; the card points at the nearest one of a trainer up next

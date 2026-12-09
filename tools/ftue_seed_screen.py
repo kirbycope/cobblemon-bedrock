@@ -25,7 +25,7 @@ import ftue
 BROCK = "leader_brock_019e"   # scripts/rct_trainers.js
 # the gyms that are not in the overworld: Cinnabar's in the Nether, Blackthorn's on the End islands (port.py, Gyms)
 ELSEWHERE = {"leader_blaine_01a3": "nether", "leader_clair_004a": "the_end"}
-# the eight gym leaders in the order the series meets them (scripts/gyms.js GYM_BADGES)
+# the eight gym leaders in the order the series meets them (RCT Badges' rct_badges_data.js)
 LEADERS = ["leader_brock_019e", "leader_misty_019f", "leader_lt_surge_01a0", "leader_erika_01a1",
            "leader_sabrina_01a4", "leader_koga_01a2", "leader_blaine_01a3", "leader_clair_004a"]
 

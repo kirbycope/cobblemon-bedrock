@@ -953,7 +953,7 @@ def follow_arrow(t):
     return f"arrived at the gym in {(time.time() - started) / 60:.1f} minutes ({legs} legs){', a gym trainer is out' if trainers else ''}"
 
 
-# the eight gyms in the order the series meets them, with the town each building is (scripts/gyms.js GYM_BADGES,
+# the eight gyms in the order the series meets them, with the town each building is (RCT Badges' rct_badges_data.js,
 # feature_rules/rgs_*_gym_rule.json); Cinnabar's is in the Nether and Blackthorn's on the End islands
 GYM_TOWNS = {"leader_brock_019e": "Pewter", "leader_misty_019f": "Cerulean", "leader_lt_surge_01a0": "Vermilion",
              "leader_erika_01a1": "Celadon", "leader_sabrina_01a4": "Saffron", "leader_koga_01a2": "Fuchsia",

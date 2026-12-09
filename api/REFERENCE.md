@@ -24,7 +24,7 @@ Sent by the core to every add-on that asks for them in its hello.
 | `pokemon.held_item_changed` | a held item is given or taken | `player`, `entity` (none for one in its ball), `owner`, `pid`, `old`, `new` (item ids, or none) | Mega Showdown, Myths and Legends |
 | `pokemon.sent_out` | a party member is sent out | `owner`, `pid`, `entity` | Trainer Battle |
 | `battle.started` | a battle begins | `battle`, `kind` (`wild`, `npc`, `pvp`), `players`, `foe` (an entity: the first one out) | PokeNav, Raid Dens |
-| `battle.ended` | a battle ends | `battle`, `kind`, `players`, `winners` (player ids), `defeated` (the levels of the losing side's Pokemon), `captured`, `capturedLevel` (the level of the wild Pokemon caught, or none), `wiped` (the sides with none left), `trainer` (`name`, `entity`, `actor`, `data` as `battle.start` gave them; none in a wild or player battle) | CobbleDollars, PlayerXP, Pokerus, Trainer Battle, RCT |
+| `battle.ended` | a battle ends | `battle`, `kind`, `players`, `winners` (player ids), `defeated` (the levels of the losing side's Pokemon), `captured`, `capturedLevel` (the level of the wild Pokemon caught, or none), `wiped` (the sides with none left), `trainer` (`name`, `entity`, `actor`, `data` as `battle.start` gave them; none in a wild or player battle) | CobbleDollars, PlayerXP, Pokerus, Trainer Battle, RCT, RCT Badges |
 | `fishing.reeled` | a rod reels in with a bite | `player`, `rod`, `luck`, `at`, `caught` (a species or an item) | Cobbleloots |
 | `party.healed` | a party is healed fully | `player` | Mega Showdown |
 | `pasture.broken` | a pasture block is broken | `dimension`, `location` | Cobbreeding |
@@ -130,6 +130,7 @@ An add-on's requests to another add-on go to it by its id (`api.request(op, args
 | `cobbledollars` | `earn` | `player`, `amount` (whole CobbleDollars) | `balance`: the player's new balance, as a string | Raid Dens |
 | `rctmod` | `trainer.spawn` | `dimension`, `location`, `trainer` (an RCT trainer id), `replace` (blocks: the same trainer within it is removed first) | `entity` | Radical Gyms |
 | `rctmod` | `trainer.sites` | `sites`: trainer id to a list of `[dimension, x, y, z]` where that trainer stands before it is called out, replacing what was told before | | Radical Gyms |
+| `rctmod` | `defeats` | `player` | each RCT trainer id the player has beaten, with how many times (the win `battle.ended` just told of counted) | RCT Badges |
 | `radical_gyms` | `gym.scan` | `player` | (searches the blocks around the player for gyms, and tells RCT any it finds with `trainer.sites`) | RCT |
 
 ## Battles
@@ -310,4 +311,6 @@ came about), `pokemon.captured` and `pokemon.hatched`, which give a Pokemon sent
 reads `pokemon.get` and `species.get`, Counter's `scores` and Tim Core's `match`, and changes the Pokemon with
 `pokemon.edit`'s ability, IVs and shiny (on a wild Pokemon, a party member or one in a PC box), then Counter's
 `break_streak` and Tim Core's `reserve`.
+RCT Badges, the thirteenth, listens for `battle.ended` and, for a battle RCT ran (`trainer.actor` `rctmod`), asks RCT
+for the player's `defeats`, then gives a leader's badge itself (an item of the Cobblemon Pokemon Badges add-on).
 The rest of this reference is built as the add-ons that need it move onto the API, in the order of the split plan.

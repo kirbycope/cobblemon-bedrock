@@ -131,7 +131,10 @@
       "order": 12, "name": "RCT Badges", "author": "hd42", "license": "LGPL-3.0-or-later",
       "source": "https://modrinth.com/datapack/rct-badges-cobblemonpokemonbadges",
       "requires": ["rctmod", "cobblemonpokemonbadges"], "suggests": [],
-      "modules": [], "tests": [], "namespaces": [], "java": [], "data": []
+      "modules": [], "tests": ["rct_badges.mjs"], "namespaces": [], "java": ["java_rct_badges"], "data": [],
+      "extracted": true, "pack_name": "RCT Badges",
+      "uuids": { "behavior_header": "77b4b9b8-0ea9-4d0f-9238-c6bb2ce081fe", "behavior_data": "91dc79a9-c576-4b57-9d1b-478d46789d2c", "behavior_script": "b336de84-a6d9-4e7f-a290-fcd2b961946a",
+                 "resource_header": "cdddd14d-01a9-4f93-98b5-b13a4d604823", "resource_module": "595f60eb-5ee1-40dd-9601-bfd8cf7dc30e" }
     },
     "capture_xp": {
       "order": 13, "name": "Capture XP", "author": "timinc (Timothy Metcalfe)", "license": "MIT",

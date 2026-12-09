@@ -25,11 +25,6 @@ import { initStorageNpc, tickStorageNpc, sceneNext, sceneAction, tellStarterSkip
 // Tera, Dynamax and Z-Moves in battle, keyed by a fighter's state, which Mega Showdown sets (gimmicks.js)
 import { initGimmicks, applyTera, startDynamax, zMoveFrom, keepTera, typeLocked, stabOf, teraPower, teraBlast, teraEffectiveness, endDynamax, clearDynamaxLook, maxMoveFor, maxMoveEffect,
     dynamaxEndOfTurn, zStatusEffect, zHealOnEntry, zMoveEffect, ivyCudgelType, starstorm, embody, teraShell, shellGleam, maskBoost, clearTeraLook } from "./gimmicks.js";
-
-
-
-
-
 // CobbleDollars' money, which Cobblemon EX carries in scripts/addons/cobbledollars: Raid Dens pays its rewards into it
 
 import { MARKS } from "./marks.js";
@@ -6114,20 +6109,6 @@ world.afterEvents.entityDie.subscribe(({ deadEntity }) => {
     let id; try { id = deadEntity.id; } catch (e) { return; }
     for (const b of [...battles.values()]) if (b.gym?.npc?.id === id) endBattle(b, "§7The trainer is gone. The battle is over.");
 });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 // Battles between players (ChallengeManager, BattleConfigureGUI, BattleBuilder.pvp1v1). The player wheel's Battle opens
 // BattleConfigureGUI on the other player: a Single Battle with its level rule (Anything Goes, Level 50, Level 100 or

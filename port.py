@@ -9699,13 +9699,15 @@ NETHER_BLOCKS = ["minecraft:air", "minecraft:netherrack", "minecraft:lava", "min
                  "minecraft:warped_nylium", "minecraft:blackstone", "minecraft:basalt", "minecraft:nether_wart_block", "minecraft:warped_wart_block"]
 RCT_INITIAL_CAP = 15   # IServerConfig.initialLevelCap
 # The badges: Cobblemon Pokemon Badges by Jamesssssssssssssss, designs by SireSolo (https://modrinth.com/mod/cobblemon-pokemon-badges,
-# All Rights Reserved, used with credit; its jar is fetched into the git-ignored java_badges/), given as RCT's own badge
-# datapack (rct-badges-cobblemonpokemonbadges by hd42) gives them: each Kanto leader's on the first win.
+# All Rights Reserved, used with credit; its jar is fetched into the git-ignored java_badges/), handed out by RCT Badges
+# (rct-badges-cobblemonpokemonbadges by hd42, LGPL-3.0-or-later; its zip is fetched into the git-ignored java_rct_badges/):
+# each Kanto, Sinnoh and Borrius leader's on the first win.
 BADGES_JAR = "https://cdn.modrinth.com/data/pPldOOeY/versions/LFfopB1R/cobblemonpokemonbadges-fabric-0.1.1.jar"
 badgesJar = f"{pwd}/java_badges/cobblemonpokemonbadges-fabric-0.1.1.jar"
-GYM_BADGES = {"leader_brock_019e": "boulder_badge", "leader_misty_019f": "cascade_badge", "leader_lt_surge_01a0": "thunder_badge",
-              "leader_erika_01a1": "rainbow_badge", "leader_sabrina_01a4": "marsh_badge", "leader_koga_01a2": "soul_badge",
-              "leader_blaine_01a3": "volcano_badge", "leader_clair_004a": "rising_badge"}
+RCT_BADGES_ZIP = "https://cdn.modrinth.com/data/3w9Vewuj/versions/pDsbqEcN/RCT-Badges-CobblemonPokemonBadges-0.15%2B1.1.2.zip"
+rctBadgesZip = f"{pwd}/java_rct_badges/rct_badges.zip"
+# the licence's text, SPDX's copy: the LGPL, with the GPL it adds to after it
+LGPL_TEXT = ("https://raw.githubusercontent.com/spdx/license-list-data/main/text/LGPL-3.0-only.txt", f"{pwd}/java_rct_badges/LGPL-3.0-only.txt")
 STEP_OF = {"north": (0, 0, -1), "south": (0, 0, 1), "east": (1, 0, 0), "west": (-1, 0, 0), "up": (0, 1, 0), "down": (0, -1, 0)}
 
 
@@ -10016,8 +10018,9 @@ def create_trainer_association():
 
 def create_badges():
     """Cobblemon Pokemon Badges, in its own packs (development_*_packs/cobblemonpokemonbadges; tools/split/parts.json marks
-    it extracted): the eight Kanto badges as items with the badge mod's icons and names, and the credits. Items only, no
-    scripts: who hands a badge out is another add-on's business (RCT Badges, on a gym leader's first defeat)."""
+    it extracted): every badge in the mod (its lang's item.cobblemonpokemonbadges.* names) as an item with the mod's icon
+    and name, and the credits. Items only, no scripts: who hands a badge out is another add-on's business (RCT Badges, on
+    a gym leader's first defeat)."""
     import urllib.request, zipfile
     print("Creating Cobblemon Pokemon Badges...")
     if not os.path.exists(badgesJar):
@@ -10032,7 +10035,7 @@ def create_badges():
         os.makedirs(itemsBedrock, exist_ok=True)
         with zipfile.ZipFile(badgesJar) as jar:
             names = json.loads(jar.read("assets/cobblemonpokemonbadges/lang/en_us.json"))
-            for badge in GYM_BADGES.values():
+            for badge in sorted(k[len("item.cobblemonpokemonbadges."):] for k in names if k.startswith("item.cobblemonpokemonbadges.")):
                 with open(f"{texturesItemsBedrock}/badges/{badge}.png", "wb") as file: file.write(jar.read(f"assets/cobblemonpokemonbadges/textures/item/{badge}.png"))
                 textures[f"cpb_{badge}"] = {"textures": [f"textures/items/badges/{badge}"]}
                 item = {"format_version": "1.21.90", "minecraft:item": {
@@ -10043,13 +10046,59 @@ def create_badges():
         with open(f"{resourcePack}/textures/item_texture.json", "w", encoding="utf-8", newline="\n") as file:
             file.write(json.dumps({"resource_pack_name": "cobblemonpokemonbadges", "texture_name": "atlas.items", "texture_data": textures}, indent=4) + "\n")
         with open(f"{behaviorPack}/BADGES_CREDITS.txt", "w", encoding="utf-8", newline="\n") as file:
-            file.write("The eight badge items (the cobblemonpokemonbadges: items) use the icons and names of Cobblemon Pokemon Badges by\n"
+            file.write("The badge items (the cobblemonpokemonbadges: items) use the icons and names of Cobblemon Pokemon Badges by\n"
                        "Jamesssssssssssssss (https://modrinth.com/mod/cobblemon-pokemon-badges), version 0.1.1, whose badge designs are\n"
-                       "credited to SireSolo. They remain their authors' work (the mod is All Rights Reserved) and are used with credit.\n"
-                       "Which leader gives which badge follows Radical Cobblemon Trainers' badge datapack by hd42.\n")
+                       "credited to SireSolo. They remain their authors' work (the mod is All Rights Reserved) and are used with credit.\n")
     with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
     write_addon_manifests("cobblemonpokemonbadges", version)
     print(f"Cobblemon Pokemon Badges: {len(textures)} badges in {os.path.relpath(bp, pwd)}.")
+
+
+def create_rct_badges():
+    """RCT Badges, in its own packs (development_*_packs/rct_badges; tools/split/parts.json marks it extracted): the
+    datapack's trainer loot tables read into scripts/rct_badges_data.js, each leader's badge (the badge mod's item, and
+    the name a Borrius badge is given over it) and the defeat count it is given at, and the licence. Its scripts/main.js
+    and the cobblemon-api library are written by hand and kept."""
+    import urllib.request, zipfile
+    print("Creating RCT Badges...")
+    for url, path in ((RCT_BADGES_ZIP, rctBadgesZip), LGPL_TEXT):
+        if not os.path.exists(path):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            urllib.request.urlretrieve(url, path)
+    badges = {}
+    with zipfile.ZipFile(rctBadgesZip) as z:
+        table = lambda ref: json.loads(z.read(f"data/rctmod/loot_table/{ref.split(':', 1)[1]}.json"))
+        for name in sorted(n for n in z.namelist() if n.startswith("data/rctmod/loot_table/trainers/single/") and n.endswith(".json")):
+            trainer = name.rsplit("/", 1)[1][:-len(".json")]
+            for pool in json.loads(z.read(name))["pools"]:
+                for entry in pool["entries"]:
+                    if entry["type"] != "minecraft:loot_table" or not entry["value"].startswith("rctmod:generic/epic/"): continue
+                    # the pool's own conditions: a level range of 1 to 100 and a certain roll (binomial n 1, p 1), so always
+                    assert all(c["condition"] == "rctmod:level_range" and c["range"] == {"min": 1, "max": 100} for c in pool.get("conditions", [])), name
+                    assert pool["rolls"].get("p", 1) == 1, name
+                    for item in (e for q in table(entry["value"])["pools"] for e in q["entries"]):
+                        given = next((f["name"].get("fallback") for f in item.get("functions", []) if f["function"] == "minecraft:set_name"), None)
+                        count = next(c for c in item["conditions"] if c["condition"] == "rctmod:defeat_count")
+                        badges[trainer] = {"item": item["name"], "name": given, "comparator": count["comparator"], "count": count["count"]}
+    missing = sorted(t for t in badges if not os.path.exists(f"{rctData}/data/rctmod/trainers/{t}.json"))
+    if missing: raise SystemExit(f"RCT Badges names trainers RCT does not have: {', '.join(missing)}")
+    bp, rp = addon_packs("rct_badges")
+    with into_addon("rct_badges"):
+        os.makedirs(scriptsBedrock, exist_ok=True)
+        with open(f"{scriptsBedrock}/rct_badges_data.js", "w", encoding="utf-8", newline="\n") as file:
+            file.write("// generated by port.py (create_rct_badges) from RCT Badges' data/rctmod/loot_table: each leader's badge, the name\n"
+                       "// given over it (Borrius's, null for the badge's own), and the defeat count it is given at\n")
+            file.write("export const RCT_BADGES = " + json.dumps(badges, indent=1) + ";\n")
+        with open(LGPL_TEXT[1], encoding="utf-8") as file: licence = file.read().strip()
+        with open(f"{behaviorPack}/RCT_BADGES_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+            file.write("scripts/main.js and scripts/rct_badges_data.js in this behavior pack are a port of RCT Badges\n"
+                       "(rct-badges-cobblemonpokemonbadges) by hd42, version 1.1.2, from a Minecraft Java datapack to Bedrock's scripting\n"
+                       "API. Official source: https://modrinth.com/datapack/rct-badges-cobblemonpokemonbadges\n"
+                       "It is not the official datapack. The datapack is licensed under the GNU Lesser General Public License, version 3\n"
+                       "or later, whose text follows, with the GNU General Public License, version 3, that it adds to.\n\n" + licence + "\n")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("rct_badges", version)
+    print(f"RCT Badges: {len(badges)} leaders' badges in {os.path.relpath(bp, pwd)}.")
 
 
 # CobbleDollars by Harmex (https://modrinth.com/mod/cobbledollars, All Rights Reserved, used with credit): money, the Cobble
@@ -14118,7 +14167,6 @@ def create_gyms():
             file.write("export const GYM_TRAINER_IDS = " + json.dumps(trainers) + ";\n")
             file.write("export const GYM_TRAINER_NAMES = " + json.dumps(names) + ";\n")
             file.write("export const GYM_GEMS = " + json.dumps({str(k): v for k, v in sorted(gems.items())}) + ";\n")
-            file.write("export const GYM_BADGES = " + json.dumps({k: f"cobblemonpokemonbadges:{v}" for k, v in GYM_BADGES.items()}) + ";\n")
             file.write("// each gym's door plate, trainer spot and size in its template, and its display cases' items, by its trainer's marker index\n")
             file.write("export const GYM_CASES = " + json.dumps(cases) + ";\n")
             file.write("// the League's other tiles by their offset from the first, and the first tile's anchors with the block each stands for\n")
@@ -24489,6 +24537,8 @@ def main():
         create_badges()   # after every item is written: Cobblemon's recipe for the Counter takes vanilla items only
     if "rctmod" in EXTRACTED:
         create_rct()   # after every item is written, whose ids the teams and the loot are checked against
+    if "rct_badges" in EXTRACTED:
+        create_rct_badges()
     create_battle_data()
     create_block_sounds()   # after the blocks and sounds, whose ids it pairs
     create_move_fx()   # after the client entities and particles, whose clips and ids it keeps

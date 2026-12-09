@@ -91,8 +91,9 @@ Radical Cobblemon Trainers with a full team to beat:
   rival and Team Rocket fights up to Misty's 27 and on through the leaders to the League's 85, and no cap once the
   series is complete. Your Pokemon gain no experience past the cap. A trainer refuses to battle while any Pokemon in
   your party is over it.
-- **Badges.** Each gym leader gives their badge the first time you win. A badge is kept on death, like the Party
-  item: it is handed out once and nothing crafts another.
+- **Badges.** Each gym leader gives their badge the first time you win (the RCT Badges add-on): Kanto's eight, and
+  the Sinnoh and Borrius leaders RCT also has. A badge is kept on death, like the Party item: it is handed out once and
+  nothing crafts another.
 - **Trainer Card.** RCT's Trainer Card, crafted from a name tag, a glass pane and redstone in a ring of paper. Use it,
   into the air or at a block, to see your series, your level cap (none until you start a series, then 15), how many gym trainers
   you have beaten, and your series' trainers in order of their level, sixty to a page: a beaten one by name, the next
@@ -1280,7 +1281,8 @@ Association) is described under Gyms and the Elite Four; this is how it sits on 
   experience there; with the add-on gone, the score is never set and there is no cap.
 - **Old worlds.** The ids and keys are the ones Cobblemon EX used when RCT was part of it (`cobblemon:rct_trainer`,
   `rctmod:trainer_card`, the `cobblemon:rct_*` progress), so a world from before keeps its trainers and its progress.
-- **Cobblemon EX.** Radical Gyms, in EX, places the 14 gym and League trainers through it and gives a leader's badge on the
+- **Other add-ons.** Radical Gyms places the 14 gym and League trainers through it (`trainer.spawn`, `trainer.sites`),
+  and RCT Badges asks it how many times a player has beaten each trainer (`defeats`) to give a leader's badge on the
   first win.
 
 `node tools/battle_test/run.mjs rct_` checks the series, the cap and its score, the trainers' records and rests, the
@@ -1288,15 +1290,33 @@ spawner, the loot and the battle AI's choices on Cobblemon's views; `trainer_` c
 moves.
 
 ## Cobblemon Pokemon Badges
-The eight badges of Jamesssssssssssssss's [Cobblemon Pokemon Badges](https://modrinth.com/mod/cobblemon-pokemon-badges)
+The 56 badges of Jamesssssssssssssss's [Cobblemon Pokemon Badges](https://modrinth.com/mod/cobblemon-pokemon-badges)
 0.1.1, designs by SireSolo, the fifth add-on out of Cobblemon's packs: `development_behavior_packs/cobblemonpokemonbadges`
-and `development_resource_packs/cobblemonpokemonbadges`. It is items only, with no scripts: the Boulder, Cascade, Thunder,
-Rainbow, Marsh, Soul, Volcano and Rising Badges, their names and icons, under the ids the mod gives them
+and `development_resource_packs/cobblemonpokemonbadges`. It is items only, with no scripts: every badge the mod has
+(Kanto's Boulder to Rising Badge, the other regions' after them), their names and icons, under the ids the mod gives them
 (`cobblemonpokemonbadges:boulder_badge` and the rest), so a world from Cobblemon EX keeps the badges in it. Nothing
-crafts one; the gym leaders hand them out (Radical Gyms, in Cobblemon EX), and `/give` does. The icons are All Rights
-Reserved, credited in the behavior pack's `BADGES_CREDITS.txt`.
+crafts one; the gym leaders hand them out (the RCT Badges add-on), and `/give` does. The icons are All Rights Reserved,
+credited in the behavior pack's `BADGES_CREDITS.txt`.
 
-`node tools/battle_test/run.mjs badges` checks the eight items, their icons and names, and the packs port.py writes.
+`node tools/battle_test/run.mjs badges.mjs` checks the items, their icons and names, and the packs port.py writes.
+
+## RCT Badges
+hd42's [RCT Badges](https://modrinth.com/datapack/rct-badges-cobblemonpokemonbadges) 1.1.2, a datapack that has Radical
+Cobblemon Trainers' gym leaders give Cobblemon Pokemon Badges' badges, the thirteenth add-on out of Cobblemon's packs:
+`development_behavior_packs/rct_badges` and `development_resource_packs/rct_badges`. It needs both of those add-ons.
+port.py reads the datapack's trainer loot tables (from its zip in the git-ignored `java_rct_badges/`) into
+`scripts/rct_badges_data.js`: 24 leaders, Kanto's eight, Sinnoh's eight and Borrius's eight, each with a badge item and
+the defeat count it comes at (the first). A Borrius badge is one of the mod's items under the datapack's name (Mirskle's
+Plant Badge is the Leaf Badge). The add-on hears of a won battle from Cobblemon (`battle.ended`), and when RCT ran it,
+asks RCT for the player's defeat counts (`defeats`) and puts the badge in the inventory, kept on death. The datapack is
+LGPL-3.0-or-later; its notice and the licence's text ship as `RCT_BADGES_LICENSE.txt` in the behavior pack.
+
+Not ported: the datapack's advancements, which only set Brock's and the others' advancement icons to their badges;
+Bedrock has no advancements. The badge goes into the inventory rather than dropping with the trainer's loot, as the port
+did before.
+
+`node tools/battle_test/run.mjs rct_badges` checks the datapack's data, a first and a second win, a Borrius badge's name,
+and the packs.
 
 ## CobbleFurnies
 LunazStudios' [CobbleFurnies](https://modrinth.com/mod/cobblefurnies) 1.2, the sixth add-on out of Cobblemon's packs:
@@ -1431,7 +1451,9 @@ python tools/check_block_permutations.py            # the total and the heaviest
 - https://modrinth.com/mod/cobblefurnies
     - CobbleFurnies by LunazStudios, MIT: the furniture in the gyms, converted from its models and textures (All Rights Reserved), which `port.py` reads from a git-ignored clone at `java_cobblefurnies/`. It is its own add-on's packs (`cobblefurnies`), credited, as its README asks, in its behavior pack's `COBBLEFURNIES_CREDITS.txt`.
 - https://modrinth.com/mod/cobblemon-pokemon-badges
-    - Cobblemon Pokemon Badges by Jamesssssssssssssss, designs by SireSolo: the eight badge icons and names (All Rights Reserved), read from the mod's jar in the git-ignored `java_badges/`. They are their own add-on's packs (`cobblemonpokemonbadges`), credited in its behavior pack's `BADGES_CREDITS.txt`. Which leader gives which badge follows RCT's badge datapack by hd42.
+    - Cobblemon Pokemon Badges by Jamesssssssssssssss, designs by SireSolo: the badge icons and names (All Rights Reserved), read from the mod's jar in the git-ignored `java_badges/`. They are their own add-on's packs (`cobblemonpokemonbadges`), credited in its behavior pack's `BADGES_CREDITS.txt`.
+- https://modrinth.com/datapack/rct-badges-cobblemonpokemonbadges
+    - RCT Badges by hd42, LGPL-3.0-or-later: which leader gives which badge, at which defeat count, and the Borrius badges' names, read from its loot tables in the git-ignored `java_rct_badges/`. Its own add-on's packs (`rct_badges`), with the licence notice and text as `RCT_BADGES_LICENSE.txt`.
 - https://modrinth.com/mod/cobbledollars
     - CobbleDollars by Harmex, version 2.0.0 Beta-6.1 (All Rights Reserved): the money, the Cobble Merchant, its shop, bank and commands, re-implemented in its own packs (`development_*_packs/cobbledollars`, `scripts/cobbledollars.js`) from the mod's decompiled source; its default shop and bank, the merchant's profession texture and the money box texture are read from its jar in the git-ignored `java_cobbledollars/`. Credited in the behavior pack's `COBBLEDOLLARS_CREDITS.txt`.
 - https://modrinth.com/mod/cobblemon-mega-showdown

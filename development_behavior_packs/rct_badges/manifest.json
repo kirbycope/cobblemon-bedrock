@@ -1,0 +1,62 @@
+{
+    "format_version": 2,
+    "header": {
+        "name": "RCT Badges",
+        "description": "RCT Badges Behavior Pack 2.0.0",
+        "uuid": "77b4b9b8-0ea9-4d0f-9238-c6bb2ce081fe",
+        "version": [
+            2,
+            0,
+            0
+        ],
+        "min_engine_version": [
+            1,
+            21,
+            90
+        ]
+    },
+    "modules": [
+        {
+            "description": "RCT Badges",
+            "type": "data",
+            "uuid": "91dc79a9-c576-4b57-9d1b-478d46789d2c",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "description": "RCT Badges",
+            "type": "script",
+            "language": "javascript",
+            "uuid": "b336de84-a6d9-4e7f-a290-fcd2b961946a",
+            "entry": "scripts/main.js",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        }
+    ],
+    "dependencies": [
+        {
+            "uuid": "cdddd14d-01a9-4f93-98b5-b13a4d604823",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "module_name": "@minecraft/server",
+            "version": "2.6.0"
+        }
+    ],
+    "metadata": {
+        "authors": [
+            "Kirbycope"
+        ],
+        "license": "LGPL-3.0-or-later"
+    }
+}

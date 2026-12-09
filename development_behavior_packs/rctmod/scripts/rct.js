@@ -220,8 +220,6 @@ export function finishBattle(player, npc, id, won, cooldown) {
     if (won) rctWon(player, npc, id);
     else if (npc) { addRecord(npc, player, 1, 0); speak(npc, rctLine("on_battle_won", "That was easy.")); }
 }
-const wonListeners = [];   // Cobblemon EX's RCT Badges: a leader's badge on the first win
-export function onWon(listener) { wonListeners.push(listener); }
 function rctWon(player, npc, id) {
     const before = rctLevelCap(player), defeats = rctDefeats(player), sid = rctSeries(player), wasDone = rctSeriesDone(player);
     defeats[id] = (defeats[id] ?? 0) + 1;
@@ -238,7 +236,6 @@ function rctWon(player, npc, id) {
     }
     const after = rctLevelCap(player);
     if (after > before) player.sendMessage(`§bYour level cap rose to Lv. ${after}.`);
-    for (const listener of wonListeners) { try { listener(player, id, defeats[id]); } catch (e) { console.warn(`[rctmod] ${e}`); } }
     dropRctLoot(npc, player, id);
 }
 // RCT's battle loot (TrainerMob.dropBattleLoot), dropped at the trainer on every win: its loot table rolled with the

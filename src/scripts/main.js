@@ -25,11 +25,6 @@ import { initPastureLoot, tickPastureLoot, rollPastureLootNear } from "./pasture
 // Tera, Dynamax and Z-Moves in battle, keyed by a fighter's state, which Mega Showdown sets (gimmicks.js)
 import { initGimmicks, applyTera, startDynamax, zMoveFrom, keepTera, typeLocked, stabOf, teraPower, teraBlast, teraEffectiveness, endDynamax, clearDynamaxLook, maxMoveFor, maxMoveEffect,
     dynamaxEndOfTurn, zStatusEffect, zHealOnEntry, zMoveEffect, ivyCudgelType, starstorm, embody, teraShell, shellGleam, maskBoost, clearTeraLook } from "./gimmicks.js";
-// #part rct_badges
-// RCT's defeats and wins, and the gyms' badges, which Cobblemon EX carries in scripts/addons: a Kanto leader's badge on the first win
-import { rctDefeats, onWon } from "./addons/rctmod/rct.js";
-import { GYM_BADGES } from "./addons/radical_gyms/gyms.js";
-// #end
 // CobbleDollars' money, which Cobblemon EX carries in scripts/addons/cobbledollars: Raid Dens pays its rewards into it
 import * as cobbleDollars from "./addons/cobbledollars/cobbledollars.js";   // #part cobbledollars
 import { MARKS } from "./marks.js";
@@ -6114,20 +6109,6 @@ world.afterEvents.entityDie.subscribe(({ deadEntity }) => {
     let id; try { id = deadEntity.id; } catch (e) { return; }
     for (const b of [...battles.values()]) if (b.gym?.npc?.id === id) endBattle(b, "§7The trainer is gone. The battle is over.");
 });
-
-// #part rct_badges
-// a Kanto leader's badge on the first win, as RCT's badge datapack gives it (defeat_count == 1), into the inventory
-onWon((player, id) => giveGymReward(player, id));
-function giveGymReward(player, id) {
-    const badge = GYM_BADGES[id];
-    if (!badge || rctDefeats(player)[id] !== 1) return;
-    const stack = new ItemStack(badge, 1);
-    stack.keepOnDeath = true;   // handed out once and not craftable, so a death does not take it, like the party item
-    const left = player.getComponent(EntityComponentTypes.Inventory)?.container?.addItem(stack);
-    if (left) player.dimension.spawnItem(left, player.location);
-    player.sendMessage(`§6${player.name} received the ${badge.slice(badge.indexOf(":") + 1).split("_").map(cap).join(" ")}!`);
-}
-// #end
 
 // Battles between players (ChallengeManager, BattleConfigureGUI, BattleBuilder.pvp1v1). The player wheel's Battle opens
 // BattleConfigureGUI on the other player: a Single Battle with its level rule (Anything Goes, Level 50, Level 100 or
