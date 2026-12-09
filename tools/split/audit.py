@@ -30,8 +30,9 @@ def namespaces():
     return out
 
 
-def audit(build, side=None):
-    """[(file, what)] for every add-on identifier and add-on file in build's two packs."""
+def audit(build, side=None, own=()):
+    """[(file, what)] for every add-on identifier and add-on file in build's two packs. own: files the Cobblemon run wrote
+    itself, which are Cobblemon's at a path an add-on's step also writes (the Dynamax and Tera placeholders)."""
     owners = namespaces()
     ident = re.compile(r"\b(" + "|".join(sorted(map(re.escape, owners), key=len, reverse=True)) + r"):[a-z0-9_]")
     side = set(json.load(open(side, encoding="utf-8"))) if side else set()
@@ -40,7 +41,7 @@ def audit(build, side=None):
         for folder, _, files in os.walk(os.path.join(build, pack)):
             for name in files:
                 rel = os.path.relpath(os.path.join(folder, name), build).replace(os.sep, "/")
-                if rel in side:
+                if rel in side and rel not in own:
                     found.append((rel, "a file only an add-on's steps write"))
                 if not name.endswith(TEXT):
                     continue

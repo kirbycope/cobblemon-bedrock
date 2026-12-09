@@ -68,6 +68,38 @@
                     "default": 1.0,
                     "client_sync": true
                 },
+                "cobblemon:dynamax": {
+                    "type": "int",
+                    "range": [
+                        0,
+                        2
+                    ],
+                    "default": 0,
+                    "client_sync": true
+                },
+                "cobblemon:tera": {
+                    "type": "int",
+                    "range": [
+                        0,
+                        19
+                    ],
+                    "default": 0,
+                    "client_sync": true
+                },
+                "cobblemon:tera_rgb": {
+                    "type": "int",
+                    "range": [
+                        0,
+                        16777215
+                    ],
+                    "default": 0,
+                    "client_sync": true
+                },
+                "cobblemon:tera_play": {
+                    "type": "bool",
+                    "default": false,
+                    "client_sync": true
+                },
                 "cobblemon:red": {
                     "type": "float",
                     "range": [

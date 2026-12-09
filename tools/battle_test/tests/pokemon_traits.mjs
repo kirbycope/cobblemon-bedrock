@@ -38,3 +38,30 @@ check("the roll: nineteen times in twenty one of its own types", ["fire", "flyin
         && await refuse({ gmaxFactor: 1 }) === "bad_args");
     world.getEntity = () => undefined;
 }
+
+// every species carries the Tera and Dynamax properties and draws by them: the hat, the crystals and the clouds, whose
+// geometries the core gives as placeholders (an add-on's resource pack gives the looks under the same names)
+{
+    const { readFileSync, readdirSync, existsSync } = await import("node:fs");
+    const BP = new URL("../../../development_behavior_packs/cobblemon/", import.meta.url), RP = new URL("../../../development_resource_packs/cobblemon/", import.meta.url);
+    const read = (base, path) => JSON.parse(readFileSync(new URL(path, base), "utf-8"));
+    const species = readdirSync(new URL("entities/", BP)).filter((n) => /^\d{4}_.*\.behavior\.json$/.test(n));
+    const lacking = species.filter((n) => {
+        const props = read(BP, `entities/${n}`)["minecraft:entity"].description.properties ?? {};
+        return !(props["cobblemon:dynamax"]?.range?.[1] === 2 && props["cobblemon:tera"]?.range?.[1] === 19 && props["cobblemon:tera_rgb"] && props["cobblemon:tera_play"]);
+    });
+    check("every species has the four Tera and Dynamax properties", species.length > 900 && lacking.length === 0, `${lacking.length} of ${species.length}: ${lacking.slice(0, 5).join(", ")}`);
+    const drawless = species.map((n) => n.replace(".behavior.json", ".entity.json")).filter((n) => existsSync(new URL(`entity/${n}`, RP))).filter((n) => {
+        const d = read(RP, `entity/${n}`)["minecraft:client_entity"].description;
+        return !(["cobblemon_dmax_clouds", "cobblemon_tera_hat", "cobblemon_tera_crystal"].every((c) => d.render_controllers.some((r) => r[`controller.render.${c}`]))
+            && d.geometry.dmax_clouds && d.geometry.tera_hat_stellar && d.animations.tera_crystal && d.scripts.scale.includes("v.dmax_t"));
+    });
+    check("and every client entity draws the clouds, the hat and the crystals, and grows while Dynamaxed", drawless.length === 0, drawless.slice(0, 5).join(", "));
+    const geometries = ["dmax_clouds", "terastal_transformation", "tera_hat_fire"].map((n) => read(RP, `models/entity/${n}.geo.json`)["minecraft:geometry"][0]);
+    check("their geometries are there, with the root bones the place animations move",
+        geometries[0].bones.some((b) => b.name === "dmax_clouds") && geometries[1].bones.some((b) => b.name === "tera_crystal") && geometries[2].bones.some((b) => b.name === "tera_hat"));
+    check("and their animations and controllers", !!read(RP, "animations/tera.animation.json").animations["animation.cobblemon.terastal_transformation.transform"]
+        && !!read(RP, "animations/dmax_clouds.animation.json").animations["animation.cobblemon.dmax_clouds.idle"]
+        && !!read(RP, "animation_controllers/tera.animation_controllers.json").animation_controllers["controller.animation.cobblemon.tera_crystal"]
+        && !!read(RP, "render_controllers/dmax_clouds.render_controllers.json").render_controllers["controller.render.cobblemon_dmax_clouds"]);
+}

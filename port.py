@@ -1771,7 +1771,8 @@ TERA_TINT = ("v.tera_rgb = q.property('cobblemon:tera') > 0 ? q.property('cobble
              "v.tera_g = v.tera_rgb < 0 ? 1 : math.mod(math.floor(v.tera_rgb / 256), 256) / 255;"
              "v.tera_b = v.tera_rgb < 0 ? 1 : math.mod(v.tera_rgb, 256) / 255;"
              "v.tera_a = v.tera_rgb < 0 ? 0 : 0.45;")
-# the properties every Pokemon carries for them, which only a run with Mega Showdown gives it
+# the properties every Pokemon carries for them: Cobblemon's own since 2.0 (a Pokemon's Tera Type and Dynamax are its data),
+# so every species has them and draws by them; Mega Showdown's resource pack gives the looks (create_gimmick_placeholders)
 MSD_ENTITY_PROPERTIES = {
     # Mega Showdown's Dynamax: 1 Dynamaxed, 2 Gigantamaxed (scripts/dynamax.js)
     "cobblemon:dynamax": {"type": "int", "range": [0, 2], "default": 0, "client_sync": True},
@@ -2858,6 +2859,49 @@ def create_z_sites():
         with open(f"{behaviorPack}/{path}", "w", encoding="utf-8") as file: file.write(json.dumps(table, indent=2))
     if unmapped: print(f"  unmapped: {dict(sorted(unmapped.items(), key=lambda kv: -kv[1])[:8])}")
     print(f"Create Z sites complete: {len(Z_SITES)} structures, {len(used)} loot tables.")
+
+
+def create_gimmick_placeholders():
+    """What every Pokemon's client entity draws its Dynamax clouds, Tera hats and Tera crystals with, as placeholders: the
+    geometries with their root bone and nothing in it, clear textures, the animations that only place them, and their
+    render controllers and animation controller as create_dynamax_clouds and create_tera_visuals write them. Mega
+    Showdown's resource pack carries the real ones under the same names and paths, which replace these."""
+    def empty_geometry(identifier, root):
+        return {"format_version": "1.12.0", "minecraft:geometry": [{"description": {"identifier": identifier, "texture_width": 16, "texture_height": 16},
+                                                                    "bones": [{"name": root, "pivot": [0, 0, 0]}]}]}
+    def write(path, data, indent=1):
+        with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(data, indent=indent))
+    clear = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    write(f"{modelsBedrock}/dmax_clouds.geo.json", empty_geometry("geometry.cobblemon.dmax_clouds", "dmax_clouds"))
+    for t in TERA_TYPES: write(f"{modelsBedrock}/tera_hat_{t}.geo.json", empty_geometry(f"geometry.cobblemon.tera_hat_{t}", "tera_hat"))
+    write(f"{modelsBedrock}/terastal_transformation.geo.json", empty_geometry("geometry.cobblemon.terastal_transformation", "tera_crystal"))
+    os.makedirs(f"{texturesEntityBedrock}/dmax", exist_ok=True)
+    os.makedirs(f"{texturesEntityBedrock}/tera", exist_ok=True)
+    for name in ("dmax/dmax_clouds", "dmax/dmax_clouds_blue", "tera/terastal_crystals", *(f"tera/{t}_tera_hat" for t in TERA_TYPES)):
+        clear.save(f"{texturesEntityBedrock}/{name}.png")
+    write(f"{animationsBedrock}/dmax_clouds.animation.json", {"format_version": "1.8.0", "animations": {
+        "animation.cobblemon.dmax_clouds.idle": {"loop": True, "bones": {"dmax_clouds": {"rotation": [0, 0, 0]}}},   # a clip needs a bone
+        "animation.cobblemon.dmax_clouds.place": {"loop": True, "bones": {"dmax_clouds": {"position": [0, "v.dmax_head", 0]}}}}})
+    write(f"{animationsBedrock}/tera.animation.json", {"format_version": "1.8.0", "animations": {
+        "animation.cobblemon.tera_hat.idle": {"loop": True, "bones": {"tera_hat": {"rotation": [0, 0, 0]}}},
+        "animation.cobblemon.tera_hat.place": {"loop": True, "bones": {"tera_hat": {"position": ["-v.tera_hat_x", "v.tera_hat_y", "v.tera_hat_z"]}}},
+        "animation.cobblemon.tera_crystal.place": {"loop": True, "bones": {"tera_crystal": {"position": [-1.28, 0, 0], "scale": 1.5}}},
+        "animation.cobblemon.terastal_transformation.transform": {"loop": "hold_on_last_frame", "animation_length": 3, "bones": {"tera_crystal": {"scale": 0}}}}})
+    write(f"{animationControllersBedrock}/tera.animation_controllers.json", {"format_version": "1.10.0", "animation_controllers": {"controller.animation.cobblemon.tera_crystal": {
+        "initial_state": "default",
+        "states": {"default": {"transitions": [{"play": TERA_CRYSTAL_SHOWN}]},
+                   "play": {"animations": ["tera_crystal_place", "tera_crystal_transform"], "transitions": [{"default": f"!{TERA_CRYSTAL_SHOWN}"}]}}}}}, indent=2)
+    write(f"{renderControllersBedrock}/dmax_clouds.render_controllers.json", {"format_version": "1.8.0", "render_controllers": {"controller.render.cobblemon_dmax_clouds": {
+        "geometry": "Geometry.dmax_clouds", "materials": [{"*": "Material.emissive"}], "textures": ["Texture.dmax_clouds"]}}}, indent=2)
+    write(f"{renderControllersBedrock}/tera.render_controllers.json", {"format_version": "1.10.0", "render_controllers": {
+        "controller.render.cobblemon_tera_hat": {
+            "arrays": {"geometries": {"Array.tera_hats": [f"Geometry.tera_hat_{t}" for t in TERA_TYPES]},
+                       "textures": {"Array.tera_hat_skins": [f"Texture.tera_hat_{t}" for t in TERA_TYPES]}},
+            "geometry": "Array.tera_hats[math.max(0, q.property('cobblemon:tera') - 1)]", "materials": [{"*": "Material.emissive"}],
+            "textures": ["Array.tera_hat_skins[math.max(0, q.property('cobblemon:tera') - 1)]"]},
+        "controller.render.cobblemon_tera_crystal": {
+            "geometry": "Geometry.tera_crystal", "materials": [{"*": "Material.translucent"}], "textures": ["Texture.tera_crystal"]}}}, indent=2)
+    print("Dynamax and Tera placeholders written.")
 
 
 def create_dynamax_clouds():
@@ -4733,7 +4777,7 @@ def create_client_entities():
                     animations[f"pose_{s['form'].replace('-', '_')}"] = f"controller.animation.{pokemonName}.pose_{s['form'].replace('-', '_')}"
                     pre += s["pre_animation"][1:]   # its v.pose_<form>; v.pose_type is the base plan's, the same Molang
             scripts = {"initialize": plan["initialize"], "pre_animation": pre, "animate": animate}
-        msd = part_on("mega_showdown")
+        msd = True   # the draw hooks are every species' (MSD_ENTITY_PROPERTIES); their assets are placeholders without Mega Showdown
         if msd:
             # Mega Showdown's Dynamax (scripts/dynamax.js): cobblemon:dynamax is 1 Dynamaxed, 2 Gigantamaxed. v.dmax_t eases
             # from 0 to 1 over MaxGimmick's 60 ticks as the Pokemon grows to dynamaxScaleFactor's 4 times, and back as it
@@ -4991,7 +5035,7 @@ def create_behavior_entities():
                                    "cobblemon:size": {"type": "float", "range": [0.0, 1.0], "default": 1.0, "client_sync": True},
                                    # Pokemon.scaleModifier, rolled between pokemonIntrinsicSizeMin and Max by the script
                                    "cobblemon:intrinsic": {"type": "float", "range": [0.5, 2.0], "default": 1.0, "client_sync": True},
-                                   **(MSD_ENTITY_PROPERTIES if part_on("mega_showdown") else {}),
+                                   **MSD_ENTITY_PROPERTIES,
                                    "cobblemon:red": {"type": "float", "range": [0.0, 1.0], "default": 0.0, "client_sync": True},
                                    # Pokemon.isAlpha, for the alpha eyes' glow (create_alpha_eyes)
                                    "cobblemon:alpha": {"type": "bool", "default": False, "client_sync": True},
@@ -24308,6 +24352,8 @@ def main():
         create_z_sites()   # after create_pedestal, whose block the observatory places, and create_structures, which fills the converter's block list
         create_dynamax_clouds()
         create_tera_visuals()
+    else:
+        create_gimmick_placeholders()   # what every Pokemon's client entity draws its Dynamax and Tera looks with
     create_pokecenters()   # after the blocks it places and the entity folders
     create_villager_gathering()
     create_loot_injections()

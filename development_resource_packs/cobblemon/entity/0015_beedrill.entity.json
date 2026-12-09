@@ -15,6 +15,27 @@
                 "blank": "textures/entity/blank",
                 "v0": "textures/entity/0015_beedrill/beedrill",
                 "v1": "textures/entity/0015_beedrill/beedrill_shiny",
+                "dmax_clouds": "textures/entity/dmax/dmax_clouds",
+                "tera_hat_normal": "textures/entity/tera/normal_tera_hat",
+                "tera_hat_fire": "textures/entity/tera/fire_tera_hat",
+                "tera_hat_water": "textures/entity/tera/water_tera_hat",
+                "tera_hat_electric": "textures/entity/tera/electric_tera_hat",
+                "tera_hat_grass": "textures/entity/tera/grass_tera_hat",
+                "tera_hat_ice": "textures/entity/tera/ice_tera_hat",
+                "tera_hat_fighting": "textures/entity/tera/fighting_tera_hat",
+                "tera_hat_poison": "textures/entity/tera/poison_tera_hat",
+                "tera_hat_ground": "textures/entity/tera/ground_tera_hat",
+                "tera_hat_flying": "textures/entity/tera/flying_tera_hat",
+                "tera_hat_psychic": "textures/entity/tera/psychic_tera_hat",
+                "tera_hat_bug": "textures/entity/tera/bug_tera_hat",
+                "tera_hat_rock": "textures/entity/tera/rock_tera_hat",
+                "tera_hat_ghost": "textures/entity/tera/ghost_tera_hat",
+                "tera_hat_dragon": "textures/entity/tera/dragon_tera_hat",
+                "tera_hat_dark": "textures/entity/tera/dark_tera_hat",
+                "tera_hat_steel": "textures/entity/tera/steel_tera_hat",
+                "tera_hat_fairy": "textures/entity/tera/fairy_tera_hat",
+                "tera_hat_stellar": "textures/entity/tera/stellar_tera_hat",
+                "tera_crystal": "textures/entity/tera/terastal_crystals",
                 "held_1": "textures/items/ability_shield",
                 "held_2": "textures/items/absorb_bulb",
                 "held_3": "textures/items/aguav_berry",
@@ -470,20 +491,58 @@
             },
             "geometry": {
                 "g_beedrill": "geometry.beedrill",
+                "dmax_clouds": "geometry.cobblemon.dmax_clouds",
+                "tera_hat_normal": "geometry.cobblemon.tera_hat_normal",
+                "tera_hat_fire": "geometry.cobblemon.tera_hat_fire",
+                "tera_hat_water": "geometry.cobblemon.tera_hat_water",
+                "tera_hat_electric": "geometry.cobblemon.tera_hat_electric",
+                "tera_hat_grass": "geometry.cobblemon.tera_hat_grass",
+                "tera_hat_ice": "geometry.cobblemon.tera_hat_ice",
+                "tera_hat_fighting": "geometry.cobblemon.tera_hat_fighting",
+                "tera_hat_poison": "geometry.cobblemon.tera_hat_poison",
+                "tera_hat_ground": "geometry.cobblemon.tera_hat_ground",
+                "tera_hat_flying": "geometry.cobblemon.tera_hat_flying",
+                "tera_hat_psychic": "geometry.cobblemon.tera_hat_psychic",
+                "tera_hat_bug": "geometry.cobblemon.tera_hat_bug",
+                "tera_hat_rock": "geometry.cobblemon.tera_hat_rock",
+                "tera_hat_ghost": "geometry.cobblemon.tera_hat_ghost",
+                "tera_hat_dragon": "geometry.cobblemon.tera_hat_dragon",
+                "tera_hat_dark": "geometry.cobblemon.tera_hat_dark",
+                "tera_hat_steel": "geometry.cobblemon.tera_hat_steel",
+                "tera_hat_fairy": "geometry.cobblemon.tera_hat_fairy",
+                "tera_hat_stellar": "geometry.cobblemon.tera_hat_stellar",
+                "tera_crystal": "geometry.cobblemon.terastal_transformation",
                 "g_beedrill_held": "geometry.beedrill.held"
             },
             "scripts": {
                 "initialize": [
-                    "v.clip_roll = math.random(0, 1);"
+                    "v.clip_roll = math.random(0, 1);",
+                    "v.dmax_head = 17;",
+                    "v.tera_hat_x = 0; v.tera_hat_y = 21; v.tera_hat_z = -2.25;"
                 ],
                 "pre_animation": [
                     "v.moving = (q.ground_speed > 0.5 || math.abs(q.vertical_speed) > 0.5); v.pose_want = q.property('cobblemon:shoulder') > 0 ? 6 + q.property('cobblemon:shoulder') : (q.is_riding ? 0 : (q.is_sleeping ? 2 : (q.property('cobblemon:submerged') ? (v.moving ? 6 : 5) : (((1) && !q.is_in_water) ? (v.moving ? 4 : 3) : (v.moving ? 1 : 0))))); v.pose_hold = v.pose_want == (v.pose_next ?? -1) ? (v.pose_hold ?? 0) + q.delta_time : 0; v.pose_next = v.pose_want; v.pose_type = (v.pose_hold >= 0.2 || !(v.pose_set ?? 0)) ? v.pose_want : v.pose_type; v.pose_set = 1;",
                     "v.pose = ((v.pose_type == 2)) ? 0 : (((v.pose_type == 0 || v.pose_type == 3 || v.pose_type == 5)) ? 1 : (((v.pose_type == 1 || v.pose_type == 4 || v.pose_type == 6)) ? 2 : (0)));",
+                    "v.dmax_t = math.clamp((v.dmax_t ?? 0) + (q.property('cobblemon:dynamax') > 0 ? 1 : -1) * q.delta_time / 3, 0, 1);",
+                    "v.tera_rgb = q.property('cobblemon:tera') > 0 ? q.property('cobblemon:tera_rgb') : -1;v.tera_r = v.tera_rgb < 0 ? 1 : math.floor(v.tera_rgb / 65536) / 255;v.tera_g = v.tera_rgb < 0 ? 1 : math.mod(math.floor(v.tera_rgb / 256), 256) / 255;v.tera_b = v.tera_rgb < 0 ? 1 : math.mod(v.tera_rgb, 256) / 255;v.tera_a = v.tera_rgb < 0 ? 0 : 0.45;",
                     "v.evo_t = q.property('cobblemon:evolving') ? (v.evo_t ?? 0) + q.delta_time : 0;",
                     "v.evo_glow = (v.evo_t > 5.25 && v.evo_t < 10.33) ? math.clamp(math.min(v.evo_t - 5.25, 10.33 - v.evo_t) / 0.25, 0, 0.85) : 0;"
                 ],
                 "animate": [
                     "pose",
+                    {
+                        "dmax_clouds_place": "q.property('cobblemon:dynamax') == 1"
+                    },
+                    {
+                        "dmax_clouds_idle": "q.property('cobblemon:dynamax') == 1"
+                    },
+                    {
+                        "tera_hat_place": "q.property('cobblemon:tera') > 0 && !q.property('cobblemon:tera_play')"
+                    },
+                    {
+                        "tera_hat_idle": "q.property('cobblemon:tera') > 0 && !q.property('cobblemon:tera_play')"
+                    },
+                    "tera_crystal",
                     {
                         "alpha_eyes": "q.property('cobblemon:alpha')"
                     },
@@ -491,7 +550,7 @@
                         "evolution": "q.property('cobblemon:evolving')"
                     }
                 ],
-                "scale": "q.property('cobblemon:size') * q.property('cobblemon:intrinsic')"
+                "scale": "q.property('cobblemon:size') * q.property('cobblemon:intrinsic') * (1 + 3 * v.dmax_t)"
             },
             "animations": {
                 "pose": "controller.animation.beedrill.pose",
@@ -504,11 +563,27 @@
                 "pose_sleep": "animation.0015_beedrill.pose_sleep",
                 "pose_standing": "animation.0015_beedrill.pose_standing",
                 "pose_walk": "animation.0015_beedrill.pose_walk",
+                "dmax_clouds_place": "animation.cobblemon.dmax_clouds.place",
+                "dmax_clouds_idle": "animation.cobblemon.dmax_clouds.idle",
+                "tera_hat_place": "animation.cobblemon.tera_hat.place",
+                "tera_hat_idle": "animation.cobblemon.tera_hat.idle",
+                "tera_crystal": "controller.animation.cobblemon.tera_crystal",
+                "tera_crystal_place": "animation.cobblemon.tera_crystal.place",
+                "tera_crystal_transform": "animation.cobblemon.terastal_transformation.transform",
                 "alpha_eyes": "animation.cobblemon.alpha_eyes.0015_beedrill",
                 "evolution": "animation.0015_beedrill.evolution"
             },
             "render_controllers": [
                 "controller.render.beedrill",
+                {
+                    "controller.render.cobblemon_dmax_clouds": "q.property('cobblemon:dynamax') == 1"
+                },
+                {
+                    "controller.render.cobblemon_tera_hat": "q.property('cobblemon:tera') > 0 && !q.property('cobblemon:tera_play')"
+                },
+                {
+                    "controller.render.cobblemon_tera_crystal": "q.property('cobblemon:tera_play')"
+                },
                 {
                     "controller.render.beedrill_held": "q.property('cobblemon:held_index') > 0"
                 },

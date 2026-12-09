@@ -48,7 +48,7 @@ def addon_modules():
     return owned
 
 
-def build_scripts(out, check=False):
+def build_scripts(out, check=False, imports=True):
     target = os.path.join(out, "development_behavior_packs", "cobblemon", "scripts")
     in_place = os.path.abspath(out) == ROOT   # the committed pack, whose generated modules stay
     if check:
@@ -75,6 +75,18 @@ def build_scripts(out, check=False):
         with open(os.path.join(target, name), "w", encoding="utf-8", newline="\n") as file:
             file.write(parts.strip(text))
         copied += 1
+    if imports:
+        problems += import_problems(target)
+    for problem in problems:
+        print(f"  {problem}")
+    print(f"Vanilla scripts: {copied} written to {os.path.relpath(target, ROOT)}, {len(owned)} add-on modules left out, "
+          f"{len(problems)} problem(s).")
+    return not problems
+
+
+def import_problems(target):
+    """A script that imports a module not beside it: an add-on's, or one missing."""
+    problems = []
     for name in sorted(os.listdir(target)):
         if not name.endswith(".js"):
             continue
@@ -82,11 +94,7 @@ def build_scripts(out, check=False):
             for module in IMPORT.findall(file.read()):
                 if not os.path.exists(os.path.join(target, module[2:])):
                     problems.append(f"{name} imports {module}, which is an add-on's or missing")
-    for problem in problems:
-        print(f"  {problem}")
-    print(f"Vanilla scripts: {copied} written to {os.path.relpath(target, ROOT)}, {len(owned)} add-on modules left out, "
-          f"{len(problems)} problem(s).")
-    return not problems
+    return problems
 
 
 def check_scripts(target):
@@ -149,8 +157,10 @@ def build_packs(source, out):
         full_writers = json.load(file)
     with open(os.path.join(source, "trace_vanilla", "steps.jsonl"), encoding="utf-8") as file:
         ran = {json.loads(line)["step"] for line in file if line.strip()}
-    unseen = lambda rel: bool(full_writers.get(rel)) and all(s.lstrip("-") in COBBLEMON_ONLY_STEPS and s.lstrip("-") in ran for s in full_writers[rel])
-    if not build_scripts(out):
+    # (an add-on step that writes over it in the full run, MissingMons' remodels, did not run in this one, so it is Cobblemon's)
+    unseen = lambda rel: any(s.lstrip("-") in COBBLEMON_ONLY_STEPS and s.lstrip("-") in ran for s in full_writers.get(rel, []))
+    # the hand-written scripts first; the modules the run generated come with the rest, and the imports are checked after
+    if not build_scripts(out, imports=False):
         return False
     scripts_rel = f"{PACKS['behavior']}/scripts/"
     copied, skipped = 0, 0
@@ -180,11 +190,17 @@ def build_packs(source, out):
                 os.makedirs(os.path.dirname(os.path.join(out, relative)), exist_ok=True)
                 shutil.copyfile(full, os.path.join(out, relative))
                 copied += 1
+    missing_modules = import_problems(os.path.join(out, PACKS["behavior"], "scripts"))
+    if missing_modules:
+        for problem in missing_modules:
+            print(f"  {problem}")
+        print(f"Vanilla packs: {len(missing_modules)} script import(s) of a module that is not there.")
+        return False
     vanilla = parts.load()["vanilla"]
     for kind, rel in PACKS.items():
         write_manifest(os.path.join(out, rel, "manifest.json"), kind, vanilla)
     print(f"Vanilla packs: {copied} files copied to {os.path.relpath(out, ROOT)}, {skipped} left out (the single pack's, or an add-on's).")
-    found = audit.audit(out, os.path.join(source, "trace_full", "side_only.json"))
+    found = audit.audit(out, os.path.join(source, "trace_full", "side_only.json"), own=written)
     if found:
         audit.report(found)
         print(f"Vanilla packs: {len(found)} add-on thing(s) found in them (tools/split/audit.py).")
