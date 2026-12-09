@@ -42,7 +42,6 @@ import * as fof from "./fight_or_flight.js";
 // #end
 import * as raid from "./raid_dens.js";   // #part cobblemonraiddens
 import * as cobbreeding from "./cobbreeding.js";   // #part cobbreeding
-import * as sizeVar from "./size_variations.js";   // #part cobblemonsizevariation
 import * as alphaProject from "./alpha_project.js";   // #part cobblemonalphas
 // Counter's own modules, which Cobblemon EX carries in its add-ons' folder: EX records in place   // #part cobbled_counter
 import * as counter from "./addons/cobbled_counter/counter.js";   // #part cobbled_counter
@@ -3132,28 +3131,6 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
     if (prop(target, OWNER) !== player.id) return;
     system.run(() => { if (target.isValid) teachTm(player, target, itemStack.typeId); });
 });
-// #part cobblemonsizevariation
-// Size Variations' essences (SizeItemInteractions.handleEntityInteract): one used on your own Pokemon sets its size or
-// moves it a tenth, with the size told over the hotbar and the mod's sound, and is spent unless you are in creative;
-// one already at the end it pushes toward is kept, with a message. On anyone else's Pokemon it does nothing
-world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
-    const { player, target, itemStack } = event;
-    if (!sizeVar.ESSENCES.includes(itemStack?.typeId) || !POKEMON[target?.typeId] || player.isSneaking || prop(target, OWNER) !== player.id) return;
-    event.cancel = true;
-    const typeId = itemStack.typeId;
-    system.run(() => useEssence(player, target, typeId));
-});
-function useEssence(player, target, typeId) {
-    if (!target.isValid || !player.isValid) return;
-    const used = sizeVar.essenceUse(typeId, scaleOf(target), POKEMON[target.typeId]?.name ?? "It");
-    if (!used) return;
-    try { player.onScreenDisplay.setActionBar(used.message); } catch (e) { }
-    if (used.size === undefined) return;
-    setProp(target, SCALE, used.size); showScale(target);
-    consumeHand(player);
-    try { target.dimension.playSound("cobblemonsizevariation.size_changed", target.location, { volume: 2, pitch: 1 }); } catch (e) { }
-}
-// #end
 
 // The TM Machine (TMMachineScreen, TMMachineBlockEntity), laid out by the resource pack (TM_LAYOUT in port.py). The
 // type slots lead to that type's TMs (the learned ones first, the rest greyed and not chosen), under a search; a TM
@@ -4486,11 +4463,9 @@ function canShoulder(target, player) {
     return SHOULDER_SET.has(target.typeId) && !isAlpha(target) && prop(target, OWNER) === player.id && !battles.has(player.id) && shoulderRiders(player).length < 2;
 }
 function mountShoulder(target, player) {
-    // #part cobblemonsizevariation
-    // Size Variations' onShoulderMount: one bigger than preventShoulderMountSize stays down
-    const tooBig = sizeVar.shoulderRefusal(scaleOf(target));
+    // an add-on's size limit (rule.size_limits: Size Variations' onShoulderMount): one too big stays down
+    const tooBig = sizeRefusal(target, "shoulder");
     if (tooBig) { try { player.sendMessage(tooBig); } catch (e) { } return; }
-    // #end
     const d = { x: player.location.x - target.location.x, z: player.location.z - target.location.z }, len = Math.hypot(d.x, d.z) || 1;
     try { target.applyImpulse({ x: (d.x / len) * 0.8, y: 0.5, z: (d.z / len) * 0.8 }); } catch (e) { }
     system.runTimeout(() => {
@@ -7266,13 +7241,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         // a test hook: one timed spawn round now, as if the countdown had run out (the chance and the spot as they fall)
         console.warn(`[cobblemon] Alpha Project spawn round: ${apAttemptSpawn() ? "spawned" : "nothing"}`);
     // #end
-    // #part cobblemonsizevariation
-    } else if (event.id === "cobblemon:size_variations_config") {
-        // Size Variations' settings: "/scriptevent cobblemon:size_variations_config [setting [value] | reset [setting]]"
-        const said = sizeVar.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (e) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
     // #part cobblemontrainerbattle
     } else if (event.id === "cobblemon:trainerbattle_config") {
         // Trainer Battle's game rules: "/scriptevent cobblemon:trainerbattle_config [rule [value] | reset [rule]]"
@@ -7904,7 +7872,6 @@ function useMachine(block, player) {
                 // callbacks/fossil_revived/apply_marks: its potential marks are the rare, uncommon and personality marks and
                 // the Revival Mark (1 in 25), rolled as it is handed over
                 setProp(pokemon, POTENTIAL_MARKS, JSON.stringify(revivalPotentialMarks())); applyPotentialMarks(pokemon);
-                resizeVariation(pokemon);   // Size Variations' onFossilRevived   // #part cobblemonsizevariation
             } catch (e) { }
         });
         player.sendMessage(`§a${POKEMON[st.result]?.name ?? "The Pokemon"} was revived! It is yours.`);
@@ -10280,7 +10247,6 @@ function snackTick(block) {
             setProp(pokemon, LEVEL, level);
             applyBait(pokemon, cast);
             setProp(pokemon, SNACK_CRUMBED, true);   // PokeSnackBlockEntity.affectSpawn's poke_snack_crumbed
-            resizeVariation(pokemon);   // Size Variations' onSnackSpawn, a roll of its own after the spawn's   // #part cobblemonsizevariation
             ctrRecord(snacker, pokemon.typeId, variantOf(pokemon), "snack");   // then Counter's SnackedHandler once it has   // #part cobbled_counter
             apiEmit("pokemon.spawned", { entity: pokemon.id, species: pokemon.typeId, ...apiLook(pokemon.typeId, variantOf(pokemon)), cause: "snack", player: snacker?.id ?? null, bucket: plan.spawn.bucket ?? null, spawn: plan.spawn.id ?? null });
             markEntryDrops(pokemon, plan.spawn);
@@ -13450,8 +13416,7 @@ system.runInterval(() => {
     for (const st of [...rideStates.values()]) if (!ridden.has(st.mount.id) || !st.mount.isValid) endRide(st);
 }, 1);
 // a ride an add-on turns away, with its message (riding.sizeRefused)
-let rideRefusal;
-rideRefusal = (t) => sizeVar.rideRefusal(scaleOf(t));   // Size Variations' onAttemptRide: too big or too small to ride   // #part cobblemonsizevariation
+const rideRefusal = (t) => sizeRefusal(t, "ride");   // rule.size_limits (Size Variations' onAttemptRide): too big or too small to ride
 riding.setup(() => ({ prop, OWNER, RIDES, PARTY_ITEM, battles, recalling, rafts, PASTURE_AT, scaleOf, rideStates, sizeRefusal: rideRefusal }));
 function rideBoostsOf(entity) { try { return JSON.parse(prop(entity, RIDE_BOOSTS) ?? "{}"); } catch (e) { return {}; } }
 const speciesKey = (typeId) => (POKEMON[typeId]?.name ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -14120,9 +14085,8 @@ function showSummary(source, tab = "i", viewer, selected = 0, side = "p") {
     const labelsText = tab !== "s" ? "" : stab === "r" ? "R" + rideHover : (stab === "v" || stab === "e") && mine ? "x" + hexHover() : "";
     form.button(labelsText, `${SUMMARY_UI}/none`);
     form.button(rideCentre, rideCentre && rides.length > 1 ? HIT : `${SUMMARY_UI}/none`);
-    // the size icon's tooltip, with Size Variations' category (SummaryMixin) after Cobblemon's
-    let sizeName = "";
-    sizeName = sizeVar.categoryText(scaleOf(source));   // #part cobblemonsizevariation
+    // the size icon's tooltip, with an add-on's size label (rule.size_labels: Size Variations' category, SummaryMixin) after Cobblemon's
+    const sizeName = sizeLabel(scaleOf(source));
     form.button(tab === "i" ? `Size: ${sizeCategory(source)}${sizeName ? ` (${sizeName})` : ""}` : "", `${SUMMARY_UI}/none`);
     form.button("item toggle", `${SUMMARY_UI}/itog_${v.imode === "c" ? "h" : "c"}`);
     form.button("party swap", side === "p" && party.length > 1 ? `${SUMMARY_UI}/pswap${swapping ? "_on" : ""}` : `${SUMMARY_UI}/none`);
@@ -14445,36 +14409,6 @@ function applyProps(e, props) {
         else try { e.triggerEvent(`cobblemon:set_variant_${n}`); } catch (err) { }
     }
 }
-// #part cobblemonsizevariation
-// ChangeSizeCommand: the party resized at the sizer's random (getSize, no chance and no custom size), one member resized
-// at random or to the size given, or its size told. A member is a slot (Slot1 to Slot6) or a species name, the last of
-// that species in the party. The mod's failure text "You have a have a" is put as it means, "You don't have a"
-function pokesizer(origin, who, member, size) {
-    const self = String(who).toLowerCase() === "self";
-    const player = self ? commandPlayer(origin) : world.getPlayers({ name: who })[0];
-    if (!player) return bad(self ? "You must be a player to run this command" : `No player named ${who}`);
-    const party = summaryParty(player), name = player.name, random = () => sizeVar.sizeBetween(sizeVar.SETTINGS.minSizeModifier, sizeVar.SETTINGS.maxSizeModifier);
-    const resize = (m, to) => { setProp(m, SCALE, to); showScale(m); };
-    if (member === undefined) {
-        if (!party.length) return bad(self ? "You don't have any Pokemon!" : `${name} doesn't have any Pokemon!`);
-        system.run(() => { for (const m of party) resize(m, random()); saveParty(player.id); });
-        return ok(self ? "The size of your team has been randomized" : `The size of ${name}'s team has been randomized`);
-    }
-    let arg = { size: undefined };
-    if (size !== undefined) { arg = sizeVar.parseSizeArgument(size); if (arg.error) return bad(arg.error); }
-    const slot = sizeVar.partySlot(member), species = (m) => POKEMON[m.typeId]?.name ?? "";
-    const m = slot >= 0 ? party[slot] : party.filter((x) => species(x).toLowerCase() === String(member).toLowerCase()).at(-1);
-    const what = slot >= 0 ? `pokemon in Slot ${slot + 1}` : m ? species(m) : member;
-    if (!m) return bad(self ? `You don't have a ${what}` : `${name} doesn't have a ${what}`);
-    if (arg.check) {
-        const at = scaleOf(m).toFixed(2);
-        return ok(self ? `The size of your ${what} is ${at}` : `The size of ${name}'s ${what} is ${at}${slot >= 0 ? "!" : ""}`);
-    }
-    const to = arg.size ?? random();
-    system.run(() => { resize(m, to); saveParty(player.id); });
-    return ok(self ? `The size of your ${what} was changed!` : `The size of ${name}'s ${what} was changed!`);
-}
-// #end
 function commandPlayer(origin, players) {
     if (players?.length) return players[0];
     const src = origin.sourceEntity ?? origin.initiator;
@@ -14861,16 +14795,6 @@ function registerCommands(registry) {
             return said === null ? bad(`Name the ${what}`) : ok(said);
         });
     // #end
-    // #part cobblemonsizevariation
-    // Size Variations' ChangeSizeCommand: /pokesizer <player|self> [Pokemon or Slot1 to Slot6] [size|check] (game
-    // directors for both forms, as the mod's permissions default to level 2). A Bedrock parameter is a number or a word,
-    // never either, so the size is a number here and its "check" is a command of its own, pokesizercheck
-    add("pokesizer", "Size Variations: randomizes a party's sizes, or one member's, or sets one to a size",
-        [{ type: P.String, name: "player" }], [{ type: P.String, name: "member" }, { type: P.Float, name: "size" }],
-        (origin, who, member, size) => pokesizer(origin, who, member, size === undefined ? undefined : String(size)));
-    add("pokesizercheck", "Size Variations: tells a party member's size", [{ type: P.String, name: "player" }, { type: P.String, name: "member" }], [],
-        (origin, who, member) => pokesizer(origin, who, member, "check"));
-    // #end
     // #part cobbreeding
     // Cobbreeding's commands (CobbreedingCommand): givepokemonegg (egg give), hatchpokemonegg (egg hatch) and cobbreeding
     // info and decrypt; its reload is the cobblemon:cobbreeding_config script event here, which reads the settings at once
@@ -15033,8 +14957,9 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRe
         unslather: (block) => saveSlathered(slatheredLogs().filter((l) => !(l.x === block.x && l.y === block.y && l.z === block.z))) });
     // the Monitor on its own, the Disc Shelf's slots, the fossil machine's redstone and hoppers, the gilded chests'
     // hoppers and the healing machine's recall (block_logic.js), lent what they need of this file
-    const blockLogic = { findMachine, stateFor, machines, loadMachines, saveMachines, show, resultFor, FOSSILS, MOVES, TM_INDEX, learnTms, rollAlpha, variantOf, VARIANT_LOOKS, hopperAt, HOPPER_INTO, partyOf, recallMember, setProp, LEVEL };
-    blockLogic.resizeVariation = resizeVariation;   // Size Variations' onFossilRevived   // #part cobblemonsizevariation
+    const blockLogic = { findMachine, stateFor, machines, loadMachines, saveMachines, show, resultFor, FOSSILS, MOVES, TM_INDEX, learnTms, rollAlpha, variantOf, VARIANT_LOOKS, hopperAt, HOPPER_INTO, partyOf, recallMember, setProp, LEVEL,
+        // a fossil let out of a broken machine is a wild Pokemon put in the world (Size Variations' onFossilRevived)
+        fossilReleased: (e) => apiEmit("pokemon.spawned", { entity: e.id, species: e.typeId, ...apiLook(e.typeId, variantOf(e)), cause: "fossil", player: null, bucket: null, spawn: null }) };
     initBlockLogic(blockLogic);
     blockComponentRegistry.registerCustomComponent("cobblemon:alpha_spawner", { onTick({ block }) { apSpawnerTick(block); } });   // Alpha Project   // #part cobblemonalphas
     blockComponentRegistry.registerCustomComponent("cobblemon:jigsaw_start", { onTick({ block }) { growJigsaw(block); }, onRandomTick({ block }) { growJigsaw(block); } });
@@ -15582,32 +15507,41 @@ function updateSeason(e) {
     const n = seasonLook(VARIANT_LOOKS[e.typeId], variantOf(e), season);
     if (n >= 0 && n !== variantOf(e)) try { e.triggerEvent(`cobblemon:set_variant_${n}`); } catch (err) { }
 }
+// rule.size_limits (Size Variations): { shoulder: { max, message }, ride: { min, max, tooBig, tooSmall } }, each add-on's;
+// the message of the first limit a Pokemon's size breaks, or null
+function sizeRefusal(e, kind) {
+    const size = scaleOf(e);
+    for (const [, r] of apiRule("rule.size_limits")) {
+        const l = r?.[kind];
+        if (!l || typeof l !== "object") continue;
+        if (kind === "shoulder" && typeof l.max === "number" && size > l.max) return String(l.message ?? "This Pokemon is too big to sit on your shoulder!");
+        if (kind === "ride" && typeof l.max === "number" && size > l.max) return String(l.tooBig ?? "This Pokemon is too big to ride!");
+        if (kind === "ride" && typeof l.min === "number" && size < l.min) return String(l.tooSmall ?? "This Pokemon is too small to ride!");
+    }
+    return null;
+}
+// rule.size_labels (Size Variations' categories): { labels: [{ from, to, text }] in order of size, min, max }. A size above
+// max (or the last's to) is the last's, below min (or the first's from) the first's, inside one that one's, and in a gap
+// between two none
+function sizeLabel(size) {
+    for (const [, r] of apiRule("rule.size_labels")) {
+        const list = (Array.isArray(r?.labels) ? r.labels : []).filter((l) => typeof l?.from === "number" && typeof l?.to === "number");
+        if (!list.length) continue;
+        const lo = typeof r.min === "number" ? r.min : list[0].from, hi = typeof r.max === "number" ? r.max : list.at(-1).to;
+        if (size > hi) return String(list.at(-1).text ?? "");
+        if (size < lo) return String(list[0].text ?? "");
+        return String(list.find((l) => size >= l.from && size <= l.to)?.text ?? "");
+    }
+    return "";
+}
 function sizeCategory(e) {
     if (isAlpha(e)) return "XL";
     const range = SIZE_MAX - SIZE_MIN, seg = range / SIZE_CATEGORIES.length;
     return SIZE_CATEGORIES[Math.max(0, Math.min(SIZE_CATEGORIES.length - 1, Math.floor(Math.min(range, Math.max(0, scaleOf(e) - SIZE_MIN)) / seg)))];
 }
-// #part cobblemonsizevariation
-// Size Variations (size_variations.js): a Pokemon resized as the mod's ModEvents.resizer resizes it, the new size kept as
-// its scaleModifier
-function resizeVariation(e) {
-    if (!e?.isValid || !POKEMON[e.typeId]) return;
-    const size = sizeVar.rollSize(speciesKey(e.typeId));
-    if (size === undefined) return;
-    setProp(e, SCALE, size); showScale(e);
-}
-// the Pokemon the mod's POKEMON_ENTITY_SPAWN hook hears of: one a spawner puts in the world (a natural spawn, a bite, a
-// Poke Snack's or a herd's), wild and new as spawnMarks takes it, and not a command's, a trainer's, a raid boss or a
-// fossil let out of a broken machine (FOSSIL_REVIVED's)
-function spawnerSpawn(e) {
-    if (prop(e, OWNER) !== undefined || prop(e, POTENTIAL_MARKS) !== undefined || prop(e, PID) !== undefined || prop(e, TRAINER_MEMBER) !== undefined) return false;
-    try { const tags = e.getTags(); return !["cobblemon:commanded", "trainer_pokemon", "cobblemon:revived"].some((t) => tags.includes(t)); } catch (err) { return false; }
-}
-// #end
 world.afterEvents.entitySpawn.subscribe(({ entity }) => {
     if (!POKEMON[entity?.typeId]) return;
     system.runTimeout(() => { if (entity.isValid) showScale(entity); }, 2);
-    system.runTimeout(() => { if (entity.isValid && spawnerSpawn(entity)) resizeVariation(entity); }, 4);   // before its size marks   // #part cobblemonsizevariation
     system.runTimeout(() => { if (entity.isValid) updateSeason(entity); }, 3);   // after a send-out has put its stored look back
     system.runTimeout(() => { if (entity.isValid) spawnMarks(entity); }, 6);   // after the spawner has made it an alpha
 });
@@ -15616,10 +15550,15 @@ world.afterEvents.entitySpawn.subscribe(({ entity }) => {
 // (apply_potential_marks), and one of them is rolled when it is caught
 function spawnMarks(e) {
     if (prop(e, OWNER) !== undefined || prop(e, POTENTIAL_MARKS) !== undefined) return;
-    const size = sizeCategory(e), alpha = isAlpha(e), owned = marksOf(e);
-    const add = [size === "XS" && !alpha && "cobblemon:mark_mini", (size === "XL" || alpha) && "cobblemon:mark_jumbo"].filter((id) => id && MARKS[id] && !owned.includes(id));
-    if (add.length) setProp(e, MARK_LIST, JSON.stringify([...owned, ...add]));
+    sizeMarks(e);
     setProp(e, POTENTIAL_MARKS, JSON.stringify(potentialMarks(e)));
+}
+// the Mini and Jumbo Marks a wild Pokemon's size gives it, again when an add-on resizes it after it spawned (pokemon.edit)
+function sizeMarks(e) {
+    const size = sizeCategory(e), alpha = isAlpha(e), had = marksOf(e), owned = had.filter((id) => id !== "cobblemon:mark_mini" && id !== "cobblemon:mark_jumbo");
+    const add = [size === "XS" && !alpha && "cobblemon:mark_mini", (size === "XL" || alpha) && "cobblemon:mark_jumbo"].filter((id) => id && MARKS[id]);
+    const after = [...owned, ...add];
+    if (JSON.stringify(after) !== JSON.stringify(had)) setProp(e, MARK_LIST, JSON.stringify(after));
 }
 world.afterEvents.entityLoad.subscribe(({ entity }) => {
     if (!POKEMON[entity?.typeId]) return;
@@ -16355,8 +16294,9 @@ function giveStarter(player, chosen) {
             // the doShinyStarters game rule (CobbledStarterHandler): the starter is shiny
             if (ruleOn("doShinyStarters")) { const n = variantFor(chosen.id, { shiny: true }); if (n) try { entity.triggerEvent(`cobblemon:set_variant_${n}`); } catch (e) { } }
             if (chosen.bias) setProp(entity, REGION_BIAS, chosen.bias);
-            resizeVariation(entity);   // Size Variations' onStarterChosen   // #part cobblemonsizevariation
         } catch (e) { }
+        // STARTER_CHOSEN (Size Variations' onStarterChosen resizes it)
+        apiEmit("pokemon.starter_chosen", { player: player.id, entity: entity.id, species: chosen.id, ...apiLook(chosen.id, variantOf(entity)) });
         register(player, chosen.id, 2);
         sendOutEffect(player, entity, chosen.ball);
         player.sendMessage(`§aYou chose ${info.name}!`);
@@ -17394,8 +17334,6 @@ function cbHatch(player, props) {
         if (alpha) rec.k[ALPHA] = true;
         if (bias) rec.k[REGION_BIAS] = bias;
         if (props.neutered === true || props.neutered === "true") rec.k[cobbreeding.NEUTERED] = true;
-        const size = sizeVar.rollSize(speciesKey(sp.t));
-        if (size !== undefined) rec.k[SCALE] = size;
         if (CB_SHORN.includes(cobbreeding.keyOfType(sp.t))) rec.k[SHEARED] = true;
         // HATCH_EGG_POST: Counter's EggHatchHandler on the record before it is kept (Unchained's egg boosters follow
         // pokemon.hatched)
@@ -17521,7 +17459,6 @@ function cbToggleBreeding(block, player) {
     setState(bottom, "cobbreeding:breeding", true);
 }
 // #end
-system.run(() => { try { sizeVar.loadSettings(); } catch (err) { } });   // Size Variations' saved settings   // #part cobblemonsizevariation
 system.run(() => { try { alphaProject.loadSettings(); } catch (err) { } });   // Alpha Project's saved settings   // #part cobblemonalphas
 // #part cobblemonraiddens
 // scripts/raid_dens.js: Cobblemon Raid Dens, its crystals, raids in the reserved arena, rewards, pouches, cheers and shards
@@ -17657,7 +17594,7 @@ function apiPokemonState(e) {
         originalTrainer: prop(e, OT) ?? null, owner: prop(e, OWNER) ?? null, pid: prop(e, PID) ?? null, marks: marksOf(e), activeMark: prop(e, ACTIVE_MARK) ?? null, status: statusOf(e) ?? null,
         fainted: !!prop(e, FAINTED), entity: e.isProxy ? null : e.id,
         teraType: TERA_TYPES.includes(prop(e, TERA_TYPE)) ? prop(e, TERA_TYPE) : e.isProxy ? null : teraTypeOf(e), dmaxLevel: dmaxLevelOf(e), gmaxFactor: !!prop(e, GMAX_FACTOR),
-        inBattle: !e.isProxy && battling(e), pastured: !!prop(e, PASTURE_AT), tradeable: prop(e, "cobblemon:tradeable") !== false };
+        inBattle: !e.isProxy && battling(e), pastured: !!prop(e, PASTURE_AT), tradeable: prop(e, "cobblemon:tradeable") !== false, size: scaleOf(e) };
 }
 // a battle's outcome for battle.ended, read before the experience is paid (which empties the foes knocked out)
 function apiBattleResult(battle) {
@@ -17812,7 +17749,7 @@ function lookShiny(typeId, variant, shiny) {
     const looks = VARIANT_LOOKS[typeId], [form, female] = looks?.[variant] ?? [null, 0];
     return (looks ?? []).findIndex(([f, g, sh]) => (f ?? null) === (form ?? null) && g === female && !!sh === shiny);
 }
-const EDITABLE = ["moves", "benchedMoves", "teraType", "dmaxLevel", "gmaxFactor", "form", "heldItem", "tradeable", "ability", "ivs", "shiny", "marks", "activeMark"];   // what pokemon.edit sets so far
+const EDITABLE = ["moves", "benchedMoves", "teraType", "dmaxLevel", "gmaxFactor", "form", "heldItem", "tradeable", "ability", "ivs", "shiny", "marks", "activeMark", "size"];   // what pokemon.edit sets so far
 startApiHost({ version: CORE_VERSION, ops: {
     "item.name": ({ item }) => itemName(String(item)),
     // a Display Case's item, as a player puts one in: { dimension, location, item (an id, or none to empty it) } ->
@@ -17861,6 +17798,7 @@ startApiHost({ version: CORE_VERSION, ops: {
         if ("ability" in edits && ![...(info?.abilities ?? []), ...(info?.hidden ?? []), info?.ability].includes(edits.ability)) throw apiError("bad_args", `ability: one of its form's abilities`);
         if ("ivs" in edits && !(edits.ivs && typeof edits.ivs === "object" && Object.entries(edits.ivs).every(([k, v]) => STAT_KEYS.includes(k) && Number.isInteger(v) && v >= 0 && v <= 31))) throw apiError("bad_args", `ivs: any of ${STAT_KEYS.join(", ")}, each 0 to 31`);
         if ("shiny" in edits && typeof edits.shiny !== "boolean") throw apiError("bad_args", "shiny: true or false");
+        if ("size" in edits && !(typeof edits.size === "number" && edits.size >= 0.05 && edits.size <= 10)) throw apiError("bad_args", "size: 0.05 to 10");
         // marks: the ones it gains must be known (Cobblemon's, or an add-on's from content.register); one it has kept stays
         if ("marks" in edits && !(Array.isArray(edits.marks) && new Set(edits.marks).size === edits.marks.length && edits.marks.every((id) => typeof id === "string" && (MARKS[id] || marksOf(e).includes(id))))) throw apiError("bad_args", "marks: mark ids, none twice");
         const marksAfter = "marks" in edits ? edits.marks.map(String) : marksOf(e);
@@ -17878,6 +17816,10 @@ startApiHost({ version: CORE_VERSION, ops: {
         if ("gmaxFactor" in edits) setProp(e, GMAX_FACTOR, edits.gmaxFactor || undefined);
         if ("heldItem" in edits) { setProp(e, HELD, edits.heldItem ? String(edits.heldItem) : undefined); if (!e.isProxy) showHeld(e); }
         if ("tradeable" in edits) setProp(e, "cobblemon:tradeable", edits.tradeable === false ? false : undefined);
+        if ("size" in edits) {
+            setProp(e, SCALE, Math.fround(edits.size));
+            if (!e.isProxy) { showScale(e); if (prop(e, OWNER) === undefined && prop(e, POTENTIAL_MARKS) !== undefined) sizeMarks(e); }   // a wild one's Mini or Jumbo Mark follows
+        }
         if ("marks" in edits) setProp(e, MARK_LIST, JSON.stringify(marksAfter));
         if ("marks" in edits || "activeMark" in edits) {
             const active = "activeMark" in edits ? edits.activeMark : prop(e, ACTIVE_MARK), kept = active && marksAfter.includes(active) ? active : undefined;   // a mark taken away is no longer active

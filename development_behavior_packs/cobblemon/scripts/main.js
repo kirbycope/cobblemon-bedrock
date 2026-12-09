@@ -53,7 +53,6 @@ import { DEFENDERS, PREDATORS } from "./defenders.js";
 
 
 
-
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -3133,28 +3132,6 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
     system.run(() => { if (target.isValid) teachTm(player, target, itemStack.typeId); });
 });
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // The TM Machine (TMMachineScreen, TMMachineBlockEntity), laid out by the resource pack (TM_LAYOUT in port.py). The
 // type slots lead to that type's TMs (the learned ones first, the rest greyed and not chosen), under a search; a TM
 // chosen shows its disc with Start, its power, accuracy, effect and description and its recipe. Start takes a blank
@@ -4486,11 +4463,9 @@ function canShoulder(target, player) {
     return SHOULDER_SET.has(target.typeId) && !isAlpha(target) && prop(target, OWNER) === player.id && !battles.has(player.id) && shoulderRiders(player).length < 2;
 }
 function mountShoulder(target, player) {
-
-
-
-
-
+    // an add-on's size limit (rule.size_limits: Size Variations' onShoulderMount): one too big stays down
+    const tooBig = sizeRefusal(target, "shoulder");
+    if (tooBig) { try { player.sendMessage(tooBig); } catch (e) { } return; }
     const d = { x: player.location.x - target.location.x, z: player.location.z - target.location.z }, len = Math.hypot(d.x, d.z) || 1;
     try { target.applyImpulse({ x: (d.x / len) * 0.8, y: 0.5, z: (d.z / len) * 0.8 }); } catch (e) { }
     system.runTimeout(() => {
@@ -7323,13 +7298,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 
 
 
-
-
-
-
-
-
-
     } else if (event.id === "cobblemon:biome") {
         // testing: "/execute as <player> run scriptevent cobblemon:biome" logs the biome the wallpaper unlocks read there
         let id = "?";
@@ -7904,7 +7872,6 @@ function useMachine(block, player) {
                 // callbacks/fossil_revived/apply_marks: its potential marks are the rare, uncommon and personality marks and
                 // the Revival Mark (1 in 25), rolled as it is handed over
                 setProp(pokemon, POTENTIAL_MARKS, JSON.stringify(revivalPotentialMarks())); applyPotentialMarks(pokemon);
-
             } catch (e) { }
         });
         player.sendMessage(`§a${POKEMON[st.result]?.name ?? "The Pokemon"} was revived! It is yours.`);
@@ -10280,7 +10247,6 @@ function snackTick(block) {
             setProp(pokemon, LEVEL, level);
             applyBait(pokemon, cast);
             setProp(pokemon, SNACK_CRUMBED, true);   // PokeSnackBlockEntity.affectSpawn's poke_snack_crumbed
-
 
             apiEmit("pokemon.spawned", { entity: pokemon.id, species: pokemon.typeId, ...apiLook(pokemon.typeId, variantOf(pokemon)), cause: "snack", player: snacker?.id ?? null, bucket: plan.spawn.bucket ?? null, spawn: plan.spawn.id ?? null });
             markEntryDrops(pokemon, plan.spawn);
@@ -13450,8 +13416,7 @@ system.runInterval(() => {
     for (const st of [...rideStates.values()]) if (!ridden.has(st.mount.id) || !st.mount.isValid) endRide(st);
 }, 1);
 // a ride an add-on turns away, with its message (riding.sizeRefused)
-let rideRefusal;
-
+const rideRefusal = (t) => sizeRefusal(t, "ride");   // rule.size_limits (Size Variations' onAttemptRide): too big or too small to ride
 riding.setup(() => ({ prop, OWNER, RIDES, PARTY_ITEM, battles, recalling, rafts, PASTURE_AT, scaleOf, rideStates, sizeRefusal: rideRefusal }));
 function rideBoostsOf(entity) { try { return JSON.parse(prop(entity, RIDE_BOOSTS) ?? "{}"); } catch (e) { return {}; } }
 const speciesKey = (typeId) => (POKEMON[typeId]?.name ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -14120,9 +14085,8 @@ function showSummary(source, tab = "i", viewer, selected = 0, side = "p") {
     const labelsText = tab !== "s" ? "" : stab === "r" ? "R" + rideHover : (stab === "v" || stab === "e") && mine ? "x" + hexHover() : "";
     form.button(labelsText, `${SUMMARY_UI}/none`);
     form.button(rideCentre, rideCentre && rides.length > 1 ? HIT : `${SUMMARY_UI}/none`);
-    // the size icon's tooltip, with Size Variations' category (SummaryMixin) after Cobblemon's
-    let sizeName = "";
-
+    // the size icon's tooltip, with an add-on's size label (rule.size_labels: Size Variations' category, SummaryMixin) after Cobblemon's
+    const sizeName = sizeLabel(scaleOf(source));
     form.button(tab === "i" ? `Size: ${sizeCategory(source)}${sizeName ? ` (${sizeName})` : ""}` : "", `${SUMMARY_UI}/none`);
     form.button("item toggle", `${SUMMARY_UI}/itog_${v.imode === "c" ? "h" : "c"}`);
     form.button("party swap", side === "p" && party.length > 1 ? `${SUMMARY_UI}/pswap${swapping ? "_on" : ""}` : `${SUMMARY_UI}/none`);
@@ -14445,36 +14409,6 @@ function applyProps(e, props) {
         else try { e.triggerEvent(`cobblemon:set_variant_${n}`); } catch (err) { }
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 function commandPlayer(origin, players) {
     if (players?.length) return players[0];
     const src = origin.sourceEntity ?? origin.initiator;
@@ -14900,16 +14834,6 @@ function registerCommands(registry) {
 
 
 
-
-
-
-
-
-
-
-
-
-
     // PokemonEditCommand (pokemoneditother is in rules.js)
     add(["pokemonedit", "pokeedit"], "Changes a party Pokemon's properties: level=, shiny, gender=, nature=, ability=, form=, nickname=", [{ type: P.Integer, name: "slot" }, { type: P.String, name: "properties" }], words(COMMAND_PROPS), (origin, slot, ...w) => {
         const player = commandPlayer(origin), m = player && memberAt(player, slot);
@@ -15033,8 +14957,9 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRe
         unslather: (block) => saveSlathered(slatheredLogs().filter((l) => !(l.x === block.x && l.y === block.y && l.z === block.z))) });
     // the Monitor on its own, the Disc Shelf's slots, the fossil machine's redstone and hoppers, the gilded chests'
     // hoppers and the healing machine's recall (block_logic.js), lent what they need of this file
-    const blockLogic = { findMachine, stateFor, machines, loadMachines, saveMachines, show, resultFor, FOSSILS, MOVES, TM_INDEX, learnTms, rollAlpha, variantOf, VARIANT_LOOKS, hopperAt, HOPPER_INTO, partyOf, recallMember, setProp, LEVEL };
-
+    const blockLogic = { findMachine, stateFor, machines, loadMachines, saveMachines, show, resultFor, FOSSILS, MOVES, TM_INDEX, learnTms, rollAlpha, variantOf, VARIANT_LOOKS, hopperAt, HOPPER_INTO, partyOf, recallMember, setProp, LEVEL,
+        // a fossil let out of a broken machine is a wild Pokemon put in the world (Size Variations' onFossilRevived)
+        fossilReleased: (e) => apiEmit("pokemon.spawned", { entity: e.id, species: e.typeId, ...apiLook(e.typeId, variantOf(e)), cause: "fossil", player: null, bucket: null, spawn: null }) };
     initBlockLogic(blockLogic);
 
     blockComponentRegistry.registerCustomComponent("cobblemon:jigsaw_start", { onTick({ block }) { growJigsaw(block); }, onRandomTick({ block }) { growJigsaw(block); } });
@@ -15582,32 +15507,41 @@ function updateSeason(e) {
     const n = seasonLook(VARIANT_LOOKS[e.typeId], variantOf(e), season);
     if (n >= 0 && n !== variantOf(e)) try { e.triggerEvent(`cobblemon:set_variant_${n}`); } catch (err) { }
 }
+// rule.size_limits (Size Variations): { shoulder: { max, message }, ride: { min, max, tooBig, tooSmall } }, each add-on's;
+// the message of the first limit a Pokemon's size breaks, or null
+function sizeRefusal(e, kind) {
+    const size = scaleOf(e);
+    for (const [, r] of apiRule("rule.size_limits")) {
+        const l = r?.[kind];
+        if (!l || typeof l !== "object") continue;
+        if (kind === "shoulder" && typeof l.max === "number" && size > l.max) return String(l.message ?? "This Pokemon is too big to sit on your shoulder!");
+        if (kind === "ride" && typeof l.max === "number" && size > l.max) return String(l.tooBig ?? "This Pokemon is too big to ride!");
+        if (kind === "ride" && typeof l.min === "number" && size < l.min) return String(l.tooSmall ?? "This Pokemon is too small to ride!");
+    }
+    return null;
+}
+// rule.size_labels (Size Variations' categories): { labels: [{ from, to, text }] in order of size, min, max }. A size above
+// max (or the last's to) is the last's, below min (or the first's from) the first's, inside one that one's, and in a gap
+// between two none
+function sizeLabel(size) {
+    for (const [, r] of apiRule("rule.size_labels")) {
+        const list = (Array.isArray(r?.labels) ? r.labels : []).filter((l) => typeof l?.from === "number" && typeof l?.to === "number");
+        if (!list.length) continue;
+        const lo = typeof r.min === "number" ? r.min : list[0].from, hi = typeof r.max === "number" ? r.max : list.at(-1).to;
+        if (size > hi) return String(list.at(-1).text ?? "");
+        if (size < lo) return String(list[0].text ?? "");
+        return String(list.find((l) => size >= l.from && size <= l.to)?.text ?? "");
+    }
+    return "";
+}
 function sizeCategory(e) {
     if (isAlpha(e)) return "XL";
     const range = SIZE_MAX - SIZE_MIN, seg = range / SIZE_CATEGORIES.length;
     return SIZE_CATEGORIES[Math.max(0, Math.min(SIZE_CATEGORIES.length - 1, Math.floor(Math.min(range, Math.max(0, scaleOf(e) - SIZE_MIN)) / seg)))];
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 world.afterEvents.entitySpawn.subscribe(({ entity }) => {
     if (!POKEMON[entity?.typeId]) return;
     system.runTimeout(() => { if (entity.isValid) showScale(entity); }, 2);
-
     system.runTimeout(() => { if (entity.isValid) updateSeason(entity); }, 3);   // after a send-out has put its stored look back
     system.runTimeout(() => { if (entity.isValid) spawnMarks(entity); }, 6);   // after the spawner has made it an alpha
 });
@@ -15616,10 +15550,15 @@ world.afterEvents.entitySpawn.subscribe(({ entity }) => {
 // (apply_potential_marks), and one of them is rolled when it is caught
 function spawnMarks(e) {
     if (prop(e, OWNER) !== undefined || prop(e, POTENTIAL_MARKS) !== undefined) return;
-    const size = sizeCategory(e), alpha = isAlpha(e), owned = marksOf(e);
-    const add = [size === "XS" && !alpha && "cobblemon:mark_mini", (size === "XL" || alpha) && "cobblemon:mark_jumbo"].filter((id) => id && MARKS[id] && !owned.includes(id));
-    if (add.length) setProp(e, MARK_LIST, JSON.stringify([...owned, ...add]));
+    sizeMarks(e);
     setProp(e, POTENTIAL_MARKS, JSON.stringify(potentialMarks(e)));
+}
+// the Mini and Jumbo Marks a wild Pokemon's size gives it, again when an add-on resizes it after it spawned (pokemon.edit)
+function sizeMarks(e) {
+    const size = sizeCategory(e), alpha = isAlpha(e), had = marksOf(e), owned = had.filter((id) => id !== "cobblemon:mark_mini" && id !== "cobblemon:mark_jumbo");
+    const add = [size === "XS" && !alpha && "cobblemon:mark_mini", (size === "XL" || alpha) && "cobblemon:mark_jumbo"].filter((id) => id && MARKS[id]);
+    const after = [...owned, ...add];
+    if (JSON.stringify(after) !== JSON.stringify(had)) setProp(e, MARK_LIST, JSON.stringify(after));
 }
 world.afterEvents.entityLoad.subscribe(({ entity }) => {
     if (!POKEMON[entity?.typeId]) return;
@@ -16355,8 +16294,9 @@ function giveStarter(player, chosen) {
             // the doShinyStarters game rule (CobbledStarterHandler): the starter is shiny
             if (ruleOn("doShinyStarters")) { const n = variantFor(chosen.id, { shiny: true }); if (n) try { entity.triggerEvent(`cobblemon:set_variant_${n}`); } catch (e) { } }
             if (chosen.bias) setProp(entity, REGION_BIAS, chosen.bias);
-
         } catch (e) { }
+        // STARTER_CHOSEN (Size Variations' onStarterChosen resizes it)
+        apiEmit("pokemon.starter_chosen", { player: player.id, entity: entity.id, species: chosen.id, ...apiLook(chosen.id, variantOf(entity)) });
         register(player, chosen.id, 2);
         sendOutEffect(player, entity, chosen.ball);
         player.sendMessage(`§aYou chose ${info.name}!`);
@@ -17531,9 +17471,6 @@ system.runInterval(tickStorageNpc, 20);
 
 
 
-
-
-
 initGimmicks({ MOVES, stage, syncHealth, changeForm, say, opponentsOf, livingIn, setWeather, setTerrain, boost, sideOf, inflict, confuse, held, attract, setProp,
     itemName, HAZARDS, realBattle, trap, hurt, terrainOf, lookFormOf: (e) => VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null,
     clearTerrain: (battle) => { say(battle, `§7${TERRAIN_TEXT[terrainOf(battle)][1]}`); realBattle(battle).terrain = null; } });
@@ -17657,7 +17594,7 @@ function apiPokemonState(e) {
         originalTrainer: prop(e, OT) ?? null, owner: prop(e, OWNER) ?? null, pid: prop(e, PID) ?? null, marks: marksOf(e), activeMark: prop(e, ACTIVE_MARK) ?? null, status: statusOf(e) ?? null,
         fainted: !!prop(e, FAINTED), entity: e.isProxy ? null : e.id,
         teraType: TERA_TYPES.includes(prop(e, TERA_TYPE)) ? prop(e, TERA_TYPE) : e.isProxy ? null : teraTypeOf(e), dmaxLevel: dmaxLevelOf(e), gmaxFactor: !!prop(e, GMAX_FACTOR),
-        inBattle: !e.isProxy && battling(e), pastured: !!prop(e, PASTURE_AT), tradeable: prop(e, "cobblemon:tradeable") !== false };
+        inBattle: !e.isProxy && battling(e), pastured: !!prop(e, PASTURE_AT), tradeable: prop(e, "cobblemon:tradeable") !== false, size: scaleOf(e) };
 }
 // a battle's outcome for battle.ended, read before the experience is paid (which empties the foes knocked out)
 function apiBattleResult(battle) {
@@ -17812,7 +17749,7 @@ function lookShiny(typeId, variant, shiny) {
     const looks = VARIANT_LOOKS[typeId], [form, female] = looks?.[variant] ?? [null, 0];
     return (looks ?? []).findIndex(([f, g, sh]) => (f ?? null) === (form ?? null) && g === female && !!sh === shiny);
 }
-const EDITABLE = ["moves", "benchedMoves", "teraType", "dmaxLevel", "gmaxFactor", "form", "heldItem", "tradeable", "ability", "ivs", "shiny", "marks", "activeMark"];   // what pokemon.edit sets so far
+const EDITABLE = ["moves", "benchedMoves", "teraType", "dmaxLevel", "gmaxFactor", "form", "heldItem", "tradeable", "ability", "ivs", "shiny", "marks", "activeMark", "size"];   // what pokemon.edit sets so far
 startApiHost({ version: CORE_VERSION, ops: {
     "item.name": ({ item }) => itemName(String(item)),
     // a Display Case's item, as a player puts one in: { dimension, location, item (an id, or none to empty it) } ->
@@ -17861,6 +17798,7 @@ startApiHost({ version: CORE_VERSION, ops: {
         if ("ability" in edits && ![...(info?.abilities ?? []), ...(info?.hidden ?? []), info?.ability].includes(edits.ability)) throw apiError("bad_args", `ability: one of its form's abilities`);
         if ("ivs" in edits && !(edits.ivs && typeof edits.ivs === "object" && Object.entries(edits.ivs).every(([k, v]) => STAT_KEYS.includes(k) && Number.isInteger(v) && v >= 0 && v <= 31))) throw apiError("bad_args", `ivs: any of ${STAT_KEYS.join(", ")}, each 0 to 31`);
         if ("shiny" in edits && typeof edits.shiny !== "boolean") throw apiError("bad_args", "shiny: true or false");
+        if ("size" in edits && !(typeof edits.size === "number" && edits.size >= 0.05 && edits.size <= 10)) throw apiError("bad_args", "size: 0.05 to 10");
         // marks: the ones it gains must be known (Cobblemon's, or an add-on's from content.register); one it has kept stays
         if ("marks" in edits && !(Array.isArray(edits.marks) && new Set(edits.marks).size === edits.marks.length && edits.marks.every((id) => typeof id === "string" && (MARKS[id] || marksOf(e).includes(id))))) throw apiError("bad_args", "marks: mark ids, none twice");
         const marksAfter = "marks" in edits ? edits.marks.map(String) : marksOf(e);
@@ -17878,6 +17816,10 @@ startApiHost({ version: CORE_VERSION, ops: {
         if ("gmaxFactor" in edits) setProp(e, GMAX_FACTOR, edits.gmaxFactor || undefined);
         if ("heldItem" in edits) { setProp(e, HELD, edits.heldItem ? String(edits.heldItem) : undefined); if (!e.isProxy) showHeld(e); }
         if ("tradeable" in edits) setProp(e, "cobblemon:tradeable", edits.tradeable === false ? false : undefined);
+        if ("size" in edits) {
+            setProp(e, SCALE, Math.fround(edits.size));
+            if (!e.isProxy) { showScale(e); if (prop(e, OWNER) === undefined && prop(e, POTENTIAL_MARKS) !== undefined) sizeMarks(e); }   // a wild one's Mini or Jumbo Mark follows
+        }
         if ("marks" in edits) setProp(e, MARK_LIST, JSON.stringify(marksAfter));
         if ("marks" in edits || "activeMark" in edits) {
             const active = "activeMark" in edits ? edits.activeMark : prop(e, ACTIVE_MARK), kept = active && marksAfter.includes(active) ? active : undefined;   // a mark taken away is no longer active

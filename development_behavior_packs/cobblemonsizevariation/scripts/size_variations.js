@@ -1,23 +1,25 @@
 // Size Variations: a modified version of Cobblemon Size Variations by Cudzer, MIT (https://github.com/Cudzer/cobblemonsizevariation;
 // licence in SIZE_VARIATIONS_LICENSE.txt). Pokemon come in sizes from tiny to huge.
 //
-// - A Pokemon is resized (Pokemon.scaleModifier, the port's cobblemon:scale) half the time (sizeModificationChance) when it
-//   spawns, when a Poke Snack draws it (a second roll, as the mod hears both events), when it is chosen as a starter and
-//   when the fossil machine revives it. The size is the sizer's: "basic" (the default) a random value between
+// - A Pokemon is resized (Pokemon.scaleModifier, Cobblemon's size) half the time (sizeModificationChance) when it spawns,
+//   when a Poke Snack draws it (a second roll, as the mod hears both events), when it is chosen as a starter, when the
+//   fossil machine revives it and when it hatches. The size is the sizer's: "basic" (the default) a random value between
 //   minSizeModifier and maxSizeModifier, 0.2 and 2.0; "gen9" a whole number from 0 to 254 put on that range as the
 //   Scarlet and Violet games do. A species named in a custom size file (the mod's datapack, which ships Bulbasaur) uses
 //   that file's range instead.
 // - biasSizeTowardAverage (off) adds three thirds instead of one roll, as BasicSizer and GenIXSizer write it.
 // - A Pokemon bigger than preventShoulderMountSize (1.5) will not sit on a shoulder, and one bigger than
-//   preventRidingMaxSize (1.8) or smaller than preventRidingMinSize (0.3) cannot be ridden, each with the mod's message.
+//   preventRidingMaxSize (1.8) or smaller than preventRidingMinSize (0.3) cannot be ridden, each with the mod's message
+//   (sizeLimits, which Cobblemon enforces as rule.size_limits).
 // - The Tiny, Normal and Huge Essences set one of your own Pokemon's size to the sizer's minimum, 1 and the maximum; the
 //   Shrink and Growth Essences take 0.1 off it or add 0.1, within 0.1 and 10. The mod blocks its recipes unless
 //   enableEssenceRecipes is on, which it is not by default, so they come from /give or the creative inventory here.
-// - /cobblemon:pokesizer <player|self> [Pokemon or Slot1 to Slot6] [size|check] resizes a party, one member, or tells
-//   its size (main.js). The size category (Tiny to Huge, or XXXS to XXXL) shows on the Summary's size icon.
+// - /<namespace>:pokesizer <player|self> [Pokemon or Slot1 to Slot6] [size] resizes a party, one member, and
+//   /<namespace>:pokesizercheck tells a member's size (main.js). The size category (Tiny to Huge, or XXXS to XXXL) shows
+//   on the Summary's size icon (sizeLabels, which Cobblemon shows as rule.size_labels).
 //
 // The settings are the mod's config.json and its sizer files, as a world property of the changes:
-// "/scriptevent cobblemon:size_variations_config" lists them, "<setting> <value>" sets one, "reset" puts them back.
+// "/scriptevent <namespace>:size_variations_config" lists them, "<setting> <value>" sets one, "reset" puts them back.
 import { makeSettings } from "./settings.js";
 
 const config = makeSettings("Size Variations", "cobblemon:size_variations_config", {
@@ -92,7 +94,7 @@ export function categoryText(size, s = SETTINGS) {
     return c ? `${colourCode(c[3])}${c[0]}§r` : "";
 }
 
-// ModEvents.onShoulderMount and onAttemptRide: the message a refusal gives, or null
+// ModEvents.onShoulderMount and onAttemptRide: the message a refusal gives, or null (what sizeLimits has Cobblemon do)
 export function shoulderRefusal(size, s = SETTINGS) {
     return size > s.preventShoulderMountSize ? "This Cobblemon is too chonky to sit on your shoulder!" : null;
 }
@@ -114,6 +116,22 @@ export function essenceUse(typeId, current, name, s = SETTINGS) {
     const size = set !== undefined ? f32(set) : Math.max(f32(0.1), Math.min(10, f32(current + (kind === "growth_essence" ? f32(0.1) : f32(-0.1)))));
     return { size, message: `${name} is now size ${size.toFixed(2)}` };
 }
+
+// rule.size_limits: the shoulder and ride limits, with the mod's messages
+export function sizeLimits(s = SETTINGS) {
+    return { shoulder: { max: s.preventShoulderMountSize, message: "This Cobblemon is too chonky to sit on your shoulder!" },
+        ride: { min: s.preventRidingMinSize, max: s.preventRidingMaxSize, tooBig: "This Cobblemon is too big to ride!", tooSmall: "This Cobblemon is too small to ride!" } };
+}
+// rule.size_labels: each category as the sizes it covers, coloured, for the Summary. gen9's whole-number bands become
+// sizes along the range (GenIXSizer.convertSizeToInt run backwards), each ending just short of the next band's start
+export function sizeLabels(s = SETTINGS) {
+    const name = sizerName(s), min = s.minSizeModifier, max = s.maxSizeModifier, step = (max - min) / 255;
+    const labels = CATEGORIES[name].map(([text, lo, hi, colour]) => ({ text: `${colourCode(colour)}${text}§r`,
+        from: name === "gen9" ? min + lo * step : lo, to: name === "gen9" ? min + (hi + 1) * step - 1e-6 : hi }));
+    return { labels, min, max };
+}
+// the mod's species key for a Cobblemon entity type (cobblemon:p0001_bulbasaur is bulbasaur)
+export function speciesKey(typeId) { return String(typeId ?? "").replace(/^.*:/, "").replace(/^p\d+_/, "").replace(/[^a-z0-9]/g, ""); }
 
 // ChangeSizeCommand's size argument: a number within the sizer's range, or "check"
 export function parseSizeArgument(text, s = SETTINGS) {

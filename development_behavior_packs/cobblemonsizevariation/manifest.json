@@ -1,0 +1,62 @@
+{
+    "format_version": 2,
+    "header": {
+        "name": "Size Variations",
+        "description": "Size Variations Behavior Pack 2.0.0",
+        "uuid": "f445592a-43a1-49a8-bed7-f8eb225f7ff9",
+        "version": [
+            2,
+            0,
+            0
+        ],
+        "min_engine_version": [
+            1,
+            21,
+            90
+        ]
+    },
+    "modules": [
+        {
+            "description": "Size Variations",
+            "type": "data",
+            "uuid": "3dc26a55-116a-4769-be58-e1b898707419",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "description": "Size Variations",
+            "type": "script",
+            "language": "javascript",
+            "uuid": "66624334-7a23-4926-bd17-600e353ff760",
+            "entry": "scripts/main.js",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        }
+    ],
+    "dependencies": [
+        {
+            "uuid": "c462ff94-bf41-477e-8e74-62239dbae240",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "module_name": "@minecraft/server",
+            "version": "2.6.0"
+        }
+    ],
+    "metadata": {
+        "authors": [
+            "Kirbycope"
+        ],
+        "license": "MIT"
+    }
+}
