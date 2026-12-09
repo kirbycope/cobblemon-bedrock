@@ -12,10 +12,13 @@
 // - rule.spawn_exclusion keeps the core's spawner out of the arena.
 import { system, CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
+import { CONTENT } from "./content.js";
 import * as raid from "./raid_dens.js";
 import { RD_COMMON, RD_SUPPORT } from "./raid_dens_data.js";
 
 export const api = createAddon({ id: "cobblemonraiddens", name: "Raid Dens", version: "2.0.0" });
+// the icons of its items (content.js), which the screens drawing the player's inventory show (the pot, the Mixer)
+api.onReady(() => api.request("content.register", CONTENT).catch((e) => console.warn(`[cobblemonraiddens] content.register: ${e?.message ?? e}`)));
 const ns = api.commandNamespace;
 const warn = (what) => (e) => console.warn(`[raid dens] ${what}: ${e?.message ?? e}`);
 raid.init(api);

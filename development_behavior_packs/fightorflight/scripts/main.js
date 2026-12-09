@@ -14,9 +14,12 @@
 // - content.register makes the Oran Lucky Egg an item a Pokemon can hold.
 import { world, system } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
+import { CONTENT } from "./content.js";
 import * as fof from "./fight_or_flight.js";
 
 export const api = createAddon({ id: "fightorflight", name: "Fight or Flight", version: "2.0.0" });
+// the icons of its items (content.js), which the screens drawing the player's inventory show (the pot, the Mixer)
+api.onReady(() => api.request("content.register", CONTENT).catch((e) => console.warn(`[fightorflight] content.register: ${e?.message ?? e}`)));
 const warn = (what) => (e) => console.warn(`[fight or flight] ${what}: ${e?.message ?? e}`);
 
 // --- what the core knows ------------------------------------------------------------------------------------------------

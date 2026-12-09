@@ -225,6 +225,11 @@ check("chances shown to a sensible number of places", N.percent(50) === "50.0%" 
     check("facing south, west is to the right and east to the left", N.arrowTo(o, { x: -10, y: 0, z: 0 }, 0) === "→" && N.arrowTo(o, { x: 10, y: 0, z: 0 }, 0) === "←");
     check("facing north, a point south is behind", N.arrowTo(o, { x: 0, y: 0, z: 10 }, 180) === "↓" && N.arrowTo(o, { x: 0, y: 0, z: 10 }, -180) === "↓");
     check("the heading by yaw", N.heading(0) === "S" && N.heading(180) === "N" && N.heading(-90) === "E" && N.heading(90) === "W" && N.heading(-135) === "NE");
+    // the Java overlay is client state, so leaving the world ends the tracking; here the player's leaving does
+    const who = { id: "track-test" };
+    N.track(who, { isValid: true });
+    check("tracking ends when the player leaves", N.trackedBy(who) && N.stopTracking(who) && !N.trackedBy(who)
+        && /playerLeave\.subscribe\([^\n]*pokenav\.stopTracking\(\{ id: playerId \}\)/.test(read("development_behavior_packs/cobblenav/scripts/main.js")));
 }
 
 // --- the settings ------------------------------------------------------------------------------------------------------

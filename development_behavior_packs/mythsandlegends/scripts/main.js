@@ -11,9 +11,12 @@
 // - species.list names the species and gives their labels; core.info says whether Mega Showdown is there.
 import { system, world, CustomCommandParamType, CustomCommandStatus } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
+import { CONTENT } from "./content.js";
 import * as mal from "./myths_and_legends.js";
 
 export const api = createAddon({ id: "mythsandlegends", name: "Myths and Legends", version: "2.0.0" });
+// the icons of its items (content.js), which the screens drawing the player's inventory show (the pot, the Mixer)
+api.onReady(() => api.request("content.register", CONTENT).catch((e) => console.warn(`[mythsandlegends] content.register: ${e?.message ?? e}`)));
 const ns = api.commandNamespace;
 const warn = (what) => (e) => console.warn(`[myths and legends] ${what}: ${e?.message ?? e}`);
 mal.init(api);

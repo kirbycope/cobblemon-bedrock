@@ -328,7 +328,7 @@ def compose(legacy, out, root=ROOT, overlay=True, lenient=False, version=None, r
                     lay(os.path.join(out, PACKS[kind], pack_rel), full, pack_rel, pid, owners)
                     count += 1
             if os.path.exists(os.path.join(root, PACKS["behavior"].replace("/cobblemon", f"/{pid}"), "scripts", "main.js")):
-                entries.append(f"./addons/{pid}/main.js")   # an add-on of items only (Badges) has no scripts
+                entries.append(f"./addons/{pid}/main.js")   # an add-on of data only has no scripts
         # the overlay last, over everything: what two add-ons both change, and what is EX's alone; whole files, then the
         # patches of patches.json over the files the steps before laid
         for full, rel in sorted(files_under(overlay_dir)) if OVERLAID else []:

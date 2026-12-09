@@ -9,10 +9,13 @@
 // - rule.item_lore the VS Seekers' tooltips; hud.toast the advancements.
 import { world, system, CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
+import { CONTENT } from "./content.js";
 import * as tb from "./trainerbattle.js";
 import * as ai from "./ai.js";
 
 export const api = createAddon({ id: "cobblemontrainerbattle", name: "Trainer Battle", version: "2.0.0" });
+// the icons of its items (content.js), which the screens drawing the player's inventory show (the pot, the Mixer)
+api.onReady(() => api.request("content.register", CONTENT).catch((e) => console.warn(`[cobblemontrainerbattle] content.register: ${e?.message ?? e}`)));
 const ns = api.commandNamespace;
 const warn = (what) => (e) => console.warn(`[cobblemontrainerbattle] ${what}: ${e?.message ?? e}`);
 tb.init(api);

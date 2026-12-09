@@ -166,6 +166,7 @@ Answered by the add-ons that list them in their hello's `answers`.
 | `pasture.button` | `player`, `pasture`, `id` | (the screen opens again after) | Cobbreeding |
 | `summary.buttons` | `player`, `pokemon` (a Pokemon), `own` (whether it is the player's) | one button for the Summary's free slot, as `pasture.buttons` | Cobbreeding |
 | `summary.button` | `player`, `pokemon`, `id` | (the Summary opens again after) | Cobbreeding |
+| `pot.lore` | `out` (the item a campfire pot makes), `proc` (its recipe's seasoning processors, one of them the add-on's `POT_PROCESSORS`), `seasonings` (the item ids in its seasoning slots) | the lines the add-on's processor writes on it, which the pot shows on its result; asked once for each result and seasonings and kept, and not for `pot.season` | CobbleCuisine (a meal's powers) |
 
 ## Requests add-ons answer for each other
 

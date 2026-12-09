@@ -8,10 +8,13 @@
 // read the record, and an egg hatching is recorded too.
 import { world, system, CommandPermissionLevel, CustomCommandParamType as P, CustomCommandStatus } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
+import { CONTENT } from "./content.js";
 import * as counter from "./counter.js";
 import * as store from "./store.js";
 
 export const api = createAddon({ id: "cobbled_counter", name: "Cobblemon Counter", version: "2.0.0" });
+// the icons of its items (content.js), which the screens drawing the player's inventory show (the pot, the Mixer)
+api.onReady(() => api.request("content.register", CONTENT).catch((e) => console.warn(`[cobbled_counter] content.register: ${e?.message ?? e}`)));
 const ns = api.commandNamespace;
 const inPack = ns !== api.id;   // Cobblemon EX: Cobblemon's host is in this pack, and records in place
 

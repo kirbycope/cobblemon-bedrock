@@ -92,6 +92,13 @@ check("cc: a meal already showing them is left as it is", XM.withPowers(powered)
 check("cc: a meal without them is read from its seasonings when eaten", JSON.stringify(XM.mealOf(potLore)) === JSON.stringify(expected));
 const reStack = M.slotStack(M.stackSlot(Object.assign(potStack, { getLore: () => powered })));
 check("cc: the pot keeps the power lines through its slots", JSON.stringify(reStack.getLore()) === JSON.stringify(powered), reStack.getLore().join(" / "));
+// the pot asks the add-on for the powers (pot.lore) and shows them on its result as Java's tooltip does, so a meal comes
+// out of the pot with them; the Mixer's pot.season writes its own
+for (let i = 0; i < 20 && !M.seasonResult(recipe, ids)?.lore; i++) await new Promise((r) => setImmediate(r));
+const asked = M.seasonResult(recipe, ids);
+check("cc: the pot's result shows the meal's powers, asked of the add-on (pot.lore)", JSON.stringify(asked?.lore) === JSON.stringify(C.mealLore(expected)), JSON.stringify(asked?.lore));
+check("cc: a meal out of the pot needs nothing more from the inventory hook", XM.withPowers(M.slotStack([recipe.out, 1, asked]).getLore()) === null);
+check("cc: pot.season (the Mixer's) leaves the powers to its caller", !M.seasonResult(recipe, ids, false)?.lore);
 
 // eating: the meal, its time, milk
 clock.ticks = 1000;

@@ -254,6 +254,10 @@ world.afterEvents.playerInventoryItemChange.subscribe(({ player, itemStack, slot
     } catch (e) { }
 });
 cc.setMealReader(mealOf);
+// the powers of a meal the campfire pot makes, which the core shows on the pot's result (pot.lore): the same lines the
+// inventory hook above adds, so a meal taken out of the pot is left as it is
+api.answer("pot.lore", ({ proc, seasonings }) => (proc ?? []).includes("cobblecuisine:meal_effects")
+    ? cc.mealLore(cc.seasonedMeal((seasonings ?? []).map(String), SEASONINGS)) : []);
 
 // --- wild spawns about a player with a meal ------------------------------------------------------------------------------------
 const culledHerds = new Map();   // a herd taken back: its seed's id -> the tick it was, so its members go too

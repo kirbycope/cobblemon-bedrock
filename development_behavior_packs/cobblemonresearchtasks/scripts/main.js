@@ -13,9 +13,12 @@
 import { world, system, ItemStack, EntityComponentTypes, CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus } from "@minecraft/server";
 import { ActionFormData, ModalFormData, MessageFormData, FormCancelationReason } from "@minecraft/server-ui";
 import { createAddon } from "./cobblemon-api.js";
+import { CONTENT } from "./content.js";
 import * as research from "./research_tasks.js";
 
 export const api = createAddon({ id: "cobblemonresearchtasks", name: "Research Tasks", version: "2.0.0" });
+// the icons of its items (content.js), which the screens drawing the player's inventory show (the pot, the Mixer)
+api.onReady(() => api.request("content.register", CONTENT).catch((e) => console.warn(`[cobblemonresearchtasks] content.register: ${e?.message ?? e}`)));
 const ns = api.commandNamespace;
 const warn = (what) => (e) => console.warn(`[cobblemonresearchtasks] ${what}: ${e?.message ?? e}`);
 const playerById = (id) => (id ? world.getPlayers().find((p) => p.id === id) : undefined);

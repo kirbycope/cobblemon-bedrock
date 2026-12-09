@@ -4,7 +4,7 @@
 // the despawner through pokemon.despawn, a catch with retainAlphaStatus off, the spawner block), what the core keeps for
 // it (the tags and the follow and flee groups on every species) and the add-on's packs
 import { M, D, check, mod, mon, flush, addonMod, startAddon } from "../harness.mjs";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { world } from "@minecraft/server";
 
 const EX = !!process.env.COBBLEMON_EX;
@@ -210,6 +210,17 @@ Object.assign(world, saved);
     check("every species can follow a wild leader tagged cobblemon:api_leader, and flee", follow?.filters.all_of[0].value === "cobblemon:api_leader" && bulbasaur.component_groups["cobblemon:api_fleeing"]
         && ["api_follow", "api_unfollow", "api_flee", "api_calm"].every((ev) => bulbasaur.events[`cobblemon:${ev}`]));
     check("a catch takes both away", ["cobblemon:api_follower", "cobblemon:api_fleeing"].every((g) => bulbasaur.events["cobblemon:caught"].remove.component_groups.includes(g)));
+    // follow_mob looks no further than the follow range, 16 by default: a herd member 17 blocks off never came (9 Dec 2026)
+    const BP = "development_behavior_packs/", short = [];
+    for (const pack of readdirSync(new URL(`../../../${BP}`, import.meta.url))) {
+        const dir = new URL(`../../../${BP}${pack}/entities/`, import.meta.url);
+        if (!existsSync(dir)) continue;
+        for (const f of readdirSync(dir).filter((n) => n.endsWith(".behavior.json"))) {
+            const g = JSON.parse(read(`${BP}${pack}/entities/${f}`))["minecraft:entity"].component_groups?.["cobblemon:api_follower"];
+            if (g && !(g["minecraft:follow_range"]?.value >= g["minecraft:behavior.follow_mob"].search_range)) short.push(`${pack}/${f}`);
+        }
+    }
+    check("a follower sees as far as it searches: the group's follow range is the 24-block search range", follow?.search_range === 24 && !short.length, short.slice(0, 3).join(", "));
 }
 
 // --- the add-on's packs ----------------------------------------------------------------------------------------------

@@ -97,6 +97,14 @@ Three things had to change in `port.py` and the core first, or every index after
   (`cobblemon:dex`, one character per entry of 1.x's National dex, kept as `src/scripts/dex_v1.js`) is read into it the
   first time a player is seen, and saved.
 
+Screens that draw the player's inventory (the cooking pot, CobbleCuisine's Mixer) look each item's icon up in
+`ITEM_ICONS`, so an add-on that adds items registers them there too: `python tools/split/addon_icons.py` writes each
+add-on's item icons (its `minecraft:icon`, resolved through its own `item_texture.json` or the core's) into its
+`scripts/content.js`, and its `main.js` sends `content.register` once the core is ready. An add-on of items only
+(Pokemon Badges) carries a script for this alone. `addon_icons.py --check` and the `addon_icons` suite fail on an item
+with no icon. The pot asks add-ons for lines a processor adds to its result's lore with `pot.lore` (CobbleCuisine's
+meal powers), and caches the answer per recipe and seasonings.
+
 One caveat stays: the gilded chest's loot table states are indexes too. The add-on's tables sort after Cobblemon's and
 the block keeps headroom for four, but two add-ons that both add gilded chest tables would claim the same indexes.
 None does yet; the second one will need a reserved range like the icons'.

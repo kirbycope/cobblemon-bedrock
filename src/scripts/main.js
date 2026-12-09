@@ -3580,7 +3580,7 @@ function aprijuiceQuality(boosts) {
 const BASE_FOOD = { "cobblemon:ponigiri": [2, 2.2] };   // PonigiriItem's nutrition 2 at 0.55
 const effectName = (id) => id.split(":").pop().split("_").map(cap).join(" ");
 const ROMAN = ["", " II", " III", " IV", " V", " VI"];
-function seasonResult(recipe, ids) {
+function seasonResult(recipe, ids, asked = true) {
     const meta = {}, data = ids.map((id) => SEASONINGS[id] ?? {});
     if (recipe.proc.includes("mob_effects")) {
         const groups = {};
@@ -3598,11 +3598,31 @@ function seasonResult(recipe, ids) {
     if (recipe.proc.includes("ingredient")) meta.ing = ids.filter((id) => SEASONINGS[id]);
     // BaitSeasoningProcessor: a Poke Bait carries the bait effects of its seasonings
     if (recipe.proc.includes("spawn_bait")) { const bait = ids.filter((id) => BAITS[id]?.length); if (bait.length) meta.bait = bait; }
+    // an add-on processor's own lines (CobbleCuisine's meal powers), so the pot's result shows them as Java's tooltip does;
+    // not for pot.season, whose caller (the Mixer) writes its own
+    const extra = asked ? processorLore(recipe, ids) : undefined;
+    if (extra?.length) meta.lore = extra;
     return Object.keys(meta).length ? meta : undefined;
 }
 // an add-on's seasoning processors (content.register: CobbleCuisine's cobblecuisine:meal_effects): { consumes: the
 // seasonings it uses up }; the lines it writes on what it makes are its own, kept on the stack (stackSlot's meta.lore)
 const POT_PROCESSORS = {};
+// the lines an add-on writes on what its processor makes, asked of every add-on answering pot.lore ({ out, proc,
+// seasonings } -> lines) once for each result and seasonings and kept: the answer comes in a few ticks, long before a
+// pot's 100 cooking steps are done, and a result's lines stay the same so its stacks still match
+const processorLines = new Map();
+function processorLore(recipe, ids) {
+    if (!recipe.proc.some((p) => POT_PROCESSORS[p])) return undefined;
+    const key = `${recipe.out}|${recipe.proc.join(",")}|${ids.join(",")}`;
+    if (processorLines.has(key)) return processorLines.get(key);
+    const who = apiAnswering("pot.lore");
+    if (!who.length) return undefined;   // asked again once one has connected
+    processorLines.set(key, undefined);
+    for (const id of who) apiRequest(id, "pot.lore", { out: recipe.out, proc: recipe.proc, seasonings: ids })
+        .then((lines) => { if (Array.isArray(lines) && lines.length) processorLines.set(key, [...(processorLines.get(key) ?? []), ...lines.map(String)]); })
+        .catch(() => { });
+    return undefined;
+}
 function consumesSeasoning(recipe, id) {
     const s = SEASONINGS[id];
     // an add-on's processor (content.register's POT_PROCESSORS: CobbleCuisine's meal_effects) uses up the seasonings it names
@@ -17293,7 +17313,7 @@ startApiHost({ version: CORE_VERSION, ops: {
     "pot.season": ({ out, count = 1, proc = [], seasonings = [] }) => {
         if (typeof out !== "string" || !Array.isArray(proc) || !Array.isArray(seasonings) || !Number.isInteger(count) || count < 1) throw apiError("bad_args", "out, count, proc and seasonings");
         const recipe = { out, proc: proc.map(String) }, ids = seasonings.map(String);
-        const meta = recipe.proc.includes("ride_boosts") && aprijuiceColour(out) ? { boosts: aprijuiceBoosts(aprijuiceColour(out), ids) } : seasonResult(recipe, ids);
+        const meta = recipe.proc.includes("ride_boosts") && aprijuiceColour(out) ? { boosts: aprijuiceBoosts(aprijuiceColour(out), ids) } : seasonResult(recipe, ids, false);
         let stack;
         try { stack = slotStack(meta ? [out, count, meta] : [out, count]); } catch (e) { throw apiError("not_found", `no item ${out}`); }
         return { item: stack.typeId, count: stack.amount, name: stack.nameTag || null, lore: stack.getLore(), consumes: ids.filter((id) => consumesSeasoning(recipe, id)) };

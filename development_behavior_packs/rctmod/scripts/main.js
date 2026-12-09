@@ -13,11 +13,14 @@
 // RCT Badges asks it for a player's defeat counts (defeats) when a leader is beaten.
 import { system, world } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
+import { CONTENT } from "./content.js";
 import { setChart } from "./rct_ai.js";
 import { initRct, choose, next, rctSyncCap, setTrainerSites, rctDefeats, keepSpecies } from "./rct.js";
 import { spawnTrainer, trainerOf, TRAINER } from "./rct_world.js";
 
 export const api = createAddon({ id: "rctmod", name: "Radical Cobblemon Trainers", version: "2.0.0" });
+// the icons of its items (content.js), which the screens drawing the player's inventory show (the pot, the Mixer)
+api.onReady(() => api.request("content.register", CONTENT).catch((e) => console.warn(`[rctmod] content.register: ${e?.message ?? e}`)));
 
 api.answer("battle.choose", (view) => choose(view));
 api.answer("battle.next", (view) => next(view));

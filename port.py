@@ -177,7 +177,7 @@ def write_addon_manifests(pid, version):
                    "modules": [{"description": name, "type": "data", "uuid": ids["behavior_data"], "version": v}],
                    "dependencies": [{"uuid": ids["resource_header"], "version": v}],
                    "metadata": {"authors": ["Kirbycope"], "license": part["license"]}}
-    # the script module, for an add-on with scripts (Badges is items only)
+    # the script module, for an add-on with scripts
     if os.path.exists(f"{bp}/scripts/main.js"):
         bp_manifest["modules"].append({"description": name, "type": "script", "language": "javascript", "uuid": ids["behavior_script"],
                                        "entry": "scripts/main.js", "version": v})
@@ -10162,8 +10162,8 @@ def create_trainer_association():
 def create_badges():
     """Cobblemon Pokemon Badges, in its own packs (development_*_packs/cobblemonpokemonbadges; tools/split/parts.json marks
     it extracted): every badge in the mod (its lang's item.cobblemonpokemonbadges.* names) as an item with the mod's icon
-    and name, and the credits. Items only, no scripts: who hands a badge out is another add-on's business (RCT Badges, on
-    a gym leader's first defeat)."""
+    and name, and the credits. Its one script (hand-written, kept) only registers the badges' icons: who hands a badge
+    out is another add-on's business (RCT Badges, on a gym leader's first defeat)."""
     import urllib.request, zipfile
     print("Creating Cobblemon Pokemon Badges...")
     if not os.path.exists(badgesJar):
@@ -11225,7 +11225,10 @@ def add_herd_api():
         groups["cobblemon:api_follower"] = {"minecraft:behavior.follow_mob": {
             "priority": 6, "search_range": AP_FOLLOW_RANGE, "stop_distance": 3, "speed_multiplier": round(AP_FOLLOW_SPEED / WANDER_SPEED, 2),
             "filters": {"all_of": [{"test": "has_tag", "subject": "other", "value": "cobblemon:api_leader"},
-                                   {"test": "is_family", "subject": "other", "operator": "!=", "value": "owned"}]}}}
+                                   {"test": "is_family", "subject": "other", "operator": "!=", "value": "owned"}]}},
+            # follow_mob looks no further than the mob's follow range, 16 when it has none: measured on 9 Dec 2026, a
+            # follower 15 blocks off came and one 17 off never did, so the group raises it to the search range
+            "minecraft:follow_range": {"value": AP_FOLLOW_RANGE, "max": AP_FOLLOW_RANGE}}
         groups["cobblemon:api_fleeing"] = {"minecraft:behavior.move_to_random_block": {
             "priority": 1, "block_distance": 12, "within_radius": 1, "speed_multiplier": round(AP_FLEE_SPEED / WANDER_SPEED, 2)}}
         events["cobblemon:api_follow"] = {"add": {"component_groups": ["cobblemon:api_follower"]}}
@@ -12712,6 +12715,11 @@ def create_cobblecuisine():
     # recipes are the pot's and the Mixer's
     for stale in glob.glob(f"{behaviorPack}/recipes/cobblecuisine_*.json"): os.remove(stale)
     defined = defined_items()
+    core_smelted = set()
+    for path in glob.glob(f"{pwd}/java/common/src/main/resources/data/cobblemon/recipe/*.json"):
+        with open(path, encoding="utf-8") as file: recipe = json.load(file)
+        if recipe.get("type") == "minecraft:smelting" and "item" in recipe.get("ingredient", {}):
+            core_smelted.add(bedrock_item(recipe["ingredient"]["item"]))
     count, skipped = 0, []
     for path in sorted(glob.glob(f"{data}/recipe/*.json")):
         with open(path, encoding="utf-8") as file: recipe = json.load(file)
@@ -12731,6 +12739,9 @@ def create_cobblecuisine():
         if kind not in ("minecraft:smelting", "minecraft:campfire_cooking"): continue
         source, result = bedrock_item(recipe["ingredient"]["item"]), recipe["result"]["id"]
         if source not in defined or result not in defined: skipped.append(name); continue
+        # Bedrock keeps one furnace recipe per input and drops the other at random with an error: Cobblemon already
+        # smelts every berry into dye, so the roasted berries come from the campfire recipes alone
+        if kind == "minecraft:smelting" and source in core_smelted: skipped.append(name); continue
         tags_ = {"minecraft:smelting": ["furnace"], "minecraft:campfire_cooking": ["campfire", "soul_campfire"]}[kind]
         with open(f"{behaviorPack}/recipes/cobblecuisine_{name}.json", "w", encoding="utf-8", newline="\n") as file:
             file.write(json.dumps({"format_version": "1.20.10", "minecraft:recipe_furnace": {
@@ -13610,9 +13621,10 @@ def create_trainerbattle():
         with open(path, encoding="utf-8") as file: model = json.load(file)
         icon = model.get("textures", {}).get("layer0", "").split("/")[-1]
         if not icon: continue
-        if f"tb_{icon}" not in itemTextureData["texture_data"]:
-            shutil.copyfile(f"{assets}/textures/item/{icon}.png", f"{texturesItemsBedrock}/trainerbattle/{icon}.png")
-            itemTextureData["texture_data"][f"tb_{icon}"] = {"textures": [f"textures/items/trainerbattle/{icon}"]}
+        # copied every run: a key left in the item textures by an earlier run once stopped the copy, and the cut
+        # Trainer Battle pack shipped with no icons at all
+        shutil.copyfile(f"{assets}/textures/item/{icon}.png", f"{texturesItemsBedrock}/trainerbattle/{icon}.png")
+        itemTextureData["texture_data"][f"tb_{icon}"] = {"textures": [f"textures/items/trainerbattle/{icon}"]}
         components = {"minecraft:icon": f"tb_{icon}", "minecraft:display_name": {"value": f"item.{TB_NS}:{name}.name"}, "minecraft:max_stack_size": 64}
         if name in TB_SEEKERS:
             components["minecraft:max_stack_size"] = 1
@@ -24877,6 +24889,7 @@ def main():
     if "rct_badges" in EXTRACTED:
         create_rct_badges()
     create_battle_data()
+    write_pot_data()   # every item's icon again, the add-ons' items made since among them (the pot and the Mixer show '?' without)
     create_block_sounds()   # after the blocks and sounds, whose ids it pairs
     create_move_fx()   # after the client entities and particles, whose clips and ids it keeps
     add_focus_frames()   # after every screen's textures are written

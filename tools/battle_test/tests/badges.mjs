@@ -23,13 +23,16 @@ const BP = "development_behavior_packs/cobblemonpokemonbadges", RP = "developmen
     const bp = json(`${BP}/manifest.json`), rp = json(`${RP}/manifest.json`), cobblemon = json("development_resource_packs/cobblemon/manifest.json");
     check("badges: its own packs, on parts.json's UUIDs and Cobblemon's version", parts.extracted && bp.header.uuid === parts.uuids.behavior_header && rp.header.uuid === parts.uuids.resource_header
         && (EX || bp.header.version.join() === cobblemon.header.version.join()));
-    check("badges: items only, so its behavior pack has no script module", !bp.modules.some((m) => m.type === "script") && !bp.dependencies.some((d) => d.module_name) && !has(`${BP}/scripts`));
+    check("badges: its one script registers the badges' icons and nothing else",
+        bp.modules.some((m) => m.type === "script" && m.uuid === parts.uuids.behavior_script && m.entry === "scripts/main.js")
+        && BADGES.every((b) => read(`${BP}/scripts/content.js`).includes(`"cobblemonpokemonbadges:${b}":"items/badges/${b}"`))
+        && read(`${BP}/scripts/main.js`).includes('api.request("content.register", CONTENT)'));
     check("badges: the credits to the mod's author and the designs' artist", /Jamesssssssssssssss/.test(read(`${BP}/BADGES_CREDITS.txt`)) && /SireSolo/.test(read(`${BP}/BADGES_CREDITS.txt`)));
     if (EX) {
-        check("badges: EX holds the items, icons and credits, and imports no script of it",
+        check("badges: EX holds the items, icons and credits, and imports its script",
             has("development_behavior_packs/cobblemon/items/boulder_badge.json") && has("development_resource_packs/cobblemon/textures/items/badges/boulder_badge.png")
             && json("development_resource_packs/cobblemon/textures/item_texture.json").texture_data.cpb_boulder_badge !== undefined
-            && has("development_behavior_packs/cobblemon/BADGES_CREDITS.txt") && !read("development_behavior_packs/cobblemon/scripts/ex.js").includes("cobblemonpokemonbadges"));
+            && has("development_behavior_packs/cobblemon/BADGES_CREDITS.txt") && read("development_behavior_packs/cobblemon/scripts/ex.js").includes("./addons/cobblemonpokemonbadges/main.js"));
     } else {
         check("badges: Cobblemon's packs hold none of it", !has("development_behavior_packs/cobblemon/items/boulder_badge.json") && !has("development_behavior_packs/cobblemon/BADGES_CREDITS.txt")
             && !has("development_resource_packs/cobblemon/textures/items/badges"));

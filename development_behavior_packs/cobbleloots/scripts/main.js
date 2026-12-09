@@ -7,10 +7,13 @@
 //   cobblemon:display_kept and scaled by its cobblemon:small event.
 import { world, system, CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
+import { CONTENT } from "./content.js";
 import * as cl from "./cobbleloots.js";
 import { CL_CREATIVE, CL_VALUABLES } from "./cobbleloots_data.js";
 
 export const api = createAddon({ id: "cobbleloots", name: "Cobbleloots", version: "2.0.0" });
+// the icons of its items (content.js), which the screens drawing the player's inventory show (the pot, the Mixer)
+api.onReady(() => api.request("content.register", CONTENT).catch((e) => console.warn(`[cobbleloots] content.register: ${e?.message ?? e}`)));
 const ns = api.commandNamespace;
 const warn = (what) => (e) => console.warn(`[cobbleloots] ${what}: ${e?.message ?? e}`);
 const playerById = (id) => (id ? world.getPlayers().find((p) => p.id === id) : undefined);

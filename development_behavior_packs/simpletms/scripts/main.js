@@ -8,9 +8,12 @@
 //   battle.ended say who is in a battle.
 import { world, system } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
+import { CONTENT } from "./content.js";
 import * as st from "./simpletms.js";
 
 export const api = createAddon({ id: "simpletms", name: "SimpleTMs", version: "2.0.0" });
+// the icons of its items (content.js), which the screens drawing the player's inventory show (the pot, the Mixer)
+api.onReady(() => api.request("content.register", CONTENT).catch((e) => console.warn(`[simpletms] content.register: ${e?.message ?? e}`)));
 const ns = api.commandNamespace;
 const playerOf = (id) => (id ? world.getPlayers().find((p) => p.id === String(id)) : undefined);
 

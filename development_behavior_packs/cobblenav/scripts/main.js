@@ -11,9 +11,12 @@
 //   for the Finder and the PokeFinder.
 import { world, system, CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
+import { CONTENT } from "./content.js";
 import * as pokenav from "./pokenav.js";
 
 export const api = createAddon({ id: "cobblenav", name: "PokeNav", version: "2.0.0" });
+// the icons of its items (content.js), which the screens drawing the player's inventory show (the pot, the Mixer)
+api.onReady(() => api.request("content.register", CONTENT).catch((e) => console.warn(`[cobblenav] content.register: ${e?.message ?? e}`)));
 const ns = api.commandNamespace;
 const warn = (what) => (e) => console.warn(`[cobblenav] ${what}: ${e?.message ?? e}`);
 const playerById = (id) => (id ? world.getPlayers().find((p) => p.id === id) : undefined);
@@ -127,7 +130,8 @@ system.runInterval(() => {
     const now = Date.now();
     for (const map of [states, matches, dexes]) for (const [k, v] of map) if (now - v.at > KEEP * 4) map.delete(k);
 }, 10);
-world.afterEvents.playerLeave.subscribe(({ playerId }) => { radars.delete(playerId); dexes.delete(playerId); });
+// a player who leaves stops tracking, as the Java mod's overlay (client state) does on leaving the world
+world.afterEvents.playerLeave.subscribe(({ playerId }) => { radars.delete(playerId); dexes.delete(playerId); pokenav.stopTracking({ id: playerId }); });
 
 pokenav.init({ species: (t) => species.get(t), nearby, fishing, statuses, findBest, spawnIds, radar: (player) => radars.get(player.id) });
 

@@ -9,9 +9,12 @@
 // - rule.item_use hands the essences' use on a Pokemon to this pack as item.use (SizeItemInteractions).
 import { world, system, CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
+import { CONTENT } from "./content.js";
 import * as SV from "./size_variations.js";
 
 export const api = createAddon({ id: "cobblemonsizevariation", name: "Size Variations", version: "2.0.0" });
+// the icons of its items (content.js), which the screens drawing the player's inventory show (the pot, the Mixer)
+api.onReady(() => api.request("content.register", CONTENT).catch((e) => console.warn(`[cobblemonsizevariation] content.register: ${e?.message ?? e}`)));
 const ns = api.commandNamespace;
 const warn = (what) => (e) => console.warn(`[cobblemonsizevariation] ${what}: ${e?.message ?? e}`);
 

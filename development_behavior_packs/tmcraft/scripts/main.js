@@ -10,10 +10,13 @@
 // sits above Cobblemon's in the world's pack list.
 import { world, system } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
+import { CONTENT } from "./content.js";
 import * as tc from "./tmcraft.js";
 import { TC_MOVES } from "./tmcraft_data.js";
 
 export const api = createAddon({ id: "tmcraft", name: "TMCraft", version: "2.0.0" });
+// the icons of its items (content.js), which the screens drawing the player's inventory show (the pot, the Mixer)
+api.onReady(() => api.request("content.register", CONTENT).catch((e) => console.warn(`[tmcraft] content.register: ${e?.message ?? e}`)));
 const ns = api.commandNamespace;
 const warn = (what) => (e) => console.warn(`[tmcraft] ${what}: ${e?.message ?? e}`);
 const playerOf = (id) => (id ? world.getPlayers().find((p) => p.id === String(id)) : undefined);
