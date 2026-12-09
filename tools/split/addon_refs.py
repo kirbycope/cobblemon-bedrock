@@ -14,7 +14,7 @@ import os
 import re
 import sys
 
-SEED = re.compile(r"\{pwd\}/(java_[a-z0-9_]+|legendary_encounters)")
+SEED = re.compile(r"\{pwd\}/(java_[a-z0-9_]+|src/legendary_encounters)")
 
 
 def gated(test):

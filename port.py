@@ -415,14 +415,14 @@ def load_species_features():
         feature_aspects[f"rainbow-{colour}"] = {"feature": "rainbow", "random": False, "default": None}
 
 
-LEGENDARY_POOLS = f"{pwd}/legendary_encounters/spawn_pool_world"
+LEGENDARY_POOLS = f"{pwd}/src/legendary_encounters/spawn_pool_world"
 LEGENDARY_CREDIT = ("The legendary and mythical spawn rules in spawn_rules/ are made from Cobblemon Legendary Encounters by\n"
                     "Yağız (kurbagayagiz), https://www.curseforge.com/minecraft/data-packs/cobblemon-legendary-encounters,\n"
                     "used under the MIT licence:\n\n")
 
 
 def legendary_spawn_pools(addon=False):
-    """The Legendary Encounters datapack's spawn pools (legendary_encounters/README.md), as {species name: pool}: the
+    """The Legendary Encounters datapack's spawn pools (src/legendary_encounters/README.md), as {species name: pool}: the
     ultra-rare natural spawns Cobblemon itself never gives a legendary or mythical. It was written against an older
     Cobblemon, so its fields are put back into this one's names: "context" is spawnablePositionType, and a Pokemon is
     named without its cobblemon: namespace, as Cobblemon's own pools name them. Cobblemon's own run reads them only when
@@ -6831,7 +6831,7 @@ def create_spawn_rules():
     # the legendary spawn rules are made from an MIT datapack, whose licence asks for its notice in every copy, so the
     # behavior pack (and the .mcaddon built from it) carries it beside them
     if legendary:
-        with open(f"{pwd}/legendary_encounters/LICENSE", encoding="utf-8") as file: notice = file.read()
+        with open(f"{pwd}/src/legendary_encounters/LICENSE", encoding="utf-8") as file: notice = file.read()
         with open(f"{behaviorPack}/LEGENDARY_ENCOUNTERS_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
             file.write(LEGENDARY_CREDIT + notice)
     for pokemon, regions in bias_events.items():
@@ -6923,7 +6923,7 @@ def create_spawn_rules():
 
 
 
-# Cobblemon Legendary Encounters (legendary_encounters/, an MIT datapack): ultra-rare natural spawns for the legendary and
+# Cobblemon Legendary Encounters (src/legendary_encounters/, an MIT datapack): ultra-rare natural spawns for the legendary and
 # mythical Pokemon Cobblemon never spawns. Its own add-on (development_*_packs/legendary_encounters): the spawn rules
 # create_spawn_rules weighs against Cobblemon's pools, and the data its script hands Cobblemon (spawn.natural): each
 # species' level range and the keep factor of each condition, which fires the species' reserved cobblemon:spawn_mult_<n>.
@@ -6945,7 +6945,7 @@ def create_legendary_encounters(added, written, mult_table, weather_events, slim
                    "// cobblemon:spawn_mult_<n> event, what Cobblemon keeps each spawn condition by (top, wm), handed to spawn.natural\n")
         file.write("export const LEGENDARY_SPAWNS = " + json.dumps(data, separators=(",", ":")) + ";\n")
     # its licence asks for its notice in every copy, so the behavior pack (and the .mcaddon built from it) carries it
-    with open(f"{pwd}/legendary_encounters/LICENSE", encoding="utf-8") as file: notice = file.read()
+    with open(f"{pwd}/src/legendary_encounters/LICENSE", encoding="utf-8") as file: notice = file.read()
     with open(f"{bp}/LEGENDARY_ENCOUNTERS_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
         file.write(LEGENDARY_CREDIT + notice)
     with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
