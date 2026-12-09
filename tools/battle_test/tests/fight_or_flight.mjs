@@ -1,12 +1,20 @@
-// scripts/fight_or_flight.js, the port of Cobblemon Fight or Flight Reborn at its defaults: the aggression terms and
+// Fight or Flight's fight_or_flight.js (an add-on in its own packs, development_*_packs/fightorflight), the port of
+// Cobblemon Fight or Flight Reborn at its defaults: the aggression terms and
 // thresholds, who fights and who runs, the attack mode by the first move, the damage formula and its clamps, type
 // effectiveness against Pokemon and mobs, the defence share, the attack timing and the move effects' data
-import { M, D, check, mod } from "../harness.mjs";
+import { M, D, check, mod, addonMod } from "../harness.mjs";
 
-const F = await mod("fight_or_flight.js");
-const { FOF, FOF_MOVES, FOF_MOVE_EFFECTS } = await mod("fight_or_flight_data.js");
+const EX = !!process.env.COBBLEMON_EX;
+const own = (name) => (EX ? mod(`addons/fightorflight/${name}`) : addonMod("fightorflight", name));
+const F = await own("fight_or_flight.js");
+const { FOF, FOF_MOVES, FOF_MOVE_EFFECTS } = await own("fight_or_flight_data.js");
+// the core's own functions stand in for the add-on's views of its Pokemon (main.js's D), which read the same things
+// through pokemon.get
+const variant = (e) => { try { return e.getComponent?.("minecraft:variant")?.value ?? 0; } catch (err) { return 0; } };
+const infoOf = (e) => M.formInfo(e.typeId, variant(e)), levelOf = (e) => M.prop(e, "cobblemon:level") ?? infoOf(e)?.level ?? 1;
 F.initFightOrFlight({ ...M, POKEMON: D.POKEMON, MOVES: D.MOVES, TYPES: D.TYPES, LEVEL: "cobblemon:level", OWNER: "cobblemon:owner", FAINTED: "cobblemon:fainted",
-    MOVESET: "cobblemon:moves", aspectsOf: () => [], inBattle: () => false });
+    MOVESET: "cobblemon:moves", aspectsOf: () => [], inBattle: () => false, infoOf, statsOf: (e) => M.statsOf(e, infoOf(e), levelOf(e)),
+    owned: (e) => M.prop(e, "cobblemon:owner") !== undefined, movesAt: (e) => M.movesAt(infoOf(e), levelOf(e)), setStaying: () => { } });
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 
 // the settings came through from the config models
@@ -105,7 +113,7 @@ check("Aerilate's Tackle loses Normal STAB but gains 1.2 times the power", aeril
 store.delete("cobblemon:ability");
 
 // fof_ability_trigger: the defender's reaction to a hit
-const { FOF_ABILITY_TRIGGERS } = await mod("fight_or_flight_data.js");
+const { FOF_ABILITY_TRIGGERS } = await own("fight_or_flight_data.js");
 check("the mod's 19 ability triggers came through", FOF_ABILITY_TRIGGERS.length === 19, FOF_ABILITY_TRIGGERS.length);
 const defender = (a, typeId = "cobblemon:p0019_rattata") => {
     const props = new Map([["cobblemon:ability", a]]);
@@ -140,5 +148,5 @@ store.delete("cobblemon:ability");
 // a bolt's hit: Entity.applyDamage throws on the projectile cause unless a projectile entity is given, and the throw was
 // swallowed, so no ranged shot did any damage until 1.0.582
 const { readFileSync } = await import("node:fs");
-const fofJs = readFileSync(new URL("../../../development_behavior_packs/cobblemon/scripts/fight_or_flight.js", import.meta.url), "utf-8");
+const fofJs = readFileSync(new URL("../../../development_behavior_packs/fightorflight/scripts/fight_or_flight.js", import.meta.url), "utf-8");
 check("no damage is applied with the projectile cause, which applyDamage refuses without a projectile entity", !/EntityDamageCause\.projectile|cause:\s*"projectile"/.test(fofJs));

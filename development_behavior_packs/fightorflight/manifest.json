@@ -1,0 +1,62 @@
+{
+    "format_version": 2,
+    "header": {
+        "name": "Fight or Flight",
+        "description": "Fight or Flight Behavior Pack 2.0.0",
+        "uuid": "a6707933-106b-4536-b8b5-5c0bacb292d3",
+        "version": [
+            2,
+            0,
+            0
+        ],
+        "min_engine_version": [
+            1,
+            21,
+            90
+        ]
+    },
+    "modules": [
+        {
+            "description": "Fight or Flight",
+            "type": "data",
+            "uuid": "146b7726-cfac-4947-8a12-e2d9f41a348e",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "description": "Fight or Flight",
+            "type": "script",
+            "language": "javascript",
+            "uuid": "678cb7f7-876b-4399-a9e4-255f47d0072e",
+            "entry": "scripts/main.js",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        }
+    ],
+    "dependencies": [
+        {
+            "uuid": "d05588f0-f448-4abb-8f14-8842dbd7641b",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "module_name": "@minecraft/server",
+            "version": "2.6.0"
+        }
+    ],
+    "metadata": {
+        "authors": [
+            "Kirbycope"
+        ],
+        "license": "MIT"
+    }
+}

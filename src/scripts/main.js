@@ -34,9 +34,6 @@ import { FEATURE_BARS } from "./features.js";
 import { RIDES } from "./rides.js";
 import * as riding from "./riding.js";
 import { DEFENDERS, PREDATORS } from "./defenders.js";
-// #part fightorflight
-import * as fof from "./fight_or_flight.js";
-// #end
 // Counter's own modules, which Cobblemon EX carries in its add-ons' folder: EX records in place   // #part cobbled_counter
 import * as counter from "./addons/cobbled_counter/counter.js";   // #part cobbled_counter
 import * as ctrStore from "./addons/cobbled_counter/store.js";   // #part cobbled_counter
@@ -5086,30 +5083,6 @@ function battleExperience(battle, f, foe, participation = 1, scale = 1) {
     try { if (readyEvolutions(f.entity, battle.player, true).some((e) => e.req.some((r) => r.t === "level"))) evo = 1.2; } catch (e) { }   // the server's queue, Everstone or not
     return Math.max(1, Math.round(term * nonOt * egg * evo * (friendshipOf(f.entity) >= 220 ? 1.2 : 1) * 2 * scale));
 }
-// #part fightorflight
-// Fight or Flight's experience and EVs for a wild Pokemon that died after this one hurt it (fight_or_flight.js payYield):
-// FOFExpCalculator over the count that hurt it, the EVs of its yield (a power item adding 8 to its stat), then the
-// levels, moves and evolutions as after a battle, said to the trainer
-function fofYield(entity, foe, count) {
-    const player = world.getPlayers().find((p) => p.id === prop(entity, OWNER));
-    if (!player || prop(entity, FAINTED) || battles.has(player.id)) return;
-    const f = fighter(entity);
-    if (!f) return;
-    const ot = prop(entity, OT), item = String(prop(entity, HELD) ?? "");
-    let evoReady = false;
-    try { evoReady = readyEvolutions(entity, player, true).some((e) => e.req.some((r) => r.t === "level")); } catch (e) { }
-    const amount = fof.fofExp({ baseExp: foe.info.baseExp || 50, foeLevel: foe.level, level: f.level, count, nonOt: !!ot && ot !== player.name,
-        luckyEgg: item === "cobblemon:lucky_egg" || item === "fightorflight:oran_lucky_egg", evoReady, friendship: friendshipOf(entity) });
-    if (fof.canGainEv()) {
-        const klutz = f.ability === "klutz";
-        for (const [stat, n] of Object.entries(foe.info.evYield ?? {})) addEvs(entity, stat, n);
-        const power = POWER_ITEMS[item.replace(/^cobblemon:/, "")];
-        if (power && !klutz && fof.heldItemsOn()) addEvs(entity, power, 8);
-    }
-    gainExperience({ player, log: [] }, f, null, amount);
-    offerLevelEvolutions(player);
-}
-// #end
 // the cobblemon_api.level_cap score (the reference's scores): a player's level cap, kept by an add-on (RCT); 100, no
 // cap, when the objective or the score is missing or out of 1 to 99
 const LEVEL_CAP_OBJECTIVE = "cobblemon_api.level_cap";
@@ -5850,13 +5823,29 @@ function apiPartyRecords(p, party) {
         return party.team.map(apiTeamSpec).map((spec) => cloneRecord(specRecord(spec), spec.lv));
     throw apiError("bad_args", "party: { level } (1 to 100) or { team } (1 to 6 Pokemon)");
 }
-function apiStartBattle({ player, foe, team, trainer, party }) {
+function apiStartBattle({ player, foe, team, trainer, party, lead, opponent }) {
     const p = world.getPlayers().find((x) => x.id === String(player));
     if (!p) throw apiError("not_found", `no player ${player}`);
     if (battles.has(p.id)) throw apiError("busy", "that player is in a battle");
+    if (opponent !== undefined) {
+        // a battle between two players, as a challenge accepted
+        const o = world.getPlayers().find((x) => x.id === String(opponent));
+        if (!o || o.id === p.id) throw apiError("bad_args", "opponent must be another player in the world");
+        if (battles.has(o.id)) throw apiError("busy", "the opponent is in a battle");
+        startPvp(p, o);
+        if (!battles.has(p.id)) throw apiError("refused", "the battle did not start");
+        return { battle: battles.get(p.id).apiId ?? null };
+    }
     if (foe !== undefined) {
         const e = world.getEntity(String(foe));
         if (!e?.isValid || !POKEMON[e.typeId] || prop(e, OWNER)) throw apiError("bad_args", "foe is not a wild Pokemon");
+        // lead: the party Pokemon (its pid, or its entity id) that goes out first
+        if (lead !== undefined && lead !== null) {
+            const leadEntity = world.getEntity(String(lead)), key = leadEntity?.isValid ? memberKey(leadEntity) : String(lead);
+            const i = partyOf(p.id).findIndex((s) => s.pid === key);
+            if (i < 0) throw apiError("bad_args", "lead is not in that player's party");
+            try { p.setDynamicProperty(PARTY_SEL, i); } catch (err) { }
+        }
         const begun = () => {
             if (!battles.has(p.id)) throw apiError("refused", "the battle did not start");
             return { battle: battles.get(p.id).apiId ?? null };
@@ -7151,37 +7140,11 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         try { for (const id of source.getDynamicPropertyIds()) props[id] = source.getDynamicProperty(id); } catch (e) { }
         let shown; try { shown = source.getProperty("cobblemon:intrinsic"); } catch (e) { }
         console.warn(`[cobblemon] ${source.typeId} variant ${variantOf(source)} intrinsic ${shown} ${JSON.stringify(props).slice(0, 600)}`);
-    // #part fightorflight
-    } else if (event.id === "cobblemon:fof") {
-        // testing: "/execute as <pokemon> run scriptevent cobblemon:fof" logs Fight or Flight's view of it: its aggression,
-        // attack mode and move, and whom it is angry at
-        // with "provoke <player>" it is first provoked by that player, as a failed capture does
-        // "target <entity type>" provokes it by the nearest of that type within 16 blocks, "move <id>" switches its move,
-        // "status" uses its status move; on anything that is not a Pokemon it logs the health
-        const [verb, name] = event.message.trim().split(/\s+/);
-        if (!POKEMON[source?.typeId]) {
-            let hp; try { const h = source.getComponent(EntityComponentTypes.Health); hp = `${h.currentValue}/${h.effectiveMax}`; } catch (e) { }
-            console.warn(`[cobblemon] fof ${source?.typeId} hp ${hp}`);
-            return;
-        }
-        if (verb === "provoke") { const p = world.getPlayers({ name }).at(0); if (p) fof.provoke(source, p); }
-        if (verb === "target") { const t = source.dimension.getEntities({ type: name, location: source.location, maxDistance: 16, closest: 1 })[0]; if (t) fof.provoke(source, t); }
-        if (verb === "move") console.warn(`[cobblemon] fof switch ${fof.switchMove(source, name)}`);
-        if (verb === "status") console.warn(`[cobblemon] fof status ${fof.useStatusMove(source, undefined)}`);
-        console.warn(`[cobblemon] fof ${fof.describe(source)}`);
-    // #end
     // #part mythsandlegends
     } else if (event.id === "cobblemon:mal_config") {
         // Myths and Legends' settings: "/scriptevent cobblemon:mal_config [setting[.field] [value] | reset [setting]]"
         const said = mal.configure(event.message);
         try { source?.sendMessage?.(said); } catch (err) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
-    // #part fightorflight
-    } else if (event.id === "cobblemon:fof_config") {
-        // Fight or Flight's settings: "/scriptevent cobblemon:fof_config [setting [value] | reset [setting]]"
-        const said = fof.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (e) { }
         console.warn(`[cobblemon] ${said}`);
     // #end
     } else if (event.id === "cobblemon:biome") {
@@ -9505,12 +9468,9 @@ system.runInterval(() => {
                 // with its trainer, out of battle: the mob that last hurt them
                 const hit = ownerAttacker.get(prop(e, OWNER));
                 if (hit && !isAlive(world.getEntity(hit.id))) ownerAttacker.delete(prop(e, OWNER));
-                // #part fightorflight
-                // Fight or Flight, which has every species defend: what hurt it, the mob that last hurt its trainer, or
-                // what its trainer last hurt, and the Poke Staff's orders (fof.ownedTick fights the foe itself)
-                fof.ownedTick(e, hit?.id);
-                continue;
-                // #end
+                // an add-on that fights for owned Pokemon from a script (rule.combat: Fight or Flight) picks a trainer's
+                // Pokemon's foes itself
+                if (scriptedCombat()) continue;
                 if (!hit || !DEFENDERS_SET.has(e.typeId) || battling(e)) continue;
                 const attacker = world.getEntity(hit.id);
                 if (defendsAgainst(e, attacker)) foe = attacker;
@@ -9537,14 +9497,22 @@ function meleeDamage(e) {
     const info = { ...species, ...(species.variants?.[variant] ?? {}) };
     return attackDamage(statsOf(e, info, prop(e, LEVEL) ?? info.level).atk);
 }
+// rule.combat (owned: true): an add-on fights for owned Pokemon out of battle from a script, the last to register it.
+// The core then leaves a trainer's Pokemon's foes to it, and tells it each foe it picks for a pastured, defending or
+// hunting Pokemon with pokemon.engage, again every 10 ticks while that fight goes on
+function scriptedCombat() { return apiRule("rule.combat").some(([, r]) => r?.owned === true); }
+const engaged = new Map();   // Pokemon id -> { foe, at } as last sent in pokemon.engage
+function engageFor(e, foe) {
+    const last = engaged.get(e.id), now = system.currentTick;
+    if (last && last.foe === foe.id && now - last.at < 10) return;
+    engaged.set(e.id, { foe: foe.id, at: now });
+    if (engaged.size > 512) for (const [id, x] of engaged) if (now - x.at > 200) engaged.delete(id);
+    apiEmit("pokemon.engage", { pokemon: e.id, foe: foe.id, dimension: e.dimension.id });
+}
 // a step toward the foe, turned to face it, and within reach a strike once a second for its attack damage
 function chaseAndStrike(e, foe) {
-    // #part fightorflight
-    // a Pokemon fighting out of battle (defending, pastured, hunting) moves and strikes as Fight or Flight has it
-    // (scripts/fight_or_flight.js engage): melee or a shot by its first move, Fight or Flight's damage and timing
-    fof.engage(e, foe);
-    return;
-    // #end
+    // an add-on that fights for owned Pokemon from a script (rule.combat) fights this foe instead (pokemon.engage)
+    if (scriptedCombat()) { engageFor(e, foe); return; }
     const d = dist(foe, e);
     if (d > 1.8) {
         const k = Math.min(0.45, d - 1.5) / d;
@@ -12249,7 +12217,6 @@ world.afterEvents.playerPlaceBlock.subscribe(({ block }) => { if (isSapling(bloc
 // the Bag button uses medicine on the Pokemon fighting, which costs the turn. Medicine amounts are Cobblemon's
 // (mechanics/potions.json and remedies.json).
 const HELD = "cobblemon:held", HELD_SET = new Set(HELD_ITEMS);
-HELD_SET.add("fightorflight:oran_lucky_egg");   // Fight or Flight's Oran Lucky Egg too // #part fightorflight
 const ITEM_HIDDEN = "cobblemon:held_hidden";   // Pokemon.heldItemVisible off: the model shows nothing in place of its held item (showHeld reads it)
 
 function heldItem(entity) { return prop(entity, HELD) ?? null; }
@@ -15478,7 +15445,6 @@ function apiCatchChance({ player, entity, ball: ballId }) {
             if (pokemon.hasComponent(EntityComponentTypes.IsTamed) || pokemon.hasTag("trainer_pokemon") || pokemon.hasTag("cobblemon:no_catch") || prop(pokemon, TRAINER_MEMBER) || pokemon.getProperty("cobblemon:battle")) return { battle: false };
         } catch (e) { return { battle: false }; }
         if (prop(pokemon, "cobblemon:uncatchable")) return { battle: false };
-        if (fof.refusesBall(pokemon)) return { battle: false };   // #part fightorflight
     }
     const f = battle ? battle.foe : fighter(pokemon);
     if (!f) return { battle: !!battle };
@@ -15510,10 +15476,6 @@ function startCapture(player, projectileId, pokemon, hit, velocity, battle) {
     const refusal = battleRules.captureRefusal({ name: POKEMON[pokemon.typeId]?.name ?? "Pokemon", wild: !!wild, inBattle, capturing: capturing.has(pokemon.id), asked: !!battle,
         mine: mine ? { foe: mine.foe?.entity?.id === pokemon.id, minimised: !!mine.minimised, trainer: !!mine.trainer, doubles: !!mine.doubles } : null });
     if (refusal) { try { player.sendMessage(`§c${refusal}`); } catch (e) { } dropBall(dim, ballId, hit, player); if (battle) system.runTimeout(() => foeTurn(battle), 20); return; }
-    // #part fightorflight
-    // Fight or Flight: a wild Pokemon fighting someone out of battle cannot be caught; the ball drops
-    if (!battle && !inBattle && fof.refusesBall(pokemon)) { dropBall(dim, ballId, hit, player); return; }
-    // #end
     // an add-on's Pokemon tagged cobblemon:no_catch (a raid boss, whose reward is offered once it is beaten) is never caught
     if (noCatch(pokemon)) { dropBall(dim, ballId, hit, player); if (battle) system.runTimeout(() => foeTurn(battle), 20); return; }
     if (!battle && mine?.foe?.entity?.id === pokemon.id) { restore(mine); battle = mine; }
@@ -15801,12 +15763,9 @@ function brokeFree(ball, pos, pokemon, ballId, gone, player) {
             // WakeUpTask only runs once POKEMON_DROWSY is gone). PokemonBrain.onCaptureFailed's avoid_target does
             // nothing in 1.8.4 (no behaviour moves a Pokemon into the avoid activity), so cobblemon:wary is not sent
             breakFreeWakes(pokemon);
-            // #part fightorflight
-            // Fight or Flight counts the failed capture as provocation instead (EmptyPokeBallEntityMixin.breakFree), a tick
-            // on: freeze's cobblemon:battle = false only reads back once the tick ends, and provoke skips a Pokemon still
-            // marked as battling
-            system.runTimeout(() => { if (player?.isValid && pokemon.isValid) fof.provoke(pokemon, player); }, 1);
-            // #end
+            // pokemon.broke_free, a tick on (freeze's cobblemon:battle = false only reads back once the tick ends): Fight or
+            // Flight counts the failed capture as provocation (EmptyPokeBallEntityMixin.breakFree)
+            if (apiWants("pokemon.broke_free")) system.runTimeout(() => { if (player?.isValid && pokemon.isValid) apiEmit("pokemon.broke_free", { pokemon: pokemon.id, player: player.id }); }, 1);
         }
     }, 2);
     system.runTimeout(() => { try { if (ball.isValid) ball.remove(); } catch (e) { } }, 24);
@@ -16928,24 +16887,6 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
 initStorageNpc({ prop, setProp, summaryParty, missingShare, healerRecords, healerCharge, healingAt, useHealingMachine, recall, setPastureLamp,
                  startNpcBattle, showScene, POKEMON, NPC_BATTLER, PASTURE_AT, OWNER, STATUS, PP_LEFT, pastureViewers });
 system.runInterval(tickStorageNpc, 20);
-// #part fightorflight
-fof.initFightOrFlight({ POKEMON, MOVES, TYPES, prop, LEVEL, OWNER, FAINTED, MOVESET, statsOf, formInfo, movesAt, effectiveNature, isAlpha, isShiny, sizeCategory,
-    aspectsOf: (e) => { const form = VARIANT_FORMS[e.typeId]?.[e.getComponent?.("minecraft:variant")?.value ?? 0]; return form ? [form] : []; },
-    inBattle: (player) => battles.has(player.id), friendshipOf, nameOf: memberName, fofYield,
-    // the selected party Pokemon, when it is out (the Poke Staff's orders go to it)
-    selectedOut: (player) => { const slot = partyOf(player.id)[selIndex(player)]; return slot ? memberEntity(slot) : undefined; },
-    recallEntity: (e) => { const player = world.getPlayers().find((p) => p.id === prop(e, OWNER)), slot = slotOf(player, e); if (player && slot) recallMember(player, slot); },
-    countMoveUse: (e, id) => countProgress({ entity: e }, (p) => { p.used ??= {}; p.used[id] = (p.used[id] ?? 0) + 1; }),
-    // the forced battles (off by default): a wild battle led by the Pokemon given, or a battle between two players
-    forceWildBattle: (player, wild, lead) => {
-        if (!player?.isValid || battles.has(player.id) || !wild?.isValid || prop(wild, OWNER)) return false;
-        if (lead?.isValid) { try { const i = partyOf(player.id).findIndex((s) => s.pid === memberKey(lead)); if (i >= 0) player.setDynamicProperty(PARTY_SEL, i); } catch (e) { } }
-        startBattle(player, wild, false);
-        return battles.has(player.id);
-    },
-    forcePvp: (a, b) => { if (!a?.isValid || !b?.isValid || a.id === b.id || battles.has(a.id) || battles.has(b.id)) return false; startPvp(a, b); return battles.has(a.id); } });
-fof.start();
-// #end
 initGimmicks({ MOVES, stage, syncHealth, changeForm, say, opponentsOf, livingIn, setWeather, setTerrain, boost, sideOf, inflict, confuse, held, attract, setProp,
     itemName, HAZARDS, realBattle, trap, hurt, terrainOf, lookFormOf: (e) => VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null,
     clearTerrain: (battle) => { say(battle, `§7${TERRAIN_TEXT[terrainOf(battle)][1]}`); realBattle(battle).terrain = null; } });
@@ -17092,7 +17033,15 @@ function apiPokemonState(e) {
         teraType: TERA_TYPES.includes(prop(e, TERA_TYPE)) ? prop(e, TERA_TYPE) : e.isProxy ? null : teraTypeOf(e), dmaxLevel: dmaxLevelOf(e), gmaxFactor: !!prop(e, GMAX_FACTOR),
         inBattle: !e.isProxy && battling(e), pastured: !!prop(e, PASTURE_AT), pasture: apiPasture(e), ball: prop(e, "cobblemon:caught_ball") ?? "cobblemon:poke_ball",
         alpha: !!isAlpha(e), regionBias: prop(e, REGION_BIAS) ?? null, tradeable: prop(e, "cobblemon:tradeable") !== false, size: scaleOf(e),
-        ...apiCondition(e) };
+        types: formInfo(e.typeId, e.isProxy ? e.slot?.rec?.v ?? 0 : variantOf(e))?.types ?? POKEMON[e.typeId].types ?? [], staying: !!prop(e, "cobblemon:staying"),
+        evolutionReady: apiEvolutionReady(e), ...apiCondition(e) };
+}
+// whether a player's Pokemon could evolve by level now (an evolution only waiting on its trainer's say), as Fight or
+// Flight's experience counts it (FOFExpCalculator's 1.2)
+function apiEvolutionReady(e) {
+    const player = world.getPlayers().find((p) => p.id === prop(e, OWNER));
+    if (!player || e.isProxy) return false;
+    try { return readyEvolutions(e, player, true).some((x) => x.req.some((r) => r.t === "level")); } catch (err) { return false; }
 }
 // a Pokemon's health in battle HP (its entity's share of its HP stat, 0 when fainted), its fullness, and each move's PP
 // (left, the most, PP Ups used): pokemon.get's hp, maxHp, fullness, maxFullness and pp
@@ -17102,7 +17051,7 @@ function apiCondition(e) {
     try { const h = e.getComponent(EntityComponentTypes.Health); if (h) hp = Math.round((maxHp * h.currentValue) / h.effectiveMax); } catch (err) { }
     if (prop(e, FAINTED)) hp = 0;
     const ups = storedObject(e, PP_UPS, () => ({}));
-    return { hp, maxHp, fullness: fullnessOf(e), maxFullness: maxFullness(e.typeId),
+    return { hp, maxHp, stats: f ? { ...f.stats } : null, fullness: fullnessOf(e), maxFullness: maxFullness(e.typeId),
         pp: Object.fromEntries((f?.moves ?? []).map((m) => [m.id, { left: m.left, max: m.pp, ups: ups[m.id] ?? 0 }])) };
 }
 // a battle's outcome for battle.ended, read before the experience is paid (which empties the foes knocked out)
@@ -17269,7 +17218,7 @@ function lookShiny(typeId, variant, shiny) {
     return (looks ?? []).findIndex(([f, g, sh]) => (f ?? null) === (form ?? null) && g === female && !!sh === shiny);
 }
 const EDITABLE = ["moves", "benchedMoves", "teraType", "dmaxLevel", "gmaxFactor", "form", "heldItem", "tradeable", "ability", "ivs", "shiny", "marks", "activeMark", "size", "alpha",
-    "friendship", "evs", "nature", "hp", "feed", "pp", "ppUps", "status"];   // what pokemon.edit sets so far
+    "friendship", "evs", "nature", "hp", "feed", "pp", "ppUps", "status", "staying"];   // what pokemon.edit sets so far
 const API_STATUSES = ["par", "brn", "frz", "slp", "psn", "tox"];
 startApiHost({ version: CORE_VERSION, ops: {
     "item.name": ({ item }) => itemName(String(item)),
@@ -17313,8 +17262,29 @@ startApiHost({ version: CORE_VERSION, ops: {
     // every species, light: its id, name, national dex number and party icon (Research Tasks' book lists them)
     "species.list": () => Object.keys(POKEMON).map((t) => ({ species: t, name: POKEMON[t].name, dex: Number(t.slice("cobblemon:p".length, "cobblemon:p".length + 4)) || 0,
         icon: `${PC_UI}/icons/${iconOf(t)}`, types: POKEMON[t].types ?? [], labels: POKEMON[t].labels ?? [], evYield: POKEMON[t].evYield ?? {},
-        eggGroups: formInfo(t, 0)?.eggGroups ?? [] })),
+        eggGroups: formInfo(t, 0)?.eggGroups ?? [], width: POKEMON[t].width ?? null, height: POKEMON[t].height ?? null, baseExp: POKEMON[t].baseExp ?? null,
+        cry: POKEMON[t].cry ?? null, baseStats: POKEMON[t].stats ?? null })),
     "pokemon.get": (args) => apiPokemonState(apiPokemon(args)),
+    // several Pokemon in the world by entity id, in one request: each one's pokemon.get, or null for one that is not
+    "pokemon.get_many": ({ entities }) => {
+        if (!Array.isArray(entities) || entities.length > 64) throw apiError("bad_args", "entities: up to 64 entity ids");
+        return entities.map((id) => { try { return apiPokemonState(apiPokemon({ entity: id })); } catch (err) { return null; } });
+    },
+    // a player's Pokemon out in the world goes back to its ball
+    "pokemon.recall": (ref) => {
+        const e = apiPokemon(ref), player = world.getPlayers().find((p) => p.id === prop(e, OWNER)), slot = player && !e.isProxy ? slotOf(player, e) : undefined;
+        if (!slot) throw apiError("denied", "that Pokemon is not a party Pokemon out in the world");
+        recallMember(player, slot);
+        return { recalled: true };
+    },
+    // a use of a move out of battle, which counts toward its evolutions' move requirements as one in battle does
+    "pokemon.used_move": ({ move, ...ref }) => {
+        const e = apiPokemon(ref);
+        if (!MOVES[String(move)]) throw apiError("bad_args", `no move ${move}`);
+        if (e.isProxy || prop(e, OWNER) === undefined) throw apiError("denied", "only a player's Pokemon in the world counts its moves");
+        countProgress({ entity: e }, (p) => { p.used ??= {}; p.used[String(move)] = (p.used[String(move)] ?? 0) + 1; });
+        return { counted: true };
+    },
     "pokemon.drops": apiDrops,
     // a Pokemon's moves: its moveset, its benched moves and every move it knows or can relearn (Pokemon.allAccessibleMoves)
     "pokemon.moves": (ref) => {
@@ -17401,6 +17371,7 @@ startApiHost({ version: CORE_VERSION, ops: {
         if ("form" in edits && battling(e)) throw apiError("denied", "that Pokemon is in a battle");
         if ("heldItem" in edits && !(edits.heldItem === null || typeof edits.heldItem === "string")) throw apiError("bad_args", "heldItem: an item id, or null for none");
         if ("tradeable" in edits && typeof edits.tradeable !== "boolean") throw apiError("bad_args", "tradeable: true or false");
+        if ("staying" in edits && (typeof edits.staying !== "boolean" || e.isProxy || prop(e, OWNER) === undefined)) throw apiError("bad_args", "staying: true or false, for a player's Pokemon out in the world");
         const variant = "ability" in edits || "shiny" in edits ? (e.isProxy && e.slot ? e.slot.rec.v ?? 0 : variantOf(e)) : 0, info = formInfo(e.typeId, variant);
         if ("ability" in edits && ![...(info?.abilities ?? []), ...(info?.hidden ?? []), info?.ability].includes(edits.ability)) throw apiError("bad_args", `ability: one of its form's abilities`);
         if ("ivs" in edits && !(edits.ivs && typeof edits.ivs === "object" && Object.entries(edits.ivs).every(([k, v]) => STAT_KEYS.includes(k) && Number.isInteger(v) && v >= 0 && v <= 31))) throw apiError("bad_args", `ivs: any of ${STAT_KEYS.join(", ")}, each 0 to 31`);
@@ -17439,6 +17410,8 @@ startApiHost({ version: CORE_VERSION, ops: {
         if ("gmaxFactor" in edits) setProp(e, GMAX_FACTOR, edits.gmaxFactor || undefined);
         if ("heldItem" in edits) { setProp(e, HELD, edits.heldItem ? String(edits.heldItem) : undefined); if (!e.isProxy) showHeld(e); }
         if ("tradeable" in edits) setProp(e, "cobblemon:tradeable", edits.tradeable === false ? false : undefined);
+        // stays put or follows its trainer, as the interaction wheel's Stay and Follow
+        if ("staying" in edits) { try { e.triggerEvent(edits.staying ? "cobblemon:stay" : "cobblemon:follow"); } catch (err) { } setProp(e, "cobblemon:staying", edits.staying || undefined); }
         if ("size" in edits) {
             setProp(e, SCALE, Math.fround(edits.size));
             if (!e.isProxy) { showScale(e); if (prop(e, OWNER) === undefined && prop(e, POTENTIAL_MARKS) !== undefined) sizeMarks(e); }   // a wild one's Mini or Jumbo Mark follows
@@ -17524,8 +17497,9 @@ startApiHost({ version: CORE_VERSION, ops: {
     },
     "party.get": ({ player }) => {
         const rental = swappedParties.has(String(player));   // a battle.start party's clones stand in
-        return partyOf(String(player)).map((s) => ({ pid: s.pid, species: s.rec?.t ?? null, level: s.rec?.lv ?? null, fainted: !!s.rec?.f, entity: s.out ?? null,
-            friendship: slotFriendship(s), ability: s.rec?.k?.["cobblemon:ability"] ?? null, rental }));
+        const p = world.getPlayers().find((x) => x.id === String(player)), sel = typeof p?.getDynamicProperty === "function" ? selIndex(p) : -1;
+        return partyOf(String(player)).map((s, i) => ({ pid: s.pid, species: s.rec?.t ?? null, level: s.rec?.lv ?? null, fainted: !!s.rec?.f, entity: s.out ?? null,
+            friendship: slotFriendship(s), ability: s.rec?.k?.["cobblemon:ability"] ?? null, rental, selected: i === sel }));
     },
 } });
 

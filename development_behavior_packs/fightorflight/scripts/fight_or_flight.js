@@ -39,13 +39,15 @@
 //   half of a battle's experience, shared among those that hurt it, and evolving by using a move counts these moves.
 // - The Poke Staff (PokeStaff): picks the move and gives orders (move, hold position, attack, auto battle) to the
 //   selected party Pokemon; the Oran Lucky Egg counts as a Lucky Egg here.
-// - Every setting can be changed with /scriptevent cobblemon:fof_config <setting> <value>, the port's settings file.
+// - Every setting can be changed with /scriptevent fightorflight:config <setting> <value>, the port's settings file.
+// In its own pack it reads Cobblemon's Pokemon through the cobblemon-api (main.js keeps a view of each one from
+// pokemon.get_many), and the core leaves fighting outside battle to it (rule.combat).
 // Not ported: the taunt that turns a mob against a Pokemon (no script can choose a mob's target; the mod's own taunt
 // has no move data and is off for wild Pokemon), and scoreboard teams in the friendly fire rules (Bedrock has none).
 import { world, system, EntityDamageCause } from "@minecraft/server";
 import { FOF, FOF_MOVES, FOF_VISUAL, FOF_MOVE_EFFECTS, FOF_TYPE_DATA, FOF_ABILITY_TRIGGERS } from "./fight_or_flight_data.js";
 
-let D = null;   // main.js's functions and data
+let D = null;   // main.js's views of Cobblemon's Pokemon and data, and its requests to the core
 export function initFightOrFlight(deps) { D = deps; }
 
 const set = (list) => new Set(list ?? []);
@@ -60,11 +62,11 @@ function rebuildLists() {
 rebuildLists();
 
 // --- the settings (the mod's config screens), kept as a world property of the changes -------------------------------
-// "/scriptevent cobblemon:fof_config" lists what was changed, "<setting>" shows one, "<setting> <value>" sets it (true or
+// "/scriptevent fightorflight:config" lists what was changed, "<setting>" shows one, "<setting> <value>" sets it (true or
 // false, a number, or a list separated by commas), "reset [setting]" puts one or all back
 const SETTINGS = { common: FOF, moves: FOF_MOVES, visual: FOF_VISUAL };
 const DEFAULTS = JSON.parse(JSON.stringify(SETTINGS));
-const CONFIG = "cobblemon:fof_config";
+const CONFIG = "fightorflight:config";
 function settingGroup(key) { for (const [group, o] of Object.entries(SETTINGS)) if (Object.prototype.hasOwnProperty.call(o, key)) return group; return undefined; }
 export function parseSetting(key, text) {
     const group = settingGroup(key);
@@ -132,10 +134,10 @@ const TYPE_ITEM = {
 
 // --- who a Pokemon is ---------------------------------------------------------------------------------------------
 function variantOf(e) { try { return e.getComponent("minecraft:variant")?.value ?? 0; } catch (err) { return 0; } }
-export function infoOf(e) { return D.formInfo(e.typeId, variantOf(e)); }
+export function infoOf(e) { return D.infoOf(e); }
 export function levelOf(e) { return D.prop(e, D.LEVEL) ?? infoOf(e)?.level ?? 1; }
-export function statsFor(e) { const info = infoOf(e); return D.statsOf(e, info, levelOf(e)); }
-export function owned(e) { return D.prop(e, D.OWNER) !== undefined; }
+export function statsFor(e) { return D.statsOf(e); }
+export function owned(e) { return D.owned(e); }
 function ability(e) { return D.prop(e, "cobblemon:ability") ?? infoOf(e)?.ability ?? ""; }
 // FOFHeldItemManager.canUse: the item held, unless held items are off or the Pokemon has Klutz
 function held(e) { return !FOF.can_use_held_item || ability(e) === "klutz" ? "" : D.prop(e, "cobblemon:held") ?? ""; }
@@ -146,12 +148,12 @@ const widthOf = (e) => Math.min(3, Math.max(0.3, D.POKEMON[e?.typeId]?.width ?? 
 export function moveIds(e) {
     let ids;
     try { ids = JSON.parse(D.prop(e, D.MOVESET) ?? "null"); } catch (err) { }
-    if (!Array.isArray(ids)) ids = D.movesAt(infoOf(e), levelOf(e));
+    if (!Array.isArray(ids)) ids = D.movesAt(e);
     return ids.filter((m) => D.MOVES[m]);
 }
 // the move it fights with (PokemonInterface.getCurrentMove): the one the Poke Staff or an alpha's switch chose, while
 // it still knows it, else the first of its move set (owned Pokemon and alphas use moves; other wild ones do not)
-const MOVE_PROP = "cobblemon:fof_move";
+const MOVE_PROP = "fightorflight:move";
 export function firstMove(e) { const id = moveIds(e)[0]; return id ? { id, ...D.MOVES[id] } : null; }
 export function currentMove(e) {
     const ids = moveIds(e), chosen = D.prop(e, MOVE_PROP);
@@ -1102,6 +1104,7 @@ export function engage(e, foe) {
 // --- wild Pokemon: provoked, angry, fleeing --------------------------------------------------------------------------
 const angry = new Map();   // wild Pokemon id -> { target id, next cry tick, next particle tick, next move switch, taunt }
 export function isAngry(e) { return angry.has(e?.id); }
+export function calm(id) { angry.delete(id); state.delete(id); calmTag(id); }
 function anger(e, target, extra = {}) {
     const now = system.currentTick;
     angry.set(e.id, { target: target.id, cry: now, particle: now, switchAt: now + FOF.wild_alpha_switch_move_interval * 20, ...extra });
@@ -1123,6 +1126,22 @@ export function refusesBall(e) {
     const target = world.getEntity(angry.get(e.id).target);
     return !!target && shouldFight(e, target);
 }
+// cobblemon:no_catch on the Pokemon while it refuses a ball, so the core's ball drops; taken off again only by this pack,
+// which leaves another add-on's (a raid boss's) alone
+const NO_CATCH = "cobblemon:no_catch", tagged = new Set();
+export function syncNoCatch(e) {
+    if (!e?.isValid) { tagged.delete(e?.id); return; }
+    const want = refusesBall(e);
+    try {
+        if (want && !tagged.has(e.id)) { if (!e.hasTag(NO_CATCH)) { e.addTag(NO_CATCH); tagged.add(e.id); } }
+        else if (!want && tagged.has(e.id)) { e.removeTag(NO_CATCH); tagged.delete(e.id); }
+    } catch (err) { }
+}
+function calmTag(id) {
+    if (!tagged.has(id)) return;
+    tagged.delete(id);
+    try { world.getEntity(id)?.removeTag(NO_CATCH); } catch (err) { }
+}
 // a taunted Pokemon keeps after the one taunting it while it is in reach, whatever its own aggression
 function keepsAfter(e, a, target) {
     if (a.taunt) return levelOf(e) >= FOF.minimum_attack_level && mayTarget(e, target) && !busy(e) && dist(e, target) <= 20;
@@ -1132,7 +1151,8 @@ function tickAngry() {
     const now = system.currentTick;
     for (const [id, a] of [...angry]) {
         const e = world.getEntity(id), target = world.getEntity(a.target);
-        if (!e?.isValid || owned(e) || D.prop(e, D.FAINTED) || !target || !keepsAfter(e, a, target)) { angry.delete(id); state.delete(id); continue; }
+        if (!e?.isValid || owned(e) || D.prop(e, D.FAINTED) || !target || !keepsAfter(e, a, target)) { angry.delete(id); state.delete(id); calmTag(id); continue; }
+        syncNoCatch(e);
         // one in a battle is not attacked meanwhile (isTargetInBattle), unless do_pokemon_attack_in_battle
         if (!FOF.do_pokemon_attack_in_battle && ((target.typeId === "minecraft:player" && D.inBattle(target)) || busy(target))) continue;
         if (now >= a.particle) { a.particle = now + 25; puffAngry(e); }
@@ -1233,19 +1253,19 @@ const centreOf = (pos) => ({ x: pos[0] + 0.5, y: pos[1], z: pos[2] + 0.5 });
 function closeTo(e, pos) { const c = centreOf(pos); return Math.hypot(e.location.x - c.x, e.location.y - c.y, e.location.z - c.z) < 2; }
 
 // --- the Poke Staff's orders (PokeStaffCmdHandler, PokemonInterface's command) --------------------------------------
-const COMMAND = "cobblemon:fof_cmd";
+const COMMAND = "fightorflight:command";
 export function commandOf(e) { try { return JSON.parse(D.prop(e, COMMAND) ?? "null"); } catch (err) { return null; } }
 function setCommand(e, c) {
     // an order that keeps it in one place stops it following its trainer until the order is cleared
     if (c && ["MOVE", "MOVE_ATTACK", "STAY"].includes(c.cmd) && !c.held && !D.prop(e, "cobblemon:staying")) {
-        try { e.triggerEvent("cobblemon:stay"); e.setDynamicProperty("cobblemon:staying", true); } catch (err) { }
+        D.setStaying(e, true);
         c = { ...c, held: true };
     }
     try { e.setDynamicProperty(COMMAND, c ? JSON.stringify(c) : undefined); } catch (err) { }
 }
 export function clearCommand(e) {
     const c = commandOf(e);
-    if (c?.held) { try { e.triggerEvent("cobblemon:follow"); e.setDynamicProperty("cobblemon:staying", undefined); } catch (err) { } }
+    if (c?.held) D.setStaying(e, false);
     try { e.setDynamicProperty(COMMAND, undefined); } catch (err) { }
 }
 export const STAFF = "fightorflight:pokestaff";
@@ -1382,7 +1402,7 @@ function tickHeldItems() {
     }
 }
 
-// for testing: what the module makes of a Pokemon (main.js's cobblemon:fof script event)
+// for testing: what the module makes of a Pokemon (main.js's fightorflight:fof script event)
 export function describe(e) {
     const { mode, move } = attackMode(e), a = angry.get(e.id), s = state.get(e.id);
     let hp; try { const h = e.getComponent("minecraft:health"); hp = `${h.currentValue}/${h.effectiveMax}`; } catch (err) { }
@@ -1452,6 +1472,7 @@ export function start() {
     system.run(() => { try { applySettings(savedChanges()); } catch (err) { } });
     world.afterEvents.entityRemove?.subscribe?.(({ removedEntityId }) => {
         angry.delete(removedEntityId); state.delete(removedEntityId); selfDefence.delete(removedEntityId); dashes.delete(removedEntityId); weakened.delete(removedEntityId);
+        tagged.delete(removedEntityId);
         system.runTimeout(() => yields.delete(removedEntityId), 2);   // after entityDie has paid it
     });
 }

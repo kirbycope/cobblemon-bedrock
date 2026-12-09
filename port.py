@@ -906,15 +906,27 @@ def add_wild_behaviours():
         # the species family, which a herd's followers find their leader by
         family = components.setdefault("minecraft:type_family", {"family": ["mob", "pokemon"]})["family"]
         family[:] = [f for f in family if not f.startswith("species_")] + [f"species_{species_key(species)}"]
-        # Fight or Flight (scripts/fight_or_flight.js) decides each wild Pokemon's fight or flight itself, in place of the
-        # species' willFlee and willDefendSelf (force_enable_defend_self, force_enable_flee): the script drives a fight,
-        # and a Pokemon that runs takes cobblemon:fof_fleeing, so neither panics nor retaliates is written any more
-        retaliates = False
-        events.pop("cobblemon:alpha_retaliate", None)
-        groups.update(fof_flee_group())
-        events["cobblemon:fof_flee"] = {"add": {"component_groups": ["cobblemon:fof_fleeing"]}}
-        events["cobblemon:fof_calm"] = {"remove": {"component_groups": ["cobblemon:fof_fleeing"]}}
-        counts["flees by Fight or Flight"] += 1
+        panics, retaliates = combat_flags(species)
+        if panics:
+            groups.update(panic_groups())
+            # hurt by an entity while wild (the panics group is there): flee it
+            sensor["triggers"].append({"on_damage": {"filters": {"all_of": [
+                {"test": "has_component", "subject": "self", "value": "minecraft:behavior.panic"},
+                {"test": "bool_property", "subject": "self", "domain": SCRIPTED_COMBAT, "value": False},
+                {"any_of": [{"test": "is_family", "subject": "damager", "value": "player"}, {"test": "is_family", "subject": "damager", "value": "mob"}]}]},
+                "event": "cobblemon:flee", "target": "self"}, "deals_damage": "yes" if word else True})
+            events["cobblemon:flee"] = {"add": {"component_groups": ["cobblemon:fleeing"]}}
+            events["cobblemon:calm"] = {"remove": {"component_groups": ["cobblemon:fleeing"]}}
+            counts["panics"] += 1
+        if retaliates:
+            groups.update(retaliate_group())
+            counts["retaliates"] += 1
+        # an add-on that fights for wild Pokemon from a script (Fight or Flight, whose script decides fight or flight in
+        # place of willFlee and willDefendSelf) sets cobblemon:scripted_combat on each; its environment sensor then takes
+        # the species' own panic and retaliation away whenever an event gives them back, and a Pokemon the script sends
+        # running takes cobblemon:fof_fleeing (cobblemon:fof_flee, cobblemon:fof_calm)
+        scripted_combat(entity, components, groups, events)
+        counts["scripted combat ready"] += 1
         leaders = herd_leaders(species, keys)
         if leaders:
             groups.update(herd_group(leaders, keys))
@@ -923,9 +935,12 @@ def add_wild_behaviours():
         if pickup:
             groups.update(pickup)
             counts["picks up items"] += 1
-        # an alpha is always aggressive under Fight or Flight (alpha_always_aggressive), which the script plays out; makeAlpha's
-        # cobblemon:alpha_retaliate only takes a run away
-        events["cobblemon:alpha_retaliate"] = {"remove": {"component_groups": ["cobblemon:fof_fleeing"]}}
+        # an alpha retaliates whatever its species does (pokemon_non_party.json: will_defend_self || is_alpha), in a group
+        # of its own that scripts/main.js's makeAlpha turns on, taking the panic away; under scripted combat the sensor
+        # takes it away again (Fight or Flight's alpha_always_aggressive plays it out), and a run is over either way
+        groups.update(alpha_retaliate_group())
+        events["cobblemon:alpha_retaliate"] = {"add": {"component_groups": ["cobblemon:alpha_retaliates"]},
+                                               "remove": {"component_groups": ["cobblemon:panics", "cobblemon:fleeing", "cobblemon:fof_fleeing"]}}
         # PokemonBrain.onCaptureFailed: one that breaks out of a ball out of battle avoids its thrower for 5 to 20 seconds
         groups.update(wary_group())
         events["cobblemon:wary"] = {"add": {"component_groups": ["cobblemon:wary"]}}
@@ -946,7 +961,8 @@ def add_wild_behaviours():
         # it back to a Pokemon still wild (despawn is the wild group's)
         # in battle it follows nobody and looks at no player (the battling activity: look_at_targeted_battle_pokemon);
         # the script turns both sides to face each other, and gives the following back to a Pokemon not told to stay
-        events["cobblemon:battle_start"] = battle_start_event(("cobblemon:following", "cobblemon:fof_fleeing"))
+        events["cobblemon:battle_start"] = battle_start_event(("cobblemon:following", "cobblemon:fof_fleeing", "cobblemon:alpha_retaliates")
+                                                              + (("cobblemon:retaliates",) if retaliates else ()))
         looks = ((species.get("behaviour") or {}).get("moving") or {}).get("canLook", True)
         groups["cobblemon:movable"] = movable_group(components)
         events["cobblemon:battle_end"] = {"sequence": [{"remove": {"component_groups": ["cobblemon:in_battle"]}},
@@ -954,7 +970,7 @@ def add_wild_behaviours():
                                           + ([{"add": {"component_groups": ["cobblemon:looks_around"]}}] if looks else []) + ([{
             "filters": {"all_of": [{"test": "has_component", "subject": "self", "value": "minecraft:despawn"},
                                    {"test": "is_family", "subject": "self", "operator": "!=", "value": "owned"}]},
-            "add": {"component_groups": ["cobblemon:retaliates"]}}] if retaliates else [])}
+            "add": {"component_groups": ["cobblemon:retaliates"]}}] if retaliates else []) + [ALPHA_BATTLE_END]}
         # looks_around (pokemon_core.json, for moving.canLook, true unless said): look_at_entities at see_distance 15, at any
         # living entity, held by look_at_target for 80 to 160 ticks, every time nothing else is being looked at (look_around)
         components.pop("minecraft:behavior.look_at_player", None)
@@ -979,6 +995,31 @@ def alpha_retaliate_group():
 ALPHA_BATTLE_END = {"filters": {"all_of": [{"test": "has_component", "subject": "self", "value": "minecraft:despawn"},
                                            {"test": "bool_property", "subject": "self", "domain": "cobblemon:alpha", "value": True}]},
                     "add": {"component_groups": ["cobblemon:alpha_retaliates"]}}
+
+
+SCRIPTED_COMBAT = "cobblemon:scripted_combat"
+
+
+def scripted_combat(entity, components, groups, events):
+    """The hook an add-on fighting for wild Pokemon from a script uses (api/REFERENCE.md, "The core's blocks and
+    entities"): the cobblemon:scripted_combat property, which the add-on sets on each wild Pokemon it takes over; while
+    it is true an environment sensor sends cobblemon:scripted_combat whenever the species' own panic or a retaliation
+    is in place (an event that makes it wild again, a battle's end or makeAlpha gives them back), and that event takes
+    them away. cobblemon:fof_fleeing is the run the add-on's script starts (cobblemon:fof_flee) and ends (cobblemon:fof_calm)."""
+    entity["description"].setdefault("properties", {})[SCRIPTED_COMBAT] = {"type": "bool", "default": False}
+    groups.update(fof_flee_group())
+    events["cobblemon:fof_flee"] = {"add": {"component_groups": ["cobblemon:fof_fleeing"]}}
+    events["cobblemon:fof_calm"] = {"remove": {"component_groups": ["cobblemon:fof_fleeing"]}}
+    events[SCRIPTED_COMBAT] = {"remove": {"component_groups": ["cobblemon:panics", "cobblemon:fleeing", "cobblemon:retaliates", "cobblemon:alpha_retaliates"]}}
+    sensor = components.setdefault("minecraft:environment_sensor", {"triggers": []})
+    if isinstance(sensor.get("triggers"), dict): sensor["triggers"] = [sensor["triggers"]]
+    sensor["triggers"] = [t for t in sensor["triggers"] if t.get("event") != SCRIPTED_COMBAT]
+    sensor["triggers"].append({"filters": {"all_of": [
+        {"test": "bool_property", "subject": "self", "domain": SCRIPTED_COMBAT, "value": True},
+        {"test": "is_family", "subject": "self", "operator": "!=", "value": "owned"},
+        {"any_of": [{"test": "has_component", "subject": "self", "value": "minecraft:behavior.panic"},
+                    {"test": "has_component", "subject": "self", "value": "minecraft:behavior.melee_box_attack"}]}]},
+        "event": SCRIPTED_COMBAT})
 
 
 def fof_flee_group():

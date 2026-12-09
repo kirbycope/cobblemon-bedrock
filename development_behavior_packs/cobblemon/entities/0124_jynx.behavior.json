@@ -124,6 +124,10 @@
                     "default": false,
                     "client_sync": true
                 },
+                "cobblemon:scripted_combat": {
+                    "type": "bool",
+                    "default": false
+                },
                 "cobblemon:lightning_immune": {
                     "type": "bool",
                     "default": false
@@ -351,6 +355,18 @@
                     "track_target": true
                 }
             },
+            "cobblemon:retaliates": {
+                "minecraft:behavior.hurt_by_target": {
+                    "priority": 1
+                },
+                "minecraft:behavior.melee_box_attack": {
+                    "priority": 2,
+                    "speed_multiplier": 1.43,
+                    "horizontal_reach": 0.75,
+                    "cooldown_time": 1.0,
+                    "track_target": true
+                }
+            },
             "cobblemon:fof_fleeing": {
                 "minecraft:behavior.avoid_mob_type": {
                     "priority": 1,
@@ -421,6 +437,18 @@
                             }
                         ]
                     }
+                }
+            },
+            "cobblemon:alpha_retaliates": {
+                "minecraft:behavior.hurt_by_target": {
+                    "priority": 1
+                },
+                "minecraft:behavior.melee_box_attack": {
+                    "priority": 2,
+                    "speed_multiplier": 1.43,
+                    "horizontal_reach": 0.75,
+                    "cooldown_time": 1.0,
+                    "track_target": true
                 }
             },
             "cobblemon:wary": {
@@ -702,6 +730,43 @@
                         "deals_damage": false
                     }
                 ]
+            },
+            "minecraft:environment_sensor": {
+                "triggers": [
+                    {
+                        "filters": {
+                            "all_of": [
+                                {
+                                    "test": "bool_property",
+                                    "subject": "self",
+                                    "domain": "cobblemon:scripted_combat",
+                                    "value": true
+                                },
+                                {
+                                    "test": "is_family",
+                                    "subject": "self",
+                                    "operator": "!=",
+                                    "value": "owned"
+                                },
+                                {
+                                    "any_of": [
+                                        {
+                                            "test": "has_component",
+                                            "subject": "self",
+                                            "value": "minecraft:behavior.panic"
+                                        },
+                                        {
+                                            "test": "has_component",
+                                            "subject": "self",
+                                            "value": "minecraft:behavior.melee_box_attack"
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        "event": "cobblemon:scripted_combat"
+                    }
+                ]
             }
         },
         "events": {
@@ -722,7 +787,8 @@
                     {
                         "add": {
                             "component_groups": [
-                                "cobblemon:wild"
+                                "cobblemon:wild",
+                                "cobblemon:retaliates"
                             ]
                         }
                     },
@@ -771,14 +837,16 @@
             "minecraft:entity_born": {
                 "add": {
                     "component_groups": [
-                        "cobblemon:wild"
+                        "cobblemon:wild",
+                        "cobblemon:retaliates"
                     ]
                 }
             },
             "minecraft:entity_transformed": {
                 "add": {
                     "component_groups": [
-                        "cobblemon:wild"
+                        "cobblemon:wild",
+                        "cobblemon:retaliates"
                     ]
                 }
             },
@@ -786,7 +854,9 @@
                 "remove": {
                     "component_groups": [
                         "cobblemon:wild",
+                        "cobblemon:retaliates",
                         "cobblemon:herd_follower",
+                        "cobblemon:alpha_retaliates",
                         "cobblemon:wary",
                         "cobblemon:fof_fleeing",
                         "cobblemon:api_follower",
@@ -804,7 +874,9 @@
                     "component_groups": [
                         "cobblemon:wild",
                         "cobblemon:released",
+                        "cobblemon:retaliates",
                         "cobblemon:herd_follower",
+                        "cobblemon:alpha_retaliates",
                         "cobblemon:wary",
                         "cobblemon:fof_fleeing",
                         "cobblemon:api_follower",
@@ -843,7 +915,9 @@
                 "remove": {
                     "component_groups": [
                         "cobblemon:wild",
+                        "cobblemon:retaliates",
                         "cobblemon:herd_follower",
+                        "cobblemon:alpha_retaliates",
                         "cobblemon:wary",
                         "cobblemon:fof_fleeing",
                         "cobblemon:api_follower",
@@ -874,7 +948,9 @@
                         "remove": {
                             "component_groups": [
                                 "cobblemon:following",
-                                "cobblemon:fof_fleeing"
+                                "cobblemon:fof_fleeing",
+                                "cobblemon:alpha_retaliates",
+                                "cobblemon:retaliates"
                             ]
                         }
                     }
@@ -902,6 +978,50 @@
                                 "cobblemon:looks_around"
                             ]
                         }
+                    },
+                    {
+                        "filters": {
+                            "all_of": [
+                                {
+                                    "test": "has_component",
+                                    "subject": "self",
+                                    "value": "minecraft:despawn"
+                                },
+                                {
+                                    "test": "is_family",
+                                    "subject": "self",
+                                    "operator": "!=",
+                                    "value": "owned"
+                                }
+                            ]
+                        },
+                        "add": {
+                            "component_groups": [
+                                "cobblemon:retaliates"
+                            ]
+                        }
+                    },
+                    {
+                        "filters": {
+                            "all_of": [
+                                {
+                                    "test": "has_component",
+                                    "subject": "self",
+                                    "value": "minecraft:despawn"
+                                },
+                                {
+                                    "test": "bool_property",
+                                    "subject": "self",
+                                    "domain": "cobblemon:alpha",
+                                    "value": true
+                                }
+                            ]
+                        },
+                        "add": {
+                            "component_groups": [
+                                "cobblemon:alpha_retaliates"
+                            ]
+                        }
                     }
                 ]
             },
@@ -910,7 +1030,9 @@
                     "component_groups": [
                         "cobblemon:wild",
                         "cobblemon:in_battle",
+                        "cobblemon:retaliates",
                         "cobblemon:herd_follower",
+                        "cobblemon:alpha_retaliates",
                         "cobblemon:wary",
                         "cobblemon:fof_fleeing",
                         "cobblemon:api_follower",
@@ -947,6 +1069,10 @@
                     ]
                 }
             },
+            "cobblemon:spawn_mult_0": {},
+            "cobblemon:spawn_mult_1": {},
+            "cobblemon:spawn_mult_2": {},
+            "cobblemon:spawn_mult_3": {},
             "cobblemon:conflict_on": {
                 "add": {
                     "component_groups": [
@@ -975,9 +1101,26 @@
                     ]
                 }
             },
-            "cobblemon:alpha_retaliate": {
+            "cobblemon:scripted_combat": {
                 "remove": {
                     "component_groups": [
+                        "cobblemon:panics",
+                        "cobblemon:fleeing",
+                        "cobblemon:retaliates",
+                        "cobblemon:alpha_retaliates"
+                    ]
+                }
+            },
+            "cobblemon:alpha_retaliate": {
+                "add": {
+                    "component_groups": [
+                        "cobblemon:alpha_retaliates"
+                    ]
+                },
+                "remove": {
+                    "component_groups": [
+                        "cobblemon:panics",
+                        "cobblemon:fleeing",
                         "cobblemon:fof_fleeing"
                     ]
                 }
@@ -1011,10 +1154,6 @@
                 }
             },
             "cobblemon:pasture_safe": {},
-            "cobblemon:spawn_mult_0": {},
-            "cobblemon:spawn_mult_1": {},
-            "cobblemon:spawn_mult_2": {},
-            "cobblemon:spawn_mult_3": {},
             "cobblemon:api_follow": {
                 "add": {
                     "component_groups": [

@@ -109,8 +109,10 @@ def main():
     ap.add_argument("--run", required=True, help="the traced run's tree (PORT_PARTS=<part>)")
     ap.add_argument("--vanilla", required=True, help="a Vanilla run's tree of the same port.py")
     ap.add_argument("--keep-scripts", default="", help="the add-on's hand-written scripts, besides main.js, kept as they are (comma list)")
+    ap.add_argument("--skip", default="", help="path prefixes the run changes that stay out of the add-on (comma list): Fight or Flight's "
+                    "health curve in every entity is Cobblemon EX's alone, so its cut passes entities/")
     a = ap.parse_args()
-    changed_modules = []
+    changed_modules, skip = [], [x for x in a.skip.split(",") if x]
     for kind, base in PACKS.items():
         run, van = os.path.join(a.run, base, "cobblemon"), os.path.join(a.vanilla, base, "cobblemon")
         out = os.path.join(ROOT, base, a.part)
@@ -120,7 +122,7 @@ def main():
         rf, vf = files(run), files(van)
         written, counts = [], {"new": 0, "changed": 0, "shared": 0}
         for rel in sorted(rf):
-            if rel in SKIP: continue
+            if rel in SKIP or any(rel.startswith(x) for x in skip): continue
             src = os.path.join(run, rel)
             if kind == "behavior" and rel.startswith("scripts/"):
                 if rel not in vf: pass   # the add-on's own generated module
