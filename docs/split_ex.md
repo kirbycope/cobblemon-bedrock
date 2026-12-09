@@ -40,6 +40,8 @@ The committed packs hold only what Vanilla holds, so whatever EX needs that Vani
 - **The add-ons' hand-placed files**: 76 by the trace of 7 Dec (31 of their script modules, which go with the rest to
   `src/scripts/`, and 45 item textures, 13 of them Trainer Battle's). The textures go to `src/static/` at their pack
   path, `src/static/development_resource_packs/cobblemon/textures/items/...`.
+  Since 9 Dec 2026 the cut Mega Showdown and MissingMons packs make every one of those spawn eggs, so `src/static/`
+  is gone; `compose_ex.py` still lays it when it exists.
 - **The manifests** get Vanilla's UUIDs and version, `parts.json` gains an "ex" entry holding today's UUIDs, and
   `port.py`'s manifest step reads the one for the parts it runs.
 
