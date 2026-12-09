@@ -512,6 +512,37 @@
                         ]
                     }
                 }
+            },
+            "cobblemon:api_follower": {
+                "minecraft:behavior.follow_mob": {
+                    "priority": 6,
+                    "search_range": 24,
+                    "stop_distance": 3,
+                    "speed_multiplier": 3.43,
+                    "filters": {
+                        "all_of": [
+                            {
+                                "test": "has_tag",
+                                "subject": "other",
+                                "value": "cobblemon:api_leader"
+                            },
+                            {
+                                "test": "is_family",
+                                "subject": "other",
+                                "operator": "!=",
+                                "value": "owned"
+                            }
+                        ]
+                    }
+                }
+            },
+            "cobblemon:api_fleeing": {
+                "minecraft:behavior.move_to_random_block": {
+                    "priority": 1,
+                    "block_distance": 12,
+                    "within_radius": 1,
+                    "speed_multiplier": 5.71
+                }
             }
         },
         "components": {
@@ -788,7 +819,9 @@
                         "cobblemon:wild",
                         "cobblemon:herd_follower",
                         "cobblemon:wary",
-                        "cobblemon:fof_fleeing"
+                        "cobblemon:fof_fleeing",
+                        "cobblemon:api_follower",
+                        "cobblemon:api_fleeing"
                     ]
                 },
                 "add": {
@@ -804,7 +837,9 @@
                         "cobblemon:released",
                         "cobblemon:herd_follower",
                         "cobblemon:wary",
-                        "cobblemon:fof_fleeing"
+                        "cobblemon:fof_fleeing",
+                        "cobblemon:api_follower",
+                        "cobblemon:api_fleeing"
                     ]
                 },
                 "add": {
@@ -841,7 +876,9 @@
                         "cobblemon:wild",
                         "cobblemon:herd_follower",
                         "cobblemon:wary",
-                        "cobblemon:fof_fleeing"
+                        "cobblemon:fof_fleeing",
+                        "cobblemon:api_follower",
+                        "cobblemon:api_fleeing"
                     ]
                 },
                 "add": {
@@ -906,7 +943,9 @@
                         "cobblemon:in_battle",
                         "cobblemon:herd_follower",
                         "cobblemon:wary",
-                        "cobblemon:fof_fleeing"
+                        "cobblemon:fof_fleeing",
+                        "cobblemon:api_follower",
+                        "cobblemon:api_fleeing"
                     ]
                 },
                 "add": {
@@ -1003,7 +1042,35 @@
                     ]
                 }
             },
-            "cobblemon:pasture_safe": {}
+            "cobblemon:pasture_safe": {},
+            "cobblemon:api_follow": {
+                "add": {
+                    "component_groups": [
+                        "cobblemon:api_follower"
+                    ]
+                }
+            },
+            "cobblemon:api_unfollow": {
+                "remove": {
+                    "component_groups": [
+                        "cobblemon:api_follower"
+                    ]
+                }
+            },
+            "cobblemon:api_flee": {
+                "add": {
+                    "component_groups": [
+                        "cobblemon:api_fleeing"
+                    ]
+                }
+            },
+            "cobblemon:api_calm": {
+                "remove": {
+                    "component_groups": [
+                        "cobblemon:api_fleeing"
+                    ]
+                }
+            }
         }
     }
 }

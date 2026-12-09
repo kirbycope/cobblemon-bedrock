@@ -1,0 +1,62 @@
+{
+    "format_version": 2,
+    "header": {
+        "name": "Alpha Project",
+        "description": "Alpha Project Behavior Pack 2.0.0",
+        "uuid": "1cbce288-9d91-487e-92e1-de4702b00a1d",
+        "version": [
+            2,
+            0,
+            0
+        ],
+        "min_engine_version": [
+            1,
+            21,
+            90
+        ]
+    },
+    "modules": [
+        {
+            "description": "Alpha Project",
+            "type": "data",
+            "uuid": "28651c78-c651-49f0-a331-25177f03a23c",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "description": "Alpha Project",
+            "type": "script",
+            "language": "javascript",
+            "uuid": "9ec1dfe7-1cc6-4f73-805f-f01d7df2f0b5",
+            "entry": "scripts/main.js",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        }
+    ],
+    "dependencies": [
+        {
+            "uuid": "f3d40044-aa79-47e1-bae1-45cb80b27370",
+            "version": [
+                2,
+                0,
+                0
+            ]
+        },
+        {
+            "module_name": "@minecraft/server",
+            "version": "2.6.0"
+        }
+    ],
+    "metadata": {
+        "authors": [
+            "Kirbycope"
+        ],
+        "license": "MIT"
+    }
+}

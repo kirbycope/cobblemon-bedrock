@@ -48,7 +48,6 @@ import { DEFENDERS, PREDATORS } from "./defenders.js";
 
 
 
-
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -7271,18 +7270,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
     } else if (event.id === "cobblemon:biome") {
         // testing: "/execute as <player> run scriptevent cobblemon:biome" logs the biome the wallpaper unlocks read there
         let id = "?";
@@ -8600,10 +8587,7 @@ system.runInterval(() => {
         try { near = player.dimension.getEntities({ families: ["pokemon"], location: player.location, maxDistance: 32 }); } catch (e) { continue; }
         for (const e of near) {
             if (seen.has(e.id) || !isAlpha(e) || prop(e, OWNER) !== undefined || battleOf(e) || nearest(e)?.id !== player.id) continue;
-
-
-
-
+            if (e.hasTag(KEEP_LEVEL)) continue;   // an add-on's alpha keeps the level it gave it (Alpha Project's, and its tutor move with it)
             seen.add(e.id);
             if (alphaMatched.get(e.id) !== player.id) {
                 alphaMatched.set(e.id, player.id);
@@ -14762,18 +14746,6 @@ function registerCommands(registry) {
         if (!m) return bad("No Pokemon in that slot");
         return ok(`${nicknameOf(m) || POKEMON[m.typeId].name}'s friendship is ${friendshipOf(m)}`);
     });
-
-
-
-
-
-
-
-
-
-
-
-
     // PokemonEditCommand (pokemoneditother is in rules.js)
     add(["pokemonedit", "pokeedit"], "Changes a party Pokemon's properties: level=, shiny, gender=, nature=, ability=, form=, nickname=", [{ type: P.Integer, name: "slot" }, { type: P.String, name: "properties" }], words(COMMAND_PROPS), (origin, slot, ...w) => {
         const player = commandPlayer(origin), m = player && memberAt(player, slot);
@@ -14901,7 +14873,6 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRe
         // a fossil let out of a broken machine is a wild Pokemon put in the world (Size Variations' onFossilRevived)
         fossilReleased: (e) => apiEmit("pokemon.spawned", { entity: e.id, species: e.typeId, ...apiLook(e.typeId, variantOf(e)), cause: "fossil", player: null, bucket: null, spawn: null }) };
     initBlockLogic(blockLogic);
-
     blockComponentRegistry.registerCustomComponent("cobblemon:jigsaw_start", { onTick({ block }) { growJigsaw(block); }, onRandomTick({ block }) { growJigsaw(block); } });
     blockComponentRegistry.registerCustomComponent("cobblemon:display_case", { onPlayerInteract({ block, player, face }) { if (player) useDisplayCase(block, player, face); } });
     // SaccharineSaplingBlock, a SaplingBlock: two steps to the tree, each one random tick in seven (three in seven
@@ -15400,6 +15371,9 @@ function despawn(e) {
 // shrinks with the distance. Never one in battle, being caught or ridden. Its age counts from when this server first
 // saw it, as Cobblemon's ticksLived is not saved either.
 const DESPAWN_NEAR = 32, DESPAWN_FAR = 96, DESPAWN_MIN_AGE = 600, DESPAWN_MAX_AGE = 3600;
+// tags an add-on gives a wild Pokemon of its own (api/REFERENCE.md): the core does not roll its level near a player, and
+// leaves its despawning to the add-on (pokemon.despawn)
+const KEEP_LEVEL = "cobblemon:keep_level", OWN_DESPAWN = "cobblemon:own_despawn";
 const firstSeen = new Map();   // entity id -> the tick it was first seen
 system.runInterval(() => {
     const now = system.currentTick, alive = new Set(), busy = new Set(capturing);
@@ -15412,15 +15386,7 @@ system.runInterval(() => {
             alive.add(e.id);
             if (!firstSeen.has(e.id)) firstSeen.set(e.id, now);
             const age = now - firstSeen.get(e.id);
-
-
-
-
-
-
-
-
-            if (age < DESPAWN_MIN_AGE || busy.has(e.id) || prop(e, OWNER) !== undefined || e.hasTag("trainer_pokemon")) continue;
+            if (age < DESPAWN_MIN_AGE || busy.has(e.id) || prop(e, OWNER) !== undefined || e.hasTag("trainer_pokemon") || e.hasTag(OWN_DESPAWN)) continue;
             try { if (e.getComponent("minecraft:rideable")?.getRiders().length) continue; } catch (err) { }
             let d = Infinity;
             for (const p of players) d = Math.min(d, Math.hypot(p.location.x - e.location.x, p.location.y - e.location.y, p.location.z - e.location.z));
@@ -15872,10 +15838,6 @@ function caught(ball, pos, player, pokemon, ballId, gone) {
             try { pokemon.teleport(pos); } catch (e) { }
             player.sendMessage(`§aGotcha! ${name} was caught!`);
             if (isAlpha(pokemon)) unlockWallpaper(player, "pokemon_alpha");
-
-
-
-
             // callbacks/pokemon_captured/remove_aspects
             setProp(pokemon, "cobblemon:honey_drenched", undefined); setProp(pokemon, SNACK_CRUMBED, undefined);
             const battle = captureBattles.get(pokemon.id);
@@ -17217,7 +17179,6 @@ system.runInterval(tickStorageNpc, 20);
 
 
 
-
 initGimmicks({ MOVES, stage, syncHealth, changeForm, say, opponentsOf, livingIn, setWeather, setTerrain, boost, sideOf, inflict, confuse, held, attract, setProp,
     itemName, HAZARDS, realBattle, trap, hurt, terrainOf, lookFormOf: (e) => VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null,
     clearTerrain: (battle) => { say(battle, `§7${TERRAIN_TEXT[terrainOf(battle)][1]}`); realBattle(battle).terrain = null; } });
@@ -17527,7 +17488,7 @@ function lookShiny(typeId, variant, shiny) {
     const looks = VARIANT_LOOKS[typeId], [form, female] = looks?.[variant] ?? [null, 0];
     return (looks ?? []).findIndex(([f, g, sh]) => (f ?? null) === (form ?? null) && g === female && !!sh === shiny);
 }
-const EDITABLE = ["moves", "benchedMoves", "teraType", "dmaxLevel", "gmaxFactor", "form", "heldItem", "tradeable", "ability", "ivs", "shiny", "marks", "activeMark", "size"];   // what pokemon.edit sets so far
+const EDITABLE = ["moves", "benchedMoves", "teraType", "dmaxLevel", "gmaxFactor", "form", "heldItem", "tradeable", "ability", "ivs", "shiny", "marks", "activeMark", "size", "alpha"];   // what pokemon.edit sets so far
 startApiHost({ version: CORE_VERSION, ops: {
     "item.name": ({ item }) => itemName(String(item)),
     // a Display Case's item, as a player puts one in: { dimension, location, item (an id, or none to empty it) } ->
@@ -17603,6 +17564,7 @@ startApiHost({ version: CORE_VERSION, ops: {
         if ("ivs" in edits && !(edits.ivs && typeof edits.ivs === "object" && Object.entries(edits.ivs).every(([k, v]) => STAT_KEYS.includes(k) && Number.isInteger(v) && v >= 0 && v <= 31))) throw apiError("bad_args", `ivs: any of ${STAT_KEYS.join(", ")}, each 0 to 31`);
         if ("shiny" in edits && typeof edits.shiny !== "boolean") throw apiError("bad_args", "shiny: true or false");
         if ("size" in edits && !(typeof edits.size === "number" && edits.size >= 0.05 && edits.size <= 10)) throw apiError("bad_args", "size: 0.05 to 10");
+        if ("alpha" in edits && typeof edits.alpha !== "boolean") throw apiError("bad_args", "alpha: true or false");
         // marks: the ones it gains must be known (Cobblemon's, or an add-on's from content.register); one it has kept stays
         if ("marks" in edits && !(Array.isArray(edits.marks) && new Set(edits.marks).size === edits.marks.length && edits.marks.every((id) => typeof id === "string" && (MARKS[id] || marksOf(e).includes(id))))) throw apiError("bad_args", "marks: mark ids, none twice");
         const marksAfter = "marks" in edits ? edits.marks.map(String) : marksOf(e);
@@ -17624,6 +17586,9 @@ startApiHost({ version: CORE_VERSION, ops: {
             setProp(e, SCALE, Math.fround(edits.size));
             if (!e.isProxy) { showScale(e); if (prop(e, OWNER) === undefined && prop(e, POTENTIAL_MARKS) !== undefined) sizeMarks(e); }   // a wild one's Mini or Jumbo Mark follows
         }
+        // alpha: makeAlpha (its Alpha Mark, its alpha moveset, its size, a wild one retaliating), or an alpha no more, its mark kept
+        if ("alpha" in edits && edits.alpha && !isAlpha(e)) { if (e.isProxy) setProp(e, ALPHA, true); else makeAlpha(e, true); }
+        if ("alpha" in edits && !edits.alpha && isAlpha(e)) { setProp(e, ALPHA, undefined); if (!e.isProxy) showScale(e); }
         if ("marks" in edits) setProp(e, MARK_LIST, JSON.stringify(marksAfter));
         if ("marks" in edits || "activeMark" in edits) {
             const active = "activeMark" in edits ? edits.activeMark : prop(e, ACTIVE_MARK), kept = active && marksAfter.includes(active) ? active : undefined;   // a mark taken away is no longer active
@@ -17644,6 +17609,15 @@ startApiHost({ version: CORE_VERSION, ops: {
     "party.take": apiTake,
     "party.give": apiGive,
     "pokemon.spawn": apiSpawn,
+    // pokemon.despawn: a wild Pokemon out of the world as the despawner takes one (pokemon.despawned told), for an add-on
+    // that despawns its own (the cobblemon:own_despawn tag); never one owned, in a battle or being caught
+    "pokemon.despawn": (ref) => {
+        const e = apiPokemon(ref);
+        if (e.isProxy || !e.isValid) throw apiError("not_found", "that Pokemon is not in the world");
+        if (prop(e, OWNER) !== undefined || battling(e) || capturing.has(e.id)) throw apiError("denied", "that Pokemon is owned, in a battle or being caught");
+        despawn(e);
+        return true;
+    },
     "content.register": apiContent,
     // the icon a display case's holder (cobblemon:display_case_item) shows for an item: index for its flat icon, block for
     // its cube, 0 for none; an add-on's own stand (Mega Showdown's Pedestal) sets the holder's two properties from it
@@ -17687,119 +17661,6 @@ startApiHost({ version: CORE_VERSION, ops: {
             friendship: slotFriendship(s), ability: s.rec?.k?.["cobblemon:ability"] ?? null, rental }));
     },
 } });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 

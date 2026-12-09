@@ -54,14 +54,15 @@ about it; `entity` in `pokemon.get`'s answer is then none. A hatched Pokemon's i
 | `pasture.list` | | each pasture with Pokemon out in it: `pasture` (`{ dimension, x, y, z }`, its bottom block) and `pokemon` (their entity ids) | Cobbreeding |
 | `pokemon.drops` | a Pokemon, `location` (optional) | `items`: one roll of the drop table a wild Pokemon of its form would drop at its pasture, else where it stands, or at `location` (the place's own spawn table where it has one, a Nether Gastly's ghast tears, else its form's), each `{ item, count }` | Pasture Loot |
 | `pokemon.matches` | a Pokemon, `properties` (words as `/givepokemon` takes them: `pikachu shiny level=5`) | whether it has them all | Tim Core, PokeNav |
-| `pokemon.edit` | a Pokemon, `set` (any of: level, IVs, EVs, nature, ability, shiny, `form` (a look's aspect, null for the species' own: the look with that form and the same gender and shininess, its ability keeping its slot; refused in battle), `heldItem` (an item id, or null), moves, benched moves, friendship, nickname, `marks` (mark ids: one it gains must be known, Cobblemon's or an add-on's registered with `content.register`; one taken away stops being active), `activeMark` (one of its marks, or null), `size` (0.05 to 10; a wild Pokemon resized after it spawned takes the Mini or Jumbo Mark its new size gives), `teraType`, `dmaxLevel`, `gmaxFactor`, `tradeable` (false keeps it from trades)) | the Pokemon after | Unchained, SimpleTMs, TMCraft, Size Variations, Alpha Project, Pokerus, Mega Showdown |
+| `pokemon.edit` | a Pokemon, `set` (any of: level, IVs, EVs, nature, ability, shiny, `form` (a look's aspect, null for the species' own: the look with that form and the same gender and shininess, its ability keeping its slot; refused in battle), `heldItem` (an item id, or null), moves, benched moves, friendship, nickname, `marks` (mark ids: one it gains must be known, Cobblemon's or an add-on's registered with `content.register`; one taken away stops being active), `activeMark` (one of its marks, or null), `size` (0.05 to 10; a wild Pokemon resized after it spawned takes the Mini or Jumbo Mark its new size gives), `teraType`, `dmaxLevel`, `gmaxFactor`, `tradeable` (false keeps it from trades), `alpha` (true makes it one of Cobblemon's alphas; false makes it one no more, keeping the Alpha Mark)) | the Pokemon after | Unchained, SimpleTMs, TMCraft, Size Variations, Alpha Project, Pokerus, Mega Showdown |
 | `pokemon.data.get` | a Pokemon, `key` | the add-on's value (null for none); each add-on's keys are its own, and kept with the Pokemon through its ball, the PC and trades | Pokerus, Cobbreeding, Size Variations |
 | `pokemon.data.set` | a Pokemon, `key`, `value` (JSON, or none to clear) | | Pokerus, Cobbreeding, Size Variations |
 | `pokemon.experience` | a Pokemon (one of a player's), and `amount` (experience as it is) or `defeated` (`species`, `form`, `level`: Cobblemon's battle experience for beating it, StandardExperienceCalculator) with `share` (its participation term: 1 for one that faced it, 0.5 for an Exp. Share's) and `scale` (multiplies the result); `evs`: `true` for the defeated one's EV yield and a power item's 8, or a yield of its own (`{ "hp": 1 }`) | `gained`, `level`; the levels, moves and evolutions follow and are said to the owner | Capture XP, Fight or Flight |
 | `party.get` | `player` | each slot: `pid`, species, level, fainted, its entity if out, `friendship`, `ability`, `rental` (true for every slot while a Trainer Battle has the party swapped for its rental or flat-level clones) | Tim Core, SimpleTMs, TMCraft, Trainer Battle, Research Tasks, Cobbreeding |
 | `party.take` | `player`, a Pokemon of their party (out, or `owner` and `pid`) | `record`: the Pokemon, whole, for `party.give`; refused in battle or in a pasture | Mega Showdown (a fusion item holds the partner) |
 | `party.give` | `player`, `properties` (as `/givepokemon` takes them) or `record` (from `party.take`); `hatched` (sends `pokemon.hatched`), `sheared` (a Wooloo or Mareep comes shorn), `regionBias` | `pid`, and where it went (`party`, or `pc` with `box` and `slot`) | Raid Dens, Cobbreeding, Myths and Legends, Mega Showdown |
-| `pokemon.spawn` | `dimension`, `location`, `properties` (as `/spawnpokemon`: level 1 unless they give one) | `entity` | Alpha Project, Myths and Legends, Mega Showdown |
+| `pokemon.spawn` | `dimension`, `location`, `properties` (as `/spawnpokemon`: level 1 unless they give one; `alpha` makes it one of Cobblemon's alphas) | `entity` | Alpha Project, Myths and Legends, Mega Showdown |
+| `pokemon.despawn` | a wild Pokemon in the world | true, once the core has taken it away as its despawner does; refused (`denied`) for one owned, in a battle or being caught | Alpha Project |
 | `catch.chance` | `player`, `ball` (an item id), and `entity` (a Pokemon; none for the player's wild battle foe) | `battle` (whether the player is in a battle), `ball` (false for an item that is no ball); for a Pokemon the player could throw at (their wild battle's foe, or out of battle a wild one that is no one's, no trainer's and not refusing balls) also `entity`, `species`, `name`, `level`, `percent` (all four shake checks passing, as Cobblemon's capture roll works them out), `guaranteed`, `multiplier` and `rate` (the modified catch rate; both null for a guaranteed ball), `hp`, `maxHp`, `status`, `ballName`, `rule` (the ball's condition: `quick`, `timer`, `dusk`...), `ancient`, `turn`, `speed` and `weight` (the species'), `light` (for a Dusk Ball), `moonPhase` (a Moon Ball), `love` (a Love Ball in battle: both genders), `caught` (the species the player's Pokedex has caught, for the critical capture chance), `encountered` | Catch Rate Display |
 | `spawn.nearby` | `player`, `snack` (a Poke Snack's block `{ x, y, z }`, for its own draw) | what may spawn about the player as Cobblemon's spawner weighs it: `biome` (its name), `snack`, `buckets` (each bucket's weight), `samples` (spots sampled across the spawning zone, or within the snack's radius: each a list of `[key, weight]`, the weight there with its multipliers), `spawns` (each key's spawn entry, as Cobblemon's spawn tables keep it: `id`, `entity`, `bucket`, `level`, `weight`, `pos`, the conditions); refused for a snack that is not there | PokeNav |
 | `spawn.fishing` | `player` | null while the bobber flies, else what may bite at the bobber (or where the player stands): `rod` and `rodName` (the rod cast, or the first in the inventory), `bait` and `baitName`, `bobber`, `factor` (the rarity a lure and Luck of the Sea add, as an exponent on the bucket weights), `pokemonChance` (0.85, a reel bringing a Pokemon), `buckets`, `sample` (a list of `[key, weight]`), `spawns` | PokeNav |
@@ -101,7 +102,9 @@ Shared state the core reads synchronously. Any pack may set these.
 | `cobblemon:no_catch` | tag | a Pokemon | a ball thrown at it drops without a capture | Fight or Flight, Raid Dens |
 | `cobblemon:reserved:<player id>` | tag | a wild Pokemon | only that player may catch or hurt it: another player's ball drops and their damage is undone, and the core sends `pokemon.reservation_refused` | Tim Core |
 | `cobblemon:pasture_safe` | tag | a pastured Pokemon | every hit on it is blocked by the damage sensor each species carries, and the blocked hit fires the entity event `cobblemon:pasture_safe` (on which the add-on clears its fire and effects); the tag goes with the entity when the Pokemon is recalled | SafePastures |
-| `cobblemon:keep_level` | tag | a wild Pokemon | the core does not roll its level | Alpha Project |
+| `cobblemon:keep_level` | tag | a wild Pokemon | the core does not roll its level, nor match a wild alpha's to the nearest player | Alpha Project |
+| `cobblemon:own_despawn` | tag | a wild Pokemon | the core's despawner leaves it: the add-on that tagged it takes it away itself (with `pokemon.despawn`) | Alpha Project |
+| `cobblemon:api_leader` | tag | a wild Pokemon | a Pokemon given the `cobblemon:api_follow` entity event follows the nearest one with this tag (The core's blocks and entities) | Alpha Project |
 | `cobblemon:display_kept` | tag | an entity of the Display Case's item holder type | the core's sweep leaves it alone: an add-on that shows an item on a block of its own with the same holder keeps and clears it itself | Mega Showdown (the Pedestal) |
 | `cobblemon_api.level_cap` | score | a player | their Pokemon gain no experience past this level, and the battle log says so; a score outside 1 to 99, or none, is no cap. The objective is made by whichever pack sets a score first | RCT |
 
@@ -298,6 +301,13 @@ Dynamax and Terastallization change how every Pokemon is drawn, so for 2.0 the c
 properties (`cobblemon:dynamax`, `cobblemon:tera`, `cobblemon:tera_rgb`, `cobblemon:tera_play`) and draw layers that
 are empty until Mega Showdown's resource pack fills them.
 
+Every species carries two component groups for the add-ons, which only an add-on's script turns on, with these entity
+events: `cobblemon:api_follow` (and `cobblemon:api_unfollow`) makes a wild Pokemon follow the nearest wild Pokemon
+tagged `cobblemon:api_leader` within 24 blocks, to 3 blocks off (Bedrock's follow behaviour cannot follow one entity
+by its id), and `cobblemon:api_flee` (and `cobblemon:api_calm`) makes it run to random blocks 12 round. Being caught,
+released or sent into a battle, which take a Pokemon's wild behaviours away, takes both away too. Alpha Project's herds
+are the first to use them.
+
 ## Built so far
 
 The core answers `core.info`, `item.name`, `species.get`, `move.get`, `pokemon.get`, `pokemon.matches`, `pokemon.edit`
@@ -389,4 +399,15 @@ through `party.give` (now with `hatched`, `sheared` and `regionBias`, and the PC
 with `pokemon.edit`, and the incubating abilities are read from `party.get`'s `ability` (new). A laid egg is an entity of
 its own sitting in the pasture. Its eggs, pasture timers and neuter flags are its own: a world that ran Cobbreeding
 inside Cobblemon 1.x loses the eggs laid in its pastures and the Pokemon it had neutered (eggs already in an inventory
-keep hatching).The rest of this reference is built as the add-ons that need it move onto the API, in the order of the split plan.
+keep hatching).
+Alpha Project, the twenty-fifth, spawns its alphas and herds with `pokemon.spawn` (whose `alpha` property makes one of
+Cobblemon's alphas), then gives the alpha its best IVs, a tutor move and now and then a hidden ability with
+`pokemon.edit`, read from `pokemon.get` and `species.get`. It tags them `cobblemon:keep_level`, `cobblemon:own_despawn`
+and `cobblemon:api_leader` (both new) and starts each herd member following with `cobblemon:api_follow` (new, on every
+species), runs a herd while `pokemon.get`'s `inBattle` says its alpha battles, takes them away with `pokemon.despawn`
+(new), and with retainAlphaStatus off makes a caught alpha one no more with `pokemon.edit`'s `alpha` (new). The Alpha
+Spawner block keeps its id, `cobblemon:alpha_spawner`, so the dens already generated still turn into alphas. Its
+settings are its own pack's: a world that changed them inside Cobblemon 1.x is back at the defaults, and its alphas'
+herds spawned before stop following them.
+
+The rest of this reference is built as the add-ons that need it move onto the API, in the order of the split plan.

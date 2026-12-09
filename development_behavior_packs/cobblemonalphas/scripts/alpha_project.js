@@ -1,6 +1,7 @@
 // Alpha Project: a modified version of Cobblemon Alpha Project by Cudzer, MIT per its Modrinth listing
 // (https://github.com/Cudzer/cobblemonalphas; licence in ALPHA_PROJECT_LICENSE.txt). Alphas with their herds, on Cobblemon's
-// own alphas (main.js's makeAlpha gives the Alpha Mark, the glowing eyes, the size and the alpha moves).
+// own alphas (Cobblemon's alpha property gives the Alpha Mark, the glowing eyes, the size and the alpha moves; main.js
+// spawns them through the cobblemon-api).
 //
 // - Every secondsBetweenSpawns (300) the spawner makes up to spawnAttempts (10) tries near a random player ("world") or
 //   each player in turn ("player"), with at least requiredPlayerAmount (1) online. A try passes at alphaSpawnChance (1%)
@@ -17,16 +18,16 @@
 //   minimumSpawnDistance (AlphaDespawner), out of battle.
 // - The Alpha Spawner block in the alpha dens turns into an alpha of its biome and its herd when a player who is not in
 //   creative or spectator comes within 8 blocks (checked every 40 ticks), and is gone.
-// - /cobblemon:alphaspawn <pokemon|random> <spawnHerd> spawns one where the player stands.
+// - /cobblemonalphas:alphaspawn <pokemon|random> <spawnHerd> spawns one where the player stands.
 // - retainAlphaStatus (true): a caught alpha stays an alpha; off, it is an alpha no more and keeps the Alpha Mark.
 //
 // The mod's doAlphaSpawning is read from its config but never used; here it switches the timed spawner off.
 // The settings are the mod's config.json, as a world property of the changes:
-// "/scriptevent cobblemon:alpha_project_config" lists them, "<setting> <value>" sets one, "reset" puts them back.
+// "/scriptevent cobblemonalphas:alpha_project_config" lists them, "<setting> <value>" sets one, "reset" puts them back.
 import { makeSettings } from "./settings.js";
 import { AP_ALPHAS, AP_TUTOR_MOVES } from "./alpha_project_data.js";
 
-const config = makeSettings("Alpha Project", "cobblemon:alpha_project_config", {
+const config = makeSettings("Alpha Project", "cobblemonalphas:config", {
     doAlphaSpawning: true,
     retainAlphaStatus: true,
     alphaSpawnChance: 0.01,
