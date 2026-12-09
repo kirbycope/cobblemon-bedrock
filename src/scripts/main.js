@@ -43,7 +43,6 @@ import * as raid from "./raid_dens.js";   // #part cobblemonraiddens
 // Counter's own modules, which Cobblemon EX carries in its add-ons' folder: EX records in place   // #part cobbled_counter
 import * as counter from "./addons/cobbled_counter/counter.js";   // #part cobbled_counter
 import * as ctrStore from "./addons/cobbled_counter/store.js";   // #part cobbled_counter
-import * as tmcraft from "./tmcraft.js";   // #part tmcraft
 import * as cc from "./cobblecuisine.js";   // #part cobblecuisine
 import * as cl from "./cobbleloots.js";   // #part cobbleloots
 import * as mal from "./myths_and_legends.js";   // #part mythsandlegends
@@ -172,7 +171,6 @@ function stabFor(a, type, count = false) {
 // through the cobblemon-api (rule.item_lore), then the ports still in this pack
 function addonLore(typeId) {
     let lore = apiItemLore(typeId);
-    lore ??= tmcraft.loreOf(typeId);   // #part tmcraft
     lore ??= trainerbattle.loreOf(typeId);   // #part cobblemontrainerbattle
     lore ??= cl.loreOf(typeId);   // #part cobbleloots
     return lore;
@@ -17834,44 +17832,6 @@ world.afterEvents.itemUse.subscribe(({ source, itemStack }) => {
 });
 // #end
 
-
-// #part tmcraft
-// TMCraft (scripts/tmcraft.js, GPL-3.0): what it reads of a Pokemon and the party, its move items on a Pokemon and on a
-// block, its recorders in the air and on a Pokemon, and its tables, which villagers take as their job sites
-system.run(() => {
-    try {
-        tmcraft.init({
-            MOVES, party: summaryParty, movesOf: (e) => (fighter(e)?.moves ?? []).map((m) => m.id), benchedOf,
-            setMoves: (e, ids) => setProp(e, MOVESET, JSON.stringify(ids)), setBenched: (e, ids) => setProp(e, BENCHED, JSON.stringify(ids)),
-            speciesName: (e) => POKEMON[e.typeId]?.name ?? "Pokemon", variantOf, nicknameOf, levelOf: (e) => prop(e, LEVEL) ?? POKEMON[e.typeId]?.level ?? 1,
-            accessibleMoves, ruleOn, inBattle: (player) => battles.has(player.id), isMine: (e, player) => prop(e, OWNER) === player.id,
-        });
-    } catch (e) { console.warn(`[cobblemon] TMCraft: ${e}`); }
-});
-world.afterEvents.itemUse.subscribe(({ source: player, itemStack }) => {
-    if (player?.isValid && tmcraft.recorderOf(itemStack?.typeId)) tmcraft.useInAir(player, itemStack.typeId);
-});
-world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
-    const { player, target, itemStack } = event, id = itemStack?.typeId;
-    if (!tmcraft.isTmcraft(id) || !POKEMON[target?.typeId] || player.isSneaking) return;   // sneaking passes to the wheel
-    if (!tmcraft.moveItem(id) && !tmcraft.recorderOf(id)) return;
-    event.cancel = true;
-    system.run(() => { if (target.isValid && player.isValid) tmcraft.useOnPokemon(player, target, id); });
-});
-// the before event: the after one fires only when the block itself did something, which grass with a plain item does not
-world.beforeEvents.playerInteractWithBlock.subscribe(({ player, itemStack, isFirstEvent }) => {
-    const id = itemStack?.typeId;
-    if (isFirstEvent && tmcraft.moveItem(id)) system.run(() => { if (player.isValid) tmcraft.listParty(player, id); });
-});
-world.afterEvents.playerPlaceBlock.subscribe(({ block }) => { if (tmcraft.professionOf(block?.typeId)) tmcraft.onPlaced(block); });
-world.afterEvents.playerBreakBlock.subscribe(({ block, brokenBlockPermutation }) => {
-    if (tmcraft.professionOf(brokenBlockPermutation?.type?.id)) tmcraft.onBroken(block.dimension.id, block.location);
-});
-world.afterEvents.entityDie.subscribe(({ deadEntity: e }) => {
-    try { if (e?.typeId === "minecraft:villager_v2") tmcraft.onVillagerDied(e.id); } catch (err) { }
-});
-system.runInterval(() => { try { tmcraft.tickSites(); } catch (e) { console.warn(`[cobblemon] TMCraft: ${e}`); } }, 100);
-// #end
 
 // #part cobblemontrainerbattle
 // Cobblemon Trainer Battle (scripts/trainerbattle.js, GPL-3.0): what it reads of the party and the battles, the

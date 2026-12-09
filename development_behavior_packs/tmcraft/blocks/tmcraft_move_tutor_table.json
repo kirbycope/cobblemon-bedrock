@@ -1,0 +1,36 @@
+{
+  "format_version": "1.21.90",
+  "minecraft:block": {
+    "description": {
+      "identifier": "tmcraft:move_tutor_table",
+      "menu_category": {
+        "category": "items"
+      }
+    },
+    "components": {
+      "minecraft:geometry": "geometry.tmcraft_move_tutor_table",
+      "minecraft:material_instances": {
+        "t0": {
+          "texture": "tmcraft_block_move_tutor_table",
+          "render_method": "alpha_test",
+          "ambient_occlusion": false,
+          "face_dimming": false
+        },
+        "*": {
+          "texture": "tmcraft_block_move_tutor_table",
+          "render_method": "alpha_test",
+          "ambient_occlusion": false,
+          "face_dimming": false
+        }
+      },
+      "minecraft:destructible_by_mining": {
+        "seconds_to_destroy": 2.0
+      },
+      "minecraft:destructible_by_explosion": {
+        "explosion_resistance": 6
+      },
+      "minecraft:loot": "loot_tables/tmcraft/blocks/move_tutor_table.json",
+      "tag:tmcraft:job_site": {}
+    }
+  }
+}

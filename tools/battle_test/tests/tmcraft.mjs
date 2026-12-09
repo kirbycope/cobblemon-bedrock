@@ -1,29 +1,32 @@
-// scripts/tmcraft.js (TMCraft): the move items and who may learn them, teaching, the party list, the recorders, the
-// two professions' job sites, main.js's hooks and what port.py writes for it
-import { D, check, mod } from "../harness.mjs";
+// TMCraft, an add-on in its own packs (development_*_packs/tmcraft): tmcraft.js's rules (the move items and who may
+// learn them, teaching, the party list, the recorders, the two professions' job sites, the settings), main.js through
+// Cobblemon's API (a Pokemon read with pokemon.get and pokemon.moves, the items handed over with rule.item_use and
+// rule.item_lore), and what port.py writes for it
+import { D, check, mod, mon, addonMod, startAddon } from "../harness.mjs";
 import { world, system } from "@minecraft/server";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 
-const T = await mod("tmcraft.js");
-const { TC_MOVES, TC_SPECIES } = await mod("tmcraft_data.js");
+const EX = !!process.env.COBBLEMON_EX;
+const own = (id, name) => (EX ? mod(`addons/${id}/${name}`) : addonMod(id, name));
+if (!EX) await startAddon("tmcraft");
+const T = await own("tmcraft", "tmcraft.js");
+const XM = await own("tmcraft", "main.js");
+const { TC_MOVES, TC_SPECIES } = await own("tmcraft", "tmcraft_data.js");
 const root = new URL("../../../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf-8");
 const json = (path) => JSON.parse(read(path));
-const BP = "development_behavior_packs/cobblemon", RP = "development_resource_packs/cobblemon";
+const BP = "development_behavior_packs/tmcraft", RP = "development_resource_packs/tmcraft";
 
 const PIKA = "cobblemon:p0025_pikachu";
+// a Pokemon as main.js's record() gives it
 function pokemon(typeId, moves, extra = {}) {
-    return { typeId, isValid: true, moves: [...moves], benched: [], variant: 0, level: 50, owner: "p", accessible: [], ...extra };
+    return { typeId, form: null, name: D.POKEMON[typeId]?.name, nickname: null, moves: [...moves], benched: [], level: 50, owner: "p", accessible: [], ...extra };
 }
-const rules = { consumeMoveItemOnUse: true };
 const deps = {
-    MOVES: D.MOVES, party: (player) => player.party ?? [], movesOf: (e) => e.moves, benchedOf: (e) => e.benched,
-    setMoves: (e, ids) => { e.moves = ids; }, setBenched: (e, ids) => { e.benched = ids; },
-    speciesName: (e) => D.POKEMON[e.typeId]?.name ?? "Pokemon", variantOf: (e) => e.variant, nicknameOf: (e) => e.nickname ?? "",
-    levelOf: (e) => e.level, accessibleMoves: (typeId, level, moves, benched) => new Set([...benched, ...(pokemonOf.get(typeId)?.accessible ?? [])]),
-    ruleOn: (k) => rules[k], inBattle: (player) => !!player.battling, isMine: (e, player) => e.owner === player.id,
+    MOVES: D.MOVES, party: async (player) => player.party ?? [],
+    setMoves: async (e, ids) => { e.moves = ids; }, setBenched: async (e, ids) => { e.benched = ids; },
+    inBattle: (player) => !!player.battling,
 };
-const pokemonOf = new Map();   // the accessible moves a test gives a species, read back by accessibleMoves
 T.init(deps);
 function stack(typeId, amount = 1) { return { typeId, amount }; }
 function player(id = "p", items = []) {
@@ -73,55 +76,63 @@ check("the recorders name their family", T.recorderOf("tmcraft:tutor_move_record
     const P = TC_SPECIES[PIKA], nm = (n) => TC_MOVES[n][0];
     check("Pikachu's learnset by category (level, TM, tutor, egg, legacy)", ["l", "t", "u", "e", "g"].every((k) => P.f[0][k]?.length > 0)
         && P.f[0].t.map(nm).includes("thunderbolt") && P.f[0].e.map(nm).includes("fakeout"));
-    // every species the pack has, the add-ons' among them in EX (MissingMons, Myths and Legends)
-    const species = Object.keys(D.POKEMON);
-    check("a learnset entry for every species, and none other", species.length > 900 && Object.keys(TC_SPECIES).length === species.length && species.every((id) => TC_SPECIES[id]), `${Object.keys(TC_SPECIES).length} of ${species.length}`);
+    // every species a world can have: the core's, and Mega Showdown's own and MissingMons' (their add-ons give the
+    // entities), since the add-on is one download for Vanilla and EX alike
+    const species = Object.keys(D.POKEMON), others = ["cobblemon:p0646_kyurem", "cobblemon:p0898_calyrex", "cobblemon:p0921_pawmi", "cobblemon:p1023_iron_crown"];
+    check("a learnset entry for every species, Mega Showdown's and MissingMons' among them", species.length > 900 && species.every((id) => TC_SPECIES[id])
+        && others.every((id) => TC_SPECIES[id]) && Object.keys(TC_SPECIES).length === 941,
+        `${Object.keys(TC_SPECIES).length}; missing: ${[...species, ...others].filter((id) => !TC_SPECIES[id]).slice(0, 12).join(", ")}`);
+    check("a fusion form's own learnset, by its form aspect (Kyurem, Calyrex)", TC_SPECIES["cobblemon:p0646_kyurem"].v?.["black-fusion"] > 0
+        && TC_SPECIES["cobblemon:p0898_calyrex"].v?.["shadow-rider"] > 0);
 }
 
 // --- status and the party list (useOnBlock) --------------------------------------------------------------------------------
 {
     const p = player();
-    pokemonOf.set(PIKA, { accessible: ["quickattack"] });
-    const known = pokemon(PIKA, ["thunderbolt"]), able = pokemon(PIKA, ["tackle"]), squirtle = pokemon("cobblemon:p0007_squirtle", []);
+    const known = pokemon(PIKA, ["thunderbolt"]), able = pokemon(PIKA, ["tackle"], { accessible: ["tackle", "quickattack"] }), squirtle = pokemon("cobblemon:p0007_squirtle", []);
     check("status: in the moveset or accessible is LEARNED", T.status(known, "tm", "thunderbolt") === "learned" && T.status(able, "egg", "quickattack") === "learned");
     check("status: able, unable, empty", T.status(able, "tm", "thunderbolt") === "able" && T.status(squirtle, "tm", "thunderbolt") === "unable" && T.status(undefined, "tm", "thunderbolt") === "empty");
     p.party = [known, able, squirtle];
-    check("the party list: the item's name, then six slots", T.listParty(p, "tmcraft:tm_thunderbolt") && p.messages.length === 7
+    check("the party list: the item's name, then six slots", await T.listParty(p, "tmcraft:tm_thunderbolt") && p.messages.length === 7
         && p.messages[0].includes("item.tmcraft:tm_thunderbolt.name"), p.messages.join(" / "));
     check("each slot as TMCraft words it", p.messages[1] === "[1] Pikachu, §eLEARNED" && p.messages[2] === "[2] Pikachu, §aABLE"
         && p.messages[3] === "[3] Squirtle, §cUNABLE" && p.messages[6] === "[6] §7EMPTY", p.messages.slice(1).join(" / "));
-    check("not for other items", T.listParty(p, "minecraft:stick") === false);
-    pokemonOf.delete(PIKA);
+    check("not for other items", await T.listParty(p, "minecraft:stick") === false);
+}
+{
+    // a look's form aspect names its form's learnset, as pokemon.get gives it
+    const [t, entry] = Object.entries(TC_SPECIES).find(([, e]) => e.v && Object.keys(e.v).length);
+    check("a form with a learnset of its own is found by its form aspect", Object.keys(entry.v).every((k) => /^[a-z]/.test(k)) && Object.values(entry.v).every((n) => entry.f[n]), t);
 }
 
 // --- teaching (useOnEntity) ------------------------------------------------------------------------------------------------
 {
     const p = player("p", [stack("tmcraft:tm_thunderbolt", 2)]), e = pokemon(PIKA, ["tackle"]);
-    check("a move the form learns goes into a moveset with room", T.teach(p, e, "tmcraft:tm_thunderbolt") && e.moves.join() === "tackle,thunderbolt");
+    check("a move the form learns goes into a moveset with room", await T.teach(p, e, "tmcraft:tm_thunderbolt") && e.moves.join() === "tackle,thunderbolt");
     check("the item is used up and the success message shown", p.slots[0].amount === 1 && p.messages.at(-1) === "Pikachu successfully learned Thunderbolt" && p.sounds.at(-1) === "cobblemon.pc.click");
-    check("taught again: already learned, and the shield's block sound", !T.teach(p, e, "tmcraft:tm_thunderbolt") && p.messages.at(-1) === "§cPikachu has already learned Thunderbolt"
+    check("taught again: already learned, and the shield's block sound", !await T.teach(p, e, "tmcraft:tm_thunderbolt") && p.messages.at(-1) === "§cPikachu has already learned Thunderbolt"
         && p.sounds.at(-1) === "item.shield.block" && p.slots[0].amount === 1);
     const full = pokemon(PIKA, ["tackle", "growl", "tailwhip", "quickattack"]);
     p.slots[0] = stack("tmcraft:egg_fakeout", 1);
-    check("a full moveset: the move goes among the moves to relearn, the last item is gone", T.teach(p, full, "tmcraft:egg_fakeout")
+    check("a full moveset: the move goes among the moves to relearn, the last item is gone", await T.teach(p, full, "tmcraft:egg_fakeout")
         && full.moves.length === 4 && full.benched.join() === "fakeout" && p.slots[0] === undefined);
     p.slots[0] = stack("tmcraft:tm_fakeout", 1);
-    check("a TM of an egg-only move: cannot learn", !T.teach(p, pokemon(PIKA, []), "tmcraft:tm_fakeout") && p.messages.at(-1) === "§cPikachu cannot learn Fake Out" && p.slots[0].amount === 1);
-    check("not another player's Pokemon", !T.teach(p, pokemon(PIKA, [], { owner: "q" }), "tmcraft:star_surf") && p.sounds.at(-1) === "item.shield.block");
+    check("a TM of an egg-only move: cannot learn", !await T.teach(p, pokemon(PIKA, []), "tmcraft:tm_fakeout") && p.messages.at(-1) === "§cPikachu cannot learn Fake Out" && p.slots[0].amount === 1);
+    check("not another player's Pokemon", !await T.teach(p, pokemon(PIKA, [], { owner: "q" }), "tmcraft:star_surf") && p.sounds.at(-1) === "item.shield.block");
     p.slots[0] = stack("tmcraft:star_surf", 1);
     p.mode = "Creative";
-    check("in creative the item is kept", T.teach(p, pokemon(PIKA, []), "tmcraft:star_surf") && p.slots[0]?.amount === 1);
-    p.mode = "Survival"; rules.consumeMoveItemOnUse = false;
-    check("with consumeMoveItemOnUse off the item is kept", T.teach(p, pokemon(PIKA, []), "tmcraft:star_surf") && p.slots[0]?.amount === 1);
-    rules.consumeMoveItemOnUse = true;
+    check("in creative the item is kept", await T.teach(p, pokemon(PIKA, []), "tmcraft:star_surf") && p.slots[0]?.amount === 1);
+    p.mode = "Survival"; T.configure("consumeMoveItemOnUse false", {}, () => { });
+    check("with the consumeMoveItemOnUse setting off the item is kept", await T.teach(p, pokemon(PIKA, []), "tmcraft:star_surf") && p.slots[0]?.amount === 1);
+    T.configure("reset", {}, () => { });
     const nick = pokemon(PIKA, [], { nickname: "Sparky" });
-    T.teach(p, nick, "tmcraft:star_surf");
+    await T.teach(p, nick, "tmcraft:star_surf");
     check("the message names a nickname", p.messages.at(-1) === "Sparky successfully learned Surf");
     p.battling = true; p.slots[0] = stack("tmcraft:star_surf", 1);
     const inBattle = pokemon(PIKA, []);
-    check("in battle the item is the mod's but teaches nothing", T.useOnPokemon(p, inBattle, "tmcraft:star_surf") === true && inBattle.moves.length === 0);
+    check("in battle the item is the mod's but teaches nothing", await T.useOnPokemon(p, inBattle, "tmcraft:star_surf") === true && inBattle.moves.length === 0);
     p.battling = false;
-    check("an item that is not TMCraft's is left to the game", T.useOnPokemon(p, inBattle, "minecraft:stick") === false);
+    check("an item that is not TMCraft's is left to the game", await T.useOnPokemon(p, inBattle, "minecraft:stick") === false);
 }
 
 // --- the recorders (applyToPokemon) -------------------------------------------------------------------------------------------
@@ -186,6 +197,9 @@ check("the recorders name their family", T.recorderOf("tmcraft:tutor_move_record
     const lang = read(`${RP}/texts/en_US.lang`);
     check("the names carry the move number", lang.includes("item.tmcraft:tm_thunderbolt.name=TM-85: Thunderbolt") && lang.includes("entity.villager.tmcraft.movetutor=Move Tutor"));
     const v = json(`${BP}/entities/villager_v2.json`)["minecraft:entity"];
+    const core = json("development_behavior_packs/cobblemon/entities/villager_v2.json")["minecraft:entity"];
+    check("its villager_v2 is Cobblemon's with the professions added: the farmer's gathering kept", JSON.stringify(v.component_groups.farmer) === JSON.stringify(core.component_groups.farmer)
+        && !JSON.stringify(core).includes("tmcraft"));
     check("the professions are variants 15 and 16 with their trade tables", v.component_groups["tmcraft:movetutor"]["minecraft:variant"].value === 15
         && v.component_groups["tmcraft:pokemonbreeder"]["minecraft:variant"].value === 16
         && v.component_groups["tmcraft:movetutor"]["minecraft:economy_trade_table"].table === "trading/economy_trades/tmcraft_movetutor_trades.json");
@@ -205,13 +219,23 @@ check("the recorders name their family", T.recorderOf("tmcraft:tutor_move_record
     check("the tables are blocks that drop themselves", ["move_tutor_table", "pokemon_breeder_table"].every((t) => existsSync(new URL(`${BP}/blocks/tmcraft_${t}.json`, root))));
     check("the TM recipes make Cobblemon's own TMs into TMCraft's", existsSync(new URL(`${BP}/recipes/tmcraft_cobblemon_to_cobblemon_tm_thunderbolt.json`, root))
         || readdirSync(new URL(`${BP}/recipes/`, root)).some((f) => f.startsWith("tmcraft_") && read(`${BP}/recipes/${f}`).includes("cobblemon:tm_thunderbolt")));
+    check("no recipe names a SimpleTMs item, which another add-on holds", !readdirSync(new URL(`${BP}/recipes/`, root)).some((f) => read(`${BP}/recipes/${f}`).includes("simpletms:")));
     check("the licence notice", read(`${BP}/TMCRAFT_LICENSE.txt`).includes("GNU GENERAL PUBLIC LICENSE") && read(`${BP}/TMCRAFT_LICENSE.txt`).includes("NonCommercial-ShareAlike"));
+    check("its manifests: the script module, with the forms module", json(`${BP}/manifest.json`).dependencies.some((d) => d.module_name === "@minecraft/server-ui")
+        && json(`${RP}/manifest.json`).header.version);
 }
 
-// --- main.js's hooks ---------------------------------------------------------------------------------------------------------
+// --- main.js, through Cobblemon's API --------------------------------------------------------------------------------------
 {
-    const main = read(`${BP}/scripts/main.js`);
-    check("main.js hands TMCraft what it reads and routes its items", main.includes("tmcraft.init(") && main.includes("tmcraft.useOnPokemon(") && main.includes("tmcraft.listParty(")
-        && main.includes("tmcraft.tickSites"));
-    check("the rule is registered", read(`${BP}/scripts/rules.js`).includes("consumeMoveItemOnUse"));
+    check("every move item and recorder goes to the add-on when used on a Pokemon", XM.itemIds().length === TC_MOVES.length * 5);
+    const p = mon("Pikachu", { level: 30, moves: ["thundershock", "tackle"] }).entity;
+    p.isProxy = false;
+    const getEntity = world.getEntity;
+    world.getEntity = (x) => (x === p.id ? p : getEntity?.(x));
+    const r = await XM.record({ entity: p.id });
+    world.getEntity = getEntity;
+    check("a Pokemon read through pokemon.get and pokemon.moves: species, name, level, moves and what it can relearn", r.typeId === "cobblemon:p0025_pikachu" && r.name === "Pikachu"
+        && r.level === 30 && r.moves.join() === "thundershock,tackle" && r.accessible.includes("thundershock"), JSON.stringify(r));
+    const core = read("development_behavior_packs/cobblemon/scripts/main.js");
+    check("the core carries none of TMCraft's code now, nor its game rule", EX || (!core.includes("tmcraft") && !read("development_behavior_packs/cobblemon/scripts/rules.js").includes("consumeMoveItemOnUse")));
 }

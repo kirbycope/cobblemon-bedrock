@@ -15,6 +15,8 @@ The generated files come from Cobblemon's own data rather than from a template:
 - its interact wheel and name label are the script's (scripts/main.js), on Cobblemon's own GUI textures
 """
 import collections
+import contextlib
+import copy
 import glob
 import itertools
 import gzip
@@ -1579,8 +1581,9 @@ msdData = f"{msdResources}/data/cobblemon"
 # installed: models, animations, textures, resolvers and posers, and its species file or species addition. Ogerpon (its
 # masks and Embody Aspect looks) and Terapagos (Terastal and Stellar) come the same way. None of them in a run without
 # Mega Showdown, where those two keep Cobblemon's own
-MSD_SPECIES = ("0643_reshiram", "0644_zekrom", "0646_kyurem", "0791_solgaleo", "0792_lunala", "0800_necrozma",
-               "0896_glastrier", "0897_spectrier", "0898_calyrex", "1017_ogerpon", "1024_terapagos") if part_on("mega_showdown") else ()
+MSD_OWN_SPECIES = ("0643_reshiram", "0644_zekrom", "0646_kyurem", "0791_solgaleo", "0792_lunala", "0800_necrozma",
+                   "0896_glastrier", "0897_spectrier", "0898_calyrex", "1017_ogerpon", "1024_terapagos")
+MSD_SPECIES = MSD_OWN_SPECIES if part_on("mega_showdown") else ()
 
 
 # MissingMons 3.6.2 by RedRibbon (https://modrinth.com/mod/missingmons-cobblemon), ported with the author's permission;
@@ -12076,10 +12079,13 @@ def tmc_vanilla_rp(archive, name):
 
 
 def create_tmcraft():
-    """TMCraft's items (the five move items for each move of its tags, the blanks, the template, the recorders) with
-    their icons, names and tags; the Move Tutor and Pokemon Breeder Tables; the recipes; the two professions on Bedrock's
-    villager_v2 (its behaviour's groups and events, its client entity's textures, the trade tables); scripts/tmcraft_data.js
-    (each move's type, category, power and number, and each species' learnset by category, per form); the licences."""
+    """TMCraft, in its own packs (development_*_packs/tmcraft; tools/split/parts.json marks it extracted): its items (the
+    five move items for each move of its tags, the blanks, the template, the recorders) with their icons, names and tags;
+    the Move Tutor and Pokemon Breeder Tables; the recipes; the two professions on Bedrock's villager_v2 (Cobblemon's
+    villager_v2 with their groups and events added, its client entity's textures, the trade tables);
+    scripts/tmcraft_data.js (each move's type, category, power and number, and each species' learnset by category, per
+    form, by a look's form aspect); the licences and the manifests. Its other scripts (main.js, tmcraft.js, settings.js and
+    the cobblemon-api library) are written by hand and kept."""
     print("Creating TMCraft...")
     res = tmc_source()
     assets, data = f"{res}/assets/tmcraft", f"{res}/data/tmcraft"
@@ -12107,6 +12113,55 @@ def create_tmcraft():
         battle[key] = {"name": field("name", key), "category": field("category", "Status"), "power": int(field("basePower", "0"))}
     names = {m: lang.get(f"cobblemon.move.{m}", (battle.get(m) or {}).get("name", m)) for m in moves}
     with open(f"{assets}/lang/en_us.json", encoding="utf-8") as file: tl = json.load(file)
+    core_items = defined_items()
+    core_villager = f"{entitiesBedrock}/villager_v2.json"
+    core_villager = open(core_villager, encoding="utf-8").read() if os.path.exists(core_villager) else None
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    bp, rp = addon_packs("tmcraft")
+    for generated in (f"{bp}/items", f"{bp}/blocks", f"{bp}/recipes", f"{bp}/loot_tables", f"{bp}/entities", f"{bp}/trading", f"{rp}/textures",
+                      f"{rp}/texts", f"{rp}/models", f"{rp}/entity", f"{rp}/render_controllers"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    with into_addon("tmcraft"):
+        for folder in (scriptsBedrock, textsBedrock, blocksBedrock, entitiesBedrock, entityBedrock, f"{behaviorPack}/recipes", f"{resourcePack}/textures"):
+            os.makedirs(folder, exist_ok=True)
+        with open(f"{textsBedrock}/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(["en_US"]) + "\n")
+        with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file: file.write("")
+        with open(f"{resourcePack}/textures/item_texture.json", "w", encoding="utf-8") as file:
+            file.write(json.dumps({"resource_pack_name": "tmcraft", "texture_name": "atlas.items", "texture_data": {}}, indent=4))
+        if core_villager is not None:
+            with open(f"{entitiesBedrock}/villager_v2.json", "w", encoding="utf-8") as file: file.write(core_villager)
+        with every_species() as species_list:
+            result = make_tmcraft(res, assets, data, tag, moves, kind, nums, battle, names, tl, core_items, species_list)
+    write_addon_manifests("tmcraft", version)
+    print("TMCraft: {} moves, {} items, {} recipes ({} left out: {}), {} species.".format(*result))
+
+
+@contextlib.contextmanager
+def every_species():
+    """Every species a world can have Pokemon of, whatever this run generates: Cobblemon's, Mega Showdown's own
+    (MSD_OWN_SPECIES) and MissingMons' (their add-ons give those entities), as pack folders, with those mods' species files
+    laid over Cobblemon's and their resolvers in reach for as long as the block runs. A separate add-on that reads species
+    (TMCraft's learnsets) is one download for every world, so it carries them all; the run's own state is put back after."""
+    global PARTS, MSD_SPECIES, _msd_resolvers
+    saved = (PARTS, MSD_SPECIES, _msd_resolvers, copy.deepcopy(species_by_number), dict(_variation_cache), dict(_layer_features))
+    _msd_resolvers = None   # worked out again with Mega Showdown's files, and put back after
+    msd_had, mm_had = part_on("mega_showdown"), part_on("missingmons")
+    try:
+        PARTS = None   # every part on: species_folder and resolver_variations reach Mega Showdown's and MissingMons' files
+        MSD_SPECIES = MSD_OWN_SPECIES
+        if not msd_had and os.path.isdir(msdData): merge_msd_species()
+        if not mm_had and os.path.isdir(mmData): merge_mm_additions()
+        if not (msd_had and mm_had): _variation_cache.clear()   # looks worked out without those mods' resolvers
+        extra = set(MSD_OWN_SPECIES) | set(mm_species())
+        yield sorted(set(pokemons) | {p for p in extra if species_for(p)})
+    finally:
+        PARTS, MSD_SPECIES, _msd_resolvers = saved[0], saved[1], saved[2]
+        species_by_number.clear(); species_by_number.update(saved[3])
+        _variation_cache.clear(); _variation_cache.update(saved[4])
+        _layer_features.clear(); _layer_features.update(saved[5])
+
+
+def make_tmcraft(res, assets, data, tag, moves, kind, nums, battle, names, tl, core_items, species_list):
     # icons
     itemTexturePath = f"{resourcePack}/textures/item_texture.json"
     with open(itemTexturePath, encoding="utf-8") as file: itemTextureData = json.load(file)
@@ -12165,14 +12220,16 @@ def create_tmcraft():
         with open(f"{behaviorPack}/loot_tables/tmcraft/blocks/{table}.json", "w", encoding="utf-8") as file:
             file.write(json.dumps({"pools": [{"rolls": 1, "entries": [{"type": "item", "name": f"tmcraft:{table}"}]}]}, indent=2))
         texts[f"tile.tmcraft:{table}.name"] = tl[f"block.tmcraft.{table}"]
-    rd_terrain(instances_all)
+    # the tables' textures are this pack's terrain textures, which into_addon writes
     lang_add(texts)
     # the recipes: the crafting ones as they are, a smithing_transform as a crafting one of its three parts (Bedrock's
     # smithing table takes only armour and tools as the base, as for SimpleTMs' Blank TM), a smelting one as a furnace
     # recipe. The Cobblemon TMs (recipe/cobblemon) give the port's cobblemon:tm_<move> where there is one, and SimpleTMs'
     # (recipe/simpletms, loaded when SimpleTMs is) the port has too
     for stale in glob.glob(f"{behaviorPack}/recipes/tmcraft_*.json"): os.remove(stale)
-    items = defined_items() | {f"tmcraft:{t}" for t in TMC_TABLES.values()}
+    # Cobblemon's items with this pack's own. SimpleTMs' (recipe/simpletms, which the mod loads only when SimpleTMs is) are
+    # left out: a pack cannot load a recipe only when another pack is there, and each of them names a SimpleTMs item
+    items = core_items | defined_items() | {f"tmcraft:{t}" for t in TMC_TABLES.values()}
     count, skipped = 0, []
     # a Written Book is Bedrock's own minecraft:written_book, and a Tipped Arrow is Bedrock's arrow of a potion, which a
     # recipe cannot ask for as any potion: a plain arrow stands in
@@ -12188,6 +12245,7 @@ def create_tmcraft():
     for path in sorted(glob.glob(f"{data}/recipe/**/*.json", recursive=True)):
         rel = os.path.relpath(path, f"{data}/recipe").replace(os.sep, "/")[:-len(".json")]
         name = rel.replace("/", "_")
+        if rel.startswith("simpletms/"): skipped.append(name); continue
         with open(path, encoding="utf-8") as file: recipe = json.load(file)
         ident = f"tmcraft:{name}"
         result_id = recipe["result"]["id"]
@@ -12220,7 +12278,7 @@ def create_tmcraft():
     # the professions on villager_v2 (VillagerProfession movetutor and pokemonbreeder, with no secondary job sites or
     # gatherable items): each a component group like the librarian's, with its own variant, family and trade table, and
     # an event that makes an unskilled adult one, as minecraft:become_librarian does
-    path = f"{entitiesBedrock}/villager_v2.json"
+    path = f"{entitiesBedrock}/villager_v2.json"   # Cobblemon's, copied in by create_tmcraft
     if not os.path.exists(path):
         text = newest_vanilla_text("entities/villager_v2.json")
         if text is None: raise FileNotFoundError("TMCraft: no vanilla villager_v2.json")
@@ -12294,7 +12352,7 @@ def create_tmcraft():
             if key and index[move] not in out[key]: out[key].append(index[move])
         return {k: v for k, v in out.items() if v}
     species_data = {}
-    for pokemon in pokemons:
+    for pokemon in species_list:
         species = species_for(pokemon)
         if not species: continue
         forms, own = [learnset(species)], {}
@@ -12306,14 +12364,14 @@ def create_tmcraft():
             listed = species.get("forms", [])
             form = next((f for f in reversed(range(len(listed))) if listed[f].get("aspects") and set(listed[f]["aspects"]) <= variation["aspects"]), None)
             if form is None: form = next((f for f in reversed(range(len(listed))) if variation["form"] and variation["form"] in listed[f].get("aspects", [])), None)
-            if form in own: variants[n] = own[form]
+            if form in own and variation["form"]: variants[variation["form"]] = own[form]   # by the look's form aspect, as pokemon.get names it
         entry = {"f": forms}
         if variants: entry["v"] = variants
         species_data[entity_id(pokemon)] = entry
     move_rows = [[m, kind[m], (battle.get(m) or {}).get("category", "Status").lower(), (battle.get(m) or {}).get("power", 0), nums.get(m, 0)] for m in moves]
     with open(f"{scriptsBedrock}/tmcraft_data.js", "w", encoding="utf-8", newline="\n") as file:
         file.write("// generated by port.py from TMCraft's items and Cobblemon's species: TC_MOVES [id, type, category, power, number];\n"
-                   "// TC_SPECIES[entity] {f: learnsets by form (the species' own first) as move indexes by category, v: variant -> form};\n"
+                   "// TC_SPECIES[entity] {f: learnsets by form (the species' own first) as move indexes by category, v: a look's form aspect -> form};\n"
                    "// TC_TABLES the job site block of each profession, TC_PROFESSIONS its villager_v2 variant\n")
         file.write("export const TC_MOVES = " + json.dumps(move_rows, separators=(",", ":")) + ";\n")
         file.write("export const TC_SPECIES = " + json.dumps(species_data, separators=(",", ":")) + ";\n")
@@ -12332,7 +12390,8 @@ def create_tmcraft():
                    "Attribution-NonCommercial-ShareAlike 4.0 International licence, below. They are unchanged but for being moved\n"
                    "into Bedrock's formats, and remain under that licence.\n\n" + gpl + "\n\n" + ccbyncsa)
     added = len(os.listdir(folder)) + len(TMC_TABLES)
-    print(f"TMCraft: {len(moves)} moves, {added} items, {count} recipes ({len(skipped)} left out: {', '.join(skipped[:8])}{'...' if len(skipped) > 8 else ''}), {len(species_data)} species.")
+    shown = f"{', '.join(skipped[:8])}{'...' if len(skipped) > 8 else ''}"
+    return len(moves), added, count, len(skipped), shown, len(species_data)
 
 
 # CobbleCuisine by Fyre520, tredevelops and EasyMochi (https://github.com/Fyre520/CobbleCuisine-Java): Pokemon-themed
@@ -24718,7 +24777,7 @@ def main():
         create_pokenav()   # after the loot and trade injections, whose fishing treasure and Wandering Trader it adds to
     if "simpletms" in EXTRACTED:
         create_simpletms()   # after the loot injections and the structures' chests, whose tables it adds to
-    if part_on("tmcraft"):
+    if "tmcraft" in EXTRACTED:
         create_tmcraft()   # after create_tms and create_simpletms, whose items its recipes turn into, and the villager's gathering
     if part_on("cobblecuisine"):
         create_cobblecuisine()   # after the loot injections and create_simpletms, whose village chests it adds to

@@ -50,7 +50,7 @@ about it; `entity` in `pokemon.get`'s answer is then none. A hatched Pokemon's i
 | `move.get` | `move`, or `moves` (a list) | `id`, `name`, `type`, `category` (`Physical`, `Special`, `Status`), `power`, `accuracy` (`true` for one that never misses), `pp`, `priority`, `flags`; for `moves`, `moves`: the ones it knows by id | SimpleTMs, TMCraft, Trainer Battle, PokeNav |
 | `item.name` | `item` | its display name | CobbleDollars |
 | `pokemon.get` | a Pokemon | species, form, formName, level, experience, IVs, EVs, nature, ability (a wild Pokemon's rolled the first time it is asked for, as the Summary rolls it), `abilityName`, `hiddenAbility`, gender, shiny, held item, moves, benched moves, friendship, nickname, original trainer, marks, `activeMark` (or none), status, fainted, its entity if out, `teraType`, `dmaxLevel` (0 to 10), `gmaxFactor`, `pastured`, `pasture` (the pasture block it is tethered to, `{ dimension, x, y, z }`, or null), `size` (its scaleModifier), `ball` (the ball it was caught in), `alpha`, `regionBias` (or null) | Tim Core, Unchained, SimpleTMs, TMCraft, Trainer Battle, Pokerus, SafePastures, Size Variations, PokeNav, Pasture Loot, Cobbreeding |
-| `pokemon.moves` | a Pokemon | `moves`, `benched`, and `accessible`: every move it knows or can relearn (its moveset, its benched moves and its learnset to its level) | Cobbreeding |
+| `pokemon.moves` | a Pokemon | `moves`, `benched`, and `accessible`: every move it knows or can relearn (its moveset, its benched moves and its learnset to its level) | Cobbreeding, TMCraft |
 | `pasture.list` | | each pasture with Pokemon out in it: `pasture` (`{ dimension, x, y, z }`, its bottom block) and `pokemon` (their entity ids) | Cobbreeding |
 | `pokemon.drops` | a Pokemon, `location` (optional) | `items`: one roll of the drop table a wild Pokemon of its form would drop at its pasture, else where it stands, or at `location` (the place's own spawn table where it has one, a Nether Gastly's ghast tears, else its form's), each `{ item, count }` | Pasture Loot |
 | `pokemon.matches` | a Pokemon, `properties` (words as `/givepokemon` takes them: `pikachu shiny level=5`) | whether it has them all | Tim Core, PokeNav |
@@ -84,7 +84,7 @@ until the add-on changes it or the world closes; an add-on registers its rules a
 | --- | --- | --- | --- |
 | `rule.spawn_exclusion` | `zones`: each `dimension` (`minecraft:overworld`), `x`, `y`, `z` (a block), `radius`, and `height` or none | a spawn from the core's natural spawner, a herd, a habitat or the script spawner is cancelled when the block the Pokemon would stand on (its place floored, one block down) is less than `radius` from a zone's block across and along, and less than `height` up and down (any height when a zone gives none); fished Pokemon and a Poke Snack's are not | Repel |
 | `rule.item_lore` | `items`: item id to lines | shows the lines as the item's tooltip | SimpleTMs, TMCraft, Trainer Battle, Repel, Cobbleloots |
-| `rule.item_use` | `items`, `sneaking` (those of them that go to the add-on when the player sneaks too, in place of the interaction wheel), `party` (planned: the party screen offers them too) | a use of one on a Pokemon goes to the add-on as `item.use` instead of the core's own use (the last add-on to register an item has it) | SimpleTMs, CobbleCuisine, Mega Showdown |
+| `rule.item_use` | `items`, `sneaking` (those of them that go to the add-on when the player sneaks too, in place of the interaction wheel), `party` (planned: the party screen offers them too) | a use of one on a Pokemon goes to the add-on as `item.use` instead of the core's own use (the last add-on to register an item has it) | SimpleTMs, TMCraft, CobbleCuisine, Mega Showdown |
 | `rule.shop` | `entities` | a click on one goes to the add-on as `shop.open` instead of opening the Poke Mart (the last add-on to register an entity has it) | CobbleDollars |
 | `rule.held_locked` | `items` (kept by any holder), `species` (item id to the species that keep it) | no move takes, swaps, gives or knocks off such an item (Showdown's `onTakeItem` false) | Mega Showdown (Z-Crystals, Ogerpon's masks) |
 | `rule.battle_items` | `items`: item id to its effect, of the core's own kinds (`boost`, `focus`, `mist`, `clearBoost`, `confusion`, `attract`, `boostAll`) | the item works from the bag in battle as the core's X items do | Mega Showdown (Max Mushrooms) |
@@ -135,7 +135,7 @@ Answered by the add-ons that list them in their hello's `answers`.
 
 | Operation | Arguments | Value | Answered by |
 | --- | --- | --- | --- |
-| `item.use` | `player`, `entity` (the Pokemon's), `item`, `sneaking` | `consume` (whether the core spends one of the held item, never in creative), `message` (for the action bar) | SimpleTMs, CobbleCuisine, Mega Showdown |
+| `item.use` | `player`, `entity` (the Pokemon's), `item`, `sneaking` | `consume` (whether the core spends one of the held item, never in creative), `message` (for the action bar) | SimpleTMs, TMCraft, CobbleCuisine, Mega Showdown |
 | `shop.open` | `player`, `entity`, `sneaking` | | CobbleDollars |
 | `wheel.use` | `player`, `entity`, `option` (its `id`) | | Mega Showdown |
 | `battle.choose` | the view of a battle the add-on is the actor of (see [Battles](#battles)) | an action: `move` (and `target`), `switch` or `item` | RCT, Trainer Battle |
@@ -409,5 +409,14 @@ species), runs a herd while `pokemon.get`'s `inBattle` says its alpha battles, t
 Spawner block keeps its id, `cobblemon:alpha_spawner`, so the dens already generated still turn into alphas. Its
 settings are its own pack's: a world that changed them inside Cobblemon 1.x is back at the defaults, and its alphas'
 herds spawned before stop following them.
+TMCraft, the twenty-sixth, reads the party with `party.get`, each Pokemon with `pokemon.get` and `pokemon.moves` (what
+it knows and can relearn) and its species' name with `species.get`, the moves with `move.get`, and teaches with
+`pokemon.edit`; it registers `rule.item_lore` for its items and `rule.item_use` for its move items and Move Recorders
+used on a Pokemon, and hears `battle.started` and `battle.ended`. Its Move Tutor and Pokemon Breeder professions are on
+its own villager_v2, which is Cobblemon's (the farmer gathering berries and seeds) with the two professions added, so its
+pack must sit above Cobblemon's in a world's pack list; below it, villagers never take its tables. Its
+`consumeMoveItemOnUse` game rule is its own setting now (`/scriptevent tmcraft:tmcraft_config`), back at its default in
+a world that changed it. The mod's recipes that turn its items into SimpleTMs' are left out: a pack cannot load a recipe
+only when another pack is there.
 
 The rest of this reference is built as the add-ons that need it move onto the API, in the order of the split plan.
