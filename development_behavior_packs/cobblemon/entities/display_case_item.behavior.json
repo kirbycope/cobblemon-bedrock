@@ -64,6 +64,22 @@
         "max": 1
       },
       "minecraft:persistent": {}
+    },
+    "component_groups": {
+      "cobblemon:small": {
+        "minecraft:scale": {
+          "value": 0.75
+        }
+      }
+    },
+    "events": {
+      "cobblemon:small": {
+        "add": {
+          "component_groups": [
+            "cobblemon:small"
+          ]
+        }
+      }
     }
   }
 }

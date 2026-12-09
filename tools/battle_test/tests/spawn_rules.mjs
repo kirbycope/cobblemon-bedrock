@@ -117,3 +117,17 @@ const CAP = Math.round(0.2 * Math.max(...Object.values(VANILLA).flatMap((v) => [
     check("vanilla keeps a tenth or more of every Nether biome's spawn picks", Object.values(kept).every((k) => k >= 0.1),
         Object.entries(kept).map(([b, k]) => `${b} ${(100 * k).toFixed(1)}%`).join(", "));
 }
+{
+    // a swimmer's grounded entries in the Nether alone (Galarian Corsola and Cursola on soul sand) spawn on its ground,
+    // underground as every Nether rule does, in the swimmer's water_animal file beside its water rules; they were once
+    // underwater rules there, which never fire
+    const passes = (f, tags) => Array.isArray(f) ? f.every((x) => passes(x, tags)) : f.all_of ? f.all_of.every((x) => passes(x, tags))
+        : f.any_of ? f.any_of.some((x) => passes(x, tags)) : f.none_of ? !f.none_of.some((x) => passes(x, tags))
+        : f.test === "has_biome_tag" ? tags.includes(f.value) === (f.operator !== "!=") : true;
+    for (const name of ["0864_cursola", "0222_corsola"]) {
+        const r = rules(name), soul = r?.conditions.filter((c) => passes(c["minecraft:biome_filter"], TAGS.soulsand_valley)) ?? [];
+        check(`${name}: its soul sand valley rule is on the ground there`, soul.length >= 1 && soul.every((c) => "minecraft:spawns_underground" in c && !("minecraft:spawns_underwater" in c)
+            && c["minecraft:spawns_on_block_filter"].includes("minecraft:soul_sand")), JSON.stringify(soul.map((c) => Object.keys(c))));
+        check(`${name}: and its water rules stay, in water_animal`, r.description.population_control === "water_animal" && r.conditions.some((c) => "minecraft:spawns_underwater" in c));
+    }
+}

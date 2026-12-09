@@ -10,13 +10,17 @@
 import { world, system, ItemStack, EntityComponentTypes, EquipmentSlot, GameMode } from "@minecraft/server";
 import { ModalFormData } from "@minecraft/server-ui";
 import { CL_BALLS, CL_TEXTURES, CL_CREATIVE, CL_VALUABLES, CL_LOOT_BALL_LORE, CL_CUSTOM_LORE } from "./cobbleloots_data.js";
-import { DISPLAY_INDEX, DISPLAY_BLOCK } from "./display_case.js";
 import { makeSettings } from "./settings.js";
+
+// the core's display.icon: which of the Display Case holder's icons an item is (set by main.js once connected)
+let iconOf = async () => ({ index: 0, block: 0 });
+export function useIcons(lookup) { iconOf = lookup; }
 
 export const BALL = "cobbleloots:loot_ball";
 export const BALL_ITEM = "cobbleloots:loot_ball";
 export const SPOT = "cobbleloots:loot_ball_spot";
-const HOLDER = "cobblemon:display_case_item", HOLDER_TAG = "cobbleloots_display";
+// the rising item lives in the core's Display Case holder, tagged so the core's sweep leaves it to this script
+const HOLDER = "cobblemon:display_case_item", HOLDER_TAG = "cobbleloots_display", KEPT = "cobblemon:display_kept";
 // CobblelootsLootBall: the opening's length and the tick its items are given at, counted down
 export const OPENING_TICKS = 50, DROP_TICK = 25;
 const PARTICLE_SPAWN_CHANCE = 0.05, PARTICLE_OFFSET = 0.1, PARTICLE_Y = 0.5, PARTICLE_VELOCITY = 0.1;
@@ -193,17 +197,18 @@ function startOpening(player, e, shown) {
     setInvisible(e, false);
     try { e.setProperty("cobbleloots:opening", true); } catch (err) { }
     if (despawnAt(e) > 0) put(e, "cl:despawn", now() + OPENING_TICKS * 5);
-    // the item rising out of the ball: a display case's item entity, at three quarters (its cobbleloots:small)
-    const cube = DISPLAY_BLOCK[shown.typeId] ?? 0, flat = cube ? 0 : DISPLAY_INDEX[shown.typeId] ?? 0;
-    if (cube || flat) {
+    // the item rising out of the ball: a display case's item entity, at three quarters (the core's cobblemon:small)
+    iconOf(shown.typeId).then(({ index, block: cube }) => {
+        const flat = cube ? 0 : index ?? 0;
+        if ((!cube && !flat) || opening.get(e.id) !== st || st.ticks <= DROP_TICK || !e.isValid) return;
         try {
             const holder = e.dimension.spawnEntity(HOLDER, { x: e.location.x, y: e.location.y + 0.1, z: e.location.z });
-            holder.addTag(HOLDER_TAG);
-            holder.triggerEvent("cobbleloots:small");
-            holder.setProperty("cobblemon:display_block", cube); holder.setProperty("cobblemon:display_index", flat);
+            holder.addTag(HOLDER_TAG); holder.addTag(KEPT);
+            holder.triggerEvent("cobblemon:small");
+            holder.setProperty("cobblemon:display_block", cube ?? 0); holder.setProperty("cobblemon:display_index", flat);
             st.holder = holder;
         } catch (err) { }
-    }
+    }).catch(() => { });
 }
 
 function dropHolder(st) { try { if (st.holder?.isValid) st.holder.remove(); } catch (err) { } st.holder = undefined; }
@@ -605,10 +610,10 @@ export function registerComponents(registry) {
 
 // /cobbleloots: reset loot_ball <all | target | entity "<selector>" | undo> [all | * | player] [restore_uses]
 // (LootBallResetCommand), and debug weights <source> / debug check <id> <source> at the player (CobblelootsDebugCommand)
-export function registerCommands(registry, P, level, ok, bad) {
-    registry.registerEnum("cobblemon:cl_action", ["reset", "debug"]);
-    registry.registerCommand({ name: "cobblemon:cobbleloots", description: "Cobbleloots: reset loot_ball (all, target, entity, undo), debug (weights, check)",
-        permissionLevel: level, mandatoryParameters: [{ type: P.Enum, name: "cobblemon:cl_action" }],
+export function registerCommands(registry, P, level, ok, bad, ns = "cobblemon") {
+    registry.registerEnum(`${ns}:cl_action`, ["reset", "debug"]);
+    registry.registerCommand({ name: `${ns}:cobbleloots`, description: "Cobbleloots: reset loot_ball (all, target, entity, undo), debug (weights, check)",
+        permissionLevel: level, mandatoryParameters: [{ type: P.Enum, name: `${ns}:cl_action` }],
         optionalParameters: [1, 2, 3, 4].map((n) => ({ type: P.String, name: `arg${n}` })) },
     (origin, action, ...args) => {
         const src = origin.sourceEntity ?? origin.initiator;

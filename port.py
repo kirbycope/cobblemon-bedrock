@@ -24,6 +24,7 @@ import importlib.util
 import hashlib
 import json
 import math
+import multiprocessing
 import os
 import re
 import shutil
@@ -1598,8 +1599,10 @@ MM_RES = f"{MM_FOLDER}/res"
 mmPokemon = f"{MM_RES}/assets/cobblemon/bedrock/pokemon"
 mmTextures = f"{MM_RES}/assets/cobblemon/textures/pokemon"
 mmData = f"{MM_RES}/data/cobblemon"
-MM_POOLS = f"{MM_FOLDER}/merged/spawn_pool_world"   # its spawn pools with numbers as numbers (get_missingmons)
-MM_MERGED = f"{MM_FOLDER}/merged"   # each MissingMons Pokemon's resolvers and posers laid over the ones it had
+# what the run makes of them, in this checkout's own build folder: java_missingmons is shared (a split worktree links to
+# the repository's), and two runs side by side rebuilding one merged folder raced (0105_marowak, 9 Dec 2026)
+MM_MERGED = f"{pwd}/build/missingmons_merged"   # each MissingMons Pokemon's resolvers and posers laid over the ones it had
+MM_POOLS = f"{MM_MERGED}/spawn_pool_world"   # its spawn pools with numbers as numbers (get_missingmons)
 _mm_merged = set()
 
 
@@ -1655,8 +1658,9 @@ def species_folder(kind, pokemon):
     if not mm_has(pokemon, kind): return base
     merged = f"{MM_MERGED}/{kind}/{pokemon}"
     # the main process builds it; the portrait workers re-import this module and only read it (a worker that rebuilt it
-    # raced the others: FileExistsError on 1017_ogerpon, 8 Dec 2026)
-    if merged not in _mm_merged and __name__ != "__mp_main__":
+    # raced the others: FileExistsError on 1017_ogerpon, 8 Dec 2026). A worker is told by its parent process, not by
+    # __name__, which is "port" in a worker of tools/split/trace_port.py (0105_marowak, 9 Dec 2026)
+    if merged not in _mm_merged and multiprocessing.parent_process() is None:
         shutil.rmtree(merged, ignore_errors=True)
         if os.path.isdir(base): shutil.copytree(base, merged)
         shutil.copytree(mm, merged, dirs_exist_ok=True)
@@ -6467,6 +6471,16 @@ def weight_multipliers(spawn):
     return {"wm": out} if out else {}
 
 
+NETHER_BIOMES = ("minecraft:nether_wastes", "minecraft:crimson_forest", "minecraft:warped_forest", "minecraft:soul_sand_valley", "minecraft:basalt_deltas")
+
+
+def nether_only(spawn):
+    """A grounded entry whose biomes are all the Nether's (#cobblemon:nether/..., #minecraft:is_nether, a Nether biome)."""
+    biomes = (spawn.get("condition") or {}).get("biomes") or []
+    return spawn.get("spawnablePositionType", "grounded") == "grounded" and bool(biomes) and all(
+        b.startswith(("#cobblemon:nether/", "#minecraft:is_nether", "#c:is_nether", "#c:in_nether")) or b in NETHER_BIOMES for b in biomes)
+
+
 def spawn_condition(spawn, species, kind):
     """One Bedrock spawn condition from one Cobblemon spawn entry, or None if it cannot be expressed."""
     condition = spawn.get("condition", {})
@@ -6491,10 +6505,13 @@ def spawn_condition(spawn, species, kind):
     # the raw Cobblemon weight within its bucket; normalise_weights turns it into a share of the spot's pool
     weight = spawn.get("weight", 10)
     rule = {"minecraft:weight": {"default": weight}, "minecraft:biome_filter": biome_filter}
-    in_water = position in ("submerged", "surface", "seafloor") or kind == "fish"
     underground = condition.get("canSeeSky") is False or (condition.get("maxY") is not None and condition["maxY"] < 60)
     tags = biome_tags_in(biome_filter)
     nether = bool(tags & NETHER_TAGS)
+    # a swimmer's entry spawns in water, but not a grounded one in the Nether alone, where there is none (Galarian Corsola
+    # and Cursola on soul sand and quartz): that one spawns on the ground there, in the swimmer's water_animal file
+    nether_ground = kind == "fish" and nether_only(spawn)
+    in_water = position in ("submerged", "surface", "seafloor") or (kind == "fish" and not nether_ground)
     if in_water: rule["minecraft:spawns_underwater"] = {}; rule["minecraft:spawns_on_surface"] = {}; rule["minecraft:density_limit"] = {"surface": WATER_DENSITY}
     else:
         # a filter that names Nether and overworld biomes together needs both, the way vanilla's Enderman
@@ -6686,7 +6703,8 @@ def create_spawn_rules():
             # one population pool per file: water spawns go in water_animal, and a species that spawns both
             # on land and in water keeps only its land spawns, because water spawns counted in the animal
             # pool fill it from every shore and starve the land spawns (vanilla cows included)
-            water = [p for p in conditions if "minecraft:spawns_underwater" in p[0]]
+            # (a swimmer's Nether ground rules go with its water ones: no shore is near them)
+            water = [p for p in conditions if "minecraft:spawns_underwater" in p[0] or (kind == "fish" and nether_only(p[1]))]
             if len(water) == len(conditions): population = "water_animal"
             else: population = "animal"; conditions = [p for p in conditions if "minecraft:spawns_underwater" not in p[0]]
             by_pool.setdefault(population, {})[pokemon] = conditions
@@ -12916,13 +12934,7 @@ def create_cobbleloots():
                 "minecraft:persistent": {}}}}, indent=2))
     texts["entity.cobbleloots:loot_ball.name"] = tl["entity.cobbleloots.loot_ball"]
     # the rising item (CobblelootsLootBallRenderer: the GROUND item at three quarters) is a display case's item entity,
-    # cobbleloots:small its scale
-    path = f"{entitiesBedrock}/display_case_item.behavior.json"
-    with open(path, encoding="utf-8") as file: holder = json.load(file)
-    body = holder["minecraft:entity"]
-    body.setdefault("component_groups", {})["cobbleloots:small"] = {"minecraft:scale": {"value": 0.75}}
-    body.setdefault("events", {})["cobbleloots:small"] = {"add": {"component_groups": ["cobbleloots:small"]}}
-    with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(holder, indent=2))
+    # which the core's cobblemon:small event scales (create_display_case)
     # the loot tables: each ball's, with the shared ones it names converted beside it (convert_loot_table)
     defined = pack_item_ids()   # the blocks too: the Lure ball's Relic Coin Pouch is one
     loot_dir = f"{behaviorPack}/loot_tables/cobbleloots"
@@ -18627,7 +18639,10 @@ def create_display_case():
                 "minecraft:physics": {"has_gravity": False, "has_collision": False},
                 "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": False},
                 "minecraft:damage_sensor": {"triggers": [{"cause": "all", "deals_damage": "no"}]},
-                "minecraft:health": {"value": 1, "max": 1}, "minecraft:persistent": {}}}}, indent=2))
+                "minecraft:health": {"value": 1, "max": 1}, "minecraft:persistent": {}},
+            # cobblemon:small: three quarters the size, for an add-on that shows a smaller item (Cobbleloots' rising loot)
+            "component_groups": {"cobblemon:small": {"minecraft:scale": {"value": 0.75}}},
+            "events": {"cobblemon:small": {"add": {"component_groups": ["cobblemon:small"]}}}}}, indent=2))
     with open(f"{textsBedrock}/en_US.lang", "a", encoding="utf-8") as file: file.write("entity.cobblemon:display_case_item.name=Display Case" + chr(10))
     path = f"{blocksBedrock}/display_case.json"
     with open(path, encoding="utf-8") as file: block = json.load(file)

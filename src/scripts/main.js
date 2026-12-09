@@ -41,7 +41,6 @@ import * as raid from "./raid_dens.js";   // #part cobblemonraiddens
 // Counter's own modules, which Cobblemon EX carries in its add-ons' folder: EX records in place   // #part cobbled_counter
 import * as counter from "./addons/cobbled_counter/counter.js";   // #part cobbled_counter
 import * as ctrStore from "./addons/cobbled_counter/store.js";   // #part cobbled_counter
-import * as cl from "./cobbleloots.js";   // #part cobbleloots
 import * as mal from "./myths_and_legends.js";   // #part mythsandlegends
 import * as trainerbattle from "./trainerbattle.js";   // #part cobblemontrainerbattle
 import { SHOULDER } from "./shoulder.js";
@@ -168,7 +167,6 @@ function stabFor(a, type, count = false) {
 function addonLore(typeId) {
     let lore = apiItemLore(typeId);
     lore ??= trainerbattle.loreOf(typeId);   // #part cobblemontrainerbattle
-    lore ??= cl.loreOf(typeId);   // #part cobbleloots
     return lore;
 }
 // Unnerve and As One: the other side's Pokemon cannot eat berries
@@ -7012,13 +7010,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         try { source?.sendMessage?.(said); } catch (err) { }
         console.warn(`[cobblemon] ${said}`);
     // #end
-    // #part cobbleloots
-    } else if (event.id === "cobblemon:cobbleloots_config") {
-        // Cobbleloots' settings: "/scriptevent cobblemon:cobbleloots_config [setting [value] | reset [setting]]"
-        const said = cl.configure(event.message);
-        try { source?.sendMessage?.(said); } catch (err) { }
-        console.warn(`[cobblemon] ${said}`);
-    // #end
     // #part fightorflight
     } else if (event.id === "cobblemon:fof_config") {
         // Fight or Flight's settings: "/scriptevent cobblemon:fof_config [setting [value] | reset [setting]]"
@@ -10686,10 +10677,9 @@ function reel(cast) {
     // the roll said Pokemon and none could bite here: fishing.no_bite, and the rod is not worn (retrieve returns 0)
     if (cast.noBite) { player.sendMessage(`§c${NO_BITE_TEXT}`); return; }
     damageRod(player);
-    // #part cobbleloots
-    // Cobbleloots' POKEROD_REEL with a catch: now and then a Loot Ball comes up with it
-    try { cl.onFishingSuccess(player, dim, at, cast.rod, cast.luck ?? 0); } catch (e) { }
-    // #end
+    // POKEROD_REEL with a catch, to the add-ons (Cobbleloots: now and then a Loot Ball comes up with it)
+    apiEmit("fishing.reeled", { player: player.id, rod: cast.rod ?? null, luck: cast.luck ?? 0, dimension: dim.id, at,
+        caught: cast.catch?.spawn?.entity ?? null });
     if (cast.catch) {
         const { spawn } = cast.catch;
         let pokemon;
@@ -11778,10 +11768,6 @@ system.runInterval(() => {
         let holders = [];
         try { holders = world.getDimension(dim).getEntities({ type: DISPLAY_ITEM }); } catch (e) { continue; }
         for (const holder of holders) {
-            // #part cobbleloots
-            // a loot ball's rising item (cobbleloots.js) is the same entity, in no case; that script removes its own
-            try { if (holder.hasTag("cobbleloots_display")) continue; } catch (e) { continue; }
-            // #end
             // one an add-on keeps on a block of its own (Mega Showdown's Pedestal), which that add-on clears away itself
             try { if (holder.hasTag("cobblemon:display_kept")) continue; } catch (e) { continue; }
             let block;
@@ -14611,9 +14597,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRe
     try { registerCommands(customCommandRegistry); } catch (e) { console.warn(`[cobblemon] commands: ${e}`); }
     try { raid.registerRaidCommands(customCommandRegistry, CustomCommandParamType, CommandPermissionLevel.GameDirectors, ok, bad); } catch (e) { console.warn(`[raid dens] commands: ${e}`); }   // #part cobblemonraiddens
     try { raid.registerRaidComponents(blockComponentRegistry); } catch (e) { console.warn(`[raid dens] crystal: ${e}`); }   // #part cobblemonraiddens
-    try { cl.registerCommands(customCommandRegistry, CustomCommandParamType, CommandPermissionLevel.GameDirectors, ok, bad); } catch (e) { console.warn(`[cobbleloots] commands: ${e}`); }   // #part cobbleloots
     try { mal.registerCommands(customCommandRegistry, CustomCommandParamType, ok, bad); } catch (e) { console.warn(`[myths and legends] commands: ${e}`); }   // #part mythsandlegends
-    try { cl.registerComponents(blockComponentRegistry); } catch (e) { console.warn(`[cobbleloots] spot: ${e}`); }   // #part cobbleloots
     registerApricornComponents(blockComponentRegistry);
     registerWoodComponents(blockComponentRegistry);
     registerModelBlockComponents(blockComponentRegistry);
@@ -16831,10 +16815,6 @@ raid.initRaidDens({ POKEMON, MOVES, BALLS, TMS, TM_SPECIES, MOVESET, prop, setPr
     consumeHand, findParty, realBattle, syncHealth, say, endBattle, foeTurn, startBattle, restoreBattle: restore, battles, earn: (p, n) => cobbleDollars.earn(p, n),
     healParty: (player) => { healAround(player.dimension, player.location, player); for (const e of summaryParty(player)) setProp(e, STATUS, undefined); } });
 raid.start();
-// #end
-// #part cobbleloots
-// scripts/cobbleloots.js: Cobbleloots' Loot Balls, where they turn up, opening them, the creative editing and /cobbleloots
-cl.start();
 // #end
 initGimmicks({ MOVES, stage, syncHealth, changeForm, say, opponentsOf, livingIn, setWeather, setTerrain, boost, sideOf, inflict, confuse, held, attract, setProp,
     itemName, HAZARDS, realBattle, trap, hurt, terrainOf, lookFormOf: (e) => VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null,

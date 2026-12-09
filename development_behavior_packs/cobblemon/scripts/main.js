@@ -43,7 +43,6 @@ import { DEFENDERS, PREDATORS } from "./defenders.js";
 
 
 
-
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
@@ -167,7 +166,6 @@ function stabFor(a, type, count = false) {
 // through the cobblemon-api (rule.item_lore), then the ports still in this pack
 function addonLore(typeId) {
     let lore = apiItemLore(typeId);
-
 
     return lore;
 }
@@ -7019,13 +7017,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 
 
 
-
-
-
-
-
-
-
     } else if (event.id === "cobblemon:biome") {
         // testing: "/execute as <player> run scriptevent cobblemon:biome" logs the biome the wallpaper unlocks read there
         let id = "?";
@@ -10686,10 +10677,9 @@ function reel(cast) {
     // the roll said Pokemon and none could bite here: fishing.no_bite, and the rod is not worn (retrieve returns 0)
     if (cast.noBite) { player.sendMessage(`§c${NO_BITE_TEXT}`); return; }
     damageRod(player);
-
-
-
-
+    // POKEROD_REEL with a catch, to the add-ons (Cobbleloots: now and then a Loot Ball comes up with it)
+    apiEmit("fishing.reeled", { player: player.id, rod: cast.rod ?? null, luck: cast.luck ?? 0, dimension: dim.id, at,
+        caught: cast.catch?.spawn?.entity ?? null });
     if (cast.catch) {
         const { spawn } = cast.catch;
         let pokemon;
@@ -11778,10 +11768,6 @@ system.runInterval(() => {
         let holders = [];
         try { holders = world.getDimension(dim).getEntities({ type: DISPLAY_ITEM }); } catch (e) { continue; }
         for (const holder of holders) {
-
-
-
-
             // one an add-on keeps on a block of its own (Mega Showdown's Pedestal), which that add-on clears away itself
             try { if (holder.hasTag("cobblemon:display_kept")) continue; } catch (e) { continue; }
             let block;
@@ -14612,8 +14598,6 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRe
 
 
 
-
-
     registerApricornComponents(blockComponentRegistry);
     registerWoodComponents(blockComponentRegistry);
     registerModelBlockComponents(blockComponentRegistry);
@@ -16807,10 +16791,6 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
 initStorageNpc({ prop, setProp, summaryParty, missingShare, healerRecords, healerCharge, healingAt, useHealingMachine, recall, setPastureLamp,
                  startNpcBattle, showScene, POKEMON, NPC_BATTLER, PASTURE_AT, OWNER, STATUS, PP_LEFT, pastureViewers });
 system.runInterval(tickStorageNpc, 20);
-
-
-
-
 
 
 

@@ -26,7 +26,7 @@ Sent by the core to every add-on that asks for them in its hello.
 | `pokemon.sent_out` | a party member is sent out | `owner`, `pid`, `entity` | Trainer Battle |
 | `battle.started` | a battle begins | `battle`, `kind` (`wild`, `npc`, `pvp`), `players`, `foe` (an entity: the first one out) | PokeNav, Raid Dens, Capture XP |
 | `battle.ended` | a battle ends | `battle`, `kind`, `players`, `winners` (player ids), `defeated` (the levels of the losing side's Pokemon knocked out: the foe's, or between players the side wiped), `captured`, `capturedLevel` (the level of the wild Pokemon caught, or none), `wiped` (the sides with none left: `foe`, and `player` when the player's team is beaten in a wild or trainer battle; between players, `player` for the one who started it and `opponent` for the other), `trainer` (`name`, `entity`, `actor`, `data` as `battle.start` gave them; none in a wild or player battle) | CobbleDollars, PlayerXP, Pokerus, Trainer Battle, RCT, RCT Badges |
-| `fishing.reeled` | a rod reels in with a bite | `player`, `rod`, `luck`, `at`, `caught` (a species or an item) | Cobbleloots |
+| `fishing.reeled` | a rod reels in with a bite (a Pokemon or an item) | `player`, `rod` (its item id), `luck` (its Luck of the Sea level), `dimension`, `at` (the bobber), `caught` (the species when a Pokemon bites, else null) | Cobbleloots |
 | `party.healed` | a party is healed fully | `player` | Mega Showdown |
 | `pasture.broken` | a pasture block is broken | `dimension`, `location` | Cobbreeding |
 | `pokemon.loot_dropped` | a wild Pokemon slain drops its loot (CobblemonEvents.LOOT_DROPPED) | `entity`, `species`, `form`, `formName`, `types`, `dimension`, `location` (where the loot falls) | Mega Showdown (a Tera Shard now and then) |
@@ -109,7 +109,8 @@ Shared state the core reads synchronously. Any pack may set these.
 | `cobblemon:keep_level` | tag | a wild Pokemon | the core does not roll its level, nor match a wild alpha's to the nearest player | Alpha Project |
 | `cobblemon:own_despawn` | tag | a wild Pokemon | the core's despawner leaves it: the add-on that tagged it takes it away itself (with `pokemon.despawn`) | Alpha Project |
 | `cobblemon:api_leader` | tag | a wild Pokemon | a Pokemon given the `cobblemon:api_follow` entity event follows the nearest one with this tag (The core's blocks and entities) | Alpha Project |
-| `cobblemon:display_kept` | tag | an entity of the Display Case's item holder type | the core's sweep leaves it alone: an add-on that shows an item on a block of its own with the same holder keeps and clears it itself | Mega Showdown (the Pedestal) |
+| `cobblemon:display_kept` | tag | an entity of the Display Case's item holder type | the core's sweep leaves it alone: an add-on that shows an item on a block of its own with the same holder keeps and clears it itself | Mega Showdown (the Pedestal), Cobbleloots |
+| `cobblemon:small` | entity event | the Display Case's item holder (`cobblemon:display_case_item`) | it draws its item at three quarters the size | Cobbleloots |
 | `cobblemon_api.level_cap` | score | a player | their Pokemon gain no experience past this level, and the battle log says so; a score outside 1 to 99, or none, is no cap. The objective is made by whichever pack sets a score first | RCT |
 
 ## Screens
@@ -440,5 +441,14 @@ results seasoned by `pot.season`, its slots filled by `pot.seasonings` and drawn
 screen joins Cobblemon's forms through its resource pack's `ui/server_form.json`, which inserts it into
 `cobblemon_forms` by `modifications`. Its meals and settings are its own pack's properties now, so a world's active meals
 and changed settings start again, and so do the contents of its Mixers.
+
+Cobbleloots, the twenty-eighth, spawns, opens and edits its Loot Balls in its own pack. A Poke Rod reeled in with a bite
+now sends `fishing.reeled` (new to the core, though listed before), on which the add-on may bring a ball up by the bobber.
+Its items' tooltips are `rule.item_lore`. The item rising out of an opened ball is the Display Case's holder, its icon
+from `display.icon`, tagged `cobblemon:display_kept` and made smaller by the holder's new `cobblemon:small` event. Its
+command, its marker block's component and its settings event (`<namespace>:cobbleloots_config`) are its own. Its
+settings, its world resets and each ball's data are its own pack's properties now, so a world's changed settings and
+resets start again, and a ball already in a world keeps its look and any item put in it but forgets its kind, uses and
+openers: one holding no item says it has no loot.
 
 The rest of this reference is built as the add-ons that need it move onto the API, in the order of the split plan.

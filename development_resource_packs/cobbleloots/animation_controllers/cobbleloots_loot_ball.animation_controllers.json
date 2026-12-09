@@ -1,0 +1,27 @@
+{
+  "format_version": "1.10.0",
+  "animation_controllers": {
+    "controller.animation.cobbleloots.loot_ball": {
+      "initial_state": "default",
+      "states": {
+        "default": {
+          "transitions": [
+            {
+              "opening": "q.property('cobbleloots:opening')"
+            }
+          ]
+        },
+        "opening": {
+          "animations": [
+            "open"
+          ],
+          "transitions": [
+            {
+              "default": "!q.property('cobbleloots:opening')"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
