@@ -3,7 +3,7 @@
 # cobblemon-bedrock
 
 [Cobblemon](https://gitlab.com/cable-mc/cobblemon), the open-source Pokemon mod for Minecraft Java Edition, ported to
-Minecraft Bedrock Edition, with 33 of the Java mods and datapacks people play it with.
+Minecraft Bedrock Edition, with 32 of the Java mods and datapacks people play it with.
 
 Since 2.0.0 it comes in three forms:
 
@@ -30,56 +30,7 @@ Every pack's description ends with its version ("Cobblemon for Bedrock 2.0.0"), 
 the import and pack lists; delete old copies under Settings, Storage before importing an update. The battle music is
 not in any download (it is the games' own tracks), so battles are silent unless you build the packs yourself.
 
-## Add-ons
-
-Every add-on is a port of the Java mod named, at its default settings.
-
-| Add-on | Download | Needs |
-| --- | --- | --- |
-| [Alpha Project](https://modrinth.com/mod/cobblemon-alpha-project) | [cobblemon-alpha-project.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-alpha-project.mcaddon) |  |
-| [Capture XP](https://modrinth.com/mod/cobblemon-capture-xp) | [cobblemon-capture-xp.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-capture-xp.mcaddon) |  |
-| [Catch Rate Display](https://modrinth.com/mod/catch-rate-display) | [cobblemon-catch-rate-display.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-catch-rate-display.mcaddon) |  |
-| [CobbleCuisine](https://modrinth.com/mod/cobblecuisine) | [cobblemon-cobblecuisine.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-cobblecuisine.mcaddon) |  |
-| [CobbleDollars](https://modrinth.com/mod/cobbledollars) | [cobblemon-cobbledollars.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-cobbledollars.mcaddon) |  |
-| [CobbleFurnies](https://modrinth.com/mod/cobblefurnies) | [cobblemon-cobblefurnies.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-cobblefurnies.mcaddon) |  |
-| [Cobbleloots](https://modrinth.com/mod/cobbleloots) | [cobblemon-cobbleloots.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-cobbleloots.mcaddon) |  |
-| [Cobblemon Pokemon Badges](https://modrinth.com/mod/cobblemon-pokemon-badges) | [cobblemon-pokemon-badges.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-pokemon-badges.mcaddon) |  |
-| [Cobbreeding](https://modrinth.com/mod/cobbreeding) | [cobblemon-cobbreeding.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-cobbreeding.mcaddon) |  |
-| [Counter](https://modrinth.com/mod/cobblemon-counter) | [cobblemon-counter.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-counter.mcaddon) |  |
-| [Fight or Flight](https://modrinth.com/mod/cobblemon-fight-or-flight-reborn) | [cobblemon-fight-or-flight.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-fight-or-flight.mcaddon) |  |
-| [Legendary Encounters](https://www.curseforge.com/minecraft/data-packs/cobblemon-legendary-encounters) | [cobblemon-legendary-encounters.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-legendary-encounters.mcaddon) |  |
-| [Mega Showdown](https://modrinth.com/mod/cobblemon-mega-showdown) | [cobblemon-mega-showdown.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-mega-showdown.mcaddon) |  |
-| [MissingMons](https://modrinth.com/mod/missingmons-cobblemon) | [cobblemon-missingmons.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-missingmons.mcaddon) |  |
-| [Myths and Legends](https://modrinth.com/mod/cobblemon-myths-and-legends-sidemod) | [cobblemon-myths-and-legends.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-myths-and-legends.mcaddon) |  |
-| [Pasture Loot](https://modrinth.com/mod/cobblemon-pasture-loot) | [cobblemon-pasture-loot.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-pasture-loot.mcaddon) |  |
-| [PlayerXP](https://modrinth.com/mod/cobblemon-playerxp) | [cobblemon-playerxp.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-playerxp.mcaddon) |  |
-| [PokeNav](https://modrinth.com/mod/cobblemon-pokenav) | [cobblemon-pokenav.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-pokenav.mcaddon) |  |
-| [Pokerus](https://modrinth.com/mod/pokerus) | [cobblemon-pokerus.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-pokerus.mcaddon) |  |
-| [Radical Cobblemon Trainers](https://gitlab.com/srcmc/rct/mod) | [cobblemon-radical-cobblemon-trainers.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-radical-cobblemon-trainers.mcaddon) |  |
-| [Radical Gyms and Structures](https://modrinth.com/datapack/radical-gyms-cobblemon) | [cobblemon-radical-gyms-and-structures.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-radical-gyms-and-structures.mcaddon) | Radical Cobblemon Trainers, CobbleFurnies |
-| [Raid Dens](https://modrinth.com/mod/cobblemonraiddens) | [cobblemon-raid-dens.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-raid-dens.mcaddon) |  |
-| [RCT Badges](https://modrinth.com/datapack/rct-badges-cobblemonpokemonbadges) | [cobblemon-rct-badges.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-rct-badges.mcaddon) | Radical Cobblemon Trainers, Cobblemon Pokemon Badges |
-| [Repel](https://modrinth.com/mod/cobblemon-repel) | [cobblemon-repel.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-repel.mcaddon) |  |
-| [Research Tasks](https://modrinth.com/mod/zoP5qy7S) | [cobblemon-research-tasks.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-research-tasks.mcaddon) |  |
-| [SafePastures](https://modrinth.com/mod/cobblemon-safepastures) | [cobblemon-safepastures.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-safepastures.mcaddon) |  |
-| [SimpleTMs](https://modrinth.com/mod/simpletms-tms-and-trs-for-cobblemon) | [cobblemon-simpletms.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-simpletms.mcaddon) |  |
-| [Size Variations](https://modrinth.com/mod/cobblemon-size-variations) | [cobblemon-size-variations.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-size-variations.mcaddon) |  |
-| [Spawn Notification](https://modrinth.com/mod/cobblemon-spawn-notification) | [cobblemon-spawn-notification.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-spawn-notification.mcaddon) | Tim Core |
-| [Tim Core](https://modrinth.com/mod/cobblemon-tim-core) | [cobblemon-tim-core.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-tim-core.mcaddon) |  |
-| [TMCraft](https://github.com/KiwiFlavoredApollo/tm-craft) | [cobblemon-tmcraft.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-tmcraft.mcaddon) |  |
-| [Trainer Battle](https://modrinth.com/mod/cobblemon-trainer-battle) | [cobblemon-trainer-battle.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-trainer-battle.mcaddon) |  |
-| [Unchained](https://modrinth.com/mod/cobblemon-unchained) | [cobblemon-unchained.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-unchained.mcaddon) | Tim Core, Counter |
-
-Two pairs of add-ons change the same Pokemon: Mega Showdown and MissingMons both remodel Ogerpon, Duraludon, Appletun
-and Flapple. With both turned on, the one higher in the pack list decides those four; Cobblemon EX merges the two.
-Fight or Flight's health curve for wild Pokemon is in Cobblemon EX only, since a separate pack cannot change every
-Pokemon's entity without replacing Cobblemon's.
-
-The detailed notes on each feature (what was ported, the numbers it uses, its commands) are in
-[docs/readme-1.x.md](docs/readme-1.x.md), the README of the 1.x releases, until each add-on has its own page.
-
-
-## Making an add-on
+## Adding a new add-on
 
 Packs on Bedrock cannot call each other's scripts, so the add-ons talk to Cobblemon through
 [cobblemon-api](api/README.md): a single MIT file to copy into a behavior pack, which hears Cobblemon's events (a
@@ -91,16 +42,7 @@ a working add-on to start from.
 ## Building
 
 The packs are generated from the Java sources by [port.py](port.py), which clones Cobblemon and each mod into
-git-ignored `java*/` folders. The committed packs are its output:
-
-| Folder | What it is |
-| --- | --- |
-| `development_behavior_packs/cobblemon`, `development_resource_packs/cobblemon` | Cobblemon |
-| `development_behavior_packs/<id>`, `development_resource_packs/<id>` | each add-on (its id is in `tools/split/parts.json`) |
-| `src/scripts`, `src/static` | Cobblemon's hand-written scripts unstripped, and what only EX needs |
-| `src/ex_overlay` | what EX takes from a run with every part, as patches and a few whole files: where two add-ons change one file, and Fight or Flight's health curve |
-| `build/ex` (git-ignored) | Cobblemon EX, composed by `tools/split/compose_ex.py` |
-| `api/` | cobblemon-api |
+git-ignored `java*/` folders. The packs are its output:
 
 ```powershell
 python port.py                                  # Cobblemon
@@ -111,10 +53,6 @@ python tools/build_addon.py --part ex           # cobblemon-ex.mcaddon only: Cob
 python tools/build_addon.py --part repel        # one add-on's .mcaddon, by its id or its file name
 python tools/build_addon.py --all --check       # exit 1 when an archive on disk is stale
 ```
-
-Pushing a version tag runs `.github/workflows/release.yml`, which checks the block permutation budget across every
-pack, builds every `.mcaddon` and attaches them to the release. Every pack carries the one shared version.
-[docs/split_ex.md](docs/split_ex.md) explains how the add-ons were split out of the single pack and how EX is composed.
 
 ## Testing
 
