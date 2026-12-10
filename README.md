@@ -3,8 +3,7 @@
 # cobblemon-bedrock
 
 [Cobblemon](https://gitlab.com/cable-mc/cobblemon), the open-source Pokémon mod for Minecraft Java Edition, ported to
-Minecraft Bedrock Edition, with 32 of the Java mods and datapacks people play it with, and Pasture Breeding, an add-on of
-its own: Pokémon in a pasture lay eggs that hatch in your inventory ([docs/pasture_breeding.md](docs/pasture_breeding.md)).
+Minecraft Bedrock Edition, bringing the most popular Java mods and datapacks with it (in the EX version).
 
 Since 2.0.0, it comes as Cobblemon on its own or as Cobblemon EX, and each add-on is a download of its own in the same
 release:
@@ -12,7 +11,7 @@ release:
 | Download | What it is |
 | --- | --- |
 | [cobblemon-bedrock.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-bedrock.mcaddon) | Cobblemon on its own: Pokemon in the world, battles, Poke Balls, the party and the PC, the Pokedex, evolution, pastures, berries, apricorns and fossils |
-| [cobblemon-ex.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-ex.mcaddon) | Cobblemon EX: Cobblemon with every add-on in one pack pair. It is what the 1.x releases were, and it keeps their pack ids, so a world made before 2.0.0 opens in EX with its party, PC, money, and progress |
+| [cobblemon-ex.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-ex.mcaddon) | Cobblemon EX: Cobblemon with every add-on in one pack pair. It is what the 1.x releases were, and it keeps their pack IDs, so a world made before 2.0.0 opens in EX with its party, PC, money, and progress |
 
 ## Installing
 
