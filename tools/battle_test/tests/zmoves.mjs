@@ -41,7 +41,10 @@ check("a signature crystal for a species the pack has: Pikanium Z, Volt Tackle i
     JSON.stringify(Z_CRYSTALS["mega_showdown:pikanium_z"]) === JSON.stringify({ from: "volttackle", move: "catastropika", users: { "cobblemon:p0025_pikachu": [null, "region-bias-alola"] } }), JSON.stringify(Z_CRYSTALS["mega_showdown:pikanium_z"]));
 check("Aloraichium Z is Alolan Raichu's alone", JSON.stringify(Z_CRYSTALS["mega_showdown:aloraichium_z"]?.users) === JSON.stringify({ "cobblemon:p0026_raichu": ["alolan"] }), JSON.stringify(Z_CRYSTALS["mega_showdown:aloraichium_z"]));
 check("Lycanium Z serves every Lycanroc form", JSON.stringify(Z_CRYSTALS["mega_showdown:lycanium_z"]?.users?.["cobblemon:p0745_lycanroc"]?.slice().sort()) === JSON.stringify(["dusk-form", "midnight-form", null].sort()));
-check("no crystal for a species the pack lacks (Tapu Koko)", !Z_CRYSTALS["mega_showdown:tapunium_z"]);
+// the Tapus are Mega Showdown's own Pokemon since 9 Dec 2026; Marshadow is MissingMons', which Mega Showdown's run lacks
+check("Tapunium Z, with the Tapus from Mega Showdown: all four may use it", ["tapukoko", "tapulele", "tapubulu", "tapufini"].every((t) => Object.keys(Z_CRYSTALS["mega_showdown:tapunium_z"]?.users ?? {}).some((id) => id.endsWith(`_${t}`))),
+    JSON.stringify(Z_CRYSTALS["mega_showdown:tapunium_z"]));
+check("no crystal for a species the pack lacks (Marshadow)", !Z_CRYSTALS["mega_showdown:marshadium_z"]);
 check("Lunalium Z, with Lunala from Mega Showdown: Lunala's and Dawn Wings Necrozma's", JSON.stringify(Z_CRYSTALS["mega_showdown:lunalium_z"]?.users) === JSON.stringify({ "cobblemon:p0792_lunala": [null], "cobblemon:p0800_necrozma": ["dawn-fusion"] }),
     JSON.stringify(Z_CRYSTALS["mega_showdown:lunalium_z"]));
 check("each type's Z-Move is in the move table, a Z-Move", Object.values(Z_MOVES).length === 18 && Object.values(Z_MOVES).every((id) => D.MOVES[id]?.isZ), Object.values(Z_MOVES).filter((id) => !D.MOVES[id]?.isZ).join());

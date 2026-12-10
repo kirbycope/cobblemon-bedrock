@@ -56,6 +56,9 @@ VANILLA = "Cobblemon Vanilla"   # the base's name in owners, when it is the comm
 OVERLAID = set()   # pack-relative paths (with the pack folder) src/ex_overlay has: compose() fills it
 OVERLAY = os.path.join(ROOT, "src", "ex_overlay")
 PATCHES = "patches.json"   # in OVERLAY: {path with the pack folder: {"json": [op, ...]} or {"lang": {key: text}, "drop": [key]}}
+# the one script in OVERLAY: the run's spawn multipliers, which go with the run's spawn rules (two add-ons' own tables
+# each fit only their own pack's rules), marked PINNED as they are laid
+PINNED_TABLE = "development_behavior_packs/cobblemon/scripts/spawn_multipliers.js"
 
 
 def apply_patch(data, ops):
@@ -348,6 +351,11 @@ def compose(legacy, out, root=ROOT, overlay=True, lenient=False, version=None, r
                 raise Conflict(f"src/ex_overlay/{rel} is in neither pack")
             os.makedirs(os.path.dirname(os.path.join(out, rel)), exist_ok=True)
             shutil.copyfile(full, os.path.join(out, rel))
+            if rel == PINNED_TABLE:
+                # the run's spawn multipliers, whole for EX's spawn rules: the core lays no add-on's table over them
+                with open(os.path.join(out, rel), "a", encoding="utf-8", newline="\n") as file:
+                    file.write("// Cobblemon EX: the table above is the run's with every part present (compose_ex.py)\n"
+                               "export const PINNED = true;\n")
             owners[os.path.join(out, rel)] = "src/ex_overlay"
             count += 1
         for rel, patch in sorted(patches.items()):

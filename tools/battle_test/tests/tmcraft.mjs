@@ -78,9 +78,10 @@ check("the recorders name their family", T.recorderOf("tmcraft:tutor_move_record
         && P.f[0].t.map(nm).includes("thunderbolt") && P.f[0].e.map(nm).includes("fakeout"));
     // every species a world can have: the core's, and Mega Showdown's own and MissingMons' (their add-ons give the
     // entities), since the add-on is one download for Vanilla and EX alike
-    const species = Object.keys(D.POKEMON), others = ["cobblemon:p0646_kyurem", "cobblemon:p0898_calyrex", "cobblemon:p0921_pawmi", "cobblemon:p1023_iron_crown"];
+    const species = Object.keys(D.POKEMON), others = ["cobblemon:p0646_kyurem", "cobblemon:p0898_calyrex", "cobblemon:p0921_pawmi", "cobblemon:p1023_iron_crown",
+        "cobblemon:p0383_groudon", "cobblemon:p1008_miraidon"];
     check("a learnset entry for every species, Mega Showdown's and MissingMons' among them", species.length > 900 && species.every((id) => TC_SPECIES[id])
-        && others.every((id) => TC_SPECIES[id]) && Object.keys(TC_SPECIES).length === 941,
+        && others.every((id) => TC_SPECIES[id]) && Object.keys(TC_SPECIES).length === 996,
         `${Object.keys(TC_SPECIES).length}; missing: ${[...species, ...others].filter((id) => !TC_SPECIES[id]).slice(0, 12).join(", ")}`);
     check("a fusion form's own learnset, by its form aspect (Kyurem, Calyrex)", TC_SPECIES["cobblemon:p0646_kyurem"].v?.["black-fusion"] > 0
         && TC_SPECIES["cobblemon:p0898_calyrex"].v?.["shadow-rider"] > 0);

@@ -11,6 +11,9 @@ import { BlockTypes } from "@minecraft/server";
 import { world, system, EntityComponentTypes, EntityInitializationCause, ItemStack, InputButton, ButtonState, BlockPermutation, MolangVariableMap, EntityDamageCause, EquipmentSlot, BlockVolume, StructureRotation, StructureSaveMode } from "@minecraft/server";
 import { ActionFormData, FormCancelationReason, MessageFormData, ModalFormData, uiManager } from "@minecraft/server-ui";
 import { SPAWN_MULTIPLIERS } from "./spawn_multipliers.js";
+// PINNED: Cobblemon EX's table is the run's with every part present (tools/split/compose_ex.py marks it), whole for EX's
+// spawn rules, so an add-on's own table, written for its separate pack's rules, is not laid over it (content.register)
+import * as SPAWN_TABLE from "./spawn_multipliers.js";
 import { registerDecorComponents, tangleInBush, TERRAIN_PLANTS, litEnough } from "./decor_blocks.js";
 import { POT_SHAPED, POT_SHAPELESS, SEASONINGS, SEASONING_FILTERS, APRIJUICES, ITEM_ICONS, BROTH_INDEX, DYE_COLOURS, SNACK_PALETTE } from "./pot.js";
 import { POT_LAYOUT } from "./pot_layout.js";
@@ -17266,6 +17269,7 @@ function apiContent({ tables, lists, dex }) {
     const counts = {};
     for (const [name, entries] of Object.entries(tables ?? {})) {
         if (!entries || typeof entries !== "object") continue;
+        if (name === "SPAWN_MULTIPLIERS" && SPAWN_TABLE.PINNED === true) { counts[name] = 0; continue; }
         for (const [key, value] of Object.entries(entries)) {
             if (value === null) delete CONTENT_TABLES[name][key];
             else CONTENT_TABLES[name][key] = value;

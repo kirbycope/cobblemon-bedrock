@@ -46,7 +46,7 @@ const forPlayer = (p) => M.playerSpawnsFor(p);
 check("mal: 85 key items (the 84 and the Cube)", MAL_KEY_ITEMS.length === 85 && MAL_KEY_ITEMS.includes("mythsandlegends:gs_ball") && MAL_KEY_ITEMS.includes("mythsandlegends:zygarde_cube"), MAL_KEY_ITEMS.length);
 // MissingMons' Pokemon among them come only with MissingMons, which gives the core their species
 const lacking = MAL_SPAWNS.filter((e) => !D.POKEMON[e.entity]);
-check("mal: 83 spawns (with MissingMons' Pokemon)", MAL_SPAWNS.length === 83 && (EX ? lacking.length === 0 : lacking.length < 83), `${MAL_SPAWNS.length}, ${lacking.length} of species the core lacks here`);
+check("mal: 149 spawns (with Mega Showdown's and MissingMons' Pokemon)", MAL_SPAWNS.length === 149 && (EX ? lacking.length === 0 : lacking.length < 149), `${MAL_SPAWNS.length}, ${lacking.length} of species the core lacks here`);
 check("mal: the core never draws one for a species it lacks", !lacking.length || !forPlayer(player((lacking[0].items ?? []).map(([id, c]) => [id, c]))).some((e) => !D.POKEMON[e.entity]));
 const art = MAL_SPAWNS.find((e) => e.id === "mythsandlegends-articuno-1");
 check("mal: Articuno needs a Tidal Bell and 3 Ice Stones, which it consumes", JSON.stringify(art.items) === JSON.stringify([["mythsandlegends:tidal_bell", 1, null, "c"], ["cobblemon:ice_stone", 3, true, "c"]])
@@ -56,8 +56,11 @@ check("mal: one of Regigigas's spawns needs the five Regis in the party", gigas.
 const necro = MAL_SPAWNS.find((e) => e.entity === "cobblemon:p0800_necrozma");
 check("mal: Necrozma's old shiny_stone_requirement is 3 Shiny Stones, a key item's cost", necro.items.some(([id, c, , s]) => id === "cobblemon:shiny_stone" && c === 3 && s === "k"));
 check("mal: water spawns keep their position", MAL_SPAWNS.some((e) => e.pos === "submerged") && MAL_SPAWNS.some((e) => e.pos === "surface"));
-check("mal: six fusions, four masks and Shaymin's Gracidea", MAL_RULES.fusion.length === 6 && MAL_RULES.held.length === 4 && MAL_RULES.interaction.length === 1
-    && MAL_RULES.interaction[0].species === "cobblemon:p0492_shaymin" && MAL_RULES.interaction[0].form === "sky-forme");
+// with Mega Showdown's Pokemon: the three orbs' Origin Formes, Zacian's and Zamazenta's Crowned forms, Primal Groudon and
+// Kyogre; Unbound Hoopa and the four Therian Formes by interaction
+check("mal: six fusions, eleven held items and six interactions, Shaymin's Gracidea among them", MAL_RULES.fusion.length === 6 && MAL_RULES.held.length === 11 && MAL_RULES.interaction.length === 6
+    && MAL_RULES.interaction.some((r) => r.species === "cobblemon:p0492_shaymin" && r.form === "sky-forme")
+    && MAL_RULES.held.some((r) => r.species === "cobblemon:p0383_groudon" && r.form === "primal" && r.item === "mythsandlegends:red_orb"));
 const white = MAL_RULES.fusion.find((r) => r.form === "white-fusion");
 check("mal: Kyurem and Reshiram make White Kyurem, untradeable", white?.species === "cobblemon:p0646_kyurem" && white.partner === "cobblemon:p0643_reshiram" && white.tradable === false && white.item === "mythsandlegends:dna_splicer");
 check("mal: the Teal Mask gives Ogerpon its own form", MAL_RULES.held.find((r) => r.item === "mythsandlegends:teal_mask")?.form === null);
@@ -126,7 +129,7 @@ check("mal: /mal legendary toggles it back", strip(await L.runCommand(shy, "lege
 // --- force spawning: the add-on's refusals, the core's spawn.force ----------------------------------------------------------
 const said = async (p, item, opts = {}) => { let out; await L.forceSpawn(p, item, { ...opts, tell: (_, t) => { out = t; } }); return out; };
 check("mal: no key item, no force spawn", await said(player(), "mythsandlegends:clear_bell") === "You do not possess the required key item: Clear Bell.", await said(player(), "mythsandlegends:clear_bell"));
-check("mal: a key item for a Pokemon the port lacks finds no match", await said(player([["mythsandlegends:blue_orb", 1]]), "mythsandlegends:blue_orb") === "No Pokémon matching 'blue_orb' conditions could be found for spawning.");
+check("mal: a key item for a Pokemon the port lacks (Zeraora) finds no match", await said(player([["mythsandlegends:zeraoras_thunderclaw", 1]]), "mythsandlegends:zeraoras_thunderclaw") === "No Pokémon matching 'zeraoras_thunderclaw' conditions could be found for spawning.");
 check("mal: the Cube does not summon (no Zygarde)", (await said(player([["mythsandlegends:zygarde_cube", 1]]), "mythsandlegends:zygarde_cube")).startsWith("Cube is off"));
 L.configure("enable_force_spawning false");
 check("mal: force spawning off", await said(player([["mythsandlegends:clear_bell", 1]]), "mythsandlegends:clear_bell") === "Force spawning is currently disabled in the server configuration.");
@@ -181,8 +184,9 @@ check("mal: an empty Cube is empty", JSON.stringify(L.cubeState(new ItemStack("m
 
 // --- the wheel: one option per rule, by the item in hand ---------------------------------------------------------------------
 const opts = L.wheelOptions();
-check("mal: seven wheel options, Fuse and Change Form, each on its species with its item in hand", opts.length === 7 && opts.every((o) => o.place === "southwest" && o.species.length === 1 && o.hand.length === 1)
-    && opts.find((o) => o.icon === "mal_form")?.hand[0] === "cobblemon:gracidea" && opts.filter((o) => o.icon === "mal_fuse").length === 6);
+check("mal: twelve wheel options, six Fuse and six Change Form, each on its species with its item in hand", opts.length === 12 && opts.every((o) => o.place === "southwest" && o.species.length === 1 && o.hand.length === 1)
+    && opts.some((o) => o.icon === "mal_form" && o.hand[0] === "cobblemon:gracidea") && opts.filter((o) => o.icon === "mal_fuse").length === 6
+    && opts.some((o) => o.icon === "mal_form" && o.species[0] === "cobblemon:p0720_hoopa" && o.hand[0] === "mythsandlegends:prison_bottle"));
 
 // --- a fusion the core kept before the split: pokemon.data reads it ---------------------------------------------------------------
 {
