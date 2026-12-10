@@ -89,9 +89,10 @@ ASSET_ROOTS = {"cobblemon": cobblemon, "cobblefurnies": cobblefurnies}
 SPARSE_PATHS = ["common/src/main"]
 
 
-# the parts this run generates besides Cobblemon itself (tools/split/parts.json): none by default, since the committed
-# packs are Cobblemon Vanilla; PORT_PARTS=all for every one (the legacy run EX is composed from, docs/split_ex.md), or a
-# comma list of some. An extracted add-on is generated into its own packs whatever this says.
+# the parts this run generates inside Cobblemon's own packs (tools/split/parts.json): none by default, which is the
+# release's plain run; a comma list of some, as release.yml's run for Mega Showdown or MissingMons (PORT_PARTS=<part>),
+# which tools/split/cut_addon.py cuts that add-on's packs from; or all (the legacy run, docs/split_ex.md). An extracted
+# add-on is generated into its own packs whatever this says.
 def _wanted_parts():
     value = os.environ.get("PORT_PARTS", "vanilla").strip()
     if value == "all": return None

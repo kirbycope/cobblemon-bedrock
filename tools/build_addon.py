@@ -1,10 +1,10 @@
-"""Builds the .mcaddon downloads from the repository, so nothing is copied into a zip by hand.
+"""Builds the .mcaddon downloads from the packs port.py wrote, so nothing is copied into a zip by hand.
 
 The archive is what Minecraft imports when the file is double-clicked: the behavior pack and the resource pack,
-each in a folder of its own at the root with its manifest.json directly inside. Only files git tracks go in, so
-what the repository leaves out stays out of the add-on too: the battle music tools/fetch_battle_music.py
-downloads (the games' own tracks), the hub's functions tools/build_hub.py writes for one location, and anything
-else ignored; sound_definitions.json loses the sounds left out with them (present_sounds).
+each in a folder of its own at the root with its manifest.json directly inside. Every file under the packs goes in
+except the LOCAL_ONLY folders, which hold what only one machine has: the battle music tools/fetch_battle_music.py
+downloads (the games' own tracks) and the hub's functions tools/build_hub.py writes for one location;
+sound_definitions.json loses the sounds left out with them (present_sounds).
 
     python tools/build_addon.py                    # writes cobblemon-bedrock.mcaddon: Cobblemon (Vanilla)
     python tools/build_addon.py --part ex          # cobblemon-ex.mcaddon: Cobblemon EX, composed afresh into build/ex

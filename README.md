@@ -5,7 +5,8 @@
 [Cobblemon](https://gitlab.com/cable-mc/cobblemon), the open-source Pokemon mod for Minecraft Java Edition, ported to
 Minecraft Bedrock Edition, with 32 of the Java mods and datapacks people play it with.
 
-Since 2.0.0 it comes in three forms:
+Since 2.0.0 it comes as Cobblemon on its own or as Cobblemon EX, and each add-on is a download of its own in the same
+release:
 
 | Download | What it is |
 | --- | --- |
@@ -19,7 +20,9 @@ Since 2.0.0 it comes in three forms:
 1. In the world's settings, under Behavior Packs, turn on Cobblemon (or Cobblemon EX), then each add-on. Each
    behavior pack brings its own resource pack with it. Keep the add-ons above Cobblemon in the active list, so the
    models and textures an add-on replaces show.
-1. An add-on in the Needs column below works only with those add-ons turned on as well.
+1. A few add-ons need others turned on as well: Radical Gyms and Structures needs Radical Cobblemon Trainers and
+   CobbleFurnies, RCT Badges needs Radical Cobblemon Trainers and Cobblemon Pokemon Badges, Spawn Notification needs
+   Tim Core, and Unchained needs Tim Core and Counter.
 
 A world made before 2.0.0 needs Cobblemon EX: Cobblemon on its own has new pack ids and sees none of the old world's
 Pokemon data. Do not add separate add-ons in an EX world: EX already holds them.
@@ -40,18 +43,27 @@ a working add-on to start from.
 
 ## Building
 
-The packs are generated from the Java sources by [port.py](port.py), which clones Cobblemon and each mod into
-git-ignored `java*/` folders. The packs are its output:
+Nothing generated is committed. [port.py](port.py) writes every pack from the Java sources, which it clones or downloads
+into git-ignored `java*/` folders, and from the hand-written files under [src/](src); [tools/build_addon.py](tools/build_addon.py)
+zips the packs into the downloads. A release is [release.yml](.github/workflows/release.yml), started by pushing a
+version tag (`git tag v2.0.1 && git push origin v2.0.1`): it runs the same steps from an empty tree and publishes every
+archive.
 
 ```powershell
-python port.py                                  # Cobblemon
-$env:PORT_PARTS = "all"; python port.py         # Cobblemon with every part, in a worktree (EX's overlay comes from it)
-python tools/build_addon.py --all               # every .mcaddon: Cobblemon, EX and each add-on
+python tools/release_local.py                   # what release.yml does, on this machine: every pack, then every .mcaddon
+python port.py                                  # Cobblemon and the add-ons, except Mega Showdown and MissingMons (below)
+$env:PACK_VERSION = "2.0.1"; python port.py     # the same, with every pack at that version (release.yml takes it from the tag)
+python tools/build_addon.py --all               # every .mcaddon from the packs on disk: Cobblemon, EX and each add-on
 python tools/build_addon.py                     # cobblemon-bedrock.mcaddon only: Cobblemon
 python tools/build_addon.py --part ex           # cobblemon-ex.mcaddon only: Cobblemon EX, composed into build/ex first
 python tools/build_addon.py --part repel        # one add-on's .mcaddon, by its id or its file name
-python tools/build_addon.py --all --check       # exit 1 when an archive on disk is stale
 ```
+
+Mega Showdown and MissingMons add species to Cobblemon's own files, so their packs are cut
+([tools/split/cut_addon.py](tools/split/cut_addon.py)) from a run of port.py with that add-on on
+(`PORT_PARTS=mega_showdown`) against the plain run, as [docs/split_ex.md](docs/split_ex.md) describes.
+`release_local.py` makes those runs in copies of the tree under `build/runs`, then cuts the two packs, runs
+`port.after_cuts()` and builds every archive; `--skip-runs` cuts and builds again from the runs already there.
 
 ## Testing
 
