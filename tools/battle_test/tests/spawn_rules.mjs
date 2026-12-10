@@ -8,8 +8,17 @@ const pack = (path) => new URL(`../../../development_behavior_packs/cobblemon/${
 const rules = (name) => existsSync(pack(`spawn_rules/${name}.json`)) ? JSON.parse(readFileSync(pack(`spawn_rules/${name}.json`), "utf-8"))["minecraft:spawn_rules"] : null;
 const ALL = readdirSync(pack("spawn_rules")).filter((f) => /^\d{4}_/.test(f)).map((f) => rules(f.slice(0, -5)));
 const TAGS = JSON.parse(readFileSync(new URL("../../bedrock_biome_tags.json", import.meta.url), "utf-8"));
-const MULT = (await mod("spawn_multipliers.js")).SPAWN_MULTIPLIERS;
+// the pack's own table, as its file has it, over the core's copy: that holds what add-ons started by earlier test files
+// registered (Mega Showdown's Cutiefly, for its own pack's rules), and these are Cobblemon's rules (or EX's, whose table
+// is pinned); the core's copy adds only Legendary Encounters' legendaries (spawn.natural), whose rules are in EX
+const MULT = { ...(await mod("spawn_multipliers.js")).SPAWN_MULTIPLIERS,
+    ...(await import(`data:text/javascript,${encodeURIComponent(readFileSync(pack("scripts/spawn_multipliers.js"), "utf-8"))}`)).SPAWN_MULTIPLIERS };
 const event = (c) => c["minecraft:herd"]?.event ?? "";
+{
+    // every cobblemon:spawn_mult_<n> a rule fires has its condition n in the table, or the core keeps the spawn whole
+    const lost = ALL.flatMap((r) => r.conditions.map((c) => event(c)).filter((ev) => ev.startsWith("cobblemon:spawn_mult_") && !MULT[r.description.identifier]?.[+ev.split("_").pop()]).map((ev) => `${r.description.identifier} ${ev}`));
+    check("every spawn_mult event a rule fires is in the table", lost.length === 0, lost.slice(0, 5).join(", "));
+}
 // what vanilla's own rules weigh in a biome (tools/vanilla_spawn_weights.json): the Pokemon's rules there add up to as
 // much, at least SPAWN_POOL_FLOOR, so vanilla keeps about half the picks (issue 79), and no condition passes a fifth of
 // the largest pool (spawn_cap)

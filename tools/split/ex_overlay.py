@@ -15,7 +15,8 @@ copy laid where two differ. What the first has that the second does not give goe
 - the whole file, for one only the run has, a binary two add-ons both change, and any other text file that differs.
 
 Scripts are left out: EX's are src/scripts and each add-on's own, and its data reaches the core through
-content.register. The manifests and scripts/ex.js are compose_ex.py's own. JSON files that parse equal count as the
+content.register. All but one: the run's spawn_multipliers.js (compose_ex.PINNED_TABLE), the keep factors of the run's
+spawn rules, which no add-on's table matches where two add-ons change one species' weights. The manifests and scripts/ex.js are compose_ex.py's own. JSON files that parse equal count as the
 same, as do .lang files with the same keys and texts. A binary file (a texture, a sound) both sides have counts as the
 same unless two add-ons clash on it: a rerun of port.py writes new Ogg stream serials and re-renders the portraits with
 noise (the parity check of 7 Dec 2026), and no step changes a picture for EX alone. --check writes nothing and exits 1
@@ -68,7 +69,7 @@ def binary_same(a, b):
 
 def needs(want, have, rel, clashed):
     """What the overlay holds for one file of the run: None (nothing), ("patch", patch) or ("whole", None)."""
-    if have is None:
+    if have is None or rel == compose_ex.PINNED_TABLE:   # the table goes in even when Vanilla's is the same, to pin it
         return "whole", None
     tail = rel.split("/", 2)[2]
     if binary_same(want, have):
@@ -100,7 +101,7 @@ def files(tree):
     found = {}
     for kind, rel in compose_ex.PACKS.items():
         for full, pack_rel in compose_ex.files_under(os.path.join(tree, rel)):
-            if pack_rel not in OWN and not pack_rel.startswith("scripts/"):
+            if pack_rel not in OWN and (not pack_rel.startswith("scripts/") or f"{rel}/{pack_rel}" == compose_ex.PINNED_TABLE):
                 found[f"{rel}/{pack_rel}"] = full
     return found
 

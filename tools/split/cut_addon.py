@@ -164,6 +164,23 @@ def quiet_core_geometries(van, out, written):
         if rel not in written: written.append(rel)
 
 
+def keep_spawn_events(van, run):
+    """A Pokemon entity the run changes, with the empty cobblemon:spawn_mult_<n> events Cobblemon's own copy has and the
+    run's lacks put back: Cobblemon's spawn rules fire them, and the add-on's copy stands in for Cobblemon's. A species can
+    lose them in the run only because the add-on's spawns shift a biome's weights (Mega Showdown's Oricorio in the flower
+    biomes, Cutiefly and Ribombee). None when that leaves it the same as Cobblemon's, False when nothing was put back."""
+    with open(van, encoding="utf-8") as f: v = json.load(f)
+    with open(run, encoding="utf-8") as f: text = f.read()
+    r = json.loads(text)
+    ve, re_ = v.get("minecraft:entity", {}).get("events", {}), r.get("minecraft:entity", {}).get("events")
+    missing = {k: val for k, val in ve.items() if k.startswith("cobblemon:spawn_mult_") and val == {} and re_ is not None and k not in re_}
+    if not missing: return False
+    re_.update(missing)
+    if r == v: return None
+    second = text.split("\n")[1] if "\n" in text else ""
+    return json.dumps(r, indent=len(second) - len(second.lstrip()) or None)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--part", required=True)
@@ -190,6 +207,16 @@ def main():
                 elif not same(src, os.path.join(van, rel)): changed_modules.append(rel[len("scripts/"):]); continue
                 else: continue
             if rel in vf and same(src, os.path.join(van, rel)): continue
+            if kind == "behavior" and rel in vf and rel.startswith("entities/"):
+                text = keep_spawn_events(os.path.join(van, rel), src)
+                if text is None: continue   # it differed only by spawn events Cobblemon's own copy keeps
+                if text is not False:
+                    target = os.path.join(out, rel)
+                    os.makedirs(os.path.dirname(target), exist_ok=True)
+                    with open(target, "w", encoding="utf-8", newline="\n") as f: f.write(text)
+                    counts["changed"] += 1
+                    written.append(rel)
+                    continue
             target = os.path.join(out, rel)
             os.makedirs(os.path.dirname(target), exist_ok=True)
             top, name = rel.split("/")[0], os.path.basename(rel)

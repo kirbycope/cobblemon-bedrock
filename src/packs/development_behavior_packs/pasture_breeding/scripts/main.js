@@ -7,9 +7,12 @@
 import { system, world, CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
 import * as B from "./breeding.js";
+import { CONTENT } from "./content.js";
 
 export const api = createAddon({ id: "pasture_breeding", name: "Pasture Breeding", version: "2.0.0" });
 const ns = api.commandNamespace;
+// the eggs' icons (content.js, written by port.py), for the screens that draw the player's inventory
+api.onReady(() => api.request("content.register", CONTENT).catch((e) => console.warn(`[pasture_breeding] content.register: ${e?.message ?? e}`)));
 
 // the pasture's bottom half, used with eggs in it, hands one over instead of opening the screen
 api.answer("pasture.use", ({ player, pasture, part }) => {

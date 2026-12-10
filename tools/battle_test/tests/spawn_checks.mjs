@@ -137,7 +137,8 @@ const store = () => { const m = new Map(); return { getDynamicProperty: (k) => m
     // member's dropTable in herds.js, and spawn tables carrying an entry's drops and Shellos' minX
     const scripts = "../../../development_behavior_packs/cobblemon/scripts/";
     const read = (name) => readFileSync(new URL(scripts + name, import.meta.url), "utf-8");
-    const table = (text) => JSON.parse(text.slice(text.indexOf("= ") + 2).trim().replace(/;$/, ""));
+    // (EX's table ends with compose_ex.py's PINNED export)
+    const table = (text) => JSON.parse(text.replace(/\n\/\/ Cobblemon EX:[^\n]*\nexport const PINNED = true;\s*$/, "").slice(text.indexOf("= ") + 2).trim().replace(/;$/, ""));
     let mults = {}, herds = [];
     try { mults = table(read("spawn_multipliers.js")); herds = table(read("herds.js")); } catch (e) { }
     const pinsir = mults["cobblemon:p0127_pinsir"] ?? [];

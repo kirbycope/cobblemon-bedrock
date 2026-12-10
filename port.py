@@ -392,7 +392,10 @@ def load_species_features():
     """Map every aspect a species feature can produce to its feature, and whether a spawn picks it at random. Mega
     Showdown's mega_evolution is one (choices mega, mega_x, mega_y, mega_z, default none: never picked at spawn), and its
     embody-aspect flag, the aspect Ogerpon's Tera looks and forms are keyed by (Cobblemon's own flag is embody_aspect)."""
-    msd = [f"{msdData}/species_features/{n}.json" for n in ("mega_evolution", "embody-aspect")] if part_on("mega_showdown") else []
+    # and the forms of its own Pokemon: Origin Forme (Dialga, Palkia, Giratina), Oricorio's and Urshifu's styles, Deoxys'
+    # heart core and Zygarde's cells
+    msd = [f"{msdData}/species_features/{n}.json" for n in ("mega_evolution", "embody-aspect", "orb_forme", "dance_style", "wushu_style",
+                                                             "heart_core", "percent_cells", "power-construct")] if part_on("mega_showdown") else []
     for path in species_feature_files() + msd:
         with open(path, encoding="utf-8") as file: feature = json.load(file)
         name = os.path.basename(path)[:-len(".json")]
@@ -1687,9 +1690,21 @@ msdData = f"{msdResources}/data/cobblemon"
 # Necrozma with Solgaleo or Lunala). Each comes whole from Mega Showdown, as Cobblemon reads it with Mega Showdown
 # installed: models, animations, textures, resolvers and posers, and its species file or species addition. Ogerpon (its
 # masks and Embody Aspect looks) and Terapagos (Terastal and Stellar) come the same way. None of them in a run without
-# Mega Showdown, where those two keep Cobblemon's own
+# Mega Showdown, where those two keep Cobblemon's own. And the rest of its models of Pokemon Cobblemon draws none of
+# (Groudon, Kyogre, Dialga, Koraidon, Miraidon, the Tapus, Castform, Oricorio and others, 9 Dec 2026), which Java draws
+# the same way with Mega Showdown installed; the ten MissingMons models too (Shaymin, Genesect, Melmetal...) stay
+# MissingMons'
 MSD_OWN_SPECIES = ("0643_reshiram", "0644_zekrom", "0646_kyurem", "0791_solgaleo", "0792_lunala", "0800_necrozma",
-                   "0896_glastrier", "0897_spectrier", "0898_calyrex", "1017_ogerpon", "1024_terapagos")
+                   "0896_glastrier", "0897_spectrier", "0898_calyrex", "1017_ogerpon", "1024_terapagos",
+                   "0243_raikou", "0244_entei", "0245_suicune", "0351_castform", "0382_kyogre", "0383_groudon", "0386_deoxys",
+                   "0480_uxie", "0481_mesprit", "0482_azelf", "0483_dialga", "0484_palkia", "0485_heatran", "0487_giratina",
+                   "0491_darkrai", "0493_arceus", "0494_victini", "0640_virizion", "0641_tornadus", "0642_thundurus",
+                   "0645_landorus", "0647_keldeo", "0648_meloetta", "0717_yveltal", "0718_zygarde", "0719_diancie", "0720_hoopa",
+                   "0721_volcanion", "0741_oricorio", "0772_typenull", "0773_silvally", "0785_tapukoko", "0786_tapulele",
+                   "0787_tapubulu", "0788_tapufini", "0789_cosmog", "0790_cosmoem", "0824_blipbug", "0825_dottler", "0826_orbeetle",
+                   "0888_zacian", "0889_zamazenta", "0892_urshifu", "0905_enamorus", "0996_frigibax", "0997_arctibax",
+                   "0998_baxcalibur", "1001_wochien", "1003_tinglu", "1004_chiyu", "1007_koraidon", "1008_miraidon",
+                   "1014_okidogi", "1015_munkidori", "1016_ferandipiti")
 MSD_SPECIES = MSD_OWN_SPECIES if part_on("mega_showdown") else ()
 
 
@@ -1905,9 +1920,16 @@ def create_missingmons():
 
 
 def spawn_pool_files(herds=False):
-    """Cobblemon's spawn pool files (its herds/ folder's with herds=True), then MissingMons'."""
+    """Cobblemon's spawn pool files (its herds/ folder's with herds=True), then Mega Showdown's for its own Pokemon, then
+    MissingMons'."""
     paths = sorted(glob.glob(f"{cobblemonData}/spawn_pool_world/{'herds/' if herds else ''}*.json"))
-    return paths + ([] if herds or not part_on("missingmons") else sorted(glob.glob(f"{MM_POOLS}/*.json")))
+    return paths + ([] if herds else msd_pool_files()) + ([] if herds or not part_on("missingmons") else sorted(glob.glob(f"{MM_POOLS}/*.json")))
+
+
+def msd_pool_files():
+    """Mega Showdown's spawn pools for its own Pokemon (MSD_SPECIES: Castform, Oricorio, Blipbug's and Frigibax's lines),
+    named by folder as Cobblemon's are (0351_castform.json)."""
+    return sorted(p for p in glob.glob(f"{msdData}/spawn_pool_world/*.json") if os.path.basename(p)[:-len(".json")] in MSD_SPECIES)
 
 
 def species_feature_files(kind="species_features"):
@@ -6660,6 +6682,8 @@ def int_range(text, default=None):
     """One of Cobblemon's IntRange strings ("4-22", "-3-3", "5") as [low, high]."""
     if text is None: return default
     m = re.fullmatch(r"\s*(-?\d+)\s*(?:-\s*(-?\d+))?\s*", str(text))
+    # else as IntRangeAdapter finds it, (-?\d+)-?(-?\d+)?: Myths and Legends' second Koraidon spawn says "68-.72", which is 68
+    m = m or re.search(r"(-?\d+)-?(-?\d+)?", str(text))
     return [int(m.group(1)), int(m.group(2) or m.group(1))] if m else default
 
 
@@ -6704,6 +6728,8 @@ def create_spawn_rules():
         for name in files:
             if name.endswith(".json") and "herds" not in root:
                 with open(os.path.join(root, name), encoding="utf-8") as file: pools[name[:-5]] = json.load(file)
+    for path in msd_pool_files():   # Mega Showdown's own Pokemon's, by folder too
+        with open(path, encoding="utf-8") as file: pools[os.path.basename(path)[:-len(".json")]] = json.load(file)
     # the datapack names its files by species (rayquaza.json), Cobblemon by folder (0384_rayquaza.json)
     folders = {species_key(species_for(p)): p for p in pokemons if species_for(p)}
     # MissingMons names its files by species too (celebi.json), and Java loads them beside Cobblemon's
@@ -6926,17 +6952,31 @@ def create_spawn_rules():
     if "legendary_encounters" in EXTRACTED:
         # the tables the passes fill start again, so nothing of Cobblemon's own goes with the add-on's
         mult_table, weather_events, slime_events, bias_events, seed_events = {}, {}, set(), {}, {}
-        with_legendary, added = {k: {**v, "spawns": list(v.get("spawns", []))} for k, v in pools.items()}, {}
-        for name, pool in legendary_spawn_pools(addon=True).items():
-            pokemon = folders.get(name)
-            if not pokemon or pokemon in core_spawned: continue
-            with_legendary.setdefault(pokemon, {"spawns": []})["spawns"] += pool.get("spawns", [])
-            added[pokemon] = pool
         bp, _ = addon_packs("legendary_encounters")
         fresh(f"{bp}/spawn_rules")
         counts["written"] = 0
-        write(gather(with_legendary), f"{bp}/spawn_rules", only=set(added))
-        create_legendary_encounters(added, counts["written"], mult_table, weather_events, slime_events, bias_events)
+        # for every species a world can have (Mega Showdown's Raikou, Groudon, Reshiram...): the data's keep factors and
+        # levels reach the core in any world, and without them EX kept every spawn of a rule the overlay gives it; the
+        # rules themselves stay only for the run's own species, as a separate install's rule for an entity it lacks names
+        # nothing (EX takes the others' from its overlay)
+        g, run_species = globals(), set(pokemons)
+        with every_species() as species_list:
+            saved = g["pokemons"]
+            g["pokemons"] = species_list   # gather walks them
+            try:
+                every = {species_key(species_for(p)): p for p in species_list if species_for(p)}
+                with_legendary, added = {k: {**v, "spawns": list(v.get("spawns", []))} for k, v in pools.items()}, {}
+                for name, pool in legendary_spawn_pools(addon=True).items():
+                    pokemon = every.get(name)
+                    if not pokemon or pokemon in core_spawned: continue
+                    with_legendary.setdefault(pokemon, {"spawns": []})["spawns"] += pool.get("spawns", [])
+                    added[pokemon] = pool
+                write(gather(with_legendary), f"{bp}/spawn_rules", only=set(added))
+                create_legendary_encounters(added, counts["written"], mult_table, weather_events, slime_events, bias_events)
+            finally:
+                g["pokemons"] = saved
+        for pokemon in added:
+            if pokemon not in run_species and os.path.exists(f"{bp}/spawn_rules/{pokemon}.json"): os.remove(f"{bp}/spawn_rules/{pokemon}.json")
 
 
 
@@ -10875,14 +10915,15 @@ def pb_button(on, hover):
     return img
 
 
-def pasture_breeding_data():
+def pasture_breeding_data(species_list):
     """Each species' egg: its baby (the lowest stage of its line, Cobblemon's preEvolution followed down, with the form
-    a regional line's baby takes) and its egg cycles, by entity id; Manaphy's baby is Phione (the games')."""
+    a regional line's baby takes) and its egg cycles, by entity id; Manaphy's baby is Phione (the games'). For every
+    species a world can have (every_species: Mega Showdown's own and MissingMons' too), since the add-on is one download."""
     files, by_number = {}, {}
     for path in glob.glob(f"{cobblemonData}/species/**/*.json", recursive=True):
         with open(path, encoding="utf-8") as file: sp = json.load(file)
         files[re.sub(r"[^a-z0-9]", "", os.path.basename(path)[:-len(".json")].lower())] = sp
-    folder_of = {int(p.split("_")[0]): p for p in pokemons}
+    folder_of = {int(p.split("_")[0]): p for p in species_list}
     def ident(sp): return f"cobblemon:p{folder_of[sp['nationalPokedexNumber']]}" if sp.get("nationalPokedexNumber") in folder_of else None
     def parse(pre):
         words = str(pre).lower().split()
@@ -10929,7 +10970,8 @@ def create_pasture_breeding():
     for generated in (f"{bp}/items", f"{bp}/entities", f"{rp}/textures", f"{rp}/models", f"{rp}/entity", f"{rp}/render_controllers", f"{rp}/texts"):
         if os.path.isdir(generated): shutil.rmtree(generated)
     os.makedirs(f"{bp}/scripts", exist_ok=True)
-    data = pasture_breeding_data()
+    with every_species() as species_list:
+        data = pasture_breeding_data(species_list)
     with open(f"{bp}/scripts/breeding_data.js", "w", encoding="utf-8", newline="\n") as file:
         file.write("// Written by port.py (create_pasture_breeding): each species' egg, by entity id: its baby (the lowest stage of\n"
                    "// its line, left out when that is itself), the form a regional line's baby takes, and its egg cycles\n")
@@ -11021,6 +11063,7 @@ def create_pasture_breeding():
                    "SOFTWARE.\n")
     with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
     write_addon_manifests("pasture_breeding", version)
+    write_addon_content("pasture_breeding")   # the eggs' icons, for the screens that draw the inventory (the pot, the Mixer)
     print(f"  {len(data)} species, {len(PB_TYPES)} eggs")
 
 
@@ -13460,9 +13503,8 @@ def mal_spawns():
             if cond.get("zygarde_spawn") or cond.get("consume_charge") or cond.get("required_cells") or cond.get("required_cores"): continue
             biome = biome_filter_for(cond.get("biomes", ["#cobblemon:is_overworld"]))
             if not biome: continue
-            low, _, high = str(spawn.get("level", "5-30")).partition("-")
             entry = {"id": spawn.get("id"), "entity": entity_id(pokemon), "bucket": spawn.get("bucket", "common"), "weight": spawn.get("weight", 1),
-                     "level": [int(low), int(high or low)], "biome": biome, **weight_multipliers(spawn)}
+                     "level": int_range(spawn.get("level", "5-30")), "biome": biome, **weight_multipliers(spawn)}
             not_biome = biome_filter_for(anti.get("biomes", [])) if anti.get("biomes") else None
             if not_biome: entry["notBiome"] = not_biome
             for key in ("canSeeSky", "minSkyLight", "maxSkyLight", "timeRange", "moonPhase", "isRaining", "minY", "maxY", "minX", "maxX", "minLight", "maxLight"):
@@ -14845,7 +14887,15 @@ def create_rct():
             file.write("entity.cobblemon:rct_trainer.name=Trainer\nentity.cobblemon:trainer_association.name=Trainer Association\n"
                        "item.spawn_egg.entity.cobblemon:trainer_association.name=Spawn Trainer Association\n")
         create_rct_blocks()
-        data, lang = rct_trainer_data(items), rct_lang()
+        # the teams name every species a world can have (Mega Showdown's Groudon and Dialga in the Elite Four's, MissingMons'
+        # Magearna in Clair's), since the add-on is one download; a world without one leaves it out (rct.js keepSpecies)
+        global pokemons
+        saved = pokemons
+        with every_species() as species_list:
+            pokemons = species_list
+            try: data = rct_trainer_data(items)
+            finally: pokemons = saved
+        lang = rct_lang()
         with open(f"{scriptsBedrock}/rct_trainers.js", "w", encoding="utf-8", newline="\n") as file:
             file.write("// Generated by port.py from Radical Cobblemon Trainers by HDainester (https://gitlab.com/srcmc/rct/mod): every trainer's team\n"
                        "// and mob data, the series, the trainer types, the dialogue and the English text, read from a clone of the mod (java_rct).\n"
