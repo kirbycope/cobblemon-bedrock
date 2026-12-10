@@ -8,8 +8,8 @@ cobblemon-api in `api/` is MIT ([api/LICENSE](api/LICENSE)).
 
 ## Add-ons
 
-Each add-on is a port of the Java mod or datapack named, under that mod's licence. Its licence or credits file ships in
-its behavior pack, and in Cobblemon EX's.
+Each add-on is a port of the Java mod or datapack named, under that mod's licence, except Pasture Breeding, which is
+this repository's own. Its licence or credits file ships in its behavior pack, and in Cobblemon EX's.
 
 | Add-on | Original mod by | Licence |
 | --- | --- | --- |
@@ -28,6 +28,7 @@ its behavior pack, and in Cobblemon EX's.
 | [MissingMons](https://modrinth.com/mod/missingmons-cobblemon) | RedRibbon | the author's own licence, (ported with credit) |
 | [Myths and Legends](https://modrinth.com/mod/cobblemon-myths-and-legends-sidemod) | D0ctorLeon (Leon Rudolph) | the author's own licence, (ported with credit) |
 | [Pasture Loot](https://modrinth.com/mod/cobblemon-pasture-loot) | DrEmixam | DrEmixam's Lab License |
+| [Pasture Breeding](docs/pasture_breeding.md) | Kirbycope (this repository's own; written from how Cobbreeding plays, none of its code) | MIT |
 | [PlayerXP](https://modrinth.com/mod/cobblemon-playerxp) | chadlymasterson | MIT |
 | [PokeNav](https://modrinth.com/mod/cobblemon-pokenav) | gatekeep06 | MPL-2.0 |
 | [Pokerus](https://modrinth.com/mod/pokerus) | timinc (Timothy Metcalfe) | MIT |

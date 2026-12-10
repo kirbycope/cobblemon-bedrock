@@ -3,7 +3,8 @@
 # cobblemon-bedrock
 
 [Cobblemon](https://gitlab.com/cable-mc/cobblemon), the open-source Pokémon mod for Minecraft Java Edition, ported to
-Minecraft Bedrock Edition, with 32 of the Java mods and datapacks people play it with.
+Minecraft Bedrock Edition, with 32 of the Java mods and datapacks people play it with, and Pasture Breeding, an add-on of
+its own: Pokémon in a pasture lay eggs that hatch in your inventory ([docs/pasture_breeding.md](docs/pasture_breeding.md)).
 
 Since 2.0.0, it comes as Cobblemon on its own or as Cobblemon EX, and each add-on is a download of its own in the same
 release:

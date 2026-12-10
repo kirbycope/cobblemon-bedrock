@@ -10828,6 +10828,202 @@ def create_safe_pastures():
     write_addon_manifests("safepastures", version)
 
 
+# Pasture Breeding: a clean-room add-on of our own, written from docs/pasture_breeding.md (how Cobbreeding plays, as its
+# public guide and Modrinth page describe it, with the main-series games' rules where those say nothing); no mod's code or
+# assets are read. Its scripts (scripts/main.js and breeding.js) are hand-written in src/; this writes the rest.
+PB_TYPES = {   # each type's egg: the shell and its spots
+    "normal": ((232, 226, 208), (170, 160, 140)), "fire": ((255, 196, 140), (226, 82, 40)), "water": ((176, 214, 255), (56, 120, 220)),
+    "grass": ((200, 236, 170), (74, 160, 60)), "electric": ((255, 238, 140), (230, 170, 20)), "ice": ((214, 246, 250), (110, 196, 214)),
+    "fighting": ((236, 180, 160), (180, 52, 40)), "poison": ((222, 186, 236), (150, 70, 170)), "ground": ((236, 214, 160), (180, 140, 70)),
+    "flying": ((222, 226, 255), (130, 140, 230)), "psychic": ((255, 196, 216), (232, 80, 130)), "bug": ((222, 236, 150), (140, 170, 30)),
+    "rock": ((220, 206, 160), (160, 140, 70)), "ghost": ((196, 182, 226), (100, 80, 150)), "dragon": ((190, 176, 250), (100, 60, 220)),
+    "dark": ((170, 150, 136), (90, 70, 60)), "steel": ((216, 216, 228), (150, 150, 170)), "fairy": ((255, 214, 236), (230, 130, 180)),
+}
+
+
+def pb_egg_icon(shell, spots, size=16):
+    """A 16 by 16 egg: an oval shell with a darker rim and a few spots of the type's second colour."""
+    from PIL import Image
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    rim = tuple(max(0, int(c * 0.55)) for c in shell)
+    cx, cy, rx, ry = 7.5, 8.5, 5.6, 6.8
+    def inside(x, y, grow=0.0):
+        dy = (y - cy) / (ry + grow)
+        squash = 1 - 0.18 * max(0.0, -dy)   # narrower toward the top
+        return ((x - cx) / ((rx + grow) * squash)) ** 2 + dy ** 2 <= 1
+    for y in range(size):
+        for x in range(size):
+            if inside(x, y): img.putpixel((x, y), shell + (255,))
+            elif inside(x, y, 1.0): img.putpixel((x, y), rim + (255,))
+    for x, y in ((8, 4), (9, 4), (8, 5), (9, 5), (10, 5), (4, 9), (5, 9), (4, 10), (5, 10), (9, 11), (10, 11), (9, 12), (10, 12), (11, 12)):
+        if inside(x, y): img.putpixel((x, y), spots + (255,))
+    for x, y in ((5, 4), (4, 5), (4, 6)):   # a highlight at the top left
+        if inside(x, y): img.putpixel((x, y), (255, 255, 255, 220))
+    return img
+
+
+def pb_button(on, hover):
+    """The pasture screen's breeding switch, 40 by 36: an egg on a panel, green when breeding is on, grey when off."""
+    from PIL import Image, ImageDraw
+    img = Image.new("RGBA", (40, 36), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    face = ((92, 170, 84) if on else (120, 120, 128)) if not hover else ((122, 204, 112) if on else (156, 156, 166))
+    d.rounded_rectangle((0, 0, 39, 35), 5, fill=(40, 40, 46, 255))
+    d.rounded_rectangle((2, 2, 37, 33), 4, fill=face + (255,))
+    egg = pb_egg_icon((250, 246, 232), (120, 190, 110) if on else (150, 150, 150)).resize((32, 32), Image.NEAREST)
+    img.alpha_composite(egg, (4, 2))
+    return img
+
+
+def pasture_breeding_data():
+    """Each species' egg: its baby (the lowest stage of its line, Cobblemon's preEvolution followed down, with the form
+    a regional line's baby takes) and its egg cycles, by entity id; Manaphy's baby is Phione (the games')."""
+    files, by_number = {}, {}
+    for path in glob.glob(f"{cobblemonData}/species/**/*.json", recursive=True):
+        with open(path, encoding="utf-8") as file: sp = json.load(file)
+        files[re.sub(r"[^a-z0-9]", "", os.path.basename(path)[:-len(".json")].lower())] = sp
+    folder_of = {int(p.split("_")[0]): p for p in pokemons}
+    def ident(sp): return f"cobblemon:p{folder_of[sp['nationalPokedexNumber']]}" if sp.get("nationalPokedexNumber") in folder_of else None
+    def parse(pre):
+        words = str(pre).lower().split()
+        name, rest = None, []
+        for n in range(len(words), 0, -1):   # "mr. mime" is a name of two words; "meowth galarian" a name and an aspect
+            key = re.sub(r"[^a-z0-9]", "", "".join(words[:n]))
+            if key in files: name, rest = key, words[n:]; break
+        aspect = next((w for w in rest if "=" not in w), None)
+        return name, aspect
+    def step(sp, aspect):
+        if aspect:
+            form = next((f for f in sp.get("forms", []) or [] if aspect in (f.get("aspects") or [])), None)
+            if form and form.get("preEvolution"): return parse(form["preEvolution"])
+            if form: return None, None
+        return parse(sp["preEvolution"]) if sp.get("preEvolution") else (None, None)
+    out = {}
+    for key, sp in files.items():
+        me = ident(sp)
+        if not me or not sp.get("implemented", True): continue
+        name, aspect, seen = key, None, set()
+        while True:
+            nxt, nxt_aspect = step(files[name], aspect)
+            if not nxt or nxt in seen: break
+            seen.add(nxt)
+            carried = aspect if aspect and any(aspect in (f.get("aspects") or []) for f in files[nxt].get("forms", []) or []) else None
+            name, aspect = nxt, nxt_aspect or carried   # a regional line stays regional down to its baby
+        entry = {"cycles": int(sp.get("eggCycles") or 20)}
+        baby = ident(files[name])
+        if baby and baby != me: entry["baby"] = baby
+        if aspect and baby != me: entry["form"] = aspect
+        out[me] = entry
+    manaphy, phione = ident(files.get("manaphy", {})), ident(files.get("phione", {}))
+    if manaphy and phione: out[manaphy]["baby"] = phione
+    return out
+
+
+def create_pasture_breeding():
+    """Pasture Breeding, in its own packs (development_*_packs/pasture_breeding; tools/split/parts.json marks it extracted):
+    scripts/breeding_data.js (each species' baby and egg cycles), the eighteen egg items (one per type, unstackable), their
+    icons, the nest the eggs sit in inside a pasture (an entity drawing one to five eggs by its pasture_breeding:eggs
+    property), the pasture screen's switch, the names, our MIT notice and the manifests."""
+    print("Creating Pasture Breeding...")
+    bp, rp = addon_packs("pasture_breeding")
+    for generated in (f"{bp}/items", f"{bp}/entities", f"{rp}/textures", f"{rp}/models", f"{rp}/entity", f"{rp}/render_controllers", f"{rp}/texts"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    os.makedirs(f"{bp}/scripts", exist_ok=True)
+    data = pasture_breeding_data()
+    with open(f"{bp}/scripts/breeding_data.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// Written by port.py (create_pasture_breeding): each species' egg, by entity id: its baby (the lowest stage of\n"
+                   "// its line, left out when that is itself), the form a regional line's baby takes, and its egg cycles\n")
+        file.write("export const BREEDING = " + json.dumps(data, separators=(",", ":")) + ";\n")
+    # the eggs: one item per type, kept one to a stack since each carries its own contents
+    os.makedirs(f"{bp}/items", exist_ok=True)
+    os.makedirs(f"{rp}/textures/items/pasture_breeding", exist_ok=True)
+    atlas, lang = {}, []
+    for t, (shell, spots) in PB_TYPES.items():
+        icon = f"pasture_breeding_egg_{t}"
+        pb_egg_icon(shell, spots).save(f"{rp}/textures/items/pasture_breeding/egg_{t}.png")
+        atlas[icon] = {"textures": f"textures/items/pasture_breeding/egg_{t}"}
+        with open(f"{bp}/items/egg_{t}.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                "description": {"identifier": f"pasture_breeding:egg_{t}", "menu_category": {"category": "items", "is_hidden_in_commands": False}},
+                "components": {"minecraft:icon": icon, "minecraft:display_name": {"value": f"item.pasture_breeding:egg_{t}.name"},
+                               "minecraft:max_stack_size": 1}}}, indent=2) + "\n")
+        lang.append(f"item.pasture_breeding:egg_{t}.name=Pokémon Egg")
+    with open(f"{rp}/textures/item_texture.json", "w", encoding="utf-8", newline="\n") as file:
+        file.write(json.dumps({"resource_pack_name": "pasture_breeding", "texture_name": "atlas.items", "texture_data": atlas}, indent=2) + "\n")
+    # the switch on the pasture screen, with the _hover the screen shows under the focus
+    os.makedirs(f"{rp}/textures/ui/pasture_breeding", exist_ok=True)
+    for on in (True, False):
+        for hover in (False, True):
+            pb_button(on, hover).save(f"{rp}/textures/ui/pasture_breeding/breeding_{'on' if on else 'off'}{'_hover' if hover else ''}.png")
+    # the nest: up to five eggs on the floor of the pasture's cage (its nest is 5 pixels up), four around one on top,
+    # within three pixels of the middle so they stay inside whichever way the block faces
+    from PIL import Image
+    tex = Image.new("RGBA", (16, 16), (250, 246, 232, 255))   # a cream shell with a few brown spots
+    for x, y in ((1, 4), (5, 3), (8, 4), (10, 2), (2, 7), (6, 7)):
+        tex.putpixel((x, y), (196, 170, 120, 255))
+    os.makedirs(f"{rp}/textures/entity/pasture_breeding", exist_ok=True)
+    tex.save(f"{rp}/textures/entity/pasture_breeding/nest.png")
+    # each egg two cubes, a body 2 across and 2 high with a narrower cap, the five spaced a pixel or more apart
+    spots = [(-2.0, -2.0), (2.0, -1.5), (-1.5, 2.0), (2.0, 2.0), (0.0, 0.2)]
+    bones = [{"name": f"egg{n + 1}", "pivot": [x, 5, z], "rotation": [0, 25 * n, 0],
+              "cubes": [{"origin": [x - 1, 5, z - 1], "size": [2, 2.5, 2], "uv": [0, 0]},
+                        {"origin": [x - 0.6, 7.5, z - 0.6], "size": [1.2, 0.8, 1.2], "uv": [0, 6]}]}
+             for n, (x, z) in enumerate(spots)]
+    os.makedirs(f"{rp}/models/entity", exist_ok=True)
+    with open(f"{rp}/models/entity/pasture_breeding_nest.geo.json", "w", encoding="utf-8", newline="\n") as file:
+        file.write(json.dumps({"format_version": "1.12.0", "minecraft:geometry": [{
+            "description": {"identifier": "geometry.pasture_breeding_nest", "texture_width": 16, "texture_height": 16,
+                            "visible_bounds_width": 1, "visible_bounds_height": 1, "visible_bounds_offset": [0, 0.5, 0]},
+            "bones": bones}]}, indent=2) + "\n")
+    count = "q.property('pasture_breeding:eggs')"
+    os.makedirs(f"{rp}/render_controllers", exist_ok=True)
+    with open(f"{rp}/render_controllers/pasture_breeding_nest.render_controllers.json", "w", encoding="utf-8", newline="\n") as file:
+        file.write(json.dumps({"format_version": "1.10.0", "render_controllers": {"controller.render.pasture_breeding_nest": {
+            "geometry": "Geometry.default", "materials": [{"*": "Material.default"}], "textures": ["Texture.default"],
+            "part_visibility": [{"*": False}] + [{f"egg{n}": f"{count} >= {n}"} for n in range(1, 6)]}}}, indent=2) + "\n")
+    os.makedirs(f"{rp}/entity", exist_ok=True)
+    with open(f"{rp}/entity/pasture_breeding_nest.entity.json", "w", encoding="utf-8", newline="\n") as file:
+        file.write(json.dumps({"format_version": "1.10.0", "minecraft:client_entity": {"description": {
+            "identifier": "pasture_breeding:nest", "materials": {"default": "entity_alphatest"},
+            "textures": {"default": "textures/entity/pasture_breeding/nest"}, "geometry": {"default": "geometry.pasture_breeding_nest"},
+            "render_controllers": ["controller.render.pasture_breeding_nest"]}}}, indent=2) + "\n")
+    os.makedirs(f"{bp}/entities", exist_ok=True)
+    with open(f"{bp}/entities/pasture_breeding_nest.json", "w", encoding="utf-8", newline="\n") as file:
+        file.write(json.dumps({"format_version": "1.21.50", "minecraft:entity": {
+            "description": {"identifier": "pasture_breeding:nest", "is_spawnable": False, "is_summonable": True, "is_experimental": False,
+                            "properties": {"pasture_breeding:eggs": {"type": "int", "range": [0, 5], "default": 0, "client_sync": True}}},
+            "components": {
+                "minecraft:type_family": {"family": ["pasture_breeding_nest", "inanimate"]},
+                "minecraft:collision_box": {"width": 0.01, "height": 0.01},
+                "minecraft:physics": {"has_gravity": False, "has_collision": False},
+                "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": False},
+                "minecraft:damage_sensor": {"triggers": [{"cause": "all", "deals_damage": "no"}]},
+                "minecraft:health": {"value": 1, "max": 1}, "minecraft:persistent": {}}}}, indent=2) + "\n")
+    lang.append("entity.pasture_breeding:nest.name=Nest")
+    os.makedirs(f"{rp}/texts", exist_ok=True)
+    with open(f"{rp}/texts/en_US.lang", "w", encoding="utf-8", newline="\n") as file: file.write("".join(l + "\n" for l in lang))
+    with open(f"{rp}/texts/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write('["en_US"]\n')
+    with open(f"{bp}/PASTURE_BREEDING_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+        file.write("Pasture Breeding is an add-on of cobblemon-bedrock's own, written from a description of how breeding plays in\n"
+                   "Cobbreeding (its public guide and Modrinth page) and in the main-series games (docs/pasture_breeding.md in\n"
+                   "https://github.com/kirbycope/cobblemon-bedrock). No code, textures or data were taken from Cobbreeding.\n\n"
+                   "MIT License\n\nCopyright (c) Kirbycope\n\n"
+                   "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated\n"
+                   "documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation\n"
+                   "the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to\n"
+                   "permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\n"
+                   "The above copyright notice and this permission notice shall be included in all copies or substantial portions of\n"
+                   "the Software.\n\n"
+                   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO\n"
+                   "THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n"
+                   "AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,\n"
+                   "TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n"
+                   "SOFTWARE.\n")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests("pasture_breeding", version)
+    print(f"  {len(data)} species, {len(PB_TYPES)} eggs")
+
+
 # Cobblemon: PlayerXP by chadlymasterson (https://modrinth.com/mod/cobblemon-playerxp): the player earns vanilla
 # experience from battles and catches, all script (scripts/player_xp.js). Read from its source cloned into the
 # git-ignored java_playerxp/. Published as MIT (Modrinth); the repository has no LICENSE file.
@@ -25007,6 +25203,8 @@ def main():
         create_capture_xp()
     if "safepastures" in EXTRACTED:
         create_safe_pastures()
+    if "pasture_breeding" in EXTRACTED:
+        create_pasture_breeding()
     if "playerxp" in EXTRACTED:
         create_player_xp()
     if "cobblemonsizevariation" in EXTRACTED:
