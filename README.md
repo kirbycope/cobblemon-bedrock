@@ -2,35 +2,29 @@
 
 # cobblemon-bedrock
 
-[Cobblemon](https://gitlab.com/cable-mc/cobblemon), the open-source Pokemon mod for Minecraft Java Edition, ported to
+[Cobblemon](https://gitlab.com/cable-mc/cobblemon), the open-source Pokémon mod for Minecraft Java Edition, ported to
 Minecraft Bedrock Edition, with 32 of the Java mods and datapacks people play it with.
 
-Since 2.0.0 it comes as Cobblemon on its own or as Cobblemon EX, and each add-on is a download of its own in the same
+Since 2.0.0, it comes as Cobblemon on its own or as Cobblemon EX, and each add-on is a download of its own in the same
 release:
 
 | Download | What it is |
 | --- | --- |
 | [cobblemon-bedrock.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-bedrock.mcaddon) | Cobblemon on its own: Pokemon in the world, battles, Poke Balls, the party and the PC, the Pokedex, evolution, pastures, berries, apricorns and fossils |
-| [cobblemon-ex.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-ex.mcaddon) | Cobblemon EX: Cobblemon with every add-on in one pack pair. It is what the 1.x releases were, and it keeps their pack ids, so a world made before 2.0.0 opens in EX with its party, PC, money and progress |
+| [cobblemon-ex.mcaddon](https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-ex.mcaddon) | Cobblemon EX: Cobblemon with every add-on in one pack pair. It is what the 1.x releases were, and it keeps their pack ids, so a world made before 2.0.0 opens in EX with its party, PC, money, and progress |
 
 ## Installing
 
 1. Download Cobblemon (plus any addons you want), or Cobblemon EX, from the latest release
 1. Double-click each file. Minecraft imports its behavior pack and its resource pack.
-1. In the world's settings, under Behavior Packs, turn on Cobblemon (or Cobblemon EX), then each add-on. Each
-   behavior pack brings its own resource pack with it. Keep the add-ons above Cobblemon in the active list, so the
-   models and textures an add-on replaces show.
-1. A few add-ons need others turned on as well: Radical Gyms and Structures needs Radical Cobblemon Trainers and
-   CobbleFurnies, RCT Badges needs Radical Cobblemon Trainers and Cobblemon Pokemon Badges, Spawn Notification needs
-   Tim Core, and Unchained needs Tim Core and Counter.
 
-A world made before 2.0.0 needs Cobblemon EX: Cobblemon on its own has new pack ids and sees none of the old world's
-Pokemon data. Do not add separate add-ons in an EX world: EX already holds them.
+A world made before 2.0.0 needs Cobblemon EX: Cobblemon on its own has new pack IDs and sees none of the old world's
+Pokémon data. Do not add separate add-ons in an EX world: EX already holds them.
 
 No experiments are needed. The scripts use the stable `@minecraft/server` 2.6.0 and `@minecraft/server-ui` 2.0.0.
 Every pack's description ends with its version ("Cobblemon for Bedrock 2.0.0"), so an older copy can be told apart in
 the import and pack lists; delete old copies under Settings, Storage before importing an update. The battle music is
-not in any download (it is the games' own tracks), so battles are silent unless you build the packs yourself.
+not in any download (it is the game's own tracks), so battles are silent unless you build the packs yourself.
 
 ## Adding a new add-on
 
