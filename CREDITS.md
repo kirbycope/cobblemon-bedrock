@@ -48,20 +48,4 @@ its behavior pack, and in Cobblemon EX's.
 
 ## Licence notes
 
-Cobblemon on its own is this repository's code under the MIT licence ([LICENSE](LICENSE)), with Cobblemon's models,
-
-textures, animations and sounds under Cobblemon's CC BY-NC-SA 4.0. Each add-on is under its Java mod's licence, as the
-
-table says. Cobblemon EX holds Trainer Battle and TMCraft, which are GPL-3.0, so EX as a whole is offered under the
-
-[GNU General Public License 3.0](https://www.gnu.org/licenses/gpl-3.0.html).
-
-
-
-Some licences limit use: Myths and Legends bars any server that takes money in any form; MissingMons bars
-
-redistribution elsewhere, derivative work on its models and textures, and commercial use without RedRibbon's leave;
-
-TMCraft's textures and Mega Showdown's assets are CC BY-NC-SA 4.0, so not for commercial use. Both Myths and Legends and
-
-MissingMons are ported with their authors' permission.
+Cobblemon on its own is this repository's code under the MIT licence ([LICENSE](LICENSE)), with Cobblemon's models, textures, animations and sounds under Cobblemon's CC BY-NC-SA 4.0. Each add-on is under its Java mod's licence, as the table says.
