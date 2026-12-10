@@ -46,7 +46,3 @@ this repository's own. Its licence or credits file ships in its behavior pack, a
 | [TMCraft](https://github.com/KiwiFlavoredApollo/tm-craft) | KiwiFlavoredApollo | GPL-3.0 (assets CC BY-NC-SA 4.0) |
 | [Trainer Battle](https://modrinth.com/mod/cobblemon-trainer-battle) | KiwiFlavoredApollo | GPL-3.0 |
 | [Unchained](https://modrinth.com/mod/cobblemon-unchained) | timinc (Timothy Metcalfe) | MIT |
-
-## Licence notes
-
-Cobblemon on its own is this repository's code under the MIT licence ([LICENSE](LICENSE)), with Cobblemon's models, textures, animations and sounds under Cobblemon's CC BY-NC-SA 4.0. Each add-on is under its Java mod's licence, as the table says.
