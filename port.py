@@ -2290,7 +2290,7 @@ def create_mega_structures():
                 "description": {"identifier": f"cobblemon:{piece}_piece"}, "structure_name": f"cobblemon:{piece}",
                 "adjustment_radius": 4, "facing_direction": "random",
                 "constraints": {"block_intersection": {"block_allowlist": ["minecraft:stone", "minecraft:deepslate", "minecraft:tuff", "minecraft:granite",
-                                                                           "minecraft:diorite", "minecraft:andesite", "minecraft:dirt", "minecraft:gravel", "minecraft:air", "minecraft:cave_air"]}}}}, indent=4))
+                                                                           "minecraft:diorite", "minecraft:andesite", "minecraft:dirt", "minecraft:gravel", "minecraft:air"]}}}}, indent=4))
         with open(f"{featureRulesBedrock}/{piece}_rule.json", "w", encoding="utf-8") as file:
             file.write(json.dumps({"format_version": "1.13.0", "minecraft:feature_rules": {
                 "description": {"identifier": f"cobblemon:{piece}_rule", "places_feature": f"cobblemon:{piece}_piece"},
@@ -2889,7 +2889,7 @@ def create_dynamax_blocks():
     # Max Mushroom patches: random_patch's six tries within 3 across and 2 up or down, each on moss with air above
     write_feature("mega_showdown_max_mushroom", "minecraft:single_block_feature", {
         "places_block": {"name": "mega_showdown:max_mushroom", "states": {"cobblemon:age": 3}},
-        "enforce_placement_rules": True, "enforce_survivability_rules": True, "may_replace": ["minecraft:air", "minecraft:cave_air"]})
+        "enforce_placement_rules": True, "enforce_survivability_rules": True, "may_replace": ["minecraft:air"]})
     write_feature("mega_showdown_max_mushroom_patch", "minecraft:scatter_feature", {
         "places_feature": "cobblemon:mega_showdown_max_mushroom", "iterations": 6,
         "x": {"distribution": "uniform", "extent": [-3, 3]}, "y": {"distribution": "uniform", "extent": [-2, 2]}, "z": {"distribution": "uniform", "extent": [-3, 3]}})
@@ -15789,7 +15789,7 @@ def create_wild_features():
     write_feature("big_root_wild", "minecraft:single_block_feature", {
         "places_block": "cobblemon:big_root", "enforce_placement_rules": False, "enforce_survivability_rules": False,
         "may_attach_to": {"min_sides_must_attach": 1, "auto_rotate": False, "top": ["minecraft:dirt", "minecraft:grass_block", "minecraft:coarse_dirt", "minecraft:dirt_with_roots", "minecraft:podzol", "minecraft:mud", "minecraft:moss_block"]},
-        "may_replace": ["minecraft:air", "minecraft:cave_air"]})
+        "may_replace": ["minecraft:air"]})
     write_feature("big_root_snap", "minecraft:snap_to_surface_feature", {"feature_to_snap": "cobblemon:big_root_wild", "vertical_search_range": 12, "surface": "ceiling"})
     write_feature("big_root_patch", "minecraft:scatter_feature", {"places_feature": "cobblemon:big_root_snap", "iterations": 3,
         "x": {"distribution": "uniform", "extent": [-1, 1]}, "y": {"distribution": "uniform", "extent": [-1, 1]}, "z": {"distribution": "uniform", "extent": [-1, 1]}})
@@ -15829,7 +15829,7 @@ def create_wild_features():
     for gem in gems:
         write_feature(f"gem_cluster_{gem}_wild", "minecraft:single_block_feature", {
             "places_block": f"cobblemon:{gem}_gem_cluster", "enforce_placement_rules": False, "enforce_survivability_rules": False,
-            "may_attach_to": {"min_sides_must_attach": 1, "auto_rotate": False, "bottom": DEEPSLATE_REPLACEABLES}, "may_replace": ["minecraft:air", "minecraft:cave_air"]})
+            "may_attach_to": {"min_sides_must_attach": 1, "auto_rotate": False, "bottom": DEEPSLATE_REPLACEABLES}, "may_replace": ["minecraft:air"]})
     if gems:
         write_feature("gem_cluster_wild", "minecraft:weighted_random_feature", {"features": [[f"cobblemon:gem_cluster_{g}_wild", 1] for g in gems]})
         write_feature("gem_cluster_snap", "minecraft:snap_to_surface_feature", {"feature_to_snap": "cobblemon:gem_cluster_wild", "vertical_search_range": 12, "surface": "floor"})
