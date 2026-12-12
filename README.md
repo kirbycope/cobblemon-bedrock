@@ -65,3 +65,10 @@ Mega Showdown and MissingMons add species to Cobblemon's own files, so their pac
 script modules, so a battle, a catch or a spawn can be checked without the game. `--ex` runs the same tests on Cobblemon
 EX in `build/ex`. `python tools/deploy.py` puts EX on the local Bedrock Dedicated Server's world, and
 `python tools/deploy.py --vanilla` puts Cobblemon and every add-on there as separate packs.
+
+`python tools/measure_memory.py --out captures/memory/<name>.csv` samples the Minecraft client's and the server's memory
+once a second while a world loads, and prints each one's peak: how a change to the packs is checked against what the
+game holds. Cobblemon EX 2.0.2 took the client to 17.1 GB on joining a world, 8.6 GB of it the Dynamax clouds, Tera hats
+and crystals built once for every species; they are drawn by one entity now (`cobblemon:gimmick_look`,
+[src/scripts/gimmick_looks.js](src/scripts/gimmick_looks.js)), and the same join takes 8.2 GB. The look entity `/execute as <pokemon> run scriptevent
+cobblemon:gimmick_look <tera 1-19> [dynamax 0-2] [play]` puts on a Pokemon outside a battle.

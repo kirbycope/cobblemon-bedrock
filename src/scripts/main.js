@@ -68,6 +68,7 @@ import { DEX_EVO_TREES, DEX_EVO_OF } from "./dex_evolution.js";
 import { SENDOUT_WATER, BED_SLEEPERS } from "./world_rules.js";
 import { HELD_ITEMS, MEDICINE, CANDIES, EV_ITEMS, MINTS, EV_BERRIES, HOLD_BLACKLIST, TOOLTIPS, POKE_FOOD, HYPER_CANDIES, MOCHIS } from "./items.js";
 import { HELD_INDEX, HELD_ICONS } from "./held_display.js";
+import { initGimmickLooks, watchGimmickLook } from "./gimmick_looks.js";
 import { DISPLAY_INDEX, DISPLAY_BLOCK } from "./display_case.js";
 import { TRADE_LAYOUT, TRADE_EVOLUTIONS } from "./trade_layout.js";
 import { COSMETICS, COSMETIC_ICONS } from "./cosmetics.js";
@@ -7103,6 +7104,17 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         let held;
         try { held = source.getComponent(EntityComponentTypes.Equippable)?.getEquipment(EquipmentSlot.Mainhand)?.typeId; } catch (e) { }
         console.warn(`[cobblemon] held: ${held ?? "nothing"} slot ${source.selectedSlotIndex}`);
+    } else if (event.id === "cobblemon:gimmick_look") {
+        // testing: "/execute as <pokemon> run scriptevent cobblemon:gimmick_look <tera 0-19> [dynamax 0-2] [play]" puts on the
+        // Tera look of that type (TERA_TYPES' order from 1), the Dynamax look and the crystals' three seconds, as a battle does
+        const [tera, dynamax, play] = event.message.trim().split(/\s+/);
+        const set = (k, v) => { try { if (source.isValid) source.setProperty(k, v); } catch (e) { } };
+        set("cobblemon:tera_rgb", 0x66ccff);
+        set("cobblemon:tera", Math.max(0, Math.min(19, Number(tera) || 0)));
+        set("cobblemon:dynamax", Math.max(0, Math.min(2, Number(dynamax) || 0)));
+        set("cobblemon:tera_play", play === "play");
+        if (play === "play") system.runTimeout(() => set("cobblemon:tera_play", false), 60);
+        watchGimmickLook(source);
     } else if (event.id === "cobblemon:battle_pose") {
         // testing: "/execute as <pokemon> run scriptevent cobblemon:battle_pose [off]" freezes it in its battle poses
         freeze(source, event.message.trim() !== "off");
@@ -16959,6 +16971,12 @@ system.runInterval(tickStorageNpc, 20);
 initGimmicks({ MOVES, stage, syncHealth, changeForm, say, opponentsOf, livingIn, setWeather, setTerrain, boost, sideOf, inflict, confuse, held, attract, setProp,
     itemName, HAZARDS, realBattle, trap, hurt, terrainOf, lookFormOf: (e) => VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null,
     clearTerrain: (battle) => { say(battle, `§7${TERRAIN_TEXT[terrainOf(battle)][1]}`); realBattle(battle).terrain = null; } });
+// the Dynamax clouds, the Tera hat and the crystals, drawn by an entity standing on the Pokemon in battle that wears them
+initGimmickLooks(() => {
+    const out = [];
+    for (const battle of battles.values()) { try { for (const f of allActives(battle)) if (f?.entity) out.push(f.entity); } catch (e) { } }
+    return out;
+});
 // the item behaviours module's hold on this file's helpers (item_behaviours.js: regional foods, Aprijuice party select)
 registerItemBehaviours({ consumeHand, giveOrDrop, prop, setProp, statusOf, STATUS, OWNER, FAINTED, nicknameOf, partyOf, partyMember, stackSlot, useAprijuiceOn, RIDES,
     inBattle: (playerId) => battles.has(playerId) });
