@@ -28,6 +28,12 @@ left out (a layer only ever composited into an icon, say); the UI's and the font
 scripts build UI texture names at run time and the game finds a glyph sheet by its file name. The repository keeps
 its readable files.
 
+Two things are left out to spare a phone's memory, which holds the textures as well as everything else (a 4 GB phone
+drew Mega Showdown's Pokemon black and purple): an entity texture with the same pixels as another goes in once, every
+entity naming it pointed at the one kept (duplicate_textures); and an animation nothing names (an entity, an
+attachable, a controller or a script) is dropped from its file (played_animations). Neither touches what another
+download names, since that download's entities expect it.
+
     python tools/build_addon.py --from build/vanilla --output build/cobblemon-vanilla.mcaddon
 
 --from packs every file under another root's two pack folders instead of what git tracks here: Cobblemon alone,
@@ -35,6 +41,7 @@ which tools/split/build_vanilla.py assembles into the git-ignored build/vanilla.
 """
 
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -136,6 +143,49 @@ def named_textures(packs: dict[str, list[str]]) -> tuple[set[str], dict[str, lis
     return names, starts
 
 
+ANIMATION_NAME = re.compile(r"animation\.[A-Za-z0-9_\-.]+")
+ANIMATION_START = re.compile(r"(animation\.[A-Za-z0-9_\-.]*)\$\{")   # a script finishing the name at run time
+_animation_names: dict[tuple[str, str], tuple[set[str], set[str]]] = {}
+
+
+def named_animations(packs: dict[str, list[str]]) -> tuple[set[str], set[str]]:
+    """Every "animation...." name the packs name outside their own animation files: client entities, attachables,
+    controllers and scripts (FX_ANIMS); and the starts of names scripts finish at run time (animation.cobblemon_fx.).
+    Kept per pack, since every add-on's archive reads Cobblemon's packs again."""
+    names: set[str] = set()
+    starts: set[str] = set()
+    for pack, files in packs.items():
+        key = (SOURCE, pack)
+        if key not in _animation_names:
+            found: set[str] = set()
+            begun: set[str] = set()
+            for relative in files:
+                if not relative.endswith((".json", ".js")) or relative.startswith("animations/"): continue
+                with open(os.path.join(SOURCE, pack, relative), encoding="utf-8", errors="ignore") as handle: text = handle.read()
+                found.update(n.rstrip(".") for n in ANIMATION_NAME.findall(text))
+                begun.update(ANIMATION_START.findall(text))
+            _animation_names[key] = (found, begun)
+        names |= _animation_names[key][0]
+        starts |= _animation_names[key][1]
+    return names, starts
+
+
+def played_animations(data: bytes, names: set[str], starts: set[str]) -> bytes | None:
+    """A resource pack's animation file with only the animations something names (port.py writes every animation a
+    model's Java file has, and the client parses and keeps every one: Mega Showdown's 787 that nothing plays, the
+    emotion poses and the cries of forms that use their base form's, were 80 MB of a phone's RAM), or None when none is
+    left. The file as it was when it is not plain JSON."""
+    try: value = json.loads(data.decode("utf-8-sig"))
+    except ValueError: return data
+    animations = value.get("animations") if isinstance(value, dict) else None
+    if not isinstance(animations, dict): return data
+    kept = {k: v for k, v in animations.items() if k in names or any(k.startswith(s) for s in starts)}
+    if len(kept) == len(animations): return data
+    if not kept: return None
+    value["animations"] = kept
+    return json.dumps(value, indent=2, ensure_ascii=False).encode("utf-8")
+
+
 def unused_texture(relative: str, names: set[str], starts: dict[str, list[str]]) -> bool:
     """A PNG under textures/ that nothing names, neither whole, nor by its folder, nor by a start of its name in it."""
     if not relative.startswith("textures/") or relative.startswith(ALWAYS_KEPT) or not relative.lower().endswith(".png"): return False
@@ -143,6 +193,36 @@ def unused_texture(relative: str, names: set[str], starts: dict[str, list[str]])
     if path in names: return False
     folder = path.rsplit("/", 1)[0]
     return not (folder in names or any(path.startswith(p) for p in starts.get(folder, ())))
+
+
+ENTITY_TEXTURES = "textures/entity/"
+
+
+def duplicate_textures(listed: dict[str, list[str]], keep: set[str], names: set[str], starts: dict[str, list[str]]) -> dict[str, str]:
+    """{texture name: the name of the first texture with the same pixels} for the entity textures the archive carries:
+    the client builds each texture an entity names when the world loads, by its name, so two files with one image cost
+    twice, and a phone, whose textures share its RAM, holds both (Mega Showdown's 121 copies, a 4 GB phone drawing
+    black and purple). The first by pack and path is kept; a texture keep holds (named by packs outside the archive)
+    is never folded away, since they expect the file."""
+    if Image is None: return {}
+    first: dict[str, str] = {}
+    folds: dict[str, str] = {}
+    for pack in sorted(listed):
+        for relative in listed[pack]:
+            if not relative.startswith(ENTITY_TEXTURES) or not relative.endswith(".png") or unused_texture(relative, names, starts): continue
+            with Image.open(os.path.join(SOURCE, pack, relative)) as image:
+                rgba = image.convert("RGBA")
+            digest = hashlib.md5(repr(rgba.size).encode() + rgba.tobytes()).hexdigest()
+            name = relative[:-4]
+            if digest in first and name not in keep: folds[name] = first[digest]
+            else: first.setdefault(digest, name)
+    return folds
+
+
+def fold_names(data: bytes, folds: dict[str, str], pattern: re.Pattern | None) -> bytes:
+    """JSON with every folded texture name pointed at the texture it is folded into."""
+    if pattern is None: return data
+    return pattern.sub(lambda m: b'"' + folds[m.group(1).decode()].encode() + b'"', data)
 
 
 def compact_json(data: bytes) -> bytes:
@@ -169,10 +249,12 @@ def smaller_png(data: bytes) -> bytes:
         return data
 
 
-def build(packs: dict[str, str] = PACKS, names_from: dict[str, list[str]] | None = None) -> bytes:
+def build(packs: dict[str, str] = PACKS, names_from: dict[str, list[str]] | None = None,
+          elsewhere: dict[str, list[str]] | None = None) -> bytes:
     """The archive of packs (folder in the archive to pack folder). A texture is kept when the packs, or names_from (the
     packs an add-on's textures may be named by: Vanilla's, whose entities name a model's texture an add-on replaces),
-    name it."""
+    name it. A texture names_from or elsewhere (every other download's packs) names is never folded into a copy, since
+    an entity in another download names it by its path."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED, allowZip64=False) as archive:
         seen: set[str] = set()
@@ -189,19 +271,30 @@ def build(packs: dict[str, str] = PACKS, names_from: dict[str, list[str]] | None
 
         listed = {pack: tracked(pack) for pack in packs.values()}
         names, starts = named_textures({**(names_from or {}), **listed})
+        # named by packs outside the archive, or by a script or lang file, which the folding does not rewrite
+        outside = named_textures({p: f for p, f in {**(names_from or {}), **(elsewhere or {})}.items() if p not in listed})[0]
+        scripted = named_textures({p: [f for f in fs if not f.endswith((".json", ".material"))] for p, fs in listed.items()})[0]
+        folds = duplicate_textures(listed, outside | scripted, names, starts)
+        pattern = re.compile(rb'"(' + b"|".join(re.escape(k.encode()) for k in sorted(folds, key=len, reverse=True)) + rb')(?:\.png)?"') if folds else None
+        # an animation is kept when anything in this archive, Vanilla's packs or another download names it
+        played, played_starts = named_animations({**(names_from or {}), **(elsewhere or {}), **listed})
         for folder, pack in packs.items():
             files = listed[pack]
+            resource = "resource_packs" in pack.replace(os.sep, "/")
             for relative in files:
-                if unused_texture(relative, names, starts): continue
+                if unused_texture(relative, names, starts) or relative[:-4] in folds: continue
+                with open(os.path.join(SOURCE, pack, relative), "rb") as handle: data = handle.read()
+                if resource and relative.startswith("animations/") and relative.endswith(".json"):
+                    data = played_animations(data, played, played_starts)
+                    if data is None: continue
+                if relative == "sounds/sound_definitions.json": data = present_sounds(pack, files, data)
+                if relative.endswith(".json"): data = compact_json(fold_names(data, folds, pattern))
+                elif relative.lower().endswith(".png"): data = smaller_png(data)
                 path = f"{folder}/{relative}"
                 add_dir(path)
                 info = zipfile.ZipInfo(path, STAMP)
                 info.external_attr = 0o666 << 16
                 info.compress_type = zipfile.ZIP_STORED if os.path.splitext(relative)[1].lower() in STORED else zipfile.ZIP_DEFLATED
-                with open(os.path.join(SOURCE, pack, relative), "rb") as handle: data = handle.read()
-                if relative == "sounds/sound_definitions.json": data = present_sounds(pack, files, data)
-                if relative.endswith(".json"): data = compact_json(data)
-                elif relative.lower().endswith(".png"): data = smaller_png(data)
                 archive.writestr(info, data, compresslevel=9)
     return buffer.getvalue()
 
@@ -236,7 +329,9 @@ def build_part(key: str, output_dir: str, check: bool) -> bool:
         if key not in ("vanilla", "ex"):
             SOURCE = ROOT
             vanilla = {pack: tracked(pack) for pack in PACKS.values()}
-        return write(build(packs, vanilla), os.path.join(output_dir, name), packs, check)
+        # EX is one composed pack; every other download sits beside the others, whose entities may name its textures
+        others = None if key == "ex" else {pack: tracked(pack) for k, (_, _, ps) in archives().items() if k not in ("ex", key) for pack in ps.values()}
+        return write(build(packs, vanilla, others), os.path.join(output_dir, name), packs, check)
     finally:
         SOURCE = ROOT
 

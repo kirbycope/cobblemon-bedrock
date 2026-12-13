@@ -72,3 +72,25 @@ game holds. Cobblemon EX 2.0.2 took the client to 17.1 GB on joining a world, 8.
 and crystals built once for every species; they are drawn by one entity now (`cobblemon:gimmick_look`,
 [src/scripts/gimmick_looks.js](src/scripts/gimmick_looks.js)), and the same join takes 8.2 GB. The look entity `/execute as <pokemon> run scriptevent
 cobblemon:gimmick_look <tera 1-19> [dynamax 0-2] [play]` puts on a Pokemon outside a battle.
+
+It also records the client's video memory (Windows' GPU Process Memory counters), where a PC keeps the textures; a phone
+has none, so there they come out of the same RAM. Mega Showdown 2.0.3 added 684 MB of RAM and 293 MB of textures to
+Cobblemon's join, and a 4 GB phone drew its Pokemon black and purple. `build_addon.py` now puts an entity texture with
+the same pixels as another in an archive once, and leaves out the animations nothing plays.
+
+`--adb` measures a phone instead: Minecraft on an Android phone attached with USB debugging, read from `dumpsys meminfo`
+every three seconds (its PSS, how much of that is swapped, Graphics, and the phone's free memory), and a process that
+vanishes is reported with Android's kill line. [tools/phone_drive.py](tools/phone_drive.py) drives the phone: screenshots
+over adb, text found with the same Windows OCR as `client_drive.py`, and taps held for 150 ms, because Minecraft ignores
+`adb shell input tap`. On a Moto G Stylus 5G (3.5 GB usable, Adreno 619), joining the local BDS after a warm-up join had
+cached the packs, Cobblemon alone settled at 2.76 GB with 1.8 GB of it swapped and 410 MB of graphics; adding Mega
+Showdown 2.0.3 made that 3.23 GB and 710 MB, and the phone fell to about 100 MB free. Neither run was killed or drew
+anything black and purple. The first join with no packs cached took over five minutes to get from the download into
+the world.
+
+Held items were the larger cost. Each Pokemon used to carry an extra model and about 610 item textures so it could show
+whatever it held; now the game draws the held item itself, in the Pokemon's hand slot, from the item textures it
+already has, and a Pokemon holds glasses, bands and helmets in its off hand as a plain copy of the item drawn at its
+face or head (Bedrock gives a mob no attachable for an item that can be worn). On the same phone that took Cobblemon
+from 2.77 GB to 2.19 GB, and Cobblemon with the lean Mega Showdown settled at 2.59 GB with 670 MB of graphics, less
+than Cobblemon alone used before (15-minute runs, the median of the last five minutes).
