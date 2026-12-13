@@ -32,3 +32,123 @@ class Names(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakePacks(unittest.TestCase):
+    """Packs written into a temporary root, which build_addon reads instead of the repository."""
+
+    def setUp(self):
+        import tempfile
+        self.dir = tempfile.TemporaryDirectory()
+        self.old = build_addon.SOURCE
+        build_addon.SOURCE = self.dir.name
+
+    def tearDown(self):
+        build_addon.SOURCE = self.old
+        self.dir.cleanup()
+
+    def write(self, pack, relative, data):
+        path = os.path.join(self.dir.name, pack, *relative.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as handle: handle.write(data)
+
+    def png(self, pack, name, colour):
+        import io
+        from PIL import Image
+        out = io.BytesIO()
+        Image.new("RGBA", (4, 4), colour).save(out, "PNG")
+        self.write(pack, f"{name}.png", out.getvalue())
+
+    def entity(self, pack, name, textures):
+        import json
+        self.write(pack, f"entity/{name}.entity.json", json.dumps(
+            {"format_version": "1.10.0", "minecraft:client_entity": {"description": {"identifier": f"t:{name}", "textures": textures}}}).encode())
+
+    def archive(self, packs, names_from=None):
+        import io
+        import json
+        import zipfile
+        with zipfile.ZipFile(io.BytesIO(build_addon.build(packs, names_from))) as archive:
+            files = set(archive.namelist())
+            entities = {n: json.loads(archive.read(n))["minecraft:client_entity"]["description"]["textures"]
+                        for n in files if n.endswith(".entity.json")}
+        return files, entities
+
+
+class Folding(FakePacks):
+    """Entity textures with the same pixels go into the archive once, and every entity naming one names the kept one."""
+
+    def test_a_copy_is_folded_into_the_first(self):
+        rp = "development_resource_packs/x"
+        self.png(rp, "textures/entity/x/a", (1, 2, 3, 255))
+        self.png(rp, "textures/entity/x/b", (1, 2, 3, 255))
+        self.png(rp, "textures/entity/x/c", (9, 2, 3, 255))
+        self.entity(rp, "x", {"default": "textures/entity/x/a", "shiny": "textures/entity/x/b", "other": "textures/entity/x/c"})
+        files, entities = self.archive({"x_rp": rp})
+        self.assertIn("x_rp/textures/entity/x/a.png", files)
+        self.assertNotIn("x_rp/textures/entity/x/b.png", files)
+        self.assertIn("x_rp/textures/entity/x/c.png", files)
+        self.assertEqual(entities["x_rp/entity/x.entity.json"],
+                         {"default": "textures/entity/x/a", "shiny": "textures/entity/x/a", "other": "textures/entity/x/c"})
+
+    def test_a_copy_another_pack_names_is_kept(self):
+        rp, base = "development_resource_packs/x", "development_resource_packs/base"
+        self.png(rp, "textures/entity/x/a", (1, 2, 3, 255))
+        self.png(rp, "textures/entity/x/b", (1, 2, 3, 255))
+        self.entity(rp, "x", {"default": "textures/entity/x/a", "shiny": "textures/entity/x/b"})
+        self.entity(base, "y", {"default": "textures/entity/x/b"})
+        files, _ = self.archive({"x_rp": rp}, {base: build_addon.tracked(base)})
+        self.assertIn("x_rp/textures/entity/x/b.png", files)
+
+    def test_a_copy_a_script_names_is_kept(self):
+        rp = "development_resource_packs/x"
+        self.png(rp, "textures/entity/x/a", (1, 2, 3, 255))
+        self.png(rp, "textures/entity/x/b", (1, 2, 3, 255))
+        self.entity(rp, "x", {"default": "textures/entity/x/a"})
+        self.write(rp, "scripts/s.js", b'const t = "textures/entity/x/b";')
+        files, _ = self.archive({"x_rp": rp})
+        self.assertIn("x_rp/textures/entity/x/b.png", files)
+
+    def test_a_copy_another_download_names_is_kept(self):
+        rp, addon = "development_resource_packs/x", "development_resource_packs/addon"
+        self.png(rp, "textures/entity/x/a", (1, 2, 3, 255))
+        self.png(rp, "textures/entity/x/b", (1, 2, 3, 255))
+        self.entity(rp, "x", {"default": "textures/entity/x/a", "shiny": "textures/entity/x/b"})
+        self.entity(addon, "x", {"shiny": "textures/entity/x/b"})
+        files, _ = self.archive({"x_rp": rp}, None)
+        self.assertNotIn("x_rp/textures/entity/x/b.png", files)
+        import io
+        import zipfile
+        with zipfile.ZipFile(io.BytesIO(build_addon.build({"x_rp": rp}, None, {addon: build_addon.tracked(addon)}))) as archive:
+            self.assertIn("x_rp/textures/entity/x/b.png", archive.namelist())
+
+
+class Animations(FakePacks):
+    """An animation nothing names stays out of the archive; one an entity, a script or another download names goes in."""
+
+    def animations(self, pack, names):
+        import json
+        self.write(pack, "animations/a.animation.json", json.dumps(
+            {"format_version": "1.8.0", "animations": {n: {"loop": True} for n in names}}).encode())
+
+    def shipped(self, packs, elsewhere=None):
+        import io
+        import json
+        import zipfile
+        with zipfile.ZipFile(io.BytesIO(build_addon.build(packs, None, elsewhere))) as archive:
+            name = next((n for n in archive.namelist() if n.endswith("a.animation.json")), None)
+            return set(json.loads(archive.read(name))["animations"]) if name else set()
+
+    def test_only_named_animations_ship(self):
+        rp, bp = "development_resource_packs/x", "development_behavior_packs/x"
+        self.animations(rp, ["animation.x.walk", "animation.x.sad", "animation.cobblemon_fx.tackle.0", "animation.x.cry"])
+        self.write(rp, "entity/x.entity.json", b'{"minecraft:client_entity":{"description":{"identifier":"t:x","animations":{"walk":"animation.x.walk"}}}}')
+        self.write(bp, "scripts/fx.js", b'const A = {"cry": "animation.x.cry"}; e.playAnimation(`animation.cobblemon_fx.${m}.0`);')
+        self.assertEqual(self.shipped({"x_rp": rp, "x_bp": bp}), {"animation.x.walk", "animation.x.cry", "animation.cobblemon_fx.tackle.0"})
+
+    def test_an_animation_another_download_names_ships(self):
+        rp, other = "development_resource_packs/x", "development_resource_packs/other"
+        self.animations(rp, ["animation.x.walk", "animation.x.mega"])
+        self.write(other, "entity/x.entity.json", b'{"minecraft:client_entity":{"description":{"identifier":"t:x","animations":{"m":"animation.x.mega"}}}}')
+        self.assertEqual(self.shipped({"x_rp": rp}), set())
+        self.assertEqual(self.shipped({"x_rp": rp}, {other: build_addon.tracked(other)}), {"animation.x.mega"})

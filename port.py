@@ -1441,44 +1441,29 @@ def fix_animations():
     print(f"Fix animations complete: {count} file(s) changed.")
 
 
-HELD_SPOTS = (("item", "held_item"), ("item_face", "held_item_face"), ("item_hat", "held_item_hat"))
+# where a Pokemon's held item is drawn: the mainhand by the client at rightItem, an item worn on the face or the head by
+# its attachable at faceItem or hatItem (create_wearables), which an attachable bone of the same name follows. The
+# client draws an offhand attachable only on a wearer with a leftItem bone, and else the flat item a block off
+ITEM_BONES = (("rightItem", ("item",)), ("leftItem", ("item_face", "item")), ("faceItem", ("item_face", "item")), ("hatItem", ("item_hat", "item")))
+ITEM_BONE_NAMES = ("rightItem", "leftItem", "faceItem", "hatItem")
 
 
-def held_bones(bones, quads):
-    """The bones a held geometry needs: those the quads hang from and every bone above them, so the animations move the
-    quads as they move the model. The rest of the model's bones cost the client memory for nothing: keeping all of them
-    put 65,665 bones in the 828 held geometries of Cobblemon EX 2.0.2."""
-    parent = {b["name"]: b.get("parent") for b in bones}
-    keep, todo = set(), [q["parent"] for q in quads]
-    while todo:
-        name = todo.pop()
-        if name in keep or name not in parent: continue
-        keep.add(name)
-        if parent[name]: todo.append(parent[name])
-    return [b for b in bones if b["name"] in keep]
-
-
-def held_geometry(geometry):
-    """A companion to a Pokemon's geometry for its held item, as HeldItemRenderer draws it: the bones above the item's
-    locators with no cubes (held_bones), so every animation moves them alike, and a flat 8 pixel quad at each of the item,
-    item_face and item_hat locators, where the render controller shows the held item's icon. None for a model with none
-    of the locators."""
-    bones, quads = [], []
+def item_bones(geometry):
+    """The bones a Pokemon's held item is drawn at, as HeldItemRenderer places it: rightItem at the model's item locator,
+    where the client draws the mainhand, and faceItem at its item_face locator and hatItem at its item_hat one, each
+    else at item, where a face or hat item's attachable draws it from the offhand. Each hangs from the bone that carries
+    its locator, so the animations move it with the model. None for a model with none of the locators, which shows no
+    held item in Java."""
+    spots = {}
     for bone in geometry.get("bones", []):
-        if bone["name"] in ("rightItem", "leftItem"): continue
-        bones.append({k: v for k, v in bone.items() if k in ("name", "parent", "pivot", "rotation")})
-    for locator, name in HELD_SPOTS:
-        for bone in geometry.get("bones", []):
-            spot = (bone.get("locators") or {}).get(locator)
-            if spot is None: continue
-            x, y, z = spot.get("offset", [0, 0, 0]) if isinstance(spot, dict) else spot
-            face = {"uv": [0, 0], "uv_size": [16, 16]}
-            quads.append({"name": name, "parent": bone["name"], "pivot": [x, y, z],
-                          "cubes": [{"origin": [x - 4, y - 4, z], "size": [8, 8, 0], "uv": {"north": face, "south": face}}]})
-            break
-    if not quads: return None
-    description = dict(geometry["description"], identifier=geometry["description"]["identifier"] + ".held", texture_width=16, texture_height=16)
-    return {"description": description, "bones": held_bones(bones, quads) + quads}
+        for name, spot in (bone.get("locators") or {}).items():
+            if name in ("item", "item_face", "item_hat") and name not in spots:
+                spots[name] = (bone["name"], list(spot.get("offset", [0, 0, 0]) if isinstance(spot, dict) else spot))
+    bones = []
+    for bone, names in ITEM_BONES:
+        where = next((spots[n] for n in names if n in spots), None)
+        if where: bones.append({"name": bone, "parent": where[0], "pivot": where[1]})
+    return bones
 
 
 def fix_models():
@@ -1503,17 +1488,15 @@ def fix_models():
                     for locator in [l for l in bone.get("locators", {}) if l in seen]:
                         bone["locators"].pop(locator); changed = True
                     seen.update(bone.get("locators", {}))
-                # bones an earlier run added for equipment, which Bedrock does not draw on a custom mob
-                before = len(geometry.get("bones", []))
-                geometry["bones"] = [bn for bn in geometry.get("bones", []) if bn["name"] not in ("rightItem", "leftItem")]
-                changed |= len(geometry["bones"]) != before
+                # the held item's bones, placed afresh from the locators as the models stand now (item_bones); a variant
+                # model whose locators a full run has already dropped (dedupe_variant_locators) keeps the ones it has
+                found = item_bones(geometry)
+                if found:
+                    bones = [bn for bn in geometry.get("bones", []) if bn["name"] not in ITEM_BONE_NAMES] + found
+                    if bones != geometry["bones"]: geometry["bones"] = bones; changed = True
+            # the companion geometries the icon way of drawing a held item added, which an older checkout still has
             base = [g for g in geometries if not g["description"]["identifier"].endswith(".held")]
-            # made once a copy, as the layers are: a variant model's item locators go once a run has copied the models
-            # (dedupe_variant_locators: the base model's win) and separate_model_layers nudges the quads, so a --fix
-            # run keeps the held geometry it finds rather than dropping or un-nudging it; a change here needs a full run
-            had = {g["description"]["identifier"]: g for g in geometries if g["description"]["identifier"].endswith(".held")}
-            held = [h for h in (had.get(g["description"]["identifier"] + ".held") or held_geometry(g) for g in base) if h]
-            if base + held != geometries: data["minecraft:geometry"] = base + held; changed = True
+            if base != geometries: data["minecraft:geometry"] = base; changed = True
             if changed:
                 count += 1
                 with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(data, indent="\t"))
@@ -5277,6 +5260,8 @@ def create_behavior_entities():
             "minecraft:health": {"value": health, "max": health},
             "minecraft:attack": {"damage": attack_damage(stat_at(stats.get("attack", 40), level))},
             "minecraft:loot": {"table": f"loot_tables/entities/{pokemon}.json"},
+            # the hands only show the held item (create_held_display), which is the script's cobblemon:held: never dropped
+            "minecraft:equipment": {"slot_drop_chance": [{"slot": "slot.weapon.mainhand", "drop_chance": 0}, {"slot": "slot.weapon.offhand", "drop_chance": 0}]},
             "minecraft:despawn": WILD_DESPAWN,
             "minecraft:pushable": {"is_pushable": True, "is_pushable_by_piston": True},
             "minecraft:conditional_bandwidth_optimization": {},
@@ -5303,7 +5288,6 @@ def create_behavior_entities():
                     "properties": {"cobblemon:battle": {"type": "bool", "default": False, "client_sync": True},
                                    "cobblemon:submerged": {"type": "bool", "default": False, "client_sync": True},
                                    "cobblemon:holding": {"type": "bool", "default": False, "client_sync": True},
-                                   "cobblemon:held_index": {"type": "int", "range": [0, 1023], "default": 0, "client_sync": True},
                                    "cobblemon:on_sand": {"type": "int", "range": [0, 2], "default": 0, "client_sync": True},
                                    # Slowpoke's tail segments grown back since it was sheared (slowpoke_tails.json's aspect
                                    # thresholds, set by the script), which its poser shows by regrown-tail-1 to 3
@@ -18292,6 +18276,10 @@ def create_tms():
 # the player's head, shown when worn; in a hand the same model is drawn smaller on a bound bone, as the Poke Balls are.
 # The block wearables (King's Rock, Never-Melt Ice, the Galarica Wreath and the tags) stay blocks that place
 WEARABLE_HELD_SCALE = 0.5
+# a Pokemon wears one at its faceItem or hatItem bone (item_bones), which the attachable's bone of that name follows,
+# its cubes measured from the bone's pivot: HeldItemRenderer's HEAD placement for a Pokemon puts the head's centre, from
+# which the worn model is measured, 0.62 x (0, 1, 6.75) pixels from item_face (up and back) and 0.62 x 6.75 below item_hat
+WEARABLE_ON_POKEMON = {"face": ("faceItem", [0, -28 + 0.62 * 1, 0.62 * 6.75]), "hat": ("hatItem", [0, -28 - 0.62 * 6.75, 0])}
 
 
 def wearable_names():
@@ -18307,6 +18295,10 @@ def create_wearables():
     folders = {k: f"{root}/wearable" for k, root in (("models", modelsBedrock), ("animations", animationsBedrock), ("textures", texturesEntityBedrock))}
     for folder in folders.values(): fresh(folder)
     made, entries = [], []
+    on_pokemon = {}
+    for kind in ("face", "hat"):
+        with open(f"{cobblemonData}/tags/item/held/visibility/{kind}.json", encoding="utf-8") as tag:
+            on_pokemon.update({v: kind for v in json.load(tag).get("values", []) if not v.startswith("#")})
     for name in names:
         path = f"{cobblemon}/models/item/wearable/{name}.json"
         if not os.path.exists(path): continue
@@ -18350,12 +18342,33 @@ def create_wearables():
                     cube["uv"][face] = {"uv": [u1, v1], "uv_size": [u2 - u1, v2 - v1]}
                 out.append(cube)
             return out
-        geometry = {"format_version": "1.16.0", "minecraft:geometry": [{
-            "description": {"identifier": f"geometry.cobblemon_wearable_{name}", "texture_width": 16, "texture_height": 16 * frames,
+        bones = [{"name": "head", "pivot": [0, 24, 0], "cubes": cubes(worn, 0.625 * scale)},
+                 {"name": "held", "pivot": [0, 24, 0], "binding": "q.item_slot_to_bone_name(c.item_slot)", "cubes": cubes(held, WEARABLE_HELD_SCALE * held_k)}]
+        geometry = lambda geo, bones: {"format_version": "1.16.0", "minecraft:geometry": [{
+            "description": {"identifier": geo, "texture_width": 16, "texture_height": 16 * frames,
                             "visible_bounds_width": 3, "visible_bounds_height": 3, "visible_bounds_offset": [0, 1.5, 0]},
-            "bones": [{"name": "head", "pivot": [0, 24, 0], "cubes": cubes(worn, 0.625 * scale)},
-                      {"name": "held", "pivot": [0, 24, 0], "binding": "q.item_slot_to_bone_name(c.item_slot)", "cubes": cubes(held, WEARABLE_HELD_SCALE * held_k)}]}]}
-        with open(f"{folders['models']}/{name}.geo.json", "w") as file: file.write(json.dumps(geometry, indent="\t"))
+            "bones": bones}]}
+        with open(f"{folders['models']}/{name}.geo.json", "w") as file: file.write(json.dumps(geometry(f"geometry.cobblemon_wearable_{name}", bones), indent="\t"))
+        if ident in on_pokemon:
+            # the client draws no attachable for a wearable item a mob holds, only the flat item, so a Pokemon holds a stand-in
+            # (in the items category: commands, and so the script's replaceitem, know no item of category none)
+            # in its offhand (HELD_WORN), a plain item whose attachable is one bone named as the model's faceItem or hatItem,
+            # which it follows; the client draws an offhand attachable only on a wearer with a leftItem bone (item_bones)
+            bone, shift = WEARABLE_ON_POKEMON[on_pokemon[ident]]
+            on = lambda x, y, z, shift=shift: [a + b for a, b in zip(worn(x, y, z), shift)]
+            stand_in = f"{name}_on_pokemon"
+            with open(f"{folders['models']}/{stand_in}.geo.json", "w") as file:
+                file.write(json.dumps(geometry(f"geometry.cobblemon_wearable_{stand_in}", [{"name": bone, "pivot": [0, 0, 0], "cubes": cubes(on, 0.625 * scale)}]), indent="\t"))
+            with open(f"{resourcePack}/attachables/wearable_{stand_in}.json", "w") as file:
+                file.write(json.dumps({"format_version": "1.10.0", "minecraft:attachable": {"description": {
+                    "identifier": f"{ident}_on_pokemon", "materials": {"default": "entity_alphatest", "enchanted": "entity_alphatest_glint"},
+                    "textures": {"default": f"textures/entity/wearable/{name}", "enchanted": "textures/misc/enchanted_item_glint"}, "geometry": {"default": f"geometry.cobblemon_wearable_{stand_in}"},
+                    "render_controllers": ["controller.render.item_default"]}}}, indent=2))
+            os.makedirs(f"{itemsBedrock}/general", exist_ok=True)
+            with open(f"{itemsBedrock}/general/{stand_in}.json", "w") as file:
+                file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                    "description": {"identifier": f"{ident}_on_pokemon", "menu_category": {"category": "items"}},
+                    "components": {"minecraft:icon": ident.split(":", 1)[1], "minecraft:display_name": {"value": f"item.{ident}.name"}}}}, indent=2))
         attachable = {"format_version": "1.10.0", "minecraft:attachable": {"description": {
             "identifier": ident,
             "materials": {"default": "entity_alphatest", "enchanted": "entity_alphatest_glint"},
@@ -18372,7 +18385,7 @@ def create_wearables():
             "animation.cobblemon_wearable.held_first_person": {"loop": True, "bones": {"held": {**HELD_FIRST_PERSON, "scale": 1}, "head": {"scale": 0}}},
             "animation.cobblemon_wearable.held_third_person": {"loop": True, "bones": {"held": {**HELD_THIRD_PERSON, "scale": 1}, "head": {"scale": 0}}},
             "animation.cobblemon_wearable.worn": {"loop": True, "bones": {"held": {"scale": 0}}}}}, indent=2))
-    # worn or in a hand: c.item_slot is known to an attachable's animation controllers, not its render controllers
+    # worn or in the hand: c.item_slot is known to an attachable's animation controllers, not its render controllers
     with open(f"{animationControllersBedrock}/wearable.animation_controllers.json", "w") as file:
         to = lambda here: [{k: v} for k, v in (("worn", "c.item_slot == 'head'"), ("first", "c.item_slot != 'head' && c.is_first_person"),
                                                ("third", "c.item_slot != 'head' && !c.is_first_person")) if k != here]
@@ -19149,10 +19162,20 @@ def create_display_case():
     print(f"Create display case complete: {len(paths)} item icons, {len(cube_order)} block cubes.")
 
 
+# how the client's own item drawing sits at rightItem, as HeldItemRenderer scales Java's: an item in the hand at half
+# size (FIXED); an item on the face or the head is sized by its attachable (create_wearables)
+HELD_ITEM_POSE = {"rightItem": {"scale": 0.5}}
+
+
 def create_held_display():
-    """Each Pokemon's held item on its model: a second render pass over its held geometry, whose texture is the held
-    item's icon, picked by the cobblemon:held_index property the script sets; the quad shown is the face or hat one
-    for the items Cobblemon's visibility tags put there, when the model has that locator, and the hand one otherwise."""
+    """Each Pokemon's held item on its model, as HeldItemRenderer draws it, by the game's own drawing of a mob's
+    equipment: the script puts the item in the Pokemon's mainhand, which the client draws at the rightItem bone at the
+    model's item locator (item_bones), or, for an item Cobblemon's visibility tags put on the face or the head, in its
+    offhand as its stand-in, whose attachable draws it at the faceItem or hatItem bone (create_wearables); the hidden ones are not put
+    there. The client draws the item's own model from the item
+    textures it already holds for every inventory, so a Pokemon carries no texture for it: the way this replaced, a
+    flat quad showing one of 610 icons every species' client entity listed, cost a 4 GB phone 528 MB. Writes the icon
+    list the menus show (HELD_INDEX, HELD_ICONS) and which items go where (HELD_WORN, HELD_HIDDEN) to held_display.js."""
     tags = {}
     for kind in ("face", "hat", "hidden"):
         with open(f"{cobblemonData}/tags/item/held/visibility/{kind}.json", encoding="utf-8") as tag:
@@ -19164,67 +19187,51 @@ def create_held_display():
     addon = [i for i in order if item_part(i)]
     order = [i for i in order if not item_part(i)]
     vanilla = vanilla_held_icons()
-    face_from = 1 + sum(1 for i in order if i not in tags["face"] and i not in tags["hat"])
-    hat_from = face_from + sum(1 for i in order if i in tags["face"])
-    # the vanilla items go after the hat items, so they are held in the hand, and the add-ons' slots after them (slot_block)
-    vanilla_from = 1 + len(order)
     slots = slot_block("held", addon)
     paths = [item_icon_path(i) for i in order] + [t for _, t in vanilla] + [t for _, t in slots]
     order = order + [i for i, _ in vanilla] + [i for i, _ in slots]
+    # what the offhand holds for each: its stand-in (create_wearables), else the item itself, which the client draws flat
+    worn = {i: f"{i}_on_pokemon" if os.path.exists(f"{resourcePack}/attachables/wearable_{i.split(':', 1)[1]}_on_pokemon.json") else i
+            for i in tags["face"] + tags["hat"]}
     with open(f"{scriptsBedrock}/held_display.js", "w", encoding="utf-8") as file:
-        file.write("// generated by port.py: the index of each held item's icon on the model (0 shows nothing)" + chr(10))
+        file.write("// generated by port.py: each held item's icon in the menus (HELD_INDEX, 0 for none), the items Cobblemon wears on" + chr(10))
+        file.write("// the face or the head, drawn from the offhand (HELD_WORN), and those it never shows on the model (HELD_HIDDEN)" + chr(10))
         file.write("export const HELD_INDEX = " + json.dumps({i: n + 1 for n, i in enumerate(order) if i}) + ";" + chr(10))
         file.write("export const HELD_ICONS = " + json.dumps(paths) + ";" + chr(10))
-    made = 0
-    for path in glob.glob(f"{entityBedrock}/*.entity.json"):
-        pokemon = os.path.basename(path)[:-len(".entity.json")]
-        with open(path, encoding="utf-8") as file: entity = json.load(file)
-        desc = entity["minecraft:client_entity"]["description"]
-        rc_path = f"{renderControllersBedrock}/{pokemon}.render_controllers.json"
-        if not os.path.exists(rc_path) or not desc.get("render_controllers"): continue
-        # which held geometries exist, and which spots each has
-        spots = {}
-        for key, geo in desc.get("geometry", {}).items():
-            for model in glob.glob(f"{modelsBedrock}/{pokemon}/*.json"):
-                with open(model, encoding="utf-8") as file: geos = json.load(file).get("minecraft:geometry", [])
-                for g in geos:
-                    if g["description"]["identifier"] == geo + ".held": spots[key] = {b["name"] for b in g["bones"] if b["name"].startswith("held_item")}
-        if not spots: continue
+        file.write("export const HELD_WORN = " + json.dumps(worn) + ";" + chr(10))
+        file.write("export const HELD_HIDDEN = " + json.dumps(tags["hidden"]) + ";" + chr(10))
+    with open(f"{animationsBedrock}/held_item.animation.json", "w", encoding="utf-8") as file:
+        file.write(json.dumps({"format_version": "1.8.0", "animations": {"animation.cobblemon.held_item": {"loop": True, "bones": HELD_ITEM_POSE}}}, indent=2))
+    made = sum(native_held_entity(path, f"{renderControllersBedrock}/{os.path.basename(path)[:-len('.entity.json')]}.render_controllers.json")
+               for path in glob.glob(f"{entityBedrock}/*.entity.json"))
+    print(f"Create held item display complete: {len(order)} item icons for the menus, {made} Pokemon holding their items.")
+
+
+def native_held_entity(path, rc_path):
+    """A Pokemon's client entity drawing its equipment (create_held_display): enable_attachables, which a custom mob needs
+    before the client draws what it holds, and the held_item pose at its item bones (a model without them draws
+    nothing); and the icon way's textures, geometries, material and render controller taken out of it and its render
+    controller file, where an older run left them. False for an entity that is no Pokemon."""
+    with open(path, encoding="utf-8") as file: text = file.read()
+    entity = json.loads(text)
+    desc = entity["minecraft:client_entity"]["description"]
+    if not re.search(r":p\d{4}", desc.get("identifier", "")): return False
+    held_rc = [n for n in ((c if isinstance(c, str) else next(iter(c))) for c in desc.get("render_controllers", [])) if n.endswith("_held")]
+    desc["textures"] = {k: v for k, v in desc.get("textures", {}).items() if not re.fullmatch(r"held_\d+", k)}
+    desc["geometry"] = {k: v for k, v in desc.get("geometry", {}).items() if not v.endswith(".held")}
+    desc.get("materials", {}).pop("held", None)
+    desc["render_controllers"] = [c for c in desc.get("render_controllers", []) if (c if isinstance(c, str) else next(iter(c))) not in held_rc]
+    if held_rc and os.path.exists(rc_path):
         with open(rc_path, encoding="utf-8") as file: rc = json.load(file)
-        main_name = desc["render_controllers"][0] if isinstance(desc["render_controllers"][0], str) else next(iter(desc["render_controllers"][0]))
-        main = rc["render_controllers"].get(main_name)
-        if not main: continue
-        geo_array = main.get("arrays", {}).get("geometries", {}).get("Array.geo") or [main.get("geometry", "Geometry.default")]
-        held_array = []
-        for g in geo_array:
-            key = g.split(".", 1)[1] if g.startswith("Geometry.") else None
-            held_array.append(f"Geometry.{key}_held" if key in spots else f"Geometry.{next(iter(spots))}_held")
-        for key in spots: desc["geometry"][f"{key}_held"] = desc["geometry"][key] + ".held"
-        for n, tex in enumerate(paths): desc["textures"][f"held_{n + 1}"] = tex
-        desc.setdefault("textures", {}).setdefault("blank", "textures/entity/blank")
-        desc["materials"]["held"] = "entity_alphatest"
-        index = "q.property('cobblemon:held_index')"
-        some = next(iter(spots.values()))
-        face_here = "held_item_face" in some; hat_here = "held_item_hat" in some
-        hand = (f"{index} > 0 && ({index} < {face_from} || {index} >= {vanilla_from}" + ("" if face_here else f" || ({index} >= {face_from} && {index} < {hat_from})")
-                + ("" if hat_here else f" || ({index} >= {hat_from} && {index} < {vanilla_from})") + ")")
-        visibility = [{"*": False}, {"held_item": hand}]
-        if face_here: visibility.append({"held_item_face": f"{index} >= {face_from} && {index} < {hat_from}"})
-        if hat_here: visibility.append({"held_item_hat": f"{index} >= {hat_from} && {index} < {vanilla_from}"})
-        name = main_name + "_held"
-        rc["render_controllers"][name] = {
-            "materials": [{"*": "Material.held"}],
-            "arrays": {"textures": {"Array.held": ["Texture.blank"] + [f"Texture.held_{n + 1}" for n in range(len(paths))]},
-                       "geometries": {"Array.geo": held_array}},
-            "geometry": "Array.geo[query.variant]" if len(held_array) > 1 else held_array[0],
-            "textures": [f"Array.held[{index}]"],
-            "part_visibility": visibility}
-        controllers = [c for c in desc["render_controllers"] if (c if isinstance(c, str) else next(iter(c))) != name]
-        desc["render_controllers"] = controllers + [{name: f"{index} > 0"}]
+        for name in held_rc: rc["render_controllers"].pop(name, None)
         with open(rc_path, "w", encoding="utf-8") as file: file.write(json.dumps(rc, indent=4))
+    desc["enable_attachables"] = True
+    desc.setdefault("animations", {})["held_item"] = "animation.cobblemon.held_item"
+    animate = desc.setdefault("scripts", {}).setdefault("animate", [])
+    if "held_item" not in animate: animate.append("held_item")
+    if json.dumps(entity, indent=4) != text:
         with open(path, "w", encoding="utf-8") as file: file.write(json.dumps(entity, indent=4))
-        made += 1
-    print(f"Create held item display complete: {len(order)} item icons on {made} Pokemon.")
+    return True
 
 
 def create_berry_care():

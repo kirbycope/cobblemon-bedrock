@@ -67,7 +67,7 @@ import { DEX_V1 } from "./dex_v1.js";
 import { DEX_EVO_TREES, DEX_EVO_OF } from "./dex_evolution.js";
 import { SENDOUT_WATER, BED_SLEEPERS } from "./world_rules.js";
 import { HELD_ITEMS, MEDICINE, CANDIES, EV_ITEMS, MINTS, EV_BERRIES, HOLD_BLACKLIST, TOOLTIPS, POKE_FOOD, HYPER_CANDIES, MOCHIS } from "./items.js";
-import { HELD_INDEX, HELD_ICONS } from "./held_display.js";
+import { HELD_INDEX, HELD_ICONS, HELD_WORN, HELD_HIDDEN } from "./held_display.js";
 import { initGimmickLooks, watchGimmickLook } from "./gimmick_looks.js";
 import { DISPLAY_INDEX, DISPLAY_BLOCK } from "./display_case.js";
 import { TRADE_LAYOUT, TRADE_EVOLUTIONS } from "./trade_layout.js";
@@ -2638,7 +2638,7 @@ system.runInterval(() => {
                 if (e.getProperty("cobblemon:on_sand") !== sand) e.setProperty("cobblemon:on_sand", sand);
                 const holding = !!prop(e, "cobblemon:held");   // the poses that show a held item
                 if (e.getProperty("cobblemon:holding") !== holding) e.setProperty("cobblemon:holding", holding);
-                if (e.getProperty("cobblemon:held_index") !== ((prop(e, "cobblemon:held") && !prop(e, "cobblemon:held_hidden") && HELD_INDEX[prop(e, "cobblemon:held")]) || 0)) showHeld(e);
+                if ((prop(e, HELD_SHOWN) ?? "") !== heldShown(e)) showHeld(e);
             } catch (err) { }
         }
     }
@@ -12745,14 +12745,42 @@ function itemUseSound(id) {
 }
 function playItemUse(entity, id) { try { entity.dimension.playSound(itemUseSound(id), entity.location); } catch (e) { } }
 
-// The held item on the model, as HeldItemRenderer draws it: the client draws the icon HELD_INDEX names at the
-// model's item, item_face or item_hat locator, as Cobblemon's visibility tags say, and nothing for the hidden ones.
-function showHeld(entity) {
+// The held item on the model, as HeldItemRenderer draws it, by the game's own drawing of a mob's equipment: in the
+// mainhand, drawn at the model's rightItem bone (its item locator), or, for an item Cobblemon wears on the face or the
+// head, in the offhand as its stand-in (HELD_WORN), drawn at faceItem or hatItem; nothing for the hidden ones (HELD_HIDDEN, held_item_visible=false).
+// The slot only shows the item, which is the cobblemon:held property, and a Pokemon never drops it (port.py's
+// minecraft:equipment). What it shows is kept in cobblemon:held_shown, so the check every 5 ticks runs no command.
+const HELD_HIDDEN_SET = new Set(HELD_HIDDEN), HELD_SHOWN = "cobblemon:held_shown";
+function heldShown(entity) {
     const id = prop(entity, "cobblemon:held");
-    try {
-        entity.setProperty("cobblemon:held_index", (id && !prop(entity, "cobblemon:held_hidden") && HELD_INDEX[id]) || 0);   // the index follows the pack's icon list; held_item_visible=false hides it
-    } catch (e) { }
+    return id && !prop(entity, "cobblemon:held_hidden") && !HELD_HIDDEN_SET.has(id) ? id : "";
 }
+function showHeld(entity) {
+    const id = heldShown(entity), worn = !!HELD_WORN[id];
+    // each slot on its own, and the shown id kept even when the game has no such item, so a missing one is tried once
+    try { entity.runCommand(`replaceitem entity @s slot.weapon.mainhand 0 ${id && !worn ? id : "air"}`); } catch (e) { }
+    try { entity.runCommand(`replaceitem entity @s slot.weapon.offhand 0 ${id && worn ? HELD_WORN[id] : "air"}`); } catch (e) { }
+    setProp(entity, HELD_SHOWN, id);
+}
+// A wild Pokemon that picks items up (port.py's pickup_group) drops what is in its mainhand for what it takes, as a
+// Pokemon in Java drops its held item for one it picks up; the dropped one is then the item, so the held item is
+// cleared rather than kept as well, and what it took stays in its mouth to be eaten. A script cannot read a mob's hand,
+// so a held item shown there is checked with hasitem, every two seconds, on wild Pokemon near a player only.
+system.runInterval(() => {
+    for (const player of world.getPlayers()) {
+        let near;
+        try { near = player.dimension.getEntities({ families: ["pokemon"], location: player.location, maxDistance: 64 }); } catch (e) { continue; }
+        for (const e of near) {
+            const id = prop(e, HELD_SHOWN);
+            if (!id || HELD_WORN[id] || prop(e, OWNER)) continue;
+            let kept = true;
+            try { kept = e.runCommand(`testfor @s[hasitem={item=${id},location=slot.weapon.mainhand}]`).successCount > 0; } catch (err) { kept = false; }
+            if (kept || prop(e, HELD) !== id) continue;
+            setProp(e, HELD, undefined); setProp(e, HELD_SHOWN, "");
+            apiEmit("pokemon.held_item_changed", { player: null, entity: e.id, owner: null, pid: prop(e, PID) ?? null, old: id, new: null });
+        }
+    }
+}, 40);
 
 // Level-up evolution, as Cobblemon's LevelUpEvolution: when a Pokemon levels up and meets an evolution's
 // requirements, its trainer is asked, and a yes transforms it. An Everstone keeps it from evolving.
