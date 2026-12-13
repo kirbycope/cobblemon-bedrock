@@ -10,6 +10,7 @@ import { CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus } f
 import { BlockTypes } from "@minecraft/server";
 import { world, system, EntityComponentTypes, EntityInitializationCause, ItemStack, InputButton, ButtonState, BlockPermutation, MolangVariableMap, EntityDamageCause, EquipmentSlot, BlockVolume, StructureRotation, StructureSaveMode } from "@minecraft/server";
 import { ActionFormData, FormCancelationReason, MessageFormData, ModalFormData, uiManager } from "@minecraft/server-ui";
+import { FORM_ROUTES, ROUTE_TITLE_WIDTH } from "./form_routes.js";
 import { SPAWN_MULTIPLIERS } from "./spawn_multipliers.js";
 // PINNED: Cobblemon EX's table is the run's with every part present (tools/split/compose_ex.py marks it), whole for EX's
 // spawn rules, so an add-on's own table, written for its separate pack's rules, is not laid over it (content.register)
@@ -81,6 +82,21 @@ import { registerItemBehaviours, handBack, regionalFoodInteract, COMPOSTABLES } 
 import { startApiHost, apiEmit, apiWants, apiRule, apiError, apiRequest, apiAnswering, spawnExcluded } from "./api_host.js";
 import { initBlockLogic, machineSignals, fossilBroken, recallPartyToHealer, healerParticles, REVIVED_LEVEL } from "./block_logic.js";
 import { ruleOn, registerRuleCommands, registerExtraCommands, battleGuard, watchNaturalSpawns, healPcBoxes, PROP_KEYS, PROP_FLAGS, parseExtraProp, parseExtraFlag, extraRecord, extraEntity, pcMatches, canLearn, tmStacks, dexCommand, fillPokecenterChest } from "./rules.js";
+
+// One screen per form (port.py's route_forms): a form whose screen is in FORM_ROUTES ends with one label or header
+// carrying its title, padded to ROUTE_TITLE_WIDTH bytes, then its body, so the client builds only that kind's screens
+// and not all of cobblemon_forms. It goes after every button, so the buttons keep their indexes.
+const ROUTE_OF = new Map(Object.entries(FORM_ROUTES).flatMap(([kind, screens]) => screens.map((screen) => [screen, kind])));
+{
+    const { title, body, show } = ActionFormData.prototype;
+    ActionFormData.prototype.title = function (text) { this.cbmTitle = text; return title.call(this, text); };
+    ActionFormData.prototype.body = function (text) { this.cbmBody = text; return body.call(this, text); };
+    ActionFormData.prototype.show = function (player) {
+        const kind = typeof this.cbmTitle === "string" && ROUTE_OF.get(/^cbm:([a-z]+)/.exec(this.cbmTitle)?.[1]);
+        if (kind && !this.cbmRouted) { this.cbmRouted = true; this[kind](padBytes(this.cbmTitle, ROUTE_TITLE_WIDTH) + (this.cbmBody ?? "")); }
+        return show.call(this, player);
+    };
+}
 
 const battles = new Map(); // player id -> battle
 const LEVEL = "cobblemon:level", EXP = "cobblemon:exp", MOVESET = "cobblemon:moves", FAINTED = "cobblemon:fainted";

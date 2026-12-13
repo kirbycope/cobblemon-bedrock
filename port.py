@@ -20092,6 +20092,202 @@ def add_focus_links(ui):
     print(f"  focus links: {linked} D-pad moves named on the screens' buttons")
 
 
+# One screen per form. cobblemon_forms is built whole for every action form, so a phone paid for all twelve screens
+# (about 10,000 controls) on each reopen: 2.3 s for a PC or pasture box arrow on a Moto G Stylus 5G, against 1.1 s
+# with the pasture alone (captures/menutime, December 2026). The vanilla form's own button factory picks a template
+# by element kind, so the script ends a routed form with one label or header (scripts/form_routes.js) and only that
+# kind's screens are built for it. A screen built there sits in the element's collection item, where the form's
+# #title_text and #form_text cannot be read (nor as global bindings), so the element carries both as its text: the
+# title padded to ROUTE_TITLE_WIDTH bytes, then the body. Each screen reads them back from #form_button_text, and a
+# control inside a button collection, whose collection binding would read its button's text, has its gate moved to a
+# panel outside the collection. A divider has no text, so two groups; the summary and the dialogue stay in
+# cobblemon_forms (both read the body inside buttons, and the dialogue's title carries the speaker's name).
+FORM_ROUTES = {"label": ["pc", "pasture", "trade", "starter", "interact", "challenge"], "header": ["pokedex", "battle", "pot", "tm"]}
+ROUTE_TITLE_WIDTH = 32
+# the element's text comes in as #form_text, so each read of the body takes every slice ROUTE_TITLE_WIDTH bytes
+# further, ('%.519s' * #form_text) becoming ('%.551s' * #form_text), and a slice from the start drops the title again;
+# the title is the text's first ROUTE_TITLE_WIDTH bytes. A slice of a worked-out string, ('%.519s' * (#form_text - ...)),
+# drew every field wrong on the phone, so each expression keeps the release's shape
+ROUTE_TEXT = {"binding_type": "collection", "binding_collection_name": "form_buttons", "binding_name": "#form_button_text", "binding_name_override": "#form_text"}
+ROUTE_READS = ("#form_text", "#title_text")
+# the route element is one more entry in form_buttons, so a button slot past the form's last button now finds it, and a
+# slot shown for any text (the battle menu's fifth tile) drew it; each slot of a routed screen hides for an element
+# whose text starts as a routed title does
+ROUTE_SLOT_GUARD = "(not (('%.4s' * #form_button_text) = 'cbm:'))"
+BUTTON_TEXT = {"binding_name": "#form_button_text", "binding_type": "collection", "binding_collection_name": "form_buttons"}
+
+
+def drop_double_not(source):
+    """(not (not X)) as X. The battle's tiles, gated (not (not ...)) on the routed title, never drew on the phone."""
+    def close(i):   # the index of the parenthesis closing the one at i
+        depth, quoted = 0, False
+        for j in range(i, len(source)):
+            c = source[j]
+            if c == "'": quoted = not quoted
+            elif not quoted and c == "(": depth += 1
+            elif not quoted and c == ")":
+                depth -= 1
+                if depth == 0: return j
+        raise AssertionError(f"unbalanced: {source}")
+    while (i := source.find("(not (not ")) >= 0:
+        inner = close(i + 5)
+        assert source[inner + 1] == ")", source
+        source = source[:i] + source[i + 10:inner] + source[inner + 2:]
+    return source
+
+
+def route_source(source):
+    """A view's source as it reads in a routed screen (above)."""
+    def slice_(m):
+        shifted = f"('%.{int(m.group(1)) + ROUTE_TITLE_WIDTH}s' * #form_text)"
+        part_of_field = source[m.end():].startswith(" - ('%.") or source[:m.start()].endswith("- ")
+        return shifted if part_of_field else f"({shifted} - ('%.{ROUTE_TITLE_WIDTH}s' * #form_text))"
+    source = re.sub(r"\('%\.(\d+)s' \* #form_text\)", slice_, source)
+    rest = re.sub(r"\('%\.\d+s' \* #form_text\)", "", source)   # left: the whole text, only as the rest after a slice
+    assert rest.count("#form_text") == rest.count("(#form_text - "), f"a read of the body route_forms cannot shift: {source}"
+    return drop_double_not(source.replace("#title_text", f"('%.{ROUTE_TITLE_WIDTH}s' * #form_text)"))
+
+
+def route_forms(ui):
+    """Moves FORM_ROUTES' screens out of cobblemon_forms into a factory over the form's elements (see above)."""
+    def reads(b):
+        return isinstance(b, dict) and (b.get("binding_name") in ROUTE_READS
+                                        or (b.get("binding_type") == "view" and any(n in b.get("source_property_name", "") for n in ROUTE_READS)))
+
+    def routed(bindings):
+        out = [ROUTE_TEXT]
+        for b in bindings:
+            if b.get("binding_name") in ROUTE_READS: continue
+            if b.get("binding_type") == "view":
+                b = {**b, "source_property_name": route_source(b["source_property_name"])}
+            out.append(b)
+        return out
+
+    def gate_of(control):
+        gate = [b for b in control.get("bindings", []) if reads(b)]
+        # only a control that had bindings gets them back: an instance's empty list would replace its template's
+        if "bindings" in control: control["bindings"] = [b for b in control["bindings"] if not reads(b)]
+        assert not any("#form_button" in b.get("source_property_name", "") for b in gate), "a gate that reads its button too"
+        return gate
+
+    def no_reads(node, where):
+        if isinstance(node, dict):
+            assert not any(reads(b) for b in node.get("bindings", []) if isinstance(node.get("bindings"), list)), f"{where} reads the form inside a button collection"
+            for k, v in node.items():
+                if not k.startswith("$"): no_reads(v, where)
+        elif isinstance(node, list):
+            for v in node: no_reads(v, where)
+
+    def walk(control, where):
+        if any(reads(b) for b in control.get("bindings", []) if isinstance(control.get("bindings"), list)):
+            control["bindings"] = routed(control["bindings"])
+        for key, value in control.items():
+            if key.startswith("$") or key == "controls" or not isinstance(value, (dict, list)): continue
+            no_reads(value, where)   # a control only reached through a variable or a property, not routed here
+        if not isinstance(control.get("controls"), list): return
+        out = []
+        for entry in control["controls"]:
+            if not (isinstance(entry, dict) and len(entry) == 1 and isinstance(next(iter(entry.values())), dict)):
+                out.append(entry); continue
+            key, child = next(iter(entry.items()))
+            name = key.split("@")[0]
+            if "collection_name" not in child:
+                walk(child, f"{where}/{name}"); out.append(entry); continue
+            # a button collection: its own gate, and each button's, go to full-size panels beside it
+            gate, place = gate_of(child), out
+            assert control.get("type") != "stack_panel" or not (gate or any(reads(b) for c in child.get("controls", []) for b in next(iter(c.values())).get("bindings", []))), \
+                f"{where}/{name}: a collection gated inside a stack panel"
+            if gate:
+                wrapper = {"type": "panel", "size": ["100%", "100%"], "bindings": routed(gate), "controls": []}
+                out.append({f"{name}_routed": wrapper}); place = wrapper["controls"]
+            place.append(entry)
+            kept = []
+            for inner in child.get("controls", []):
+                ikey, button = next(iter(inner.items()))
+                button_gate = gate_of(button) if isinstance(button, dict) else []
+                no_reads(button, f"{where}/{name}/{ikey}")
+                if not button_gate: kept.append(inner); continue
+                single = {k: v for k, v in child.items() if k != "controls"}
+                single["controls"] = [inner]
+                place.append({f"{ikey.split('@')[0]}_routed": {"type": "panel", "size": ["100%", "100%"], "bindings": routed(button_gate),
+                                                               "controls": [{f"{name}_{ikey.split('@')[0]}": single}]}})
+            child["controls"] = kept
+        control["controls"] = out
+
+    def template_bindings(key):
+        """The bindings a control named key gets from its template (name@server_form.template)."""
+        base = ui.get(key.split("@server_form.")[1], {}) if "@server_form." in key else {}
+        return copy.deepcopy(base.get("bindings", []))
+
+    def guard_slots(node):
+        """ROUTE_SLOT_GUARD on every button slot (a control with a collection_index) under node."""
+        if isinstance(node, list):
+            for v in node: guard_slots(v)
+            return
+        if not isinstance(node, dict): return
+        for key, child in list(node.items()):
+            if isinstance(child, dict) and "collection_index" in child and not key.startswith("$"):
+                bindings = child["bindings"] if "bindings" in child else template_bindings(key)
+                if not any(b.get("binding_name") == "#form_button_text" and "binding_name_override" not in b for b in bindings):
+                    bindings.append(dict(BUTTON_TEXT))
+                shown = [b for b in bindings if b.get("target_property_name") == "#visible"]
+                if shown: shown[-1]["source_property_name"] = f"({shown[-1]['source_property_name']} and {ROUTE_SLOT_GUARD})"
+                else: bindings.append({"binding_type": "view", "source_property_name": ROUTE_SLOT_GUARD, "target_property_name": "#visible"})
+                child["bindings"] = bindings
+            if not key.startswith("$"): guard_slots(child)
+
+    def reach(root):
+        seen, todo = set(), [root]
+        while todo:
+            n = todo.pop()
+            if n in seen or n not in ui: continue
+            seen.add(n); todo += re.findall(r"server_form\.(cobblemon_\w+)", json.dumps(ui[n]))
+        return seen
+
+    screens = {s for group in FORM_ROUTES.values() for s in group}
+    forms = ui["cobblemon_forms"]["controls"]
+    stay = [c for c in forms if next(iter(c)).split("@")[0] not in screens]
+    assert len(forms) - len(stay) == len(screens), "a routed screen is missing from cobblemon_forms"
+    stay_defs = set().union(*(reach(next(iter(c)).split("@")[1].split(".")[1]) for c in stay))
+    def collections(node):
+        if isinstance(node, dict):
+            if "collection_name" in node or "grid_item_template" in node: yield node
+            else:
+                for v in node.values(): yield from collections(v)
+        elif isinstance(node, list):
+            for v in node: yield from collections(v)
+
+    routed_defs = set()
+    for s in sorted(screens):
+        defs = reach(f"cobblemon_{s}")
+        assert not defs & stay_defs, f"{s} shares {defs & stay_defs} with a screen left in cobblemon_forms"
+        # a control a collection or grid builds (a battle tile, a wallpaper) is read in its button's item, never routed
+        inside = set()
+        for n in defs:
+            for c in collections(ui[n]):
+                for ref in re.findall(r"server_form\.(cobblemon_\w+)", json.dumps(c)): inside |= reach(ref)
+        for n in sorted(defs):
+            if n in inside: no_reads(ui[n], n)
+            else: walk(ui[n], n)
+        routed_defs |= defs
+    for n in sorted(routed_defs): guard_slots(ui[n])
+    ui["cobblemon_route_none"] = {"type": "panel", "size": [0, 0]}
+    for kind, group in FORM_ROUTES.items():
+        ui[f"cobblemon_route_{kind}"] = {"type": "panel", "size": ["100%", "100%"], "controls": [{f"{s}@server_form.cobblemon_{s}": {}} for s in group]}
+    stay.append({"routes": {"type": "stack_panel", "orientation": "vertical", "size": ["100%", "100%"], "collection_name": "form_buttons",
+                            "factory": {"name": "buttons", "control_ids": {"button": "@server_form.cobblemon_route_none",
+                                                                           **{kind: f"@server_form.cobblemon_route_{kind}" for kind in FORM_ROUTES}}},
+                            "bindings": [{"binding_name": "#form_button_contents", "binding_name_override": "#collection_length"}]}})
+    ui["cobblemon_forms"]["controls"] = stay
+
+
+def write_form_routes():
+    with open(f"{scriptsBedrock}/form_routes.js", "w", encoding="utf-8") as file:
+        file.write("// generated by port.py (route_forms): the element kind each routed form ends with, and the width its title is padded to\n")
+        file.write("export const FORM_ROUTES = " + json.dumps(FORM_ROUTES) + ";\n")
+        file.write(f"export const ROUTE_TITLE_WIDTH = {ROUTE_TITLE_WIDTH};\n")
+
+
 def add_focus_frames():
     """Every screen button whose hover image is its plain image again gets a focus frame (focus_frame). Some of
     Cobblemon's sprite sheets draw the hover row the same as the plain one (48 of the port's 502 hovers: TM Machine,
@@ -23720,6 +23916,10 @@ def create_battle_ui():
                                                     for i in range(2, 10) for s, place in enumerate(GIMMICK_PLACES)]}}
     ui = {
         "namespace": "server_form",
+        # no slide or fade as a form opens and closes: each box arrow, tab and battle choice reopens the form, and the
+        # pop and push took about 0.65 s of each reopen on a Moto G Stylus 5G (captures/menutime). Script forms only;
+        # Bedrock's own screens keep theirs
+        "third_party_server_screen": {"$screen_animations": [], "$background_animations": []},
         # the vanilla panel is sized 0 by 0 at the centre; the battle layout anchors to the screen's corners
         "main_screen_content": {"size": ["100%", "100%"], "modifications": [{"array_name": "controls", "operation": "insert_back", "value": {
             "cobblemon_battle_factory": {"type": "panel", "factory": {"name": "server_form_factory", "control_ids": {"long_form": "@server_form.cobblemon_forms"}}}}}]},
@@ -23782,8 +23982,10 @@ def create_battle_ui():
         if form is None: continue
         add_focus_links(form)
         share_pressed_faces(form)
+        route_forms(form)
         os.makedirs(f"{folder}/ui", exist_ok=True)
         with open(f"{folder}/ui/server_form.json", "w", encoding="utf-8") as file: file.write(json.dumps(form, indent=2))
+    write_form_routes()
     print("  battle screen: Cobblemon's battle tiles and move tiles as a JSON UI layout")
 
 

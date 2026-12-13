@@ -94,3 +94,12 @@ already has, and a Pokemon holds glasses, bands and helmets in its off hand as a
 face or head (Bedrock gives a mob no attachable for an item that can be worn). On the same phone that took Cobblemon
 from 2.77 GB to 2.19 GB, and Cobblemon with the lean Mega Showdown settled at 2.59 GB with 670 MB of graphics, less
 than Cobblemon alone used before (15-minute runs, the median of the last five minutes).
+
+Menus were slow to reopen on the same phone. Every box arrow, Pokedex entry and battle choice closes the form and opens
+a new one, and the game built all twelve Cobblemon screens (about 10,000 controls) for each form, then slid and faded
+it in. Now a form ends with one label or header after its buttons, and the game builds only the screens listed for that
+kind of element (`FORM_ROUTES` in `port.py`, `scripts/form_routes.js`); script forms also open without the slide and
+fade. The summary and the dialogue screens are still built for every form. Timed from the frame the form closes to the
+frame it is back, the median of six reopens, release 2.0.4 against this change: pasture 2.27 s and 1.10 s, PC 2.31 s
+and 1.10 s, Pokedex 2.62 s and 1.59 s, battle menu 2.05 s and 0.95 s (`captures/menutime`, recorded with
+`screenrecord`).
