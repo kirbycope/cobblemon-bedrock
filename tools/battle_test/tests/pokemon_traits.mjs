@@ -53,10 +53,13 @@ check("the roll: nineteen times in twenty one of its own types", ["fire", "flyin
     check("every species has the four Tera and Dynamax properties", species.length > 900 && lacking.length === 0, `${lacking.length} of ${species.length}: ${lacking.slice(0, 5).join(", ")}`);
     const drawless = species.map((n) => n.replace(".behavior.json", ".entity.json")).filter((n) => existsSync(new URL(`entity/${n}`, RP))).filter((n) => {
         const d = read(RP, `entity/${n}`)["minecraft:client_entity"].description;
-        return !(["cobblemon_dmax_clouds", "cobblemon_tera_hat", "cobblemon_tera_crystal"].every((c) => d.render_controllers.some((r) => r[`controller.render.${c}`]))
-            && d.geometry.dmax_clouds && d.geometry.tera_hat_stellar && d.animations.tera_crystal && d.scripts.scale.includes("v.dmax_t"));
+        return !(d.scripts.scale.includes("v.dmax_t") && !d.geometry.dmax_clouds && !d.geometry.tera_hat_stellar);
     });
-    check("and every client entity draws the clouds, the hat and the crystals, and grows while Dynamaxed", drawless.length === 0, drawless.slice(0, 5).join(", "));
+    check("and every client entity grows while Dynamaxed and leaves the looks to cobblemon:gimmick_look", drawless.length === 0, drawless.slice(0, 5).join(", "));
+    const look = read(RP, "entity/gimmick_look.entity.json")["minecraft:client_entity"].description;
+    check("the look entity draws the clouds, the hat and the crystals, and grows while Dynamaxed",
+        ["cobblemon_dmax_clouds", "cobblemon_tera_hat", "cobblemon_tera_crystal"].every((c) => look.render_controllers.some((r) => r[`controller.render.${c}`]))
+        && look.geometry.dmax_clouds && look.geometry.tera_hat_stellar && look.animations.tera_crystal && look.scripts.scale.includes("v.dmax_t"));
     const geometries = ["dmax_clouds", "terastal_transformation", "tera_hat_fire"].map((n) => read(RP, `models/entity/${n}.geo.json`)["minecraft:geometry"][0]);
     check("their geometries are there, with the root bones the place animations move",
         geometries[0].bones.some((b) => b.name === "dmax_clouds") && geometries[1].bones.some((b) => b.name === "tera_crystal") && geometries[2].bones.some((b) => b.name === "tera_hat"));
