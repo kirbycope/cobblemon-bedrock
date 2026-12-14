@@ -280,7 +280,7 @@ check("cc: each colour's screen textures by its code", ["red", "blu", "gre", "ye
 check("cc: the Mixers have inventory icons", ["red", "blue", "green", "yellow", "pink", "white", "black"].every((c) => ITEM_ICONS[`cobblecuisine:mixer_${c}`] === `items/cobblecuisine/mixer_${c}` &&
     existsSync(new URL(`${RP}/textures/items/cobblecuisine/mixer_${c}.png`, root))));
 const form = JSON.parse(read(`${RP}/ui/server_form.json`));
-check("cc: the Mixer's screen is this pack's, put among Cobblemon's forms", !!form.cobblemon_mixer && JSON.stringify(form.cobblemon_forms?.modifications ?? []).includes("mixer@server_form.cobblemon_mixer")
-    && !form.cobblemon_forms?.controls, JSON.stringify(form.cobblemon_forms));
+check("cc: the Mixer's screen is this pack's, put among Cobblemon's forms", !!form.cobblemon_mixer
+    && (form.cobblemon_forms?.controls ?? []).some((c) => "mixer@server_form.cobblemon_mixer" in c), JSON.stringify(form.cobblemon_forms));
 if (!EX) check("cc: Cobblemon's own forms carry no Mixer", !read("development_resource_packs/cobblemon/ui/server_form.json").includes("cobblemon_mixer"));
 check("cc: Cobblemon's scripts carry no CobbleCuisine", !/\bcc\.|cobblecuisine\.js|mixer_layout/.test(read("development_behavior_packs/cobblemon/scripts/main.js")));

@@ -186,11 +186,11 @@ check("a hat for each Tera Type, the crystals, their render controllers", TD.TER
 check("each Tera Type's Summary icon", TD.TERA_TYPES.every((_, i) => built(RP, `textures/ui/cobblemon/summary/tera_x${String(i).padStart(2, "0")}.png`)));
 check("the tera_init particles", TD.TERA_TYPES.every((t) => built(RP, `particles/tera_event_${t}.particle.json`)));
 {
-    const ce = json(RP, "entity/0006_charizard.entity.json")["minecraft:client_entity"].description;
-    check("every Pokemon draws the hat and the crystals", ce.render_controllers.some((r) => r["controller.render.cobblemon_tera_hat"]) && ce.geometry.tera_hat_fire && ce.animations.tera_crystal);
+    const look = json(RP, "entity/gimmick_look.entity.json")["minecraft:client_entity"].description;
+    check("the look entity draws the hat and the crystals", look.render_controllers.some((r) => r["controller.render.cobblemon_tera_hat"]) && look.geometry.tera_hat_fire && look.animations.tera_crystal);
     // TeraHatsLayer stands the hat on the head locator, Cobblemon's locator_head bone (Bulbasaur's crown), not the head's pivot
-    const init = json(RP, "entity/0001_bulbasaur.entity.json")["minecraft:client_entity"].description.scripts.initialize.join(" ");
-    check("the hat stands on locator_head", init.includes("v.tera_hat_x = 0; v.tera_hat_y = 10.5; v.tera_hat_z = -6.75;"));
+    const place = json(BP, "entities/0001_bulbasaur.behavior.json")["minecraft:entity"].description.properties;
+    check("the hat stands on locator_head", [place["cobblemon:hat_x"]?.default, place["cobblemon:hat_y"]?.default, place["cobblemon:hat_z"]?.default].join() === "0,10.5,-6.75");
 }
 {
     // a hat's or the crystals' bone named body would make Bedrock build a clashing armor_offset.default_neck, and one named

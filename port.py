@@ -1255,6 +1255,17 @@ def create_texts():
     print("Create text complete.")
 
 
+def egg_icon_name(pokemon):
+    """pokemondb's icon name for a species folder such as 0785_tapukoko"""
+    name = pokemon[pokemon.index("_")+1:]
+    # the dex slug strips the punctuation pokemondb's sprite names keep
+    for old, new in (("nidoranf", "nidoran-f"), ("nidoranm", "nidoran-m"), ("mrmime", "mr-mime"), ("mimejr", "mime-jr"), ("porygonz", "porygon-z"), ("walkingwake", "walking-wake"), ("ironleaves", "iron-leaves"), ("hooh", "ho-oh"), ("jangmoo", "jangmo-o"), ("hakamoo", "hakamo-o"), ("kommoo", "kommo-o"), ("mrrime", "mr-rime"),
+                     ("screamtail", "scream-tail"), ("fluttermane", "flutter-mane"), ("chienpao", "chien-pao"), ("typenull", "type-null"), ("tapukoko", "tapu-koko"),
+                     ("tapulele", "tapu-lele"), ("tapubulu", "tapu-bulu"), ("tapufini", "tapu-fini"), ("wochien", "wo-chien"), ("tinglu", "ting-lu"), ("chiyu", "chi-yu"), ("_", "-")):
+        name = name.replace(old, new)
+    return name
+
+
 def download_spawn_egg_textures():
     print("Downloading spawn egg textures...")
     os.makedirs(texturesItemsBedrock, exist_ok=True)
@@ -1263,11 +1274,7 @@ def download_spawn_egg_textures():
     for pokemon in pokemons:
         fileName = f"{texturesItemsBedrock}/{pokemon}_spawn_egg.png"
         if not os.path.exists(fileName):
-            pokemonName = pokemon[pokemon.index("_")+1:]
-            # the dex slug strips the punctuation pokemondb's sprite names keep
-            for old, new in (("nidoranf", "nidoran-f"), ("nidoranm", "nidoran-m"), ("mrmime", "mr-mime"), ("mimejr", "mime-jr"), ("porygonz", "porygon-z"), ("walkingwake", "walking-wake"), ("ironleaves", "iron-leaves"), ("hooh", "ho-oh"), ("jangmoo", "jangmo-o"), ("hakamoo", "hakamo-o"), ("kommoo", "kommo-o"), ("mrrime", "mr-rime"),
-                             ("screamtail", "scream-tail"), ("fluttermane", "flutter-mane"), ("chienpao", "chien-pao"), ("_", "-")):
-                pokemonName = pokemonName.replace(old, new)
+            pokemonName = egg_icon_name(pokemon)
             # the scarlet-violet icon only when sword-shield has none (a 404): any other failure is retried and then reported,
             # or a busy moment on the site would swap one species' icon for the other set's from one run to the next
             for base in ("https://img.pokemondb.net/sprites/sword-shield/icon", "https://img.pokemondb.net/sprites/scarlet-violet/icon"):
