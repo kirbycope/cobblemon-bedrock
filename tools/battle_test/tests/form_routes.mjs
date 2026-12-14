@@ -52,4 +52,19 @@ check("every button slot of a routed screen hides for the route element", slots.
 const tile = slots.find(([k]) => k.startsWith("tile_4@server_form.cobblemon_menu_item"))?.[1];
 check("a battle menu tile keeps its template's gate", shownBy(tile ?? {}).includes("(not (#form_button_text = ''))"), shownBy(tile ?? {}));
 check("no routed title read is gated (not (not ...))", !routed.includes("(not (not ((('%.32s'"));
+// each binding is routed once: 2.0.5 routed the PC's and the pasture's shared controls twice or four times, so every
+// field read one or three titles too far on and the PC drew icon codes for its box name and missing textures
+const twice = [];
+const countRoutes = (node, path) => {
+    if (Array.isArray(node)) return node.forEach((v) => countRoutes(v, path));
+    if (!node || typeof node !== "object") return;
+    const n = Array.isArray(node.bindings) ? node.bindings.filter((b) => b.binding_name_override === "#form_text" && b.binding_collection_name === "form_buttons").length : 0;
+    if (n > 1) twice.push(`${path} (${n})`);
+    for (const [k, v] of Object.entries(node)) countRoutes(v, `${path}/${k.split("@")[0]}`);
+};
+for (const s of Object.values(FORM_ROUTES).flat()) countRoutes(ui[`cobblemon_${s}`], s);
+check("no binding of a routed screen reads the element's text twice", twice.length === 0, `${twice.length}: ${twice.slice(0, 3).join(", ")}`);
+// the PC's body starts with the level (pc_layout.js), so its first field is the bytes right after the title
+const pcReads = [...new Set([...JSON.stringify(ui.cobblemon_pc).matchAll(/'%\.(\d+)s' \* #form_text/g)].map((m) => Number(m[1])))].sort((a, b) => a - b);
+check("the PC reads its level right after the title", pcReads[0] === ROUTE_TITLE_WIDTH && pcReads[1] === ROUTE_TITLE_WIDTH + 6, pcReads.slice(0, 6).join(", "));
 check("script forms open and close without the slide and fade", JSON.stringify(ui.third_party_server_screen) === JSON.stringify({ $screen_animations: [], $background_animations: [] }));
