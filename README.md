@@ -99,7 +99,9 @@ Menus were slow to reopen on the same phone. Every box arrow, Pokedex entry and 
 a new one, and the game built all twelve Cobblemon screens (about 10,000 controls) for each form, then slid and faded
 it in. Now a form ends with one label or header after its buttons, and the game builds only the screens listed for that
 kind of element (`FORM_ROUTES` in `port.py`, `scripts/form_routes.js`); script forms also open without the slide and
-fade. The summary and the dialogue screens are still built for every form. Timed from the frame the form closes to the
+fade. Each screen's text reads are moved past the title once: the PC and the pasture share controls in `port.py`, 2.0.5
+moved theirs two or four times, and both screens drew their fields from the wrong bytes until 2.0.6
+(`tests/form_routes.mjs` checks it). The summary and the dialogue screens are still built for every form. Timed from the frame the form closes to the
 frame it is back, the median of six reopens, release 2.0.4 against this change: pasture 2.27 s and 1.10 s, PC 2.31 s
 and 1.10 s, Pokedex 2.62 s and 1.59 s, battle menu 2.05 s and 0.95 s (`captures/menutime`, recorded with
 `screenrecord`).

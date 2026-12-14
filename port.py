@@ -20273,7 +20273,10 @@ def route_forms(ui):
         for n in defs:
             for c in collections(ui[n]):
                 for ref in re.findall(r"server_form\.(cobblemon_\w+)", json.dumps(c)): inside |= reach(ref)
-        for n in sorted(defs):
+        for n in sorted(defs - routed_defs):
+            # each definition routed once, on a copy of its own: the PC and the pasture are built from the same control
+            # dicts, and routing one twice moved its reads two titles on (2.0.5 drew the PC's fields from the wrong bytes)
+            ui[n] = json.loads(json.dumps(ui[n]))
             if n in inside: no_reads(ui[n], n)
             else: walk(ui[n], n)
         routed_defs |= defs
