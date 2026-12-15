@@ -9448,11 +9448,18 @@ def create_battle_data():
     print(f"Create battle data complete: {len(table)} Pokemon, {len(used)} moves.")
 
 
+def vanilla_script_uuid():
+    """Cobblemon's own script module UUID, from parts.json. Cobblemon EX's is another (compose_ex.py writes it): a pack
+    that shares a module UUID with another installed pack is taken for that pack (issue 97)."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "split", "parts.json"), encoding="utf-8") as file:
+        return json.load(file)["vanilla"]["uuids"]["behavior_script"]
+
+
 def ensure_script_module():
     """The behavior pack manifest declares the battle script and the modules it imports."""
     with open(f"{behaviorPack}/manifest.json", encoding="utf-8") as file: bp = json.load(file)
     modules = [m for m in bp.get("modules", []) if m.get("type") != "script"]
-    modules.append({"description": "Battles", "type": "script", "language": "javascript", "uuid": "3f9c1b2e-7d4a-4c6e-9a1b-2e5f8c7d6a41", "entry": "scripts/main.js", "version": list(bp["header"]["version"])})
+    modules.append({"description": "Battles", "type": "script", "language": "javascript", "uuid": vanilla_script_uuid(), "entry": "scripts/main.js", "version": list(bp["header"]["version"])})
     bp["modules"] = modules
     dependencies = [d for d in bp.get("dependencies", []) if "module_name" not in d]
     dependencies += [{"module_name": "@minecraft/server", "version": "2.6.0"}, {"module_name": "@minecraft/server-ui", "version": "2.0.0"}]
