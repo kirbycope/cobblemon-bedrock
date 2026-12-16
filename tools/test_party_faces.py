@@ -1,0 +1,97 @@
+"""The party HUD's face close-ups: python -m unittest tools/test_party_faces.py (needs java/ and the generated pack)."""
+import os
+import sys
+import unittest
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import render_portraits  # noqa: E402
+
+REPO = os.path.dirname(HERE)
+MAIN_JS = os.path.join(REPO, "src", "scripts", "main.js")
+
+
+@unittest.skipUnless(os.path.isdir(render_portraits.POSERS) and os.path.isdir(os.path.join(render_portraits.PACK, "entity")),
+                     "Cobblemon's sources or the generated resource pack are missing")
+class PortraitFrame(unittest.TestCase):
+    def test_portrait_takes_the_portrait_pose_and_its_numbers(self):
+        # Onix has a pose of its own for PORTRAIT and PROFILE; the portrait frame reads portraitScale and portraitTranslation
+        info = render_portraits.find_animations("0095_onix", "onix", portrait=True)
+        self.assertIn("animation.onix.summary_idle", [k for k, _ in info["clips"]])
+        self.assertEqual(info["portraitScale"], 0.83)
+        self.assertEqual(info["portraitTranslation"], [-1.2, 2.49, 0])
+
+    def test_profile_framing_is_unchanged(self):
+        info = render_portraits.find_animations("0025_pikachu", "pikachu")
+        self.assertFalse(info["portrait"])
+        self.assertTrue(np.allclose(render_portraits.view_matrix(), render_portraits.view_matrix(False)))
+        self.assertFalse(np.allclose(render_portraits.view_matrix(), render_portraits.view_matrix(True)))
+
+    def test_a_face_fills_the_slot_and_a_profile_does_not(self):
+        # the close-up is cut by the frame, so it covers most of the picture; the full body sits inside it
+        face, _ = render_portraits.render_species("0025_pikachu", 32, 2, 0, "portrait")
+        body, _ = render_portraits.render_species("0025_pikachu", 32, 2, 0, "fit")
+        cover = lambda img: (np.asarray(img)[..., 3] > 0).mean()
+        self.assertGreater(cover(face), 0.6)
+        self.assertLess(cover(body), cover(face))
+
+    def test_old_jobs_still_render_full_body(self):
+        # port.py's render_all passes four-part jobs, which keep the full-body frame
+        import tempfile
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "p.png")
+            self.assertIsNone(render_portraits._render_to(("0025_pikachu", path, 32, 0)))
+            body, _ = render_portraits.render_species("0025_pikachu", 32, 4, 0, "fit")
+            self.assertTrue(np.array_equal(np.asarray(Image.open(path)), np.asarray(body)))
+
+
+class FaceSet(unittest.TestCase):
+    """port.party_faces with a stand-in renderer: a variant that does not render takes its base face, a species with no
+    face is left out of scripts/party_faces.js (its party slot keeps the full body)."""
+
+    def test_missing_faces_fall_back(self):
+        import json
+        import tempfile
+        sys.path.insert(0, REPO)
+        import port
+
+        class Renderer:
+            @staticmethod
+            def render_all(folder, naming, size=128, processes=None, variants=None, frame="fit"):
+                self.assertEqual((size, frame), (64, "portrait"))
+                from PIL import Image
+                Image.new("RGBA", (64, 64), (255, 220, 0, 255)).save(os.path.join(folder, naming("0025_pikachu", 0)))
+                # Magneton's face is a sliver in a corner, framed wrong: dropped, so it keeps the full body
+                sliver = Image.new("RGBA", (64, 64)); sliver.paste((90, 90, 90, 255), (0, 48, 64, 64))
+                sliver.save(os.path.join(folder, naming("0082_magneton", 0)))
+                return [("0095_onix", "no renderable layer")]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            icons, scripts = os.path.join(tmp, "icons"), os.path.join(tmp, "scripts")
+            os.makedirs(icons); os.makedirs(scripts)
+            old = (port.scriptsBedrock, port.fix_only)
+            port.scriptsBedrock, port.fix_only = scripts, False
+            try:
+                count = port.party_faces(icons, {"0025_pikachu": 3, "0082_magneton": 1, "0095_onix": 2}, Renderer)
+            finally:
+                port.scriptsBedrock, port.fix_only = old
+            self.assertEqual(sorted(os.listdir(icons)), ["f0p00.png", "f0p01.png", "f0p02.png"])
+            with open(os.path.join(scripts, "party_faces.js"), encoding="utf-8") as f:
+                listed = json.loads(f.read().split("= ", 1)[1].rstrip().rstrip(";"))
+            self.assertEqual((count, listed), (3, ["f0p00", "f0p01", "f0p02"]))
+
+
+class PartyRecord(unittest.TestCase):
+    def test_party_slot_swaps_in_a_face_by_its_code(self):
+        with open(MAIN_JS, encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn('import { PARTY_FACES } from "./party_faces.js";', src)
+        self.assertRegex(src, r"partyIcon\(iconOf\(e\.typeId, variantOf\(e\)\)\)")
+        # the field stays five bytes: "f" for "i" and the same four base-36 digits
+        self.assertIn('const partyIcon = (icon) => (FACES.has("f" + icon.slice(1)) ? "f" + icon.slice(1) : icon);', src)
+
+if __name__ == "__main__":
+    unittest.main()
