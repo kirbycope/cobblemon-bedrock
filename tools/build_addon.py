@@ -17,7 +17,9 @@ An add-on's archive is cobblemon-<slug>.mcaddon, the slug its parts.json name in
 <id>_behavior_pack/ and <id>_resource_pack/. EX's version is Vanilla's: every pack carries the one shared version.
 
 What Minecraft requires of the zip (tools/build_template.py in one-block-bedrock found it out): forward slashes
-in entry names, Deflate or Store, no zip64. PowerShell's Compress-Archive writes backslashes in entry names and
+in entry names, Deflate or Store, no zip64. Without zip64 an archive holds at most 65,535 entries, and EX came within
+3,200 of that in 2.0.7, so only files go in: no entry for a folder (there were 4,753 of them), which unzipping makes
+from the files' paths anyway. PowerShell's Compress-Archive writes backslashes in entry names and
 Minecraft refuses the result, which is why this is Python's zipfile. Images and sounds, already compressed, are
 stored rather than deflated, which builds faster and comes out no bigger.
 
@@ -257,18 +259,6 @@ def build(packs: dict[str, str] = PACKS, names_from: dict[str, list[str]] | None
     an entity in another download names it by its path."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED, allowZip64=False) as archive:
-        seen: set[str] = set()
-
-        def add_dir(path: str) -> None:
-            parts = path.split("/")
-            for depth in range(1, len(parts)):
-                folder = "/".join(parts[:depth]) + "/"
-                if folder in seen: continue
-                seen.add(folder)
-                info = zipfile.ZipInfo(folder, STAMP)
-                info.external_attr = 0o40777 << 16
-                archive.writestr(info, b"", zipfile.ZIP_STORED)
-
         listed = {pack: tracked(pack) for pack in packs.values()}
         names, starts = named_textures({**(names_from or {}), **listed})
         # named by packs outside the archive, or by a script or lang file, which the folding does not rewrite
@@ -291,7 +281,6 @@ def build(packs: dict[str, str] = PACKS, names_from: dict[str, list[str]] | None
                 if relative.endswith(".json"): data = compact_json(fold_names(data, folds, pattern))
                 elif relative.lower().endswith(".png"): data = smaller_png(data)
                 path = f"{folder}/{relative}"
-                add_dir(path)
                 info = zipfile.ZipInfo(path, STAMP)
                 info.external_attr = 0o666 << 16
                 info.compress_type = zipfile.ZIP_STORED if os.path.splitext(relative)[1].lower() in STORED else zipfile.ZIP_DEFLATED

@@ -105,3 +105,25 @@ moved theirs two or four times, and both screens drew their fields from the wron
 frame it is back, the median of six reopens, release 2.0.4 against this change: pasture 2.27 s and 1.10 s, PC 2.31 s
 and 1.10 s, Pokedex 2.62 s and 1.59 s, battle menu 2.05 s and 0.95 s (`captures/menutime`, recorded with
 `screenrecord`).
+
+The party HUD shows each Pokemon's face, as Cobblemon's party overlay does, and every other screen (the PC, the
+Pokedex, the battle tiles) keeps the full body. `port.py`'s `party_faces` renders one face for every portrait with
+`tools/render_portraits.py --frame portrait`: the PORTRAIT pose, turned and scaled the way `drawPosablePortrait` does and
+cut to the picture inside the slot's frame, 64 px, named like the portrait with `f` in place of `i`.
+`scripts/party_faces.js` lists them, and a Pokemon without a face keeps its full body there: a species only an add-on
+brings, and a face that fills under a third of the picture, which the offline pose frames wrong (Azurill, Vivillon,
+Anorith and ten of the Unown in 2.0.7's models). For a face, the poser is the one for the model drawn (`palafin_zero.json`
+for Palafin's base form, `ExeggutorModel.kt` over `exeggutor_alolan.json`). It was tried on Pikachu, Onix and Magneton
+first. On the Moto G with EX, a cold start and join, then 98 party selections over
+five minutes (12-minute runs, `captures/memory/phone_faces_*.csv`), the client peaked at 2,903 MB PSS and 780 MB of
+graphics with their faces, 2,888 MB and 779 MB with the same build and no faces, and 2,882 MB and 779 MB with release
+2.0.7. With a face for every Pokemon the same run peaked at 2,910 MB and 781 MB, and the client was never killed.
+That is one run each, so a gap of 28 MB is not shown to be real.
+
+A zip without zip64 holds at most 65,535 entries, and Minecraft will not import one that uses zip64. EX was at
+62,347 in 2.0.7 and the faces add 3,124 files, so `build_addon.py` writes no entry for a folder (unzipping makes the
+folders from the files' paths). EX with every face comes to 60,840 entries, and Minecraft on the Moto G and on Windows
+imported all 60,840 files from it.
+
+`EX_DIR=build/rel-2.0.7/ex python tools/deploy.py --no-compose` points the world at another EX laid out like `build/ex` (a
+release's archive unpacked), so two builds can be measured on the same world.

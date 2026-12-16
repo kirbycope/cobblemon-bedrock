@@ -46,6 +46,7 @@ import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
 import { PC_LAYOUT, PC_SLOT_LAYOUT, PC_WALLPAPERS, PC_FOCUS_RETURN } from "./pc_layout.js";
 import { PC_ALT_WALLS } from "./pc_alt_walls.js";
+import { PARTY_FACES } from "./party_faces.js";
 import { SHINY_VARIANTS, VARIANT_FORMS, VARIANT_LOOKS, LAYER_FEATURES } from "./variants.js";
 import { seasonFor, seasonLook, isSeasonal, revivalPotentialMarks, buildMoveset, ALPHA_SLOTS, WILD_SLOTS, preEvolutionsOf, evolutionMovesOf, exchangePp } from "./progression.js";
 import { MOVE_FX, FX_ANIMS, FX_PRIMARY, FX_BONES, FX_FORWARD } from "./move_fx.js";
@@ -4896,6 +4897,10 @@ function activeCode(e, player) {
     if (shoulderRiders(player).some((r) => r.id === e.id)) { try { return e.getProperty(SHOULDER_PROP) === 2 ? "g" : "l"; } catch (err) { return "l"; } }
     return "r";
 }
+// the party slot's picture: the face close-up PartyOverlay draws where one was rendered (port.py's party_faces), else
+// the full-body portrait
+const FACES = new Set(PARTY_FACES);
+const partyIcon = (icon) => (FACES.has("f" + icon.slice(1)) ? "f" + icon.slice(1) : icon);
 function partyRecord(e, selected, player) {
     const info = POKEMON[e.typeId];
     const level = prop(e, LEVEL) ?? info.level, group = info.expGroup;
@@ -4910,7 +4915,7 @@ function partyRecord(e, selected, player) {
     const ball = Math.max(0, BALL_INDEX.indexOf(prop(e, "cobblemon:caught_ball") ?? "cobblemon:poke_ball"));
     const gender = { male: "m", female: "f" }[genderOf(e)] ?? "o";
     return pad(name, 12) + padBytes(`§r${level}`, 6) + "h" + steps(fainted ? 0 : share) + "e" + steps(level >= 100 ? 1 : (exp - expFor(group, level)) / span)
-        + "b" + String(ball).padStart(2, "0") + (fainted ? "x" : "n") + gender + iconOf(e.typeId, variantOf(e))
+        + "b" + String(ball).padStart(2, "0") + (fainted ? "x" : "n") + gender + partyIcon(iconOf(e.typeId, variantOf(e)))
         + partyNotes(e) + heldCode(e) + (fainted ? "non" : statusOf(e) ?? "non") + (selected ? "a" : "i") + (fainted ? "x" : "n") + (selected ? "a" : "i")
         + "b" + String(ball).padStart(2, "0") + (e.isProxy ? "c" : "o") + activeCode(e, player) + "Lv." + scrollCode(e);
 }

@@ -15,7 +15,11 @@ Conventions (verified against Cobblemon's TexturedModel.createWithUvOverride):
 Usage:
   python render_portraits.py 0004_charmander 0025_pikachu ...   (folder names)
   python render_portraits.py --all
-Options: --size 128 --ss 4 --variant 0 --frame fit|cobblemon --rest --out DIR
+Options: --size 128 --ss 4 --variant 0 --frame fit|cobblemon|portrait --rest --out DIR
+
+--frame portrait draws the party HUD's face close-up instead: the PORTRAIT pose, turned and scaled the way
+drawPosablePortrait does (Y -32, X 5 degrees, portraitScale and portraitTranslation), cut to the 19 GUI px inside
+PartyOverlay's 21 px portrait frame, which is where the add-on's party slot draws its picture.
 """
 import argparse
 import fnmatch
@@ -209,8 +213,13 @@ def pick(expr, arrays, variant):
     return expr.strip()
 
 
-def find_animations(folder, species):
-    """First-frame bone channels of the PROFILE pose's bedrock clips."""
+def find_animations(folder, species, portrait=False, model=None):
+    """First-frame bone channels of the PROFILE pose's bedrock clips (the PORTRAIT pose's with portrait).
+
+    The face is placed by the poser's portraitTranslation, so with portrait the poser has to be the one for the model
+    drawn (model, the variant's geometry name): palafin_zero.json for Palafin's base form, not palafin_hero.json, and
+    ExeggutorModel.kt rather than exeggutor_alolan.json, the only JSON there. The full body is framed to fit whatever
+    poser it gets, so the PROFILE choice is left as it was."""
     anims = {}
     for f in glob.glob(os.path.join(PACK, "animations", folder, "*.animation.json")):
         try:
@@ -222,19 +231,28 @@ def find_animations(folder, species):
     for p in posers:  # prefer the file named after the base species
         if os.path.splitext(os.path.basename(p))[0] == species:
             poser = p
+    kotlin_name = species
+    if portrait and model:
+        stem = model.split(".", 1)[-1]
+        named = {os.path.splitext(os.path.basename(p))[0]: p for p in posers}
+        if stem in named:
+            poser = named[stem]
+        elif poser is None and (kotlin_file(stem) or kotlin_file(species)):
+            kotlin_name, posers = (stem if kotlin_file(stem) else species), []
     if poser is None and posers:
         poser = posers[0]
-    info = {"poser": poser, "clips": [], "portraitScale": None, "profileScale": 1.0,
-            "profileTranslation": [0, 0, 0]}
+    info = {"poser": poser, "clips": [], "portraitScale": 1.0, "portraitTranslation": [0, 0, 0], "profileScale": 1.0,
+            "profileTranslation": [0, 0, 0], "portrait": portrait}
     if not poser:
-        return kotlin_poser(species, anims, info)
+        return kotlin_poser(kotlin_name, anims, info)
     pj = load_json(poser)
     info["profileScale"] = pj.get("profileScale", 1.0)
     info["profileTranslation"] = pj.get("profileTranslation", [0, 0, 0])
-    info["portraitScale"] = pj.get("portraitScale")
+    info["portraitScale"] = pj.get("portraitScale", 1.0)
+    info["portraitTranslation"] = pj.get("portraitTranslation", [0, 0, 0])
     poses = pj.get("poses", {})
     chosen = None
-    for want in ("PROFILE", "PORTRAIT", "STAND", "NONE"):
+    for want in (("PORTRAIT", "PROFILE") if portrait else ("PROFILE", "PORTRAIT")) + ("STAND", "NONE"):
         for name, pose in poses.items():
             if want in pose.get("poseTypes", []) and not pose.get("isBattle", False):
                 chosen = pose
@@ -259,13 +277,18 @@ KOTLIN = os.path.join(REPO, "java", "common", "src", "main", "kotlin", "com", "c
 _KT = None
 
 
-def kotlin_poser(species, anims, info):
-    """Older species keep their poser as a Kotlin class (gen1/ParasModel.kt)."""
+def kotlin_file(species):
+    """The Kotlin model of a species or a form's geometry name (wishiwashi_solo is WishiwashiSoloModel.kt), or None."""
     global _KT
     if _KT is None:
         _KT = {os.path.basename(f)[:-len("Model.kt")].lower(): f
                for f in glob.glob(os.path.join(KOTLIN, "*", "*Model.kt"))}
-    f = _KT.get(species.replace("_", "").lower())
+    return _KT.get(species.replace("_", "").lower())
+
+
+def kotlin_poser(species, anims, info):
+    """Older species keep their poser as a Kotlin class (gen1/ParasModel.kt)."""
+    f = kotlin_file(species)
     chosen = []
     if f:
         info["poser"] = f
@@ -276,8 +299,14 @@ def kotlin_poser(species, anims, info):
         m = re.search(r"profileTranslation\s*=\s*Vec3\(([^)]*)\)", src)
         if m:
             info["profileTranslation"] = [float(x.strip().rstrip("F")) for x in m.group(1).split(",")]
+        m = re.search(r"portraitScale\s*=\s*([-\d.]+)F?", src)
+        if m:
+            info["portraitScale"] = float(m.group(1))
+        m = re.search(r"portraitTranslation\s*=\s*Vec3\(([^)]*)\)", src)
+        if m:
+            info["portraitTranslation"] = [float(x.strip().rstrip("F")) for x in m.group(1).split(",")]
         chunks = src.split("registerPose(")[1:]
-        for want in ("UI_POSES", "PROFILE", "PORTRAIT", "STATIONARY_POSES", "STAND"):
+        for want in ("UI_POSES",) + (("PORTRAIT", "PROFILE") if info.get("portrait") else ("PROFILE", "PORTRAIT")) + ("STATIONARY_POSES", "STAND"):
             for c in chunks:
                 if want in c.split("animations")[0] and "isBattle = true" not in c:
                     chosen = re.findall(r'bedrock\(\s*"([^"]+)"\s*,\s*"([^"]+)"', c)
@@ -462,10 +491,14 @@ def load_texture(rel):
     return None
 
 
-def view_matrix():
-    """bb space -> GUI space (x right, y down, z away from viewer)."""
+def view_matrix(portrait=False):
+    """bb space -> GUI space (x right, y down, z away from viewer): drawProfilePokemon's Euler XYZ 13, 35, 0, or
+    drawPosablePortrait's Y -32 then X 5."""
     to_java = np.diag([-1.0, -1.0, 1.0])
-    q = rot_x(math.radians(13)) @ rot_y(math.radians(35)) @ rot_z(0)
+    if portrait:
+        q = rot_y(math.radians(-32)) @ rot_x(math.radians(5))
+    else:
+        q = rot_x(math.radians(13)) @ rot_y(math.radians(35)) @ rot_z(0)
     return q @ to_java
 
 
@@ -481,12 +514,12 @@ def shade(n_gui):
     return min(1.0, 0.4 + 0.6 * d)
 
 
-def build_tris(geo, anim, layer):
+def build_tris(geo, anim, layer, portrait=False):
     bones = geo.get("bones", [])
     desc = geo["description"]
     tw, th = desc.get("texture_width", 64), desc.get("texture_height", 64)
     mats = bone_matrices(bones, anim)
-    V = view_matrix()
+    V = view_matrix(portrait)
     hidden = set()
     for b in bones:
         vis = True
@@ -587,7 +620,7 @@ def raster(tris, tex, W, H, xf, color, alpha, zbuf, blend, emissive):
 def render_species(folder, size=128, ss=4, variant=0, frame="fit", rest=False, margin=0.06):
     species = folder.split("_", 1)[1] if "_" in folder else folder
     desc, layers = species_setup(folder, variant)
-    info = find_animations(folder, species)
+    info = find_animations(folder, species, frame == "portrait", layers[0]["geometry"] if layers else None)
     anim = {} if rest else collect_anim(info)
     gi = geo_index()
     passes = []
@@ -598,7 +631,7 @@ def render_species(folder, size=128, ss=4, variant=0, frame="fit", rest=False, m
             continue
         if L["texture"].endswith("/blank"):
             continue
-        tris = build_tris(geo, anim, L)
+        tris = build_tris(geo, anim, L, frame == "portrait")
         blend = any("blend" in m for _, m in L["materials"])
         emissive = "emissive" in L["controller"] or any("emissive" in m for _, m in L["materials"])
         passes.append((tris, tex, blend, emissive))
@@ -644,6 +677,16 @@ def render_species(folder, size=128, ss=4, variant=0, frame="fit", rest=False, m
                 k = W * (1 - 2 * margin) / ext
                 c = (lo + hi) / 2
                 off = np.array([W / 2 - c[0] * k, H / 2 - c[1] * k])
+    elif frame == "portrait":
+        # PartyOverlay: the frame's top left is the origin, drawPosablePortrait's centre is 9.5 across and 18 down
+        # (21 / 2 - 1, then -12 + 28 + 2), the model scaled 13 * portraitScale a block, raised 28 / 18 and moved by
+        # portraitTranslation + 1.5 * portraitScale; the picture is the 19 px inside the frame (1 px in on each side)
+        ps = info["portraitScale"]
+        tr = info["portraitTranslation"]
+        gui = W / 19.0
+        k = gui * 13.0 * ps / 16.0
+        off = np.array([gui * (9.5 - 1.0 + 13.0 * tr[0]),
+                        gui * (18.0 - 1.0 + 13.0 * (tr[1] + 1.5 * ps - 28.0 / 18.0))])
     else:
         # Cobblemon PC slot: 25x25 GUI px, origin at (12.5, 1), 2.5 * 4.5 GUI px per block
         ps = info["profileScale"]
@@ -667,7 +710,7 @@ def main():
     ap.add_argument("--size", type=int, default=128)
     ap.add_argument("--ss", type=int, default=4)
     ap.add_argument("--variant", type=int, default=0)
-    ap.add_argument("--frame", choices=("fit", "cobblemon"), default="fit")
+    ap.add_argument("--frame", choices=("fit", "cobblemon", "portrait"), default="fit")
     ap.add_argument("--rest", action="store_true", help="skip the idle pose")
     ap.add_argument("--out", default=os.path.join(HERE, "out"))
     ap.add_argument("--limit", type=int, default=0)
@@ -696,21 +739,22 @@ def main():
 
 
 def _render_to(job):
-    name, path, size, variant = job
+    name, path, size, variant, frame = (job + ("fit",))[:5]
     try:
-        img, _ = render_species(name, size, 4, variant, "fit", False)
+        img, _ = render_species(name, size, 4, variant, frame, False)
         img.save(path, optimize=True)
         return None
     except Exception as e:
         return (name, repr(e))
 
 
-def render_all(out_dir, naming, size=128, processes=None, variants=None):
+def render_all(out_dir, naming, size=128, processes=None, variants=None, frame="fit"):
     """Render every numbered species' portrait into out_dir, named by naming(species folder, variant); variants maps a
-    folder to its number of variants (one when absent). Returns the failures."""
+    folder to its number of variants (one when absent); frame is fit (the full body) or portrait (the party HUD's
+    face). Returns the failures."""
     from multiprocessing import Pool
     names = sorted(os.path.basename(p)[:-len(".entity.json")] for p in glob.glob(os.path.join(PACK, "entity", "*.entity.json")))
-    jobs = [(n, os.path.join(out_dir, naming(n, v)), size, v) for n in names if re.match(r"^\d{4}_", n)
+    jobs = [(n, os.path.join(out_dir, naming(n, v)), size, v, frame) for n in names if re.match(r"^\d{4}_", n)
             for v in range((variants or {}).get(n, 1))]
     os.makedirs(out_dir, exist_ok=True)
     # each worker holds about 900 MB, so one per core (24 on the PC) ran Windows out of commit memory in October 2026

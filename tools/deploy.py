@@ -6,6 +6,9 @@
                                            extracted add-on's own packs (tools/split/parts.json); refused for a world
                                            that plays EX, whose data stays under EX's UUIDs (set BDS_WORLD)
     python tools/deploy.py --no-restart    only point the world and sync its pack lists
+    EX_DIR=build/rel-2.0.7/ex python tools/deploy.py --no-compose
+                                           EX from another folder laid out as build/ex (a release's archive unpacked),
+                                           to measure one build against another on the same world
 
 The packs reach the world through junctions in its behavior_packs and resource_packs folders, so their files are
 already there; this sets where each junction leads and writes world_behavior_packs.json and world_resource_packs.json
@@ -36,7 +39,7 @@ def packs(vanilla):
     """{name: (behavior pack folder, resource pack folder)}, the add-ons ahead of Cobblemon, since the resource pack listed
     first wins a collision."""
     if not vanilla:
-        ex = os.path.join(REPO, "build", "ex")
+        ex = os.environ.get("EX_DIR", os.path.join(REPO, "build", "ex"))
         return {"cobblemon": tuple(os.path.join(ex, f"development_{k}_packs", "cobblemon") for k in ("behavior", "resource"))}
     with open(os.path.join(REPO, "tools", "split", "parts.json"), encoding="utf-8") as file:
         parts = json.load(file)["parts"]

@@ -30,8 +30,6 @@ class Names(unittest.TestCase):
                                  "cobblemonrepel_resource_pack": "development_resource_packs/cobblemonrepel"})
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class FakePacks(unittest.TestCase):
@@ -152,3 +150,19 @@ class Animations(FakePacks):
         self.write(other, "entity/x.entity.json", b'{"minecraft:client_entity":{"description":{"identifier":"t:x","animations":{"m":"animation.x.mega"}}}}')
         self.assertEqual(self.shipped({"x_rp": rp}), set())
         self.assertEqual(self.shipped({"x_rp": rp}, {other: build_addon.tracked(other)}), {"animation.x.mega"})
+
+
+class Entries(FakePacks):
+    """Only files go into the archive: a zip without zip64 holds 65,535 entries, which EX would pass with an entry for
+    every folder as well (2.0.7 had 4,753 of them)."""
+
+    def test_no_folder_entries(self):
+        rp = "development_resource_packs/x"
+        self.png(rp, "textures/ui/x/icons/i0p00", (1, 2, 3, 255))
+        self.entity(rp, "x", {"default": "textures/ui/x/icons/i0p00"})
+        files, _ = self.archive({"x_rp": rp})
+        self.assertEqual(files, {"x_rp/textures/ui/x/icons/i0p00.png", "x_rp/entity/x.entity.json"})
+
+
+if __name__ == "__main__":
+    unittest.main()
