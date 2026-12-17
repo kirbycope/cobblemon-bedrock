@@ -24,8 +24,12 @@ check("each routed screen has one kind", Object.values(FORM_ROUTES).flat().lengt
 const ui = JSON.parse(readFileSync(new URL("../../../development_resource_packs/cobblemon/ui/server_form.json", import.meta.url), "utf-8"));
 const base = ui.cobblemon_forms.controls.map((c) => Object.keys(c)[0]);
 for (const [kind, screens] of Object.entries(FORM_ROUTES)) {
-    const group = ui[`cobblemon_route_${kind}`].controls.map((c) => Object.keys(c)[0].split("@server_form.cobblemon_")[1]);
+    // the header group also holds the add-on screens panel (port.py ADDON_SCREENS), last
+    const keys = ui[`cobblemon_route_${kind}`].controls.map((c) => Object.keys(c)[0]);
+    const addons = kind === "header" ? keys.pop() : undefined;
+    const group = keys.map((k) => k.split("@server_form.cobblemon_")[1]);
     check(`the ${kind} group builds ${screens.join(", ")}`, JSON.stringify(group) === JSON.stringify(screens), group.join(", "));
+    if (kind === "header") check("the header group ends with the add-on screens panel", addons === "addons@cobblemon_addon_screens.header", addons);
     check(`none of the ${kind} group's screens is left in cobblemon_forms`, !screens.some((s) => base.includes(`${s}@server_form.cobblemon_${s}`)));
 }
 const routes = ui.cobblemon_forms.controls.find((c) => c.routes)?.routes;
