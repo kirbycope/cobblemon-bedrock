@@ -7,6 +7,7 @@
 import { world, system, BlockVolume, CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus, EntityComponentTypes, ItemStack } from "@minecraft/server";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { DEFAULT_SHOP, DEFAULT_BANK, POKE_MART_SHOP, LEAGUE_SHOP, ITEM_ICONS } from "./cobbledollars_data.js";
+import { SHOP_LAYOUT, SHOP_ROWS, ROUTE_TITLE_WIDTH } from "./shop_layout.js";
 
 // CommonConfig's defaults: money from beating NPC trainers and wild Pokemon, and the multiplier on both
 export const EARN_FROM_NPC = true, EARN_FROM_WILD = true, INCOME_MULTIPLIER = "1.0";
@@ -203,39 +204,92 @@ export function affordable(balance, price) {
     return Number(n > BigInt(MAX_AMOUNT) ? BigInt(MAX_AMOUNT) : n);
 }
 
-const priceText = (player, price) => `${balanceOf(player) >= BigInt(price) ? "§2" : "§c"}${formatMoney(price)}`;
-// the merchant's shop: Right Click opens it (CobbleMerchant.mobInteract), a list of the categories when there are several,
-// then the category's offers with their prices, red where the balance cannot pay for one
+// ShopScreen as the form cbm:shop (port.py's create_shop_ui draws it from the mod's own GUI): the categories, the chosen
+// category's offers with their prices (red where the balance cannot pay), the chosen offer's item, the amount with its
+// arrows, the total and Buy, the Bank button and the balance, over the player's inventory. Every click shows it again.
+// A category or offer past the screen's rows is left out.
+const UI = "textures/ui/cobblemon", NONE = `${UI}/shop/none`;
+const INV = [...Array(27).keys()].map((i) => i + 9).concat([...Array(9).keys()]);   // the inventory's rows, then the hotbar
+const open = new Map();   // player id -> { cat, offer, amount }
+let addonApi;   // the cobblemon-api, for Cobblemon's item icons and names (main.js hands it over)
+export function useApi(a) { addonApi = a; }
+const icons = new Map(), names = new Map();
+async function learn(ids) {
+    const want = [...new Set(ids.filter((id) => id && !icons.has(id)))];
+    if (want.length && addonApi) {
+        try { Object.entries((await addonApi.request("item.icons", { items: want })).icons ?? {}).forEach(([id, path]) => icons.set(id, path)); } catch (e) { }
+    }
+    for (const id of new Set(ids.filter((id) => id && !names.has(id)))) {
+        let name = api.itemName(id);
+        if (addonApi) try { name = String(await addonApi.request("item.name", { item: id })); } catch (e) { }
+        names.set(id, name.replace(/§./g, ""));
+    }
+}
+const iconOf = (id) => (id ? icons.get(id) ?? api.itemIcon(id) ?? `${UI}/pot/unknown` : NONE);
+function utf8Length(ch) { const c = ch.codePointAt(0); return c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4; }
+export function padBytes(value, width) {
+    let out = "", used = 0;
+    for (const ch of String(value ?? "")) { const n = utf8Length(ch); if (used + n > width) break; out += ch; used += n; }
+    return out + " ".repeat(width - used);
+}
+// GuiUtils.renderCobbleDollarsElement's amount: white, or red (0xAA2020) where it cannot be paid; "§r" first so the
+// layout never reads the field as a number
+const shopMoney = (amount, ok = true) => `${ok ? "§r" : "§c"}${formatMoney(amount, false)}`;
+// what the shop form shows, in its fields and its buttons' order: categories, offers, the arrows, the amount box, Buy,
+// Bank, the chosen item, the inventory
+export function shopView(shop, st, balance, inventory, hasBank = true) {
+    const cats = shop.slice(0, SHOP_ROWS.cats), cat = cats[st.cat] ?? cats[0];
+    const offers = (cat?.offers ?? []).slice(0, SHOP_ROWS.offers), offer = offers[st.offer];
+    const total = offer ? BigInt(offer.price) * BigInt(st.amount) : 0n;
+    // "§r" first in each: a field read as a number ("2K") draws nothing
+    const v = { each: offer ? `§r${formatMoney(offer.price, false)}` : "",
+                amount: offer ? `§r${st.amount}` : "", total: offer ? shopMoney(total, total <= balance) : "", balance: shopMoney(balance) };
+    const body = SHOP_LAYOUT.map(([key, width]) => padBytes(v[key], width)).join("");
+    const buttons = [];
+    for (let i = 0; i < SHOP_ROWS.cats; i++) buttons.push(cats[i] ? [cats[i].name, `${UI}/shop/${i === st.cat ? "cat_s" : "cat"}`] : ["", NONE]);
+    for (let i = 0; i < SHOP_ROWS.offers; i++) {
+        const o = offers[i];
+        buttons.push(o ? [(i === st.offer ? "s" : "n") + padBytes(shopMoney(o.price, BigInt(o.price) <= balance), 12), iconOf(o.item)] : ["x", NONE]);
+    }
+    buttons.push(["", `${UI}/shop/up`], ["", `${UI}/shop/down`], ["", `${UI}/hit`],
+                 ["Buy", offer && total <= balance ? `${UI}/shop/buy` : `${UI}/shop/buy_off`], hasBank ? ["Bank", `${UI}/shop/bank`] : ["", NONE],
+                 [offer ? names.get(offer.item) ?? api.itemName(offer.item) : "", offer ? iconOf(offer.item) : NONE]);
+    for (const it of inventory) buttons.push(it ? [padBytes(it.amount > 1 ? `§r${it.amount}` : "", 5), iconOf(it.typeId)] : ["", NONE]);
+    return { body, buttons, offers, offer };
+}
+const SHOP_FIRST = SHOP_ROWS.cats + SHOP_ROWS.offers;   // the up arrow; then down, the amount box, Buy, Bank
+// the merchant's shop (CobbleMerchant.mobInteract's ShopMenu), or a Poke Mart clerk's
 export function openShop(player, holder) {
-    const shop = shopOf(holder);
-    if (shop.length === 1) return openCategory(player, holder, shop, 0);
-    const form = new ActionFormData().title("Shop").body(`§7You have §a${formatMoney(balanceOf(player))}§7.`);
-    for (const c of shop) form.button(c.name, api.itemIcon(c.offers[0]?.item));
-    form.show(player).then((r) => { if (!r.canceled && r.selection !== undefined) openCategory(player, holder, shop, r.selection); }).catch(() => { });
+    open.set(player.id, { cat: 0, offer: 0, amount: 1 });
+    showShop(player, holder).catch((e) => console.warn(`[cobbledollars] shop: ${e?.message ?? e}`));
 }
-function openCategory(player, holder, shop, index) {
-    const category = shop[index];
-    if (!category) return;
-    const form = new ActionFormData().title(category.name).body(`§7You have §a${formatMoney(balanceOf(player))}§7.`);
-    for (const o of category.offers) form.button(`${api.itemName(o.item)}\n${priceText(player, o.price)}`, api.itemIcon(o.item));
-    if (shop.length > 1) form.button("Back");
-    form.show(player).then((r) => {
-        if (r.canceled || r.selection === undefined) return;
-        if (r.selection >= category.offers.length) return openShop(player, holder);
-        chooseAmount(player, holder, shop, index, category.offers[r.selection]);
-    }).catch(() => { });
-}
-// the amount box: 1 to what the balance pays for (at most 9999); BuyHandler then gives no more than the inventory holds
-function chooseAmount(player, holder, shop, index, offer) {
-    const max = affordable(balanceOf(player), offer.price), name = api.itemName(offer.item);
-    if (max < 1) { player.sendMessage("§cNot enough CobbleDollars"); return openCategory(player, holder, shop, index); }
-    const form = new ModalFormData().title(name).textField(`${name}, ${formatMoney(offer.price)} each.\nHow many? (1 to ${max})`, "1", { defaultValue: "1" });
-    form.show(player).then((r) => {
-        if (r.canceled || !r.formValues) return openCategory(player, holder, shop, index);
-        const amount = Math.min(Math.max(1, Math.floor(Number(r.formValues[0]) || 0)), max);
-        buy(player, offer, amount);
-        openCategory(player, holder, shop, index);
-    }).catch(() => { });
+async function showShop(player, holder) {
+    const st = open.get(player.id);
+    if (!st) return;
+    const shop = shopOf(holder), inv = inventoryOf(player), balance = balanceOf(player);
+    const items = INV.map((slot) => inv?.getItem(slot));
+    const cat = shop[st.cat] ?? shop[0];
+    await learn([...(cat?.offers ?? []).slice(0, SHOP_ROWS.offers).map((o) => o.item), ...items.map((it) => it?.typeId)]);
+    const view = shopView(shop, st, balance, items, holder?.typeId === MERCHANT);
+    const form = new ActionFormData().title("cbm:shop").body(view.body);
+    for (const [text, texture] of view.buttons) form.button(text, texture);
+    // the routed form's last element (Cobblemon's route_forms): the title padded, then the body, so the client builds
+    // the header route's screens alone
+    form.header(padBytes("cbm:shop", ROUTE_TITLE_WIDTH) + view.body);
+    const r = await form.show(player);
+    if (r.canceled || r.selection === undefined || open.get(player.id) !== st) { if (open.get(player.id) === st) open.delete(player.id); return; }
+    const pick = r.selection, max = view.offer ? Math.max(1, Math.min(affordable(balance, view.offer.price), MAX_AMOUNT)) : 1;
+    if (pick < SHOP_ROWS.cats) { if (shop[pick]) Object.assign(st, { cat: pick, offer: 0, amount: 1 }); }
+    else if (pick < SHOP_FIRST) { if (view.offers[pick - SHOP_ROWS.cats]) Object.assign(st, { offer: pick - SHOP_ROWS.cats, amount: 1 }); }
+    else if (pick === SHOP_FIRST) st.amount = Math.min(st.amount + 1, max);   // AmountButton: up to what can be bought
+    else if (pick === SHOP_FIRST + 1) st.amount = Math.max(1, st.amount - 1);
+    else if (pick === SHOP_FIRST + 2 && view.offer) {   // the amount box, typed into
+        const name = names.get(view.offer.item) ?? api.itemName(view.offer.item);
+        const m = await new ModalFormData().title(name).textField(`${name}, ${formatMoney(view.offer.price)} each.\nHow many? (1 to ${max})`, String(st.amount), { defaultValue: String(st.amount) }).show(player);
+        if (!m.canceled && m.formValues) st.amount = Math.min(Math.max(1, Math.floor(Number(m.formValues[0]) || 0)), max);
+    } else if (pick === SHOP_FIRST + 3 && view.offer) buy(player, view.offer, st.amount);
+    else if (pick === SHOP_FIRST + 4) { open.delete(player.id); return openBank(player, holder); }
+    system.run(() => showShop(player, holder).catch((e) => console.warn(`[cobbledollars] shop: ${e?.message ?? e}`)));
 }
 // BuyHandler: the amount cut to the room in the inventory, the price times it taken if the balance covers it, the items
 // given, and the pickup sound

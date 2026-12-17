@@ -14396,6 +14396,7 @@ def create_cobbledollars():
     scripts (scripts/main.js, cobbledollars.js and the cobblemon-api library) are written by hand and kept. The money box
     itself is Cobblemon's HUD (create_money_hud)."""
     import urllib.request, zipfile
+    refuse_while_server_runs()   # before its folders are cleared, not part way through (create_shop_ui's fresh)
     if not os.path.exists(cobbledollarsJar):
         os.makedirs(os.path.dirname(cobbledollarsJar), exist_ok=True)
         urllib.request.urlretrieve(COBBLEDOLLARS_JAR, cobbledollarsJar)
@@ -14403,7 +14404,7 @@ def create_cobbledollars():
     icons = item_icons()   # Cobblemon's, read before the paths point at the add-on's packs
     balls = sorted(i for i in item_tag_values("#cobblemon:poke_balls") if i in items)
     bp, rp = addon_packs("cobbledollars")
-    for generated in (f"{bp}/entities", f"{rp}/entity", f"{rp}/render_controllers", f"{rp}/textures", f"{rp}/texts"):
+    for generated in (f"{bp}/entities", f"{rp}/entity", f"{rp}/render_controllers", f"{rp}/textures", f"{rp}/texts", f"{rp}/ui"):
         if os.path.isdir(generated): shutil.rmtree(generated)
     with into_addon("cobbledollars"):
         for folder in (scriptsBedrock, entitiesBedrock, entityBedrock, f"{resourcePack}/render_controllers", textsBedrock):
@@ -14411,11 +14412,199 @@ def create_cobbledollars():
         with open(f"{textsBedrock}/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(["en_US"]) + "\n")
         with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file: file.write("")
         shop, bank, mart, league = cobbledollars_packs(items, icons, balls)
+        create_shop_ui(max(len(c["offers"]) for c in shop + mart + league))
     with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
     write_addon_manifests("cobbledollars", version)
     print(f"  CobbleDollars: {sum(len(c['offers']) for c in shop)} shop offers in {len(shop)} categories, {len(bank)} bank offers, "
           f"the Poke Mart's {sum(len(c['offers']) for c in mart)}, the League's {sum(len(c['offers']) for c in league)}, "
           f"{len(balls)} balls tempt the merchant, in {os.path.relpath(bp, pwd)}")
+
+
+SHOP_CATS = 6          # the category rows the shop screen holds (a shop's categories past them are not shown)
+SHOP_INV = 36          # the player's inventory under it: three rows, then the hotbar
+# the shop screen's body: the chosen offer's name and price each, the amount, the total and the balance, in bytes
+SHOP_LAYOUT = [["each", 20], ["amount", 12], ["total", 16], ["balance", 16]]
+
+
+# Where an add-on puts screens of its own on the header route (one ending with a header element): Cobblemon's route panel
+# holds ADDON_SCREENS.header, an empty panel in Cobblemon's ui/cobblemon_addon_screens.json, and an add-on's resource
+# pack carries its own copy of that file (header holding its screens, and their definitions), which stands over
+# Cobblemon's as a pack above it does. A second file in the server_form namespace, or one modifying server_form's
+# controls from outside it, draws nothing (2.0.201 on the phone), so the screens live in a namespace of their own.
+ADDON_SCREENS = "cobblemon_addon_screens"
+
+
+def write_addon_screens(header, definitions=None, listed=True):
+    """ui/cobblemon_addon_screens.json in the resource pack being written: header, and definitions beside it; Cobblemon's
+    own copy (listed) also names the file in ui/_ui_defs.json, which an add-on's copy does not need."""
+    os.makedirs(f"{resourcePack}/ui", exist_ok=True)
+    with open(f"{resourcePack}/ui/{ADDON_SCREENS}.json", "w", encoding="utf-8", newline="\n") as file:
+        file.write(json.dumps({"namespace": ADDON_SCREENS, "header": header, **(definitions or {})}, indent=2) + "\n")
+    if listed:
+        with open(f"{resourcePack}/ui/_ui_defs.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"ui_defs": [f"ui/{ADDON_SCREENS}.json"]}, indent=2) + "\n")
+
+
+def create_shop_ui(rows):
+    """ShopScreen as a form (cbm:shop), from CobbleDollars' own GUI (textures/gui/shop) at its places: shop_base 252 by
+    196 drawn whole, the categories listed at 94, 16 (CategoryListWidget, rows 13 high, the chosen one in its outline),
+    the offers at 172, 16 (OfferListWidget, rows 18 high, each with its item and its price, red where the balance cannot
+    pay), the chosen offer's item twice its size at 4, 40, the amount box at 37, 64 with its arrows at 64, 62 and 64, 68,
+    the total at 3, 75 and Buy at 58, 75, the Bank button at 16, 181 and the balance at 58, 181, and the player's
+    inventory in the 9 by 4 grid, read only. Java's two search boxes hold their columns' names (a form takes no typing as
+    it shows); the item's name, a tooltip on Java, sits beside its picture. The screen goes in the header route on its
+    own (route_forms), and the add-on's resource pack carries it in its copy of ui/cobblemon_addon_screens.json
+    (ADDON_SCREENS), so neither the core nor CobbleCuisine's copy of server_form.json changes.
+    rows: the offer rows, the most offers in any category of the shops it knows."""
+    import zipfile, io
+    S = f"{uiTextures}/shop"
+    fresh(S)
+    with zipfile.ZipFile(cobbledollarsJar) as jar:
+        def gui(name): return Image.open(io.BytesIO(jar.read(f"assets/cobbledollars/textures/gui/{name}.png"))).convert("RGBA")
+        base, cat_bg, cat_line = gui("shop/shop_base"), gui("shop/category_background"), gui("shop/category_outline")
+        offer_bg, offer_line, up, down = gui("shop/offer_background"), gui("shop/offer_outline"), gui("shop/amount_arrow_up"), gui("shop/amount_arrow_down")
+        buy, bank = gui("shop/buy_button"), gui("shop/bank_button")
+    wash = Image.new("RGBA", (1, 1), FOCUS_WASH)
+    def washed(image, box):
+        out = image.copy(); out.alpha_composite(wash.resize((box[2] - box[0], box[3] - box[1])), box[:2]); return out
+    base.save(f"{S}/base.png")
+    # a category row: the outline is a tab 76 by 19 drawn 3 above the 13-high row, so every face is that size, drawn 3 up
+    cat = Image.new("RGBA", (76, 19)); cat.alpha_composite(cat_bg, (1, 4))
+    cat.save(f"{S}/cat.png"); washed(cat, (1, 4, 70, 15)).save(f"{S}/cat_hover.png")
+    cat_line.save(f"{S}/cat_s.png"); washed(cat_line, (1, 4, 75, 15)).save(f"{S}/cat_s_hover.png")
+    # an offer row (75 by 18): its background at 1, 1, the outline round the chosen one; the button text names which
+    offer = Image.new("RGBA", (75, 18)); offer.alpha_composite(offer_bg, (1, 1))
+    chosen = offer.copy(); chosen.alpha_composite(offer_line)
+    for name, face in (("offer_n", offer), ("offer_s", chosen)):
+        face.save(f"{S}/{name}.png"); washed(face, (1, 1, 74, 17)).save(f"{S}/{name}_hover.png")
+    # the amount arrows (AmountButton, 5 by 5, the hovered frame below) on a 9 by 6 face, a larger target for a finger
+    for name, sheet in (("up", up), ("down", down)):
+        for suffix, top in (("", 0), ("_hover", 5)):
+            face = Image.new("RGBA", (9, 6)); face.alpha_composite(sheet.crop((0, top, 5, top + 5)), (2, 0 if name == "up" else 1)); face.save(f"{S}/{name}{suffix}.png")
+    # BuyButton and BankButton: three 14-high frames, normal, hovered and disabled
+    for name, sheet in (("buy", buy), ("bank", bank)):
+        w = sheet.width
+        sheet.crop((0, 0, w, 14)).save(f"{S}/{name}.png"); sheet.crop((0, 14, w, 28)).save(f"{S}/{name}_hover.png")
+    buy.crop((0, 28, 31, 42)).save(f"{S}/buy_off.png"); buy.crop((0, 28, 31, 42)).save(f"{S}/buy_off_hover.png")
+    blank = Image.new("RGBA", (1, 1))
+    for name in ("none", "none_hover", "offer_x", "offer_x_hover"): blank.save(f"{S}/{name}.png")
+
+    T, MONEY = "textures/ui/cobblemon/shop", "textures/ui/cobblemon/cobbledollars/background"
+    offsets, at = {}, 0
+    for name, width in SHOP_LAYOUT: offsets[name] = (at, at + width); at += width
+    def field(name):
+        a, b = offsets[name]
+        return f"('%.{b}s' * #form_text)" if a == 0 else f"(('%.{b}s' * #form_text) - ('%.{a}s' * #form_text))"
+    def at_(offset, size): return {"offset": list(offset), "size": list(size), "anchor_from": "top_left", "anchor_to": "top_left"}
+    def image(name, texture, offset, size, layer=2):
+        return {name: {"type": "image", "texture": texture, "layer": layer, "keep_ratio": False, **at_(offset, size)}}
+    def label(name, source, offset, size, scale=1.0, align="left", color=(1.0, 1.0, 1.0), shadow=True, layer=6):
+        return {name: {"type": "label", "text": "#value", "font_scale_factor": scale, "text_alignment": align, "color": list(color), "shadow": shadow,
+                       "layer": layer, **at_(offset, size),
+                       "bindings": [{"binding_name": "#form_text"}, {"binding_type": "view", "source_property_name": source, "target_property_name": "#value"}]}}
+    def fixed(name, text, offset, size, scale=1.0, align="left", color=(1.0, 1.0, 1.0), shadow=True, layer=6):
+        return {name: {"type": "label", "text": text, "font_scale_factor": scale, "text_alignment": align, "color": list(color), "shadow": shadow,
+                       "layer": layer, **at_(offset, size)}}
+    def money(name, offset, source, layer=3):
+        # renderCobbleDollarsElement: the 54 by 14 box, the amount right-justified at 29 across it and 3 down
+        return [image(f"{name}_box", MONEY, offset, (54, 14), layer),
+                label(f"{name}_amount", source, (offset[0] + 29 - 40, offset[1] + 3), (40, 9), align="right", shadow=False, layer=layer + 1)]
+    controls = [image("base", f"{T}/base", (0, 0), (252, 196), 1),
+                fixed("cat_head", "Categories", (98, 6), (66, 8), 0.75, color=(0.63, 0.63, 0.63), shadow=False, layer=3),
+                fixed("offer_head", "Offers", (176, 6), (70, 8), 0.75, color=(0.63, 0.63, 0.63), shadow=False, layer=3),
+                label("each", f"(({field('each')} - ' ') + ' each')", (39, 49), (54, 10), 0.75, color=(0.67, 0.67, 0.67), shadow=False, layer=3),
+                label("amount", f"({field('amount')} - ' ')", (39, 65), (22, 9), shadow=False, layer=3),
+                *money("total", (3, 75), f"({field('total')} - ' ')"), *money("balance", (58, 181), f"({field('balance')} - ' ')")]
+
+    texture = {"binding_name": "#form_button_texture", "binding_type": "collection", "binding_collection_name": "form_buttons"}
+    text = {"binding_name": "#form_button_text", "binding_type": "collection", "binding_collection_name": "form_buttons"}
+    # a row with something in it: its texture is not one of the none faces (an empty row's)
+    shown_texture = {"binding_type": "view", "source_property_name": "((#form_button_texture - 'none') = #form_button_texture)", "target_property_name": "#visible"}
+    def face(source, size=("100%", "100%"), offset=(0, 0), extra=()):
+        body = {"type": "image", "size": list(size), "offset": list(offset), "layer": 2, "keep_ratio": False, "anchor_from": "top_left", "anchor_to": "top_left",
+                "bindings": [texture, text, {"binding_type": "view", "source_property_name": source, "target_property_name": "#texture"}]}
+        return {"type": "panel", "size": ["100%", "100%"], "controls": [{"face": body}, *extra]}
+    def button(index, offset, size, faces):
+        return {f"button_{index}": {"type": "button", **at_(offset, size), "collection_index": index, "layer": 8, **FORM_BUTTON,
+                                    "bindings": [{"binding_type": "collection_details", "binding_collection_name": "form_buttons"}, *FOCUS_BINDINGS],
+                                    "controls": [{"default": faces(False)}, {"hover": faces(True)}, {"pressed": faces(True)}]}}
+    def own_face(hover, extra=()): return face(f"(#form_button_texture + '{'_hover' if hover else ''}')", extra=extra)
+    def button_label(name, scale=1.0):
+        return {name: {"type": "label", "text": "#form_button_text", "font_scale_factor": scale, "shadow": True, "layer": 4, "size": ["100%", 9],
+                       "offset": [0, 3], "text_alignment": "center", "anchor_from": "top_left", "anchor_to": "top_left", "bindings": [text]}}
+    def scroll(name, content, offset, size):
+        return {name: {"type": "panel", **at_(offset, size), "layer": 6, "controls": [
+            {"scroll@common.scrolling_panel": {"size": ["100%", "100%"], "$show_background": False, "$scrolling_content": f"server_form.{content}",
+                                                 "$scroll_size": [3, "100% - 4px"], "$scrolling_pane_size": ["100%", "100%"], "$scrolling_pane_offset": [0, 0],
+                                                 "$scroll_bar_right_padding_size": [0, 0]}}]}}
+    # the categories: the face (cat, cat_s) is the button's texture, its name the text, drawn 3 at 3
+    def cat_faces(hover):
+        name = {"name": {"type": "label", "text": "#form_button_text", "shadow": True, "layer": 4, "size": [70, 9], "offset": [3, 3],
+                         "anchor_from": "top_left", "anchor_to": "top_left", "bindings": [text]}}
+        return face(f"(#form_button_texture + '{'_hover' if hover else ''}')", (76, 19), (0, -3), [name])
+    cats = [button(n, (0, 2 + 13 * n), (76, 13), cat_faces) for n in range(SHOP_CATS)]
+    # the offers: the item's icon is the button's texture; its text is the face (n, s), then the price as drawn (12 bytes,
+    # a colour code in it), so the face is a prefix slice ('%.1s'), as a texture joined from a middle slice never drew
+    def offer_faces(hover):
+        return face(f"('{T}/offer_' + ('%.1s' * #form_button_text) + '{'_hover' if hover else ''}')")
+    def offer_row(index, offset):
+        # what the row shows whatever its state, once beside the button rather than in each of its faces
+        return {f"row_{index}": {"type": "panel", **at_(offset, (75, 18)), "layer": 9, "collection_index": index, "bindings": [texture, shown_texture], "controls": [
+            {"item": {"type": "image", "size": [16, 16], "offset": [1, 1], "layer": 3, "keep_ratio": False, "anchor_from": "top_left", "anchor_to": "top_left",
+                      "bindings": [texture, {"binding_type": "view", "source_property_name": "#form_button_texture", "target_property_name": "#texture"}]}},
+            {"price_box": {"type": "image", "texture": MONEY, "size": [54, 14], "offset": [19, 2], "layer": 3, "anchor_from": "top_left", "anchor_to": "top_left"}},
+            {"price": {"type": "label", "text": "#value", "shadow": False, "layer": 4, "size": [40, 9], "offset": [19 + 29 - 40, 5], "text_alignment": "right",
+                       "anchor_from": "top_left", "anchor_to": "top_left",
+                       "bindings": [text, {"binding_type": "view", "source_property_name": "((('%.13s' * #form_button_text) - ('%.1s' * #form_button_text)) - ' ')", "target_property_name": "#value"}]}}]}}
+    offers = [c for n in range(rows) for c in (button(SHOP_CATS + n, (2, 2 + 18 * n), (75, 18), offer_faces), offer_row(SHOP_CATS + n, (2, 2 + 18 * n)))]
+    first = SHOP_CATS + rows
+    def shown(index, name, offset, size, count=False):
+        # a button's texture drawn as a picture (the chosen item, the inventory), with its count from the text's first 5 bytes
+        extra = [{"count": {"type": "label", "text": "#value", "shadow": True, "size": [18, 9], "offset": [1, 0.5], "anchor_from": "bottom_right",
+                            "anchor_to": "bottom_right", "text_alignment": "right", "layer": 5,
+                            "bindings": [text, {"binding_type": "view", "source_property_name": "(('%.5s' * #form_button_text) - ' ')", "target_property_name": "#value"}]}}] if count else []
+        return {name: {"type": "image", "layer": 4, "keep_ratio": False, "collection_index": index, **at_(offset, size),
+                       "bindings": [texture, {"binding_type": "view", "source_property_name": "#form_button_texture", "target_property_name": "#texture"}], "controls": extra}}
+    def labelled(name):
+        return lambda hover: own_face(hover, [button_label("label")])
+    buttons = [button(first, (62, 62), (9, 6), own_face), button(first + 1, (62, 68), (9, 6), own_face),
+               button(first + 2, (37, 64), (24, 9), own_face),                  # the amount box: typing the amount
+               button(first + 3, (58, 75), (31, 14), labelled("buy")), button(first + 4, (16, 181), (32, 14), labelled("bank")),
+               shown(first + 5, "chosen", (4, 40), (32, 32)),
+               # its name, the same button's text (unpadded: a padded field's trailing spaces wrap to a second line drawn
+               # as "..."), at 39, 40 in a panel of its own, as the offer rows' prices are (a label inside the picture,
+               # outside its bounds, drew nothing)
+               {"chosen_name": {"type": "panel", **at_((39, 40), (54, 10)), "layer": 6, "collection_index": first + 5, "bindings": [text], "controls": [
+                   {"name": {"type": "label", "text": "#form_button_text", "font_scale_factor": 0.75, "shadow": True, "layer": 1, "size": ["100%", "100%"],
+                             "anchor_from": "top_left", "anchor_to": "top_left", "bindings": [text]}}]}}]
+    # Java's inventory: rows from 6, 98, the hotbar at 156, 18 apart (the screen's slots, inside shop_base's frames)
+    for n in range(SHOP_INV):
+        x, y = (6 + 18 * (n % 9), 98 + 18 * (n // 9)) if n < 27 else (6 + 18 * (n - 27), 156)
+        buttons.append(shown(first + 6 + n, f"inv_{n}", (x, y), (16, 16), count=True))
+    shop = {"type": "panel", "size": [252, 196], "anchor_from": "center", "anchor_to": "center",
+            "bindings": [{"binding_name": "#title_text"}, {"binding_type": "view", "source_property_name": "(not ((#title_text - 'cbm:shop') = #title_text))", "target_property_name": "#visible"}],
+            "controls": controls + [scroll("cats", "cobblemon_shop_cats", (94, 16), (78, 75)), scroll("offers", "cobblemon_shop_offers", (172, 16), (79, 173)),
+                                    {"buttons": {"type": "collection_panel", "size": [252, 196], "collection_name": "form_buttons", "controls": buttons}}]}
+    ui = {"namespace": "server_form",
+          "cobblemon_forms": {"type": "panel", "size": ["100%", "100%"], "controls": [{"shop@server_form.cobblemon_shop": {}}]},
+          "cobblemon_shop": shop,
+          "cobblemon_shop_cats": {"type": "panel", "size": [78, 2 + 13 * SHOP_CATS], "controls": [
+              {"slots": {"type": "collection_panel", "size": [78, 2 + 13 * SHOP_CATS], "collection_name": "form_buttons", "controls": cats}}]},
+          "cobblemon_shop_offers": {"type": "panel", "size": [79, 2 + 18 * rows], "controls": [
+              {"slots": {"type": "collection_panel", "size": [79, 2 + 18 * rows], "collection_name": "form_buttons", "controls": offers}}]}}
+    add_focus_links(ui)
+    share_pressed_faces(ui)
+    route_forms(ui, {"header": ["shop"]})
+    # the add-on's copy of Cobblemon's add-on screens file: the shop on the header route, and its definitions, their
+    # references moved to that file's namespace
+    defs = json.loads(json.dumps({k: v for k, v in ui.items() if k.startswith("cobblemon_shop")}).replace("server_form.cobblemon_shop", f"{ADDON_SCREENS}.cobblemon_shop"))
+    write_addon_screens({"type": "panel", "size": ["100%", "100%"], "controls": [{f"shop@{ADDON_SCREENS}.cobblemon_shop": {}}]}, defs, listed=False)
+    with open(f"{scriptsBedrock}/shop_layout.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// generated by port.py (create_shop_ui): the shop form's body fields and widths, its rows, and the route it ends with\n")
+        file.write("export const SHOP_LAYOUT = " + json.dumps(SHOP_LAYOUT) + ";\n")
+        file.write("export const SHOP_ROWS = " + json.dumps({"cats": SHOP_CATS, "offers": rows, "inventory": SHOP_INV}) + ";\n")
+        file.write(f"export const ROUTE_TITLE_WIDTH = {ROUTE_TITLE_WIDTH};\n")
+    print(f"  shop screen: {SHOP_CATS} category rows, {rows} offer rows, the inventory's {SHOP_INV} slots")
 
 
 def get_rgs():
@@ -20162,8 +20351,10 @@ def route_source(source):
     return drop_double_not(source.replace("#title_text", f"('%.{ROUTE_TITLE_WIDTH}s' * #form_text)"))
 
 
-def route_forms(ui):
-    """Moves FORM_ROUTES' screens out of cobblemon_forms into a factory over the form's elements (see above)."""
+def route_forms(ui, routes=None):
+    """Moves FORM_ROUTES' screens (or routes', an add-on's screen on its own: create_shop_ui) out of cobblemon_forms into a
+    factory over the form's elements (see above)."""
+    routes = routes or FORM_ROUTES
     def reads(b):
         return isinstance(b, dict) and (b.get("binding_name") in ROUTE_READS
                                         or (b.get("binding_type") == "view" and any(n in b.get("source_property_name", "") for n in ROUTE_READS)))
@@ -20258,7 +20449,7 @@ def route_forms(ui):
             seen.add(n); todo += re.findall(r"server_form\.(cobblemon_\w+)", json.dumps(ui[n]))
         return seen
 
-    screens = {s for group in FORM_ROUTES.values() for s in group}
+    screens = {s for group in routes.values() for s in group}
     forms = ui["cobblemon_forms"]["controls"]
     stay = [c for c in forms if next(iter(c)).split("@")[0] not in screens]
     assert len(forms) - len(stay) == len(screens), "a routed screen is missing from cobblemon_forms"
@@ -20289,11 +20480,11 @@ def route_forms(ui):
         routed_defs |= defs
     for n in sorted(routed_defs): guard_slots(ui[n])
     ui["cobblemon_route_none"] = {"type": "panel", "size": [0, 0]}
-    for kind, group in FORM_ROUTES.items():
+    for kind, group in routes.items():
         ui[f"cobblemon_route_{kind}"] = {"type": "panel", "size": ["100%", "100%"], "controls": [{f"{s}@server_form.cobblemon_{s}": {}} for s in group]}
     stay.append({"routes": {"type": "stack_panel", "orientation": "vertical", "size": ["100%", "100%"], "collection_name": "form_buttons",
                             "factory": {"name": "buttons", "control_ids": {"button": "@server_form.cobblemon_route_none",
-                                                                           **{kind: f"@server_form.cobblemon_route_{kind}" for kind in FORM_ROUTES}}},
+                                                                           **{kind: f"@server_form.cobblemon_route_{kind}" for kind in routes}}},
                             "bindings": [{"binding_name": "#form_button_contents", "binding_name_override": "#collection_length"}]}})
     ui["cobblemon_forms"]["controls"] = stay
 
@@ -22448,6 +22639,11 @@ def icon_stand_ins(name):
     return out
 
 
+# items a player can hold that mojang-items.json does not list: a signed book (the README and Getting Started books
+# in the hotbar showed the unknown icon in the shop's inventory), a filled map
+VANILLA_UNLISTED_ITEMS = ["minecraft:written_book", "minecraft:filled_map"]
+
+
 def item_icons():
     """Every item's icon path under textures/ for the screens that show the player's inventory: the pack's items from
     their minecraft:icon, and Minecraft's own items (bedrock-samples' item list) by item_texture or terrain_texture."""
@@ -22483,6 +22679,7 @@ def item_icons():
         except Exception as error: print(f"  no mojang-items.json: {error}")
     if os.path.exists(items_path):
         with open(items_path, encoding="utf-8") as file: ids = [i["name"] for i in json.load(file)["data_items"]]
+        ids += [i for i in VANILLA_UNLISTED_ITEMS if i not in ids]
         for item_id in ids:
             name = item_id.split(":", 1)[1]
             # the key named like the item, then a texture file named like it, or with its words the other way round
@@ -24039,8 +24236,11 @@ def create_battle_ui():
         add_focus_links(form)
         share_pressed_faces(form)
         route_forms(form)
+        # an add-on's own screens on the header route (ADDON_SCREENS)
+        form["cobblemon_route_header"]["controls"].append({f"addons@{ADDON_SCREENS}.header": {}})
         os.makedirs(f"{folder}/ui", exist_ok=True)
         with open(f"{folder}/ui/server_form.json", "w", encoding="utf-8") as file: file.write(json.dumps(form, indent=2))
+    write_addon_screens({"type": "panel", "size": ["100%", "100%"]})
     write_form_routes()
     print("  battle screen: Cobblemon's battle tiles and move tiles as a JSON UI layout")
 

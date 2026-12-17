@@ -123,6 +123,22 @@ graphics with their faces, 2,888 MB and 779 MB with the same build and no faces,
 2.0.7. With a face for every Pokemon the same run peaked at 2,910 MB and 781 MB, and the client was never killed.
 That is one run each, so a gap of 28 MB is not shown to be real.
 
+CobbleDollars' shop is one screen, laid out like the mod's own `ShopScreen` and drawn with its textures: the categories
+in the middle, the chosen category's offers on the right with their prices (red where the balance cannot pay), the
+chosen item large on the left with the amount, its arrows, the total and Buy, the Bank button and the balance along the
+bottom, and the player's inventory in the grid, read only. Java's two search boxes hold the columns' names, since a
+form takes no typing while it shows, and the item's name, a tooltip on Java, sits beside its picture; tapping the amount
+opens a box to type one. The Bank button shows only at a Cobble Merchant. Every click shows the screen again.
+
+Add-ons put screens of their own into Cobblemon's forms through `ui/cobblemon_addon_screens.json`. Cobblemon's copy holds
+an empty `header` panel, listed in `ui/_ui_defs.json` and placed in the route that serves forms ending with a header
+element. An add-on's resource pack carries its own copy of that file, with its screens in `header`, and that copy
+stands over Cobblemon's, so no add-on has to change Cobblemon's `server_form.json` (or CobbleCuisine's copy of it).
+The file has a namespace of its own: a second file in the `server_form` namespace, or one that modifies `server_form`'s
+controls from outside, drew nothing on the phone. `port.py`'s `create_shop_ui` writes CobbleDollars' copy. The shop is
+built only for forms on that route (the battle, the Pokedex, the campfire pot and the TM Machine): 593 controls, most
+of them its 48 offer rows.
+
 A zip without zip64 holds at most 65,535 entries, and Minecraft will not import one that uses zip64. EX was at
 62,347 in 2.0.7 and the faces add 3,124 files, so `build_addon.py` writes no entry for a folder (unzipping makes the
 folders from the files' paths). EX with every face comes to 60,840 entries, and Minecraft on the Moto G and on Windows

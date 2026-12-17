@@ -13,6 +13,7 @@ import { createAddon } from "./cobblemon-api.js";
 import * as cd from "./cobbledollars.js";
 
 export const api = createAddon({ id: "cobbledollars", name: "CobbleDollars", version: "2.0.0" });
+cd.useApi(api);   // the shop screen draws Cobblemon's item icons and names (item.icons, item.name)
 const ns = api.commandNamespace;
 const playerOf = (id) => (id ? world.getPlayers().find((p) => p.id === String(id)) : undefined);
 

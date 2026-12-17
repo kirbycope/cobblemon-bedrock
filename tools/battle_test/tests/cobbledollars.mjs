@@ -78,6 +78,37 @@ const stack = (typeId, amount) => ({ typeId, amount, maxAmount: 64 });
     check("and a third is refused", !C.buy(p, ball, 1) && C.balanceOf(p) === 1000n);
 }
 check("the default shop is CobbleDollars' two categories", C.shopOf(undefined).length === 2 && C.shopOf(undefined)[0].offers[0].item === "cobblemon:poke_ball");
+
+// ShopScreen as the form cbm:shop: its body fields, then its buttons in order (the categories, the offers, the arrows,
+// the amount box, Buy, Bank, the chosen item, the inventory), as port.py's create_shop_ui lays them out
+{
+    const L = await own("shop_layout.js");
+    const shop = C.shopOf(undefined), rows = L.SHOP_ROWS;
+    const field = (body, key) => { const b = Buffer.from(body, "utf8"); let at = 0; for (const [k, w] of L.SHOP_LAYOUT) { if (k === key) return b.subarray(at, at + w).toString("utf8").trim(); at += w; } };   // the layout's widths are bytes
+    const inventory = Array(36).fill(undefined); inventory[27] = { typeId: "cobblemon:poke_ball", amount: 12 }; inventory[28] = { typeId: "cobblemon:great_ball", amount: 1 };
+    const great = shop[0].offers.findIndex((o) => o.item === "cobblemon:great_ball");
+    const v = C.shopView(shop, { cat: 0, offer: great, amount: 2 }, 12000n, inventory);
+    const first = rows.cats + rows.offers;
+    check("the shop form holds every row the screen draws", v.buttons.length === first + 6 + rows.inventory && rows.offers >= shop[0].offers.length,
+        `${v.buttons.length} buttons, ${rows.offers} offer rows`);
+    check("the categories: the chosen one in its outline, the rest plain, an empty row switched off",
+        v.buttons[0][1].endsWith("/shop/cat_s") && v.buttons[1][1].endsWith("/shop/cat") && v.buttons[1][0] === "Exp" && v.buttons[2][1].endsWith("/shop/none"));
+    const row = v.buttons[rows.cats + great];
+    check("an offer row: the chosen face, its price, and its item's icon", row[0].startsWith("s") && row[0].slice(1).trim() === "§r6K" && /great_ball/.test(row[1]), JSON.stringify(row));
+    check("a price the balance cannot pay is red", v.buttons.slice(rows.cats, first).some(([text]) => text.slice(1).trim().startsWith("§c")));
+    check("the fields: the price each, the amount, the total and the balance; the name is the chosen item's text",
+        v.buttons[first + 5][0] === "Great Ball" && field(v.body, "each") === "§r6K" && field(v.body, "amount") === "§r2" && field(v.body, "total") === "§r12K" && field(v.body, "balance") === "§r12K",
+        JSON.stringify(v.body));
+    check("Buy is off when the total is more than the balance", C.shopView(shop, { cat: 0, offer: great, amount: 3 }, 12000n, inventory).buttons[first + 3][1].endsWith("/shop/buy_off")
+        && v.buttons[first + 3][1].endsWith("/shop/buy"));
+    check("the chosen item is drawn large, the inventory with its counts", /great_ball/.test(v.buttons[first + 5][1]) && v.buttons[first + 6 + 27][0].trim() === "§r12"
+        && v.buttons[first + 6 + 28][0].trim() === "" && v.buttons[first + 6][1].endsWith("/shop/none"));
+    const noBank = C.shopView(shop, { cat: 0, offer: 0, amount: 1 }, 0n, inventory, false).buttons[first + 4];
+    check("Bank shows for the merchant only, its label too", v.buttons[first + 4][0] === "Bank" && v.buttons[first + 4][1].endsWith("/shop/bank")
+        && noBank[0] === "" && noBank[1].endsWith("/shop/none"));
+    const fieldBytes = (s) => Buffer.byteLength(s, "utf8");
+    check("every field fills its width exactly, so the layout's slices line up", fieldBytes(v.body) === L.SHOP_LAYOUT.reduce((n, [, w]) => n + w, 0), String(fieldBytes(v.body)));
+}
 {
     const clerk = { typeId: "cobblemon:poke_mart_clerk", getDynamicProperty: () => undefined, hasTag: () => false };
     const league = { typeId: "cobblemon:poke_mart_clerk", getDynamicProperty: () => undefined, hasTag: (t) => t === "cobblemon:league_shop" };
@@ -148,6 +179,19 @@ fixed(0, () => {
     check("its own packs, on parts.json's UUIDs and Cobblemon's version, with the forms module", parts.extracted && bp.header.uuid === parts.uuids.behavior_header
         && rp.header.uuid === parts.uuids.resource_header && (EX || bp.header.version.join() === cobblemon.header.version.join())
         && bp.modules.some((m) => m.type === "script") && bp.dependencies.some((d) => d.module_name === "@minecraft/server-ui"));
+    if (!EX) {
+        // the shop screen: the add-on's copy of Cobblemon's add-on screens file, the shop in its header, its reads of the title
+        // moved into the route's text; Cobblemon's own copy is empty, listed in _ui_defs and held by the header route
+        const ui = json("development_resource_packs/cobbledollars/ui/cobblemon_addon_screens.json"), text = JSON.stringify(ui);
+        const core = json("development_resource_packs/cobblemon/ui/cobblemon_addon_screens.json"), form = json("development_resource_packs/cobblemon/ui/server_form.json");
+        check("the shop screen joins Cobblemon's header route through the add-on screens file, routed", ui.namespace === "cobblemon_addon_screens"
+            && JSON.stringify(ui.header.controls) === JSON.stringify([{ "shop@cobblemon_addon_screens.cobblemon_shop": {} }])
+            && !text.includes("server_form.cobblemon_shop") && !text.includes("#title_text") && text.includes("cbm:shop")
+            && !existsSync(new URL("development_resource_packs/cobbledollars/ui/_ui_defs.json", root))
+            && core.namespace === "cobblemon_addon_screens" && !core.header.controls && json("development_resource_packs/cobblemon/ui/_ui_defs.json").ui_defs.includes("ui/cobblemon_addon_screens.json")
+            && form.cobblemon_route_header.controls.some((c) => "addons@cobblemon_addon_screens.header" in c)
+            && ["base", "cat_s", "offer_s_hover", "buy_off", "bank", "up_hover", "none"].every((n) => existsSync(new URL(`development_resource_packs/cobbledollars/textures/ui/cobblemon/shop/${n}.png`, root))));
+    }
     check("its cobblemon-api library is the one in api/", read("development_behavior_packs/cobbledollars/scripts/cobblemon-api.js") === read("api/cobblemon-api.js"));
     check("the merchant, its looks, the money box texture, its names and the credits", existsSync(new URL("development_behavior_packs/cobbledollars/entities/cobble_merchant.behavior.json", root))
         && existsSync(new URL("development_resource_packs/cobbledollars/textures/entity/villager/cobble_merchant_taiga.png", root))
