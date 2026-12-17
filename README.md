@@ -113,7 +113,9 @@ cut to the picture inside the slot's frame, 64 px, named like the portrait with 
 `scripts/party_faces.js` lists them, and a Pokemon without a face keeps its full body there: a face that fills under a
 third of the picture, which the offline pose frames wrong (Azurill, Vivillon, Anorith and ten of the Unown in 2.0.7's
 models). An add-on's own faces (Mega Showdown's Megas, MissingMons' species) are in its resource pack, and its
-`content.js` names them to the core through `content.register`'s `PARTY_FACES`, cut from its run like the rest. For a face, the poser is the one for the model drawn (`palafin_zero.json`
+`content.js` names them to the core through `content.register`'s `PARTY_FACES`, cut from its run like the rest. A face
+is framed with the poser of the model drawn, an add-on's own where it has one (`poses.POSER_FOLDERS`), and a
+Gigantamax form keeps its full body, since a face frame shows only a patch of a giant. For a face, the poser is the one for the model drawn (`palafin_zero.json`
 for Palafin's base form, `ExeggutorModel.kt` over `exeggutor_alolan.json`). It was tried on Pikachu, Onix and Magneton
 first. On the Moto G with EX, a cold start and join, then 98 party selections over
 five minutes (12-minute runs, `captures/memory/phone_faces_*.csv`), the client peaked at 2,903 MB PSS and 780 MB of

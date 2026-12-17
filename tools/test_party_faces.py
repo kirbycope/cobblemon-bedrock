@@ -50,7 +50,7 @@ class PortraitFrame(unittest.TestCase):
 
 class FaceSet(unittest.TestCase):
     """port.party_faces with a stand-in renderer: a variant that does not render takes its base face, a species with no
-    face is left out of scripts/party_faces.js (its party slot keeps the full body)."""
+    face is left out of scripts/party_faces.js (its party slot keeps the full body), and so is a Gigantamax look."""
 
     def test_missing_faces_fall_back(self):
         import json
@@ -72,12 +72,15 @@ class FaceSet(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             icons, scripts = os.path.join(tmp, "icons"), os.path.join(tmp, "scripts")
             os.makedirs(icons); os.makedirs(scripts)
-            old = (port.scriptsBedrock, port.fix_only)
+            # Pikachu's fourth look is Mega Showdown's Gigantamax one
+            forms = {"0025_pikachu": ["", "", "", "gmax"], "0095_onix": ["", ""]}
+            old = (port.scriptsBedrock, port.fix_only, port.resolver_variations)
             port.scriptsBedrock, port.fix_only = scripts, False
+            port.resolver_variations = lambda name: [{"form": f} for f in forms[name]]
             try:
-                count = port.party_faces(icons, {"0025_pikachu": 3, "0082_magneton": 1, "0095_onix": 2}, Renderer)
+                count = port.party_faces(icons, {"0025_pikachu": 4, "0082_magneton": 1, "0095_onix": 2}, Renderer)
             finally:
-                port.scriptsBedrock, port.fix_only = old
+                port.scriptsBedrock, port.fix_only, port.resolver_variations = old
             self.assertEqual(sorted(os.listdir(icons)), ["f0p00.png", "f0p01.png", "f0p02.png"])
             with open(os.path.join(scripts, "party_faces.js"), encoding="utf-8") as f:
                 listed = json.loads(f.read().split("= ", 1)[1].rstrip().rstrip(";"))
