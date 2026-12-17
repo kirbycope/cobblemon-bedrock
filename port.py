@@ -21049,7 +21049,8 @@ def party_faces(folder, variants, render_portraits):
     if not (fix_only and existing):
         for old in existing: os.remove(old)
         failures = render_portraits.render_all(folder, lambda name, v: "f" + portrait_code(int(name.split("_", 1)[0]), v)[1:] + ".png",
-                                               size=64, variants=variants, frame="portrait")
+                                               size=64, variants=variants, frame="portrait",
+                                               posers=dict(poses.POSER_FOLDERS))
         for name, error in failures: print(f"  no party face for {name}: {error}")
     for path in glob.glob(f"{folder}/f[0-9a-z]*.png"):
         with Image.open(path) as image: filled = sum(1 for a in image.convert("RGBA").getchannel("A").getdata() if a) / (image.width * image.height)

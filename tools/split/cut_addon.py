@@ -164,6 +164,25 @@ def quiet_core_geometries(van, out, written):
         if rel not in written: written.append(rel)
 
 
+FACE = re.compile(r"^textures/ui/cobblemon/icons/f[0-9a-z]{4}\.png$")
+
+
+def dropped_faces(run, out, rf, vf):
+    """A party face Cobblemon has that the run dropped (the add-on remodels the species and its face fills too little of
+    the picture: MissingMons' Duraludon) cannot be taken out of the core's list, so the add-on's pack puts the run's
+    full-body portrait under the face's name, and the slot shows the add-on's model whole."""
+    out_faces = []
+    for rel in sorted(vf):
+        if not FACE.match(rel) or rel in rf: continue
+        portrait = rel[:-9] + "i" + rel[-8:]
+        if portrait not in rf: continue
+        target = os.path.join(out, rel)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copyfile(os.path.join(run, portrait), target)
+        out_faces.append(rel)
+    return out_faces
+
+
 def keep_spawn_events(van, run):
     """A Pokemon entity the run changes, with the empty cobblemon:spawn_mult_<n> events Cobblemon's own copy has and the
     run's lacks put back: Cobblemon's spawn rules fire them, and the add-on's copy stands in for Cobblemon's. A species can
@@ -244,7 +263,10 @@ def main():
                 shutil.copyfile(src, target)
                 counts["new" if rel not in vf else "changed"] += 1
             written.append(rel)
-        if kind == "resource": quiet_core_geometries(van, out, written)
+        if kind == "resource":
+            quiet_core_geometries(van, out, written)
+            faces = dropped_faces(run, out, rf, vf)
+            written += faces; counts["changed"] += len(faces)
         gone = [rel for rel in dict.fromkeys(before) if rel not in written and os.path.exists(os.path.join(out, rel))]
         for rel in gone: os.remove(os.path.join(out, rel))
         with open(record, "w", encoding="utf-8", newline="\n") as f: json.dump(written, f, indent=0)

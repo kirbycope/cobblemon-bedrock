@@ -4897,10 +4897,10 @@ function activeCode(e, player) {
     if (shoulderRiders(player).some((r) => r.id === e.id)) { try { return e.getProperty(SHOULDER_PROP) === 2 ? "g" : "l"; } catch (err) { return "l"; } }
     return "r";
 }
-// the party slot's picture: the face close-up PartyOverlay draws where one was rendered (port.py's party_faces), else
-// the full-body portrait
+// the party slot's picture: the face close-up PartyOverlay draws where one was rendered (port.py's party_faces; an
+// add-on's own, a Mega's or a MissingMons species', through content.register's PARTY_FACES), else the full-body portrait
 const FACES = new Set(PARTY_FACES);
-const partyIcon = (icon) => (FACES.has("f" + icon.slice(1)) ? "f" + icon.slice(1) : icon);
+function partyIcon(icon) { return FACES.has("f" + icon.slice(1)) ? "f" + icon.slice(1) : icon; }
 function partyRecord(e, selected, player) {
     const info = POKEMON[e.typeId];
     const level = prop(e, LEVEL) ?? info.level, group = info.expGroup;
@@ -17309,7 +17309,8 @@ const CONTENT_TABLES = { POKEMON, MOVES, VARIANT_LOOKS, VARIANT_FORMS, SHINY_VAR
     ABILITY_NAMES, ABILITY_DESC, MOVE_DESC, HELD_INDEX, DISPLAY_INDEX, ITEM_ICONS, TOOLTIPS, MEDICINE, COSMETICS, TM_SPECIES, RIDES,
     FX_ANIMS, FX_BONES, FX_PRIMARY, SENDOUT_WATER, MARKS, EV_BOOSTS , SEASONINGS, SEASONING_FILTERS, POT_PROCESSORS, COMPOSTABLES, PLAYER_SPAWNS,
     FISH_EGG_GROUPS, SPAWN_MULTIPLIERS, LAYER_FEATURES };
-const CONTENT_LISTS = { HELD_ITEMS, POT_SHAPED, POT_SHAPELESS, CHEST_LOOT, DEFENDERS, WORLD_SPAWNS, SPECIAL_SPAWNS, SNACK_SPAWNS, SHOULDER, BED_SLEEPERS };
+const CONTENT_LISTS = { HELD_ITEMS, POT_SHAPED, POT_SHAPELESS, CHEST_LOOT, DEFENDERS, WORLD_SPAWNS, SPECIAL_SPAWNS, SNACK_SPAWNS, SHOULDER, BED_SLEEPERS,
+    PARTY_FACES };
 function addToDex(regions) {
     const lists = REGIONS.map((r) => r.entries.map((n) => NATIONAL[n]));
     for (const id of new Set(Object.values(regions).flat())) if (POKEMON[id] && !DEX_INDEX.has(id)) NATIONAL.push(id);
@@ -17362,6 +17363,7 @@ function apiContent({ tables, lists, dex }) {
     for (const id of HELD_ITEMS) HELD_SET.add(id);
     for (const id of SHOULDER) SHOULDER_SET.add(id);
     for (const id of BED_SLEEPERS) BED_SLEEPER_SET.add(id);
+    for (const face of PARTY_FACES) FACES.add(face);
     for (const sp of WORLD_SPAWNS) OWN_NATURAL.add(sp.entity);
     spawnsById = spawnsByEntity = null;   // the spawn lists may have grown
     // told to every add-on, so one whose data names another's species (RCT's teams) looks again

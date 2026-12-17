@@ -110,9 +110,10 @@ The party HUD shows each Pokemon's face, as Cobblemon's party overlay does, and 
 Pokedex, the battle tiles) keeps the full body. `port.py`'s `party_faces` renders one face for every portrait with
 `tools/render_portraits.py --frame portrait`: the PORTRAIT pose, turned and scaled the way `drawPosablePortrait` does and
 cut to the picture inside the slot's frame, 64 px, named like the portrait with `f` in place of `i`.
-`scripts/party_faces.js` lists them, and a Pokemon without a face keeps its full body there: a species only an add-on
-brings, and a face that fills under a third of the picture, which the offline pose frames wrong (Azurill, Vivillon,
-Anorith and ten of the Unown in 2.0.7's models). For a face, the poser is the one for the model drawn (`palafin_zero.json`
+`scripts/party_faces.js` lists them, and a Pokemon without a face keeps its full body there: a face that fills under a
+third of the picture, which the offline pose frames wrong (Azurill, Vivillon, Anorith and ten of the Unown in 2.0.7's
+models). An add-on's own faces (Mega Showdown's Megas, MissingMons' species) are in its resource pack, and its
+`content.js` names them to the core through `content.register`'s `PARTY_FACES`, cut from its run like the rest. For a face, the poser is the one for the model drawn (`palafin_zero.json`
 for Palafin's base form, `ExeggutorModel.kt` over `exeggutor_alolan.json`). It was tried on Pikachu, Onix and Magneton
 first. On the Moto G with EX, a cold start and join, then 98 party selections over
 five minutes (12-minute runs, `captures/memory/phone_faces_*.csv`), the client peaked at 2,903 MB PSS and 780 MB of
