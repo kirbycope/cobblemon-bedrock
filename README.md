@@ -139,6 +139,25 @@ controls from outside, drew nothing on the phone. `port.py`'s `create_shop_ui` w
 built only for forms on that route (the battle, the Pokedex, the campfire pot and the TM Machine): 593 controls, most
 of them its 48 offer rows.
 
+Pokemon Centers are placed in villages when the villagers load, and a player who builds in Creative
+or far from villages may never meet one. Each center comes as a kit in the creative menu's Construction tab
+(`cobblemon:pokecenter_kit_plains`, `_desert`, `_savanna`, `_snowy`, `_taiga`): a block drawn as a small copy of that
+center, which turns its door toward the player who places it and shows a green outline of the full building's footprint
+and height to players within 32 blocks. Using the kit builds the center there, with its chest and Nurse, and moves
+anyone standing inside the outline to the doorstep; breaking it gives the kit back. `port.py`'s
+`create_pokecenter_kits` makes each model from the center's `.mcstructure` with
+[tools/structure_kit.py](tools/structure_kit.py): one pixel a block, each block coloured with the average of its
+vanilla texture, faces between solid blocks left out. The script side is `buildKit` in `scripts/main.js` and
+`kitSite` in `scripts/worldgen.js`.
+
+The Nurse is drawn as Java draws her: the villager, her village's type, Cobblemon's nurse outfit (or Nurse Joy's, when
+her name calls for it) baked by `create_pokecenters` into one texture for each type, since Bedrock's villager render
+controller draws no outfit for her variant and left her a plain villager, and the badge of her trade level (stone for
+a Novice to diamond for a Master) drawn over it, picked by `skin_id`, which `saveNurse` sets through
+`cobblemon:level_<n>` whenever her level changes. A center's Nurse
+takes its kind's type (`NURSE_TYPE` in `scripts/worldgen.js`, the snowy center's being snow) through her
+`cobblemon:type_<type>` event; a Nurse from a spawn egg, or one already in a world, is plains.
+
 A zip without zip64 holds at most 65,535 entries, and Minecraft will not import one that uses zip64. EX was at
 62,347 in 2.0.7 and the faces add 3,124 files, so `build_addon.py` writes no entry for a folder (unzipping makes the
 folders from the files' paths). EX with every face comes to 60,840 entries, and Minecraft on the Moto G and on Windows
