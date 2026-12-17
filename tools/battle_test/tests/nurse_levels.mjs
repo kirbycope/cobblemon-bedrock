@@ -13,3 +13,14 @@ check("she restocks every offer at work", M.nurseRestock(state, 1, 10000) && sta
 state.uses = state.uses.map(() => 0);
 check("but not again within 2400 ticks", !M.nurseRestock(state, 1, 11000));
 check("and twice a day at most", M.nurseRestock(state, 1, 13000) && (state.uses = state.uses.map(() => 0)) && !M.nurseRestock(state, 1, 20000));
+// her badge follows her level: saving her puts skin_id (stone 0 to diamond 4) to her level through cobblemon:level_<n>,
+// and only when it differs
+const fired = [];
+const badged = { skin: 0, getComponent: (id) => (id === "minecraft:skin_id" ? { value: badged.skin } : undefined),
+    triggerEvent: (e) => { fired.push(e); badged.skin = Number(e.split("_").pop()) - 1; }, getDynamicProperty: () => undefined, setDynamicProperty: () => { } };
+M.saveNurse(badged, { ...M.nurseState(badged), level: 1 });
+check("a Novice keeps the stone badge she spawns with", fired.length === 0, JSON.stringify(fired));
+M.saveNurse(badged, { ...M.nurseState(badged), level: 3 });
+check("a Journeyman is put to the gold badge", JSON.stringify(fired) === '["cobblemon:level_3"]' && badged.skin === 2, JSON.stringify(fired));
+M.saveNurse(badged, { ...M.nurseState(badged), level: 3 });
+check("and is not put to it again", fired.length === 1);

@@ -3879,6 +3879,7 @@ def create_poke_mart_clerk():
 # they are written as structures that scripts/main.js places beside a newly generated village, and the Nurse (CobblemonVillagerProfessions.NURSE, a villager working the healing
 # machine) is an NPC like the Poke Mart clerk, wearing Cobblemon's nurse profession texture over the plains villager
 POKECENTER_TYPES = ("plains", "desert", "savanna", "snowy", "taiga")
+NURSE_BADGES = ("stone", "iron", "gold", "emerald", "diamond")   # her badge at levels 1 to 5, Novice to Master
 
 
 def create_pokecenters():
@@ -3893,25 +3894,177 @@ def create_pokecenters():
             nbt_to_mcstructure.convert(f"{cobblemonData}/structure/village_{kind}/{kind}_berry_{size}.nbt", f"{structuresBedrock}/village_{kind}_berry_{size}.mcstructure", invalid)
     nurse = json.loads(json.dumps(POKE_MART_CLERK).replace("cobblemon:poke_mart_clerk", "cobblemon:nurse").replace('"poke_mart_clerk"', '"nurse"'))
     client = json.loads(json.dumps(POKE_MART_CLERK_CLIENT).replace("cobblemon:poke_mart_clerk", "cobblemon:nurse"))
-    textures = client["minecraft:client_entity"]["description"]["textures"]
-    # Nurse Joy (CobblemonVillagerProfessions.getNameTagOverride, VillagerProfessionLayerMixin): a Nurse whose name ends
-    # with "Joy", "Joelle", "Joëlle" or another of the list wears nurse_joy.png in place of the nurse texture. The villager
-    # render controller draws the profession texture of the variant's slot, so every slot but the unskilled one (0, the
-    # nurse's) holds the Joy texture, and scripts/storage_npc.js moves a nurse so named to variant 1 through these events
-    for key in ("armorer", "butcher", "cartographer", "cleric", "farmer", "fisherman", "fletcher", "leatherworker", "librarian", "shepherd",
-                "tool_smith", "weapon_smith", "stonemason", "nitwit"):
-        textures[key] = "textures/entity/villager/nurse_joy"
-    textures["unskilled"] = "textures/entity/villager/nurse"
+    # drawn as Java draws her (VillagerRenderer and VillagerProfessionLayer): the villager, its type over it, the nurse's
+    # outfit and the badge of her trade level. Bedrock's villager render controller draws no profession layer
+    # for variant 0, so the Nurse showed as a bare plains villager; the layers are baked into one texture per type, as
+    # for the Cobble Merchant, and drawn by a render controller of her own. Nurse Joy
+    # (CobblemonVillagerProfessions.getNameTagOverride, VillagerProfessionLayerMixin): a Nurse whose name ends with
+    # "Joy", "Joelle", "Joëlle" or another of the list wears nurse_joy.png in place of the nurse texture;
+    # scripts/storage_npc.js moves a nurse so named to variant 1 through these events. The nurse's .mcmeta hat is
+    # "partial", so a type with a "full" hat (desert, snow) has its hat and brim left off under her cap
+    profession = f"{cobblemonRepo}/common/src/main/resources/assets/cobblemon/textures/entity/villager/profession"
+    with open(f"{profession}/nurse.png.mcmeta", encoding="utf-8") as file: nurse_hat = json.load(file).get("villager", {}).get("hat", "none")
+    villager = minecraft_texture("entity/villager/villager", prefer="1.21")
+    folder = f"{resourcePack}/textures/entity/villager"
+    os.makedirs(folder, exist_ok=True)
+    for stale in ("nurse.png", "nurse_joy.png"):
+        if os.path.exists(f"{folder}/{stale}"): os.remove(f"{folder}/{stale}")
+    for look, file_name in (("nurse", "nurse"), ("joy", "nurse_joy")):
+        outfit = Image.open(f"{profession}/{file_name}.png").convert("RGBA")
+        for name in JAVA_VILLAGER_TYPES:
+            kind = minecraft_texture(f"entity/villager/type/{name}", prefer="1.21").copy()
+            if not villager_hat_shown(nurse_hat, minecraft_villager_hat(f"entity/villager/type/{name}", prefer="1.21")):
+                for box in ((32, 0, 64, 18), (30, 47, 64, 64)): kind.paste((0, 0, 0, 0), box)
+            image = villager.copy()
+            for layer in (kind, outfit): image = Image.alpha_composite(image, layer)
+            image.save(f"{folder}/{look}_{name}.png")
+    desc = client["minecraft:client_entity"]["description"]
+    desc["textures"] = {f"{look}_{name}": f"textures/entity/villager/{look}_{name}" for look in ("nurse", "joy") for name in JAVA_VILLAGER_TYPES}
+    # the badge, a layer of its own as Bedrock's villager_v3_level draws it: Java's badge for her level (Novice stone to
+    # Master diamond, VillagerProfessionLayer's LEVEL_LOCATIONS), picked by skin_id, which scripts/main.js's saveNurse
+    # sets through cobblemon:level_<1-5> when her level changes
+    for badge in NURSE_BADGES:
+        minecraft_texture(f"entity/villager/profession_level/{badge}", prefer="1.21").save(f"{folder}/nurse_level_{badge}.png")
+        desc["textures"][f"level_{badge}"] = f"textures/entity/villager/nurse_level_{badge}"
+    desc["materials"] = {"default": "villager_v2"}
+    desc["render_controllers"] = ["controller.render.cobblemon_nurse", "controller.render.cobblemon_nurse_level"]
+    controller = {"format_version": "1.8.0", "render_controllers": {"controller.render.cobblemon_nurse": {
+        "arrays": {"textures": {f"Array.{look}": [f"Texture.{look}_{name}" for name in JAVA_VILLAGER_TYPES] for look in ("nurse", "joy")}},
+        "geometry": "Geometry.default", "materials": [{"*": "Material.default"}],
+        "textures": ["query.variant == 1 ? Array.joy[query.mark_variant] : Array.nurse[query.mark_variant]"]},
+        "controller.render.cobblemon_nurse_level": {
+            "arrays": {"textures": {"Array.levels": [f"Texture.level_{badge}" for badge in NURSE_BADGES]}}, "rebuild_animation_matrices": True,
+            "geometry": "Geometry.default", "materials": [{"*": "Material.default"}], "textures": ["Array.levels[query.skin_id]"]}}}
+    os.makedirs(f"{resourcePack}/render_controllers", exist_ok=True)
+    with open(f"{resourcePack}/render_controllers/nurse.render_controllers.json", "w", encoding="utf-8") as file: file.write(json.dumps(controller, indent=4))
     nurse["minecraft:entity"]["components"]["minecraft:nameable"]["allow_name_tag_renaming"] = True   # a Name Tag names her
     nurse["minecraft:entity"].setdefault("component_groups", {}).update({"cobblemon:joy": {"minecraft:variant": {"value": 1}}, "cobblemon:plain": {"minecraft:variant": {"value": 0}}})
     nurse["minecraft:entity"].setdefault("events", {}).update({
         "cobblemon:joy_on": {"add": {"component_groups": ["cobblemon:joy"]}, "remove": {"component_groups": ["cobblemon:plain"]}},
         "cobblemon:joy_off": {"add": {"component_groups": ["cobblemon:plain"]}, "remove": {"component_groups": ["cobblemon:joy"]}}})
+    # her village's type (a Java villager takes its type from the biome it spawns in): mark_variant picks the type's
+    # texture, set by scripts/main.js's pokecenterNurse through cobblemon:type_<type> (NURSE_TYPE in worldgen.js); with
+    # none she is plains, mark_variant 0
+    nurse["minecraft:entity"]["components"].pop("minecraft:mark_variant", None)
+    nurse["minecraft:entity"]["components"].pop("minecraft:skin_id", None)
+    types = {f"cobblemon:type_{name}": {"minecraft:mark_variant": {"value": i}} for i, name in enumerate(JAVA_VILLAGER_TYPES)}
+    nurse["minecraft:entity"]["component_groups"].update(types)
+    nurse["minecraft:entity"]["events"].update({group: {"add": {"component_groups": [group]}, "remove": {"component_groups": [g for g in types if g != group]}} for group in types})
+    levels = {f"cobblemon:level_{n + 1}": {"minecraft:skin_id": {"value": n}} for n in range(len(NURSE_BADGES))}
+    nurse["minecraft:entity"]["component_groups"].update(levels)
+    nurse["minecraft:entity"]["events"].update({group: {"add": {"component_groups": [group]}, "remove": {"component_groups": [g for g in levels if g != group]}} for group in levels})
     with open(f"{entitiesBedrock}/nurse.behavior.json", "w", encoding="utf-8") as file: file.write(json.dumps(nurse, indent=4))
     with open(f"{entityBedrock}/nurse.entity.json", "w", encoding="utf-8") as file: file.write(json.dumps(client, indent=4))
-    os.makedirs(f"{resourcePack}/textures/entity/villager", exist_ok=True)
-    shutil.copy(f"{cobblemonRepo}/common/src/main/resources/assets/cobblemon/textures/entity/villager/profession/nurse.png", f"{resourcePack}/textures/entity/villager/nurse.png")
-    shutil.copy(f"{cobblemonRepo}/common/src/main/resources/assets/cobblemon/textures/entity/villager/profession/nurse_joy.png", f"{resourcePack}/textures/entity/villager/nurse_joy.png")
+
+
+# Pokemon Center kits: a block for each village center, in the Creative menu's Construction tab, that looks like its
+# center at one pixel per block (tools/structure_kit.py). Placed, it stands with its door toward the player and
+# scripts/main.js draws the full center's outline around it in particles; used, it builds the center there, with its
+# Nurse and chest loot, as a village gets one. The colours are the averages of the blocks' own textures: Mojang's
+# (bedrock-samples, fetched into the git-ignored java/bedrock-samples/) and the pack's.
+KIT_NAMES = {"plains": "Plains", "desert": "Desert", "savanna": "Savanna", "snowy": "Snowy", "taiga": "Taiga"}
+
+
+def bedrock_sample_texture(path):
+    """A vanilla texture of bedrock-samples' resource pack (textures/blocks/stone), fetched once; its local path or None."""
+    import urllib.request
+    for ext in (".png", ".tga"):
+        local = os.path.join(pwd, "java", "bedrock-samples", "resource_pack", path + ext)
+        if os.path.exists(local): return local
+    for ext in (".png", ".tga"):
+        local = os.path.join(pwd, "java", "bedrock-samples", "resource_pack", path + ext)
+        os.makedirs(os.path.dirname(local), exist_ok=True)
+        try:
+            urllib.request.urlretrieve(f"https://raw.githubusercontent.com/Mojang/bedrock-samples/main/resource_pack/{path}{ext}", local)
+            return local
+        except Exception:
+            if os.path.exists(local): os.remove(local)
+    return None
+
+
+def pack_block_texture(short):
+    """The image of one of the pack's blocks (its first material instance's texture), for a kit's colour."""
+    try:
+        with open(f"{blocksBedrock}/{short}.json", encoding="utf-8") as file: block = json.load(file)["minecraft:block"]
+    except OSError: return None
+    instances = [block["components"].get("minecraft:material_instances", {})]
+    instances += [p["components"].get("minecraft:material_instances", {}) for p in block.get("permutations", [])]
+    for group in instances:
+        for instance in group.values():
+            key = instance.get("texture") if isinstance(instance, dict) else None
+            data = terrain_textures.get(key) or written_terrain().get(key)
+            if not data: continue
+            t = data["textures"]
+            t = t[0] if isinstance(t, list) else t
+            t = t.get("path") if isinstance(t, dict) else t
+            return f"{resourcePack}/{t}.png"
+    return None
+
+
+def written_terrain():
+    """terrain_texture.json's list as the pack has it (a step run alone has no terrain_textures of its own)"""
+    try:
+        with open(f"{resourcePack}/textures/terrain_texture.json", encoding="utf-8") as file: return json.load(file)["texture_data"]
+    except (OSError, ValueError, KeyError): return {}
+
+
+def create_pokecenter_kits():
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools"))
+    import structure_kit
+    from nbt_to_mcstructure import read_nbt
+    fetch_bedrock_samples()
+    samples = os.path.join(pwd, "java", "bedrock-samples")
+    with open(f"{samples}/blocks.json", encoding="utf-8") as file: blocks = json.loads(structure_kit.strip_comments(file.read()))
+    with open(f"{samples}/terrain_texture.json", encoding="utf-8") as file: terrain = json.loads(structure_kit.strip_comments(file.read()))
+    colours = structure_kit.Colours(blocks, terrain, bedrock_sample_texture, pack_block_texture)
+    os.makedirs(f"{resourcePack}/textures/blocks/cobblemon/kits", exist_ok=True)
+    os.makedirs(blockModelsBedrock, exist_ok=True)
+    keys, lang = [], []
+    for kind, label in KIT_NAMES.items():
+        with open(f"{structuresBedrock}/village_{kind}_pokecenter.mcstructure", "rb") as file: structure = read_nbt(file.read(), little=True)
+        size, voxels = structure_kit.read_voxels(structure)
+        name, gid = f"pokecenter_kit_{kind}", f"geometry.cobblemon_pokecenter_kit_{kind}"
+        geometry, image, cubes = structure_kit.build(size, voxels, colours, gid, f"textures/blocks/cobblemon/kits/{name}")
+        image.save(f"{resourcePack}/textures/blocks/cobblemon/kits/{name}.png")
+        with open(f"{blockModelsBedrock}/{name}.geo.json", "w", encoding="utf-8") as file: file.write(json.dumps(geometry))
+        key = f"cobblemon_{name}"
+        terrain_textures[key] = {"textures": f"textures/blocks/cobblemon/kits/{name}"}
+        keys.append(key)
+        # the door faces the way the state names: the player's facing turned about (y_rotation_offset 180), so toward them
+        turns = {"north": 0, "east": 270, "south": 180, "west": 90}
+        with open(f"{blocksBedrock}/{name}.json", "w", encoding="utf-8") as file:
+            file.write(json.dumps({"format_version": "1.21.90", "minecraft:block": {
+                "description": {"identifier": f"cobblemon:{name}", "menu_category": {"category": "construction"},
+                                "traits": {"minecraft:placement_direction": {"enabled_states": ["minecraft:cardinal_direction"], "y_rotation_offset": 180}}},
+                "components": {"minecraft:geometry": gid,
+                               "minecraft:material_instances": {"*": {"texture": key, "render_method": "opaque", "ambient_occlusion": False}},
+                               "minecraft:collision_box": {"origin": [-8, 0, -8], "size": [16, 16, 16]},
+                               "minecraft:selection_box": {"origin": [-8, 0, -8], "size": [16, 16, 16]},
+                               "minecraft:destructible_by_mining": {"seconds_to_destroy": 0.5},
+                               "minecraft:light_dampening": 0, "cobblemon:pokecenter_kit": {}},
+                "permutations": [{"condition": f"q.block_state('minecraft:cardinal_direction') == '{d}'",
+                                  "components": {"minecraft:transformation": {"rotation": [0, r, 0]}}} for d, r in turns.items()]}}, indent=2))
+        lang.append(f"tile.cobblemon:{name}.name=Pok\u00e9mon Center Kit ({label})")
+        print(f"  {name}: {size[0]}x{size[1]}x{size[2]}, {cubes} cubes")
+    rd_terrain(keys)
+    with open(f"{textsBedrock}/en_US.lang", encoding="utf-8") as file: kept = [l for l in file.read().splitlines() if not l.startswith("tile.cobblemon:pokecenter_kit_")]
+    with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8") as file: file.write("".join(line + chr(10) for line in kept + lang))
+    # the outline: a small green square that stays a second, as long as the script's redraw takes
+    os.makedirs(f"{resourcePack}/textures/particles", exist_ok=True)
+    Image.new("RGBA", (4, 4), (255, 255, 255, 255)).save(f"{resourcePack}/textures/particles/kit_outline.png")
+    data = {"format_version": "1.10.0", "particle_effect": {
+        "description": {"identifier": "cobblemon:kit_outline",
+                        "basic_render_parameters": {"material": "particles_alpha", "texture": "textures/particles/kit_outline"}},
+        "components": {"minecraft:emitter_rate_instant": {"num_particles": 1}, "minecraft:emitter_lifetime_once": {"active_time": 0.05},
+                       "minecraft:emitter_shape_point": {"offset": [0, 0, 0]},
+                       "minecraft:particle_lifetime_expression": {"max_lifetime": 1.1}, "minecraft:particle_initial_speed": 0,
+                       "minecraft:particle_appearance_billboard": {"size": [0.06, 0.06], "facing_camera_mode": "lookat_xyz",
+                                                                   "uv": {"texture_width": 4, "texture_height": 4, "uv": [0, 0], "uv_size": [4, 4]}},
+                       "minecraft:particle_appearance_lighting": {},
+                       "minecraft:particle_appearance_tinting": {"color": [0.55, 1.0, 0.65, 1.0]}}}}
+    os.makedirs(particlesBedrock, exist_ok=True)
+    with open(f"{particlesBedrock}/kit_outline.particle.json", "w", encoding="utf-8") as file: file.write(json.dumps(data, indent=2))
+    print("Create Pokemon Center kits complete.")
 
 
 # VillagerGatherableItems: the items EntityVillagerMixin lets a Farmer villager pick up (wantsToPickUp)
@@ -15516,6 +15669,27 @@ def minecraft_texture(path, prefer=None):
     return None
 
 
+def minecraft_villager_hat(path, prefer=None):
+    """The villager hat ("none", "partial" or "full") of a Java villager texture's .mcmeta (entity/villager/type/desert),
+    from the same jar minecraft_texture reads; "none" when the texture has no .mcmeta."""
+    import zipfile
+    jars = launcher_or_fetched_jars()
+    if prefer: jars = [j for j in jars if not os.path.basename(j).startswith(prefer)] + [j for j in jars if os.path.basename(j).startswith(prefer)]
+    for jar in reversed(jars):
+        try:
+            with zipfile.ZipFile(jar) as z:
+                if f"assets/minecraft/textures/{path}.png" not in z.namelist(): continue
+                try: return json.loads(z.read(f"assets/minecraft/textures/{path}.png.mcmeta")).get("villager", {}).get("hat", "none")
+                except KeyError: return "none"
+        except (zipfile.BadZipFile, OSError): continue
+    return "none"
+
+
+def villager_hat_shown(profession_hat, type_hat):
+    """Whether the villager type layer's hat and brim are drawn under a profession (VillagerProfessionLayer.render)."""
+    return profession_hat == "none" or (profession_hat == "partial" and type_hat != "full")
+
+
 def create_cooking_items():
     """The campfire pot's foods the item generator leaves without their use: Ponigiri eaten as PonigiriItem's food
     (nutrition 2 at 0.55), and Sinister Tea (SinisterTeaItem: drunk whenever, nothing to eat, leaving its bowl), its icon
@@ -25784,6 +25958,7 @@ def main():
     else:
         create_gimmick_placeholders()   # what cobblemon:gimmick_look draws a Pokemon's Dynamax and Tera looks with
     create_pokecenters()   # after the blocks it places and the entity folders
+    create_pokecenter_kits()   # after the centers' structures, whose blocks it draws, and the blocks' textures
     create_villager_gathering()
     create_loot_injections()
     create_trade_injections()

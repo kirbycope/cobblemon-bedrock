@@ -6,6 +6,12 @@
 Its models, textures, animations and sounds, under CC BY-NC-SA 4.0, are converted into Cobblemon's resource pack. The
 cobblemon-api in `api/` is MIT ([api/LICENSE](api/LICENSE)).
 
+## Minecraft
+
+The Pokemon Center kits' colours are averages of Minecraft's block textures, read at build time from Mojang's
+[bedrock-samples](https://github.com/Mojang/bedrock-samples). No texture is copied into a pack; each kit's palette
+image under `textures/blocks/cobblemon/kits/` in Cobblemon's resource pack holds only those averages.
+
 ## Add-ons
 
 Each add-on is a port of the Java mod or datapack named, under that mod's licence, except Pasture Breeding, which is

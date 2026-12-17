@@ -54,7 +54,7 @@ import { DEX_LAYOUT } from "./dex_layout.js";
 import { STARTERS, STARTER_LAYOUT } from "./starters.js";
 import { BERRIES, FOSSILS, APRICORN_TREES } from "./blocks.js";
 import { FORMATIONS, BRUSH_LOOT } from "./fossil_loot.js";
-import { heightRangeOk, groundOffset, pokecenterRolls, villageHouses } from "./worldgen.js";
+import { heightRangeOk, groundOffset, pokecenterRolls, villageHouses, kitSite, kitOutline, kitDoorstep, KIT_OUTLINE_RANGE, NURSE_TYPE } from "./worldgen.js";
 import { CHEST_LOOT } from "./chest_loot.js";
 import { STRUCTURE_PIECES } from "./structure_sites.js";
 import { JIGSAW_STRUCTURES, JIGSAW_POOLS, JIGSAW_PIECES } from "./jigsaw.js";
@@ -14856,6 +14856,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRe
         fossilReleased: (e) => apiEmit("pokemon.spawned", { entity: e.id, species: e.typeId, ...apiLook(e.typeId, variantOf(e)), cause: "fossil", player: null, bucket: null, spawn: null }) };
     initBlockLogic(blockLogic);
     blockComponentRegistry.registerCustomComponent("cobblemon:jigsaw_start", { onTick({ block }) { growJigsaw(block); }, onRandomTick({ block }) { growJigsaw(block); } });
+    blockComponentRegistry.registerCustomComponent("cobblemon:pokecenter_kit", { onPlace({ block }) { noteKit(block); }, onPlayerInteract({ block, player }) { if (player) buildKit(block, player); } });
     blockComponentRegistry.registerCustomComponent("cobblemon:display_case", { onPlayerInteract({ block, player, face }) { if (player) useDisplayCase(block, player, face); } });
     // SaccharineSaplingBlock, a SaplingBlock: two steps to the tree, each one random tick in seven (three in seven
     // here) where the light above is 9 or more, or 45 times in 100 from bone meal (advanceSapling)
@@ -16298,7 +16299,12 @@ function drawOffers(state) {
     }
     return state;
 }
-function saveNurse(nurse, state) { setProp(nurse, NURSE_STATE, JSON.stringify(state)); }
+// saved, and her badge put to her level: skin_id picks it (port.py's NURSE_BADGES, stone at 1 to diamond at 5), set
+// through cobblemon:level_<n> only when it differs
+function saveNurse(nurse, state) {
+    setProp(nurse, NURSE_STATE, JSON.stringify(state));
+    try { if ((nurse.getComponent("minecraft:skin_id")?.value ?? 0) !== state.level - 1) nurse.triggerEvent(`cobblemon:level_${state.level}`); } catch (e) { }
+}
 // a trade made: its use spent, her XP up, and her level when it reaches the next threshold (which draws its two offers)
 function nurseTraded(state, k) {
     const [lv, i] = state.offers[k];
@@ -16412,7 +16418,7 @@ function noteVillager(entity) {
 }
 // the Nurse, standing on a spot beside a healing machine in the box (a carpet or a torch is no obstacle), facing it
 const NURSE_ROOM = /^minecraft:air$|carpet|torch|button|pressure_plate|flower_pot/;
-function pokecenterNurse(dim, from, to) {
+function pokecenterNurse(dim, from, to, kind) {
     try {
         for (const m of dim.getBlocks(new BlockVolume(from, to), { includeTypes: ["cobblemon:healing_machine"] }, true).getBlockLocationIterator()) {
             const spot = [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2]].map(([sx, sz]) => ({ x: m.x + sx, y: m.y, z: m.z + sz }))
@@ -16420,6 +16426,7 @@ function pokecenterNurse(dim, from, to) {
             if (!spot) continue;
             const nurse = dim.spawnEntity("cobblemon:nurse", { x: spot.x + 0.5, y: spot.y, z: spot.z + 0.5 });
             nurse.nameTag = "Nurse";
+            if (NURSE_TYPE[kind]) nurse.triggerEvent(`cobblemon:type_${NURSE_TYPE[kind]}`);
             return nurse;
         }
     } catch (e) { console.warn(`[cobblemon] pokecenter nurse: ${e}`); }
@@ -16519,7 +16526,7 @@ function placePokecenter(dim, near, kind) {
     sites.push([bell.x, bell.z]);
     world.setDynamicProperty(POKECENTERS, JSON.stringify(sites.slice(-500)));
     fillPokecenterChest(dim, volume);   // villages/village_pokecenters, which the converted piece's chest does not carry
-    pokecenterNurse(dim, volume.from, volume.to);
+    pokecenterNurse(dim, volume.from, volume.to, kind);
     console.warn(`[cobblemon] ${kind} pokecenter at ${site.ox} ${volume.from.y} ${site.oz} for the bell at ${bell.x} ${bell.y} ${bell.z}`);
     // Cobblemon adds the center to the village's houses pool at weight 35 (CobblemonStructures.pokecenterWeight), so a
     // village usually draws several: one more for each of its other houses (counted by its beds before anything of this
@@ -16532,11 +16539,67 @@ function placePokecenter(dim, near, kind) {
         const extra = placeVillagePiece(dim, id, size, more, POKECENTER_DOOR_Y[kind] - 1);
         if (!extra) continue;
         fillPokecenterChest(dim, extra);
-        pokecenterNurse(dim, extra.from, extra.to);
+        pokecenterNurse(dim, extra.from, extra.to, kind);
     }
     placeBerryFarms(dim, bell, kind, farms, 0, taken);
     return done("done");
 }
+// Pokemon Center kits (port.py's create_pokecenter_kits): a placed kit is kept in the world's cobblemon:pokecenter_kits,
+// and while a player is near, its center's outline is drawn around it in particles, a box at the center's full size with
+// the kit in the middle and the door side toward where the player stood; used, the kit builds its center there as a
+// village's is built (placeVillagePiece), with its chest loot and Nurse, and a player left inside is put on its doorstep
+const POKECENTER_KITS = "cobblemon:pokecenter_kits";
+function kitList() { try { return JSON.parse(world.getDynamicProperty(POKECENTER_KITS) ?? "[]"); } catch (e) { return []; } }
+function saveKits(list) { world.setDynamicProperty(POKECENTER_KITS, JSON.stringify(list.slice(-64))); }
+const sameKit = (k, block) => k.x === block.x && k.y === block.y && k.z === block.z && k.d === block.dimension.id;
+function kitInfo(block) {
+    const kind = /^cobblemon:pokecenter_kit_(\w+)$/.exec(block?.typeId ?? "")?.[1];
+    if (POKECENTER_DOOR_Y[kind] === undefined) return undefined;
+    const size = world.structureManager.get(`cobblemon:village_${kind}_pokecenter`)?.size;
+    if (!size) return undefined;
+    let facing = "north";
+    try { facing = block.permutation.getState("minecraft:cardinal_direction") ?? "north"; } catch (e) { }
+    return { kind, size, site: kitSite(block.location, facing, size, POKECENTER_DOOR_Y[kind]) };
+}
+function noteKit(block) { saveKits([...kitList().filter((k) => !sameKit(k, block)), { d: block.dimension.id, x: block.x, y: block.y, z: block.z }]); }
+function buildKit(block, player) {
+    const info = kitInfo(block);
+    if (!info) return;
+    const { kind, size, site } = info, dim = block.dimension, kit = block.permutation;
+    saveKits(kitList().filter((k) => !sameKit(k, block)));
+    block.setType("minecraft:air");
+    const volume = placeVillagePiece(dim, `cobblemon:village_${kind}_pokecenter`, size, site, POKECENTER_DOOR_Y[kind] - 1);
+    if (!volume) {
+        try { block.setPermutation(kit); noteKit(block); } catch (e) { }
+        player.sendMessage("§cThe Pokémon Center could not be built here.");
+        return;
+    }
+    fillPokecenterChest(dim, volume);
+    pokecenterNurse(dim, volume.from, volume.to, kind);
+    const out = kitDoorstep(site), middle = { x: site.ox + site.w / 2, y: site.ground + 2, z: site.oz + site.d / 2 };
+    for (const p of dim.getPlayers()) {
+        const l = p.location;
+        if (l.x < site.ox || l.x >= site.ox + site.w || l.z < site.oz || l.z >= site.oz + site.d || l.y < site.bottom - 1 || l.y > site.bottom + site.h) continue;
+        try { p.teleport({ x: out.x + 0.5, y: out.y, z: out.z + 0.5 }, { facingLocation: middle }); } catch (e) { }
+    }
+    console.warn(`[cobblemon] ${kind} pokecenter kit built at ${site.ox} ${volume.from.y} ${site.oz}`);
+}
+system.runInterval(() => {
+    const list = kitList();
+    if (!list.length) return;
+    let gone = 0;
+    for (const k of list) {
+        let dim, block;
+        try { dim = world.getDimension(k.d); } catch (e) { continue; }
+        if (!dim.getPlayers({ location: { x: k.x, y: k.y, z: k.z }, maxDistance: KIT_OUTLINE_RANGE }).length) continue;
+        try { block = dim.getBlock(k); } catch (e) { continue; }
+        if (!block) continue;
+        const info = kitInfo(block);
+        if (!info) { k.gone = true; gone++; continue; }   // broken, or built by someone else's hand
+        for (const at of kitOutline(info.site)) try { dim.spawnParticle("cobblemon:kit_outline", at); } catch (e) { }
+    }
+    if (gone) saveKits(list.filter((k) => !k.gone));
+}, 20);
 // Village berry farms (<type>_berry_small and _large, weight 1 each in the houses pool, at most two to a village by
 // StructurePoolGeneratorMixin). A village's houses are drawn from one pool, so its berry farms come about as often
 // against its own vanilla farms as their weights stand: 2 to the small and large farms' weight in Java's
