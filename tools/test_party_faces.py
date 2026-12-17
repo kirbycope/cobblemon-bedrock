@@ -50,7 +50,7 @@ class PortraitFrame(unittest.TestCase):
 
 class FaceSet(unittest.TestCase):
     """port.party_faces with a stand-in renderer: a variant that does not render takes its base face, a species with no
-    face is left out of scripts/party_faces.js (its party slot keeps the full body)."""
+    face is left out of scripts/party_faces.js (its party slot keeps the full body), and so is a Gigantamax look."""
 
     def test_missing_faces_fall_back(self):
         import json
@@ -60,7 +60,7 @@ class FaceSet(unittest.TestCase):
 
         class Renderer:
             @staticmethod
-            def render_all(folder, naming, size=128, processes=None, variants=None, frame="fit"):
+            def render_all(folder, naming, size=128, processes=None, variants=None, frame="fit", posers=None):
                 self.assertEqual((size, frame), (64, "portrait"))
                 from PIL import Image
                 Image.new("RGBA", (64, 64), (255, 220, 0, 255)).save(os.path.join(folder, naming("0025_pikachu", 0)))
@@ -72,12 +72,15 @@ class FaceSet(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             icons, scripts = os.path.join(tmp, "icons"), os.path.join(tmp, "scripts")
             os.makedirs(icons); os.makedirs(scripts)
-            old = (port.scriptsBedrock, port.fix_only)
+            # Pikachu's fourth look is Mega Showdown's Gigantamax one
+            forms = {"0025_pikachu": ["", "", "", "gmax"], "0095_onix": ["", ""]}
+            old = (port.scriptsBedrock, port.fix_only, port.resolver_variations)
             port.scriptsBedrock, port.fix_only = scripts, False
+            port.resolver_variations = lambda name: [{"form": f} for f in forms[name]]
             try:
-                count = port.party_faces(icons, {"0025_pikachu": 3, "0082_magneton": 1, "0095_onix": 2}, Renderer)
+                count = port.party_faces(icons, {"0025_pikachu": 4, "0082_magneton": 1, "0095_onix": 2}, Renderer)
             finally:
-                port.scriptsBedrock, port.fix_only = old
+                port.scriptsBedrock, port.fix_only, port.resolver_variations = old
             self.assertEqual(sorted(os.listdir(icons)), ["f0p00.png", "f0p01.png", "f0p02.png"])
             with open(os.path.join(scripts, "party_faces.js"), encoding="utf-8") as f:
                 listed = json.loads(f.read().split("= ", 1)[1].rstrip().rstrip(";"))
@@ -91,7 +94,46 @@ class PartyRecord(unittest.TestCase):
         self.assertIn('import { PARTY_FACES } from "./party_faces.js";', src)
         self.assertRegex(src, r"partyIcon\(iconOf\(e\.typeId, variantOf\(e\)\)\)")
         # the field stays five bytes: "f" for "i" and the same four base-36 digits
-        self.assertIn('const partyIcon = (icon) => (FACES.has("f" + icon.slice(1)) ? "f" + icon.slice(1) : icon);', src)
+        self.assertIn('function partyIcon(icon) { return FACES.has("f" + icon.slice(1)) ? "f" + icon.slice(1) : icon; }', src)
+
+
+MM_POSERS = os.path.join(REPO, "java_missingmons", "res", "assets", "cobblemon", "bedrock", "pokemon", "posers")
+
+
+@unittest.skipUnless(os.path.isdir(os.path.join(MM_POSERS, "0649_genesect")), "MissingMons is not unpacked in java_missingmons")
+class AddonPosers(unittest.TestCase):
+    def test_a_face_reads_the_add_on_s_poser(self):
+        # MissingMons' Genesect: without its poser the face took Cobblemon's defaults and framed its legs
+        try:
+            render_portraits.use_posers({"0649_genesect": os.path.join(MM_POSERS, "0649_genesect")})
+            info = render_portraits.find_animations("0649_genesect", "genesect", portrait=True)
+            self.assertEqual(info["portraitScale"], 1.7)
+            self.assertEqual(info["portraitTranslation"][:2], [-0.2, 1.6])
+        finally:
+            render_portraits.POSER_FOLDERS.clear()
+
+
+class DroppedFaces(unittest.TestCase):
+    def test_a_face_the_run_dropped_shows_the_run_s_full_body(self):
+        # MissingMons remodels Duraludon and its run drops the face; the core still lists Cobblemon's, so the add-on's pack
+        # puts its own full-body portrait under the face's name
+        import shutil, tempfile
+        sys.path.insert(0, os.path.join(HERE, "split"))
+        import cut_addon
+        root = tempfile.mkdtemp()
+        try:
+            icons = "textures/ui/cobblemon/icons/"
+            run, out = os.path.join(root, "run"), os.path.join(root, "out")
+            os.makedirs(os.path.join(run, icons))
+            for name, body in (("iok00.png", b"run body"), ("i0p00.png", b"pikachu"), ("f0p00.png", b"pikachu face")):
+                with open(os.path.join(run, icons, name), "wb") as f: f.write(body)
+            rf = cut_addon.files(run)
+            vf = rf | {icons + "fok00.png", icons + "fzz00.png", icons + "iok00.png"}
+            self.assertEqual(cut_addon.dropped_faces(run, out, rf, vf), [icons + "fok00.png"])
+            with open(os.path.join(out, icons, "fok00.png"), "rb") as f: self.assertEqual(f.read(), b"run body")
+        finally:
+            shutil.rmtree(root)
+
 
 if __name__ == "__main__":
     unittest.main()

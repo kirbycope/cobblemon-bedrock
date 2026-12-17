@@ -32,6 +32,17 @@ function player(id) {
     delete HELD_INDEX["test_content:gem"];
 }
 
+// PARTY_FACES: an add-on's faces (a Mega's, a MissingMons species') take the party slot's picture once registered
+{
+    const { PARTY_FACES } = await mod("party_faces.js");
+    const code = "izz98", face = "fzz98";
+    check("a portrait with no face keeps the full body", M.partyIcon(code) === code && !PARTY_FACES.includes(face));
+    const r = await ask("content.register", { lists: { PARTY_FACES: [face] } });
+    check("content.register takes an add-on's party faces", r.registered.PARTY_FACES === 1 && PARTY_FACES.includes(face), JSON.stringify(r));
+    check("and the party slot then draws the face", M.partyIcon(code) === face, M.partyIcon(code));
+    PARTY_FACES.splice(PARTY_FACES.indexOf(face), 1);
+}
+
 // the Pokedex: an add-on's species placed by number in the National dex and after its neighbour in a region
 {
     const region = REGIONS.find((g) => g.name !== "National" && g.entries.some((n) => NATIONAL[n] === PIKACHU));

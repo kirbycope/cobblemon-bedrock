@@ -39,6 +39,13 @@ PACK = os.path.join(REPO, "development_resource_packs", "cobblemon")
 POSERS = os.path.join(REPO, "java", "common", "src", "main", "resources", "assets",
                       "cobblemon", "bedrock", "pokemon", "posers")
 HERE = os.path.dirname(os.path.abspath(__file__))
+# a species whose posers are not Cobblemon's, by folder: port.py's poses.POSER_FOLDERS (a Mega Showdown species', and
+# MissingMons' merged over Cobblemon's), so a face reads the portraitScale and portraitTranslation its own model has
+POSER_FOLDERS = {}
+
+
+def use_posers(folders):
+    POSER_FOLDERS.update(folders or {})
 
 
 def load_json(path):
@@ -226,7 +233,7 @@ def find_animations(folder, species, portrait=False, model=None):
             anims.update(load_json(f).get("animations", {}))
         except Exception:
             pass
-    posers = sorted(glob.glob(os.path.join(POSERS, folder, "*.json")))
+    posers = sorted(glob.glob(os.path.join(POSER_FOLDERS.get(folder) or os.path.join(POSERS, folder), "*.json")))
     poser = None
     for p in posers:  # prefer the file named after the base species
         if os.path.splitext(os.path.basename(p))[0] == species:
@@ -748,17 +755,19 @@ def _render_to(job):
         return (name, repr(e))
 
 
-def render_all(out_dir, naming, size=128, processes=None, variants=None, frame="fit"):
+def render_all(out_dir, naming, size=128, processes=None, variants=None, frame="fit", posers=None):
     """Render every numbered species' portrait into out_dir, named by naming(species folder, variant); variants maps a
     folder to its number of variants (one when absent); frame is fit (the full body) or portrait (the party HUD's
-    face). Returns the failures."""
+    face); posers maps a species folder to posers that are not Cobblemon's (POSER_FOLDERS). Returns the failures."""
+    use_posers(posers)
     from multiprocessing import Pool
     names = sorted(os.path.basename(p)[:-len(".entity.json")] for p in glob.glob(os.path.join(PACK, "entity", "*.entity.json")))
     jobs = [(n, os.path.join(out_dir, naming(n, v)), size, v, frame) for n in names if re.match(r"^\d{4}_", n)
             for v in range((variants or {}).get(n, 1))]
     os.makedirs(out_dir, exist_ok=True)
     # each worker holds about 900 MB, so one per core (24 on the PC) ran Windows out of commit memory in October 2026
-    with Pool(processes or min(os.cpu_count() or 1, 8)) as pool: results = pool.map(_render_to, jobs, chunksize=8)
+    with Pool(processes or min(os.cpu_count() or 1, 8), initializer=use_posers, initargs=(POSER_FOLDERS,)) as pool:
+        results = pool.map(_render_to, jobs, chunksize=8)
     return [r for r in results if r]
 
 
