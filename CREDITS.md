@@ -6,11 +6,17 @@
 Its models, textures, animations and sounds, under CC BY-NC-SA 4.0, are converted into Cobblemon's resource pack. The
 cobblemon-api in `api/` is MIT ([api/LICENSE](api/LICENSE)).
 
+The translated names in every resource pack's `texts/*.lang` files come from the lang files of Cobblemon and of each
+add-on's Java mod, written by their translators, under each mod's own licence.
+
 ## Minecraft
 
 The Pokemon Center kits' colours are averages of Minecraft's block textures, read at build time from Mojang's
 [bedrock-samples](https://github.com/Mojang/bedrock-samples). No texture is copied into a pack; each kit's palette
 image under `textures/blocks/cobblemon/kits/` in Cobblemon's resource pack holds only those averages.
+
+Text the port takes from vanilla Bedrock (the boat's exit hint) is translated with vanilla's own words, read at build
+time from the Bedrock Dedicated Server's vanilla resource pack.
 
 ## Add-ons
 
