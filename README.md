@@ -158,6 +158,25 @@ a Novice to diamond for a Master) drawn over it, picked by `skin_id`, which `sav
 takes its kind's type (`NURSE_TYPE` in `scripts/worldgen.js`, the snowy center's being snow) through her
 `cobblemon:type_<type>` event; a Nurse from a spawn egg, or one already in a world, is plains.
 
+Radical Gyms' gyms and Alpha Project's plains den are placed by world generation as plain Bedrock structure features,
+which cannot shape the ground the way Java's `beard_thin` does, so on a slope a gym ended up half buried in the hill and
+half hanging over the drop, and a den floated. Each now stands at the ground height of its middle (where Java measures
+it) on a plinth of its own floor, with two fit markers in the plinth's bottom layer (`convert`'s `fit` in
+[tools/nbt_to_mcstructure.py](tools/nbt_to_mcstructure.py)). [src/shared/ground_fit.js](src/shared/ground_fit.js),
+which `lay_sources` copies into each pack that imports it, looks through the chunks near each player for a marker. It
+works out which way the building was turned from where the other marker lies, puts both back to the plinth block above
+them, and fits the ground in an 8-block skirt round the footprint. It fills under the plinth, sloping down a block for
+each block out, and cuts the hill back from the walls and roof, sloping up the same way. Raised or cut ground is
+topped with the column's own grass, sand or snow again. `/scriptevent radical_gyms:fit_log` logs each gym it fits. A
+block that world generation places gets no scheduled tick, so the den's Alpha Spawner never turned into its Alpha. The
+same chunk scan now finds spawners and ticks them every 40 ticks, as the block would.
+
+Cobblemon's 23 fossil formations each copy their own Java placed feature (`formation_placement` in `port.py`): rarity,
+count, heightmap or height range, the `environment_scan` as a snap to a cave floor or ceiling, and the
+`random_offset`s. Those offsets are constants, so the oak fossil trees sit exactly 19 blocks under the ground and
+only the top of the trunk shows. The port had read them as a range of 3 to 19, so a tree could stand 8 blocks over the
+ground. A scatter feature centres each template on its spot, as Cobblemon's `CobblemonFeature` does.
+
 A zip without zip64 holds at most 65,535 entries, and Minecraft will not import one that uses zip64. EX was at
 62,347 in 2.0.7 and the faces add 3,124 files, so `build_addon.py` writes no entry for a folder (unzipping makes the
 folders from the files' paths). EX with every face comes to 60,840 entries, and Minecraft on the Moto G and on Windows

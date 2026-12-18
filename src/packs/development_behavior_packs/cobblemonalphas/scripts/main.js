@@ -14,6 +14,8 @@
 import { system, world, CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
 import * as ap from "./alpha_project.js";
+import { AP_DEN_FITS } from "./alpha_project_data.js";
+import { watchBlocks, watchFits } from "./ground_fit.js";
 
 export const api = createAddon({ id: "cobblemonalphas", name: "Alpha Project", version: "2.0.0" });
 const ns = api.commandNamespace;
@@ -175,6 +177,23 @@ export async function captured({ entity, player, pid, box, slot }) {
     if (now.alpha) await api.request("pokemon.edit", { ...ref, set: { alpha: false } });
 }
 api.on("pokemon.captured", (event) => { captured(event).catch(warn("captured")); });
+
+// --- the dens world generation placed ---------------------------------------------------------------------------------------
+// an Alpha Spawner world generation placed gets no scheduled tick, so the chunks near the players are looked through
+// for them (ground_fit.js) and each found is ticked every 40 ticks as the block's own tick would, till it has spawned
+const spawners = new Map();
+watchBlocks(["cobblemon:alpha_spawner"], (block) => { spawners.set(`${block.dimension.id} ${block.location.x} ${block.location.y} ${block.location.z}`, [block.dimension, block.location]); });
+system.runInterval(() => {
+    for (const [key, [dim, at]] of spawners) {
+        let block;
+        try { block = dim.getBlock(at); } catch (e) { }
+        if (!block) continue;   // not loaded: kept for when it is
+        if (block.typeId !== "cobblemon:alpha_spawner") { spawners.delete(key); continue; }
+        spawnerTick(block);
+    }
+}, 40);
+// the ground fitted round each plains den, from the fit markers in its plinth (ground_fit.js)
+watchFits("cobblemon:den_fit", AP_DEN_FITS);
 
 // --- commands, the block and the settings ---------------------------------------------------------------------------------
 const ok = (message) => ({ status: CustomCommandStatus.Success, message });

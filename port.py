@@ -9787,6 +9787,7 @@ GYM_REPLACEABLE = STRUCTURE_REPLACEABLE + [f"minecraft:{n}" for n in (
     "oak_log", "spruce_log", "birch_log", "jungle_log", "acacia_log", "dark_oak_log", "mangrove_log", "cherry_log",
     "pale_oak_log", "end_stone", "chorus_plant", "chorus_flower")]
 GYM_FOUNDATION = 6
+GYM_FIT_SITES = 16   # the cobblemon:site values of cobblemon:gym_fit, one a gym with a plinth
 
 
 # blocks a structure marker never takes the place of: anything with a block entity, a shape of its own or a fluid
@@ -11511,6 +11512,7 @@ JAVA_1_21_1_BIOMES = {
     "basalt_deltas", "the_end", "end_highlands", "end_midlands", "small_end_islands", "end_barrens"}
 # the dens' structure_set (random_spread, spacing 35): one try in each 35 by 35 chunk cell
 AP_DEN_SPACING = 35
+AP_DEN_FOUNDATION = 2   # the plains den's plinth: its fit markers' layer and the one over it they are put back from
 # the herd behaviours: PokemonFollowAlphaBehavior walks at 1.1 to an alpha 3 to 16 blocks off, and
 # HerdMemberRegroupBehavior at 1.2 to one more than about 4.5 blocks off as far as findAlpha looks, 24; one follow_mob
 # reaches 24 at 1.2, the regroup's, which does most of the walking. HerdMemberFleeBehavior runs at 2.0 to a spot 12
@@ -11602,6 +11604,10 @@ def make_alpha_project(data_root, convert, load_invalid):
     full_block("cobblemon:alpha_spawner", {"*": "cobblemonalphas:block/alpha_spawner"}, render="alpha_test", category="items", extra={
         "minecraft:destructible_by_mining": {"seconds_to_destroy": 7.5}, "minecraft:destructible_by_explosion": {"explosion_resistance": 5},
         "minecraft:light_dampening": 0, "cobblemonalphas:alpha_spawner": {}, "minecraft:tick": {"interval_range": [40, 40], "looping": True}})
+    # the fit markers in the bottom of the plains den's plinth, which scripts/main.js fits the ground round the den from
+    # (src/shared/ground_fit.js): Java's beard_thin, which raises the ground under the den where it falls away
+    # (a block state takes two values at least, so the one den has a spare site)
+    full_block("cobblemon:den_fit", {"*": "minecraft:block/stone"}, states={"cobblemon:corner": [0, 1], "cobblemon:site": [0, 1]})
     with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file:
         file.write(f"tile.cobblemon:alpha_spawner.name={words['block.cobblemonalphas.alpha_spawner']}\n")
     with open(f"{textsBedrock}/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(["en_US"]) + "\n")
@@ -11614,23 +11620,33 @@ def make_alpha_project(data_root, convert, load_invalid):
                                        ("cobblemon:energy_root", None, 1.0, ("cobblemon:energy_root_block", {}, None))], "limit": None, "used": 0}]
     loot_path = lambda name: f"loot_tables/{name.split(':', 1)[-1]}.json"
     dens = {"plains_den": [16, 1, 14], "alpha_den_underground": [7, 1, 7]}
+    fits = []
     for name, spawner in dens.items():
+        # the plains den on a plinth of its floor with the fit markers in its bottom; the underground den, which Java
+        # leaves as it falls, as it is
+        surface = name == "plains_den"
+        fit = {"block": "cobblemon:den_fit", "site": 0} if surface else None
         convert(f"{data_root}/structure/{name}.nbt", f"{structuresBedrock}/alpha_project_{name}.mcstructure", invalid, unmapped,
-                drop_structure_block, loot_path=loot_path, overrides={tuple(spawner): ("cobblemon:alpha_spawner", {})})
+                drop_structure_block, loot_path=loot_path, overrides={tuple(spawner): ("cobblemon:alpha_spawner", {})},
+                foundation=AP_DEN_FOUNDATION if surface else 0, fit=fit)
+        if fit and "p" in fit: fits.append({"size": fit["size"], "p": fit["p"], "q": fit["q"], "plinth": AP_DEN_FOUNDATION})
         with open(f"{featuresBedrock}/alpha_project_{name}_piece.json", "w", encoding="utf-8") as file:
             file.write(json.dumps({"format_version": "1.13.0", "minecraft:structure_template_feature": {
                 "description": {"identifier": f"cobblemon:alpha_project_{name}_piece"}, "structure_name": f"cobblemon:alpha_project_{name}",
                 # a jigsaw piece is placed whatever it replaces
                 "adjustment_radius": 0, "facing_direction": "random", "constraints": {}}}, indent=2))
+    with open(f"{scriptsBedrock}/alpha_project_data.js", "a", encoding="utf-8", newline="\n") as file:
+        file.write("// the plains den's fit markers by their cobblemon:site: its size, the two markers' spots and its plinth's depth\n"
+                   "// (ground_fit.js)\n")
+        file.write("export const AP_DEN_FITS = " + json.dumps(fits) + ";\n")
     # plains_den: biomes #has_structure/village_plains (plains and meadow), its floor on WORLD_SURFACE_WG, the first air
-    # over the ground, which Bedrock's floor snap gives
-    with open(f"{featuresBedrock}/alpha_project_plains_den.json", "w", encoding="utf-8") as file:
-        file.write(json.dumps({"format_version": "1.13.0", "minecraft:snap_to_surface_feature": {
-            "description": {"identifier": "cobblemon:alpha_project_plains_den"}, "feature_to_snap": "cobblemon:alpha_project_plains_den_piece",
-            "vertical_search_range": 32, "surface": "floor"}}, indent=2))
+    # over the ground (Bedrock's heightmap), at the den's middle, where Java's JigsawPlacement measures it; its plinth
+    # under that
     cell = {"numerator": 1, "denominator": AP_DEN_SPACING ** 2}
+    half = (fits[0]["size"][0] // 2, fits[0]["size"][2] // 2) if fits else (0, 0)
     for name, feature, placement, biomes, y in (
-            ("plains_den", "alpha_project_plains_den", "surface_pass", biome_filter_for(["minecraft:plains", "minecraft:meadow"]), "q.heightmap(v.worldx, v.worldz)"),
+            ("plains_den", "alpha_project_plains_den_piece", "surface_pass", biome_filter_for(["minecraft:plains", "minecraft:meadow"]),
+             f"q.heightmap(v.worldx + {half[0]}, v.worldz + {half[1]}) - {AP_DEN_FOUNDATION}"),
             # alpha_den_underground: anywhere in the Overworld, at y 10 (start_height absolute 10)
             ("alpha_den_underground", "alpha_project_alpha_den_underground_piece", "underground_pass", {"test": "has_biome_tag", "operator": "==", "value": "overworld"}, 10)):
         with open(f"{featureRulesBedrock}/alpha_project_{name}_rule.json", "w", encoding="utf-8") as file:
@@ -15200,6 +15216,11 @@ def create_gyms():
             extra={"cobblemon:gym_site": {}})
         full_block("cobblemon:league_anchor", {"*": "minecraft:block/stone"}, states={"cobblemon:anchor": list(range(LEAGUE_ANCHORS))},
                    extra={"cobblemon:league_anchor": {}})
+        # the fit markers in the bottom of a gym's plinth, which scripts/main.js fits the ground round the gym from
+        # (src/shared/ground_fit.js): Java's beard_thin, which raises the ground under a gym and cuts the hill back from it
+        full_block("cobblemon:gym_fit", {"*": "minecraft:block/stone"},
+                   states={"cobblemon:corner": [0, 1], "cobblemon:site": list(range(GYM_FIT_SITES))})
+        fits = []
         for path in sorted(glob.glob(f"{gymsData}/rgs/worldgen/structure/*.json")):
             name = os.path.basename(path)[:-len(".json")]
             with open(path, encoding="utf-8") as file: data = json.load(file)
@@ -15224,9 +15245,11 @@ def create_gyms():
             tiles = [(cuts_x[i], cuts_z[j], cuts_x[i + 1], cuts_z[j + 1]) for i in range(len(cuts_x) - 1) for j in range(len(cuts_z) - 1)]
             nether, end = data["step"] == "underground_decoration", "end_" in biome_ids[0]
             plinth = GYM_FOUNDATION if len(tiles) == 1 and not nether else 0   # the League is placed by script, Cinnabar in the Nether's caves
+            fit = {"block": "cobblemon:gym_fit", "site": len(fits)} if plinth else None
             for n, tile in enumerate(tiles):
                 convert(source, f"{structuresBedrock}/{f'rgs_{name}' if len(tiles) == 1 else f'rgs_{name}_{n}'}.mcstructure", invalid, unmapped, overrides=overrides, region=tile,
-                        foundation=plinth)
+                        foundation=plinth, fit=fit)
+            if fit and "p" in fit: fits.append({"size": fit["size"], "p": fit["p"], "q": fit["q"], "plinth": plinth})
             if len(tiles) > 1:
                 seed = (0, 0, min(LEAGUE_SEED_SIDE[0], sx), min(LEAGUE_SEED_SIDE[1], sz), LEAGUE_SEED)
                 anchors = league_anchors(template, seed[:4], overrides)
@@ -15254,8 +15277,10 @@ def create_gyms():
                     "adjustment_radius": 4 if len(tiles) == 1 else 0, "facing_direction": "random" if len(tiles) == 1 else "north",
                     "constraints": constraints}}, indent=4))
             # a structure set's spacing gives one per spacing-by-spacing chunk square; Cinnabar's starts 32 to 70 high
-            # a plinth goes in below the ground, so the floor lies where the ground was
-            y = {"distribution": "uniform", "extent": [32, 70]} if nether else f"query.heightmap(variable.worldx, variable.worldz) - {1 + plinth}"
+            # a plinth goes in below the ground, so the floor lies where the ground was: the ground at the gym's middle,
+            # where Java's JigsawPlacement measures a start piece's height
+            y = ({"distribution": "uniform", "extent": [32, 70]} if nether else
+                 f"query.heightmap(variable.worldx + {sx // 2}, variable.worldz + {sz // 2}) - {1 + plinth}")
             with open(f"{featureRulesBedrock}/rgs_{name}_rule.json", "w") as file:
                 file.write(json.dumps({"format_version": "1.13.0", "minecraft:feature_rules": {
                     "description": {"identifier": f"cobblemon:rgs_{name}_rule", "places_feature": f"cobblemon:rgs_{name}"},
@@ -15277,6 +15302,8 @@ def create_gyms():
             file.write("export const GYM_PLATES = " + json.dumps({str(k): v for k, v in sorted(plates.items())}) + ";\n")
             file.write("// the League's other tiles by their offset from the first, and the first tile's anchors with the block each stands for\n")
             file.write("export const GYM_LEAGUE = " + json.dumps(league) + ";\n")
+            file.write("// each gym's fit markers by their cobblemon:site: its size, the two markers' spots and its plinth's depth (src/shared/ground_fit.js)\n")
+            file.write("export const GYM_FITS = " + json.dumps(fits) + ";\n")
         with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file:
             file.write("tile.cobblemon:gym_marker.name=Gym Marker\ntile.cobblemon:league_anchor.name=League Anchor\n")
         shutil.copyfile(f"{pwd}/src/licenses/RADICAL_GYMS_LICENSE.txt", f"{behaviorPack}/RADICAL_GYMS_LICENSE.txt")
@@ -16953,8 +16980,43 @@ def brush_entries(table):
             for pool in table.get("pools", []) for e in pool.get("entries", []) if e.get("type") in ("item", "empty")]
 
 
+def formation_placement(name):
+    """A fossil formation's placed feature (worldgen/placed_feature/fossils, the one whose feature is this configured
+    feature) as its rule needs it: count (iterations), rarity_filter's chance, the height (a heightmap as its Bedrock
+    query, or height_range's distribution), an environment_scan as the snap's surface and steps, and the offset from
+    the spot Bedrock lands on to the one Java places the template at. The random_offset y spreads are constants, so
+    exactly that far (the oak trees' -16 and -3 put a tree 19 under the ground, its trunk's top showing). After a scan,
+    the snap lands on the air over the floor (under the ceiling) and the scan stops on its allowed block, or on the air
+    beside it when that block is checked one further."""
+    for path in sorted(glob.glob(f"{worldgenMain}/placed_feature/fossils/*.json")):
+        with open(path, encoding="utf-8") as file: placed = json.load(file)
+        if placed["feature"] != f"cobblemon:fossils/{name}": continue
+        out = {"count": 1, "chance": 1, "y": None, "scan": None, "offset": 0}
+        for step in placed["placement"]:
+            kind = step["type"].split(":", 1)[-1]
+            if kind == "count": out["count"] = step["count"]
+            elif kind == "rarity_filter": out["chance"] = step["chance"]
+            elif kind == "heightmap":
+                # OCEAN_FLOOR_WG leaves water out, as above_top_solid does; WORLD_SURFACE_WG counts it, as heightmap does
+                query = "query.above_top_solid" if step["heightmap"].startswith("OCEAN_FLOOR") else "query.heightmap"
+                out["y"] = f"{query}(variable.worldx, variable.worldz)"
+            elif kind == "height_range": out["y"] = height_distribution(step["height"])
+            elif kind == "environment_scan":
+                up = step["direction_of_search"] == "up"
+                checked = step["allowed_search_condition"].get("offset", [0, 0, 0])[1]
+                out["scan"] = {"surface": "floor" if up else "ceiling", "steps": step["max_steps"]}
+                out["offset"] += (-1 - checked) if up else (1 - checked)
+            elif kind == "random_offset":
+                if not isinstance(step["y_spread"], int): raise ValueError(f"fossil formation {name}: y_spread {step['y_spread']} is not a constant")
+                out["offset"] += step["y_spread"]
+        if out["y"] is None: raise ValueError(f"fossil formation {name}: no height in {path}")
+        return out
+    raise ValueError(f"fossil formation {name}: no placed feature")
+
+
 def create_fossil_formations(convert, parse_processors, invalid, unmapped):
     """Loot tables, templates, features and feature rules for the fossil formations; returns how many."""
+    from nbt_to_mcstructure import read_nbt
     items = pack_item_ids()   # the blocks too: the common tables' Big Root (weight 6) is one
     fresh(lootFossilsBedrock)
     for path in glob.glob(f"{cobblemonData}/loot_table/fossils/**/*.json", recursive=True):
@@ -16976,6 +17038,7 @@ def create_fossil_formations(convert, parse_processors, invalid, unmapped):
         processor_path = f"{worldgenMain}/processor_list/{config.get('cobblemon_processors', '').split(':', 1)[-1]}.json"
         if os.path.exists(processor_path):
             with open(processor_path, encoding="utf-8") as file: processors = parse_processors(json.load(file).get("processors", []))
+        placement = formation_placement(name)
         features, counts = [], {}
         for template in config.get("cobblemon_structures", []):
             source = f"{structuresMain}/{template.split(':', 1)[-1]}.nbt"
@@ -16988,21 +17051,24 @@ def create_fossil_formations(convert, parse_processors, invalid, unmapped):
                     # Cobblemon's own structure feature places a formation wherever its roll lands, with no check of what
                     # it buries itself in; grounded, which a buried piece always is, is the loosest Bedrock allows
                     "adjustment_radius": 0, "facing_direction": "random", "constraints": {"grounded": {}}}}, indent=2))
-            features.append([f"cobblemon:{piece}_piece", 1])
+            # CobblemonFeature puts the template's middle on the spot (its corner at -size / 2) and Bedrock its corner,
+            # so a scatter moves it back by half its size, and down or up by the placement's offsets
+            with open(source, "rb") as file: sx, _, sz = (int(v) for v in read_nbt(gzip.decompress(file.read()))["size"])
+            write_feature(f"{piece}_placed", "minecraft:scatter_feature", {"places_feature": f"cobblemon:{piece}_piece", "iterations": 1,
+                                                                           "x": -(sx // 2), "y": placement["offset"], "z": -(sz // 2)})
+            features.append([f"cobblemon:{piece}_placed", 1])
         if not features: continue
         brush_loot["formations"].append({"name": name, "biomes": FORMATION_BIOME_IDS.get(FORMATION_BIOMES[name], "."), "tables": counts})
         feature = f"fossils_{name}"
         with open(f"{featuresBedrock}/{feature}.json", "w") as file:
             file.write(json.dumps({"format_version": "1.13.0", "minecraft:weighted_random_feature": {"description": {"identifier": f"cobblemon:{feature}"}, "features": features}}, indent=2))
-        # buried four to twenty blocks under the top solid block, as Java's two downward offsets put it
-        with open(f"{featureRulesBedrock}/{feature}_rule.json", "w") as file:
-            file.write(json.dumps({"format_version": "1.13.0", "minecraft:feature_rules": {
-                "description": {"identifier": f"cobblemon:{feature}_rule", "places_feature": f"cobblemon:{feature}"},
-                "conditions": {"placement_pass": "underground_pass", "minecraft:biome_filter": biome_filter},
-                "distribution": {"iterations": 1, "scatter_chance": {"numerator": 1, "denominator": 300},
-                                 "x": {"distribution": "uniform", "extent": [0, 15]},
-                                 "y": "query.above_top_solid(variable.worldx, variable.worldz) - 4 - math.random_integer(0, 16)",
-                                 "z": {"distribution": "uniform", "extent": [0, 15]}}}}, indent=2))
+        places = f"cobblemon:{feature}"
+        if placement["scan"]:
+            # environment_scan: a cave's floor or ceiling found within its steps of the height the rule rolls
+            write_feature(f"{feature}_snap", "minecraft:snap_to_surface_feature", {
+                "feature_to_snap": places, "vertical_search_range": placement["scan"]["steps"], "surface": placement["scan"]["surface"]})
+            places = f"cobblemon:{feature}_snap"
+        feature_rule(feature, places, biome_filter, placement["count"], placement["y"], chance=placement["chance"], placement="underground_pass")
         count += 1
     with open(f"{scriptsBedrock}/fossil_loot.js", "w", encoding="utf-8") as file:
         file.write("// generated by port.py: each fossil formation's biomes and how many of its suspicious blocks give from each loot table" + chr(10))
@@ -25800,8 +25866,8 @@ CORE_RP_FOLDERS = ("animation_controllers", "animations", "animations/alpha_eyes
 
 def lay_sources(missing_only=False):
     """The packs' hand-written files, which no step generates: src/packs/ (the add-ons' scripts, Cobblemon's books, pack
-    icons and manifests, and the empty lists the steps add to) at their pack paths, and api/cobblemon-api.js into every
-    pack whose scripts import it. Run first, and again before the versions are bumped for any a step's rebuilt folder
+    icons and manifests, and the empty lists the steps add to) at their pack paths, and api/cobblemon-api.js and
+    src/shared's scripts (ground_fit.js) into every pack whose scripts import them. Run first, and again before the versions are bumped for any a step's rebuilt folder
     left out (missing_only, so the lists the steps filled and the manifests they extended stay)."""
     root = f"{pwd}/src/packs"
     count = 0
@@ -25815,14 +25881,14 @@ def lay_sources(missing_only=False):
             shutil.copyfile(os.path.join(dirpath, name), f"{pwd}/{rel}")
             count += 1
     api = 0
+    shared = {"cobblemon-api.js": f"{pwd}/api/cobblemon-api.js", **{os.path.basename(f): f for f in glob.glob(f"{pwd}/src/shared/*.js")}}
     for scripts in glob.glob(f"{pwd}/development_behavior_packs/*/scripts"):
-        for js in glob.glob(f"{scripts}/*.js"):
-            if os.path.basename(js) == "cobblemon-api.js": continue
-            with open(js, encoding="utf-8") as file:
-                if "./cobblemon-api.js" in file.read():
-                    shutil.copyfile(f"{pwd}/api/cobblemon-api.js", f"{scripts}/cobblemon-api.js")
-                    api += 1
-                    break
+        own = [js for js in glob.glob(f"{scripts}/*.js") if os.path.basename(js) not in shared]
+        text = "".join(open(js, encoding="utf-8").read() for js in own)
+        for name, source in shared.items():
+            if f"./{name}" in text:
+                shutil.copyfile(source, f"{scripts}/{name}")
+                api += name == "cobblemon-api.js"
     print(f"Hand-written files laid: {count} from src/packs, cobblemon-api.js into {api} packs.")
 
 

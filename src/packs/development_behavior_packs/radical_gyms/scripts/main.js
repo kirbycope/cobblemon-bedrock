@@ -9,6 +9,8 @@
 import { world, system } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
 import { setAsk, gymMarker, noteGymSite, scanForGyms, completeLeague, tellSites, gymSites, restorePlate, GYM_SITES } from "./gym_world.js";
+import { GYM_FITS } from "./gyms.js";
+import { watchFits } from "./ground_fit.js";
 
 export const api = createAddon({ id: "radical_gyms", name: "Radical Gyms & Structures", version: "2.0.0" });
 const ns = api.commandNamespace;
@@ -21,6 +23,10 @@ api.answer("gym.scan", ({ player }) => {
     if (p) scanForGyms(p);
     return null;
 });
+
+// the ground fitted round each gym world generation placed, from the fit markers in its plinth (ground_fit.js)
+let fitLog = false;
+watchFits("cobblemon:gym_fit", GYM_FITS, ({ box, floorY }) => { if (fitLog) console.warn(`[radical_gyms] ground fitted round the gym at ${box.x0} ${floorY} ${box.z0}`); });
 
 // the markers' random ticks: a spot marker remembers where its trainer stands, a doorway's puts back a plate that was
 // taken, a League anchor builds the League
@@ -35,8 +41,9 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
     });
 });
 
-// testing: "/scriptevent <ns>:gym_sites [clear]" logs the gym trainers' remembered places, or forgets them
+// testing: "/scriptevent <ns>:fit_log" logs each gym the ground is fitted round, or stops; "/scriptevent <ns>:gym_sites [clear]" logs the gym trainers' remembered places, or forgets them
 system.afterEvents.scriptEventReceive.subscribe((event) => {
+    if (event.id === `${ns}:fit_log`) { fitLog = !fitLog; console.warn(`[radical_gyms] ground fit log ${fitLog ? "on" : "off"}`); return; }
     if (event.id !== `${ns}:gym_sites`) return;
     if (event.message.trim() === "clear") { world.setDynamicProperty(GYM_SITES, undefined); tellSites(); }
     console.warn(`[radical_gyms] gym sites: ${JSON.stringify(gymSites())}`);
