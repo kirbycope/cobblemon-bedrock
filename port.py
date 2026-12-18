@@ -13841,6 +13841,19 @@ def after_cuts():
     for pid, part in json.load(open(f"{pwd}/tools/split/parts.json", encoding="utf-8"))["parts"].items():
         if part.get("cut") and os.path.isdir(addon_packs(pid)[0]): write_addon_manifests(pid, version)
     myths_and_legends_after_cuts()
+    create_languages(only={"mythsandlegends"})   # its en_US.lang written again; the cut packs carry their runs' languages
+
+
+def create_languages(only=None):
+    """Each resource pack's texts in the languages Java Cobblemon and Bedrock share (tools/translate_texts.py): beside its
+    en_US.lang, a .lang for each with Java's translators' words for the same English texts (every java* folder's
+    lang files, whichever mods this run fetched), vanilla Bedrock's for vanilla's own words, and src/lang/port_text.json
+    for the port's own. only names the pack folders, all by default."""
+    sys.path.insert(0, f"{pwd}/tools")
+    import translate_texts
+    roots = sorted(d for d in glob.glob(f"{pwd}/java*") if os.path.isdir(d))
+    translate_texts.write_languages(f"{pwd}/development_resource_packs", roots, f"{pwd}/src/lang/port_text.json",
+                                    f"{BDS_DIR}/resource_packs/vanilla/texts", only=only)
 
 
 def myths_and_legends_after_cuts():
@@ -26107,6 +26120,7 @@ def main():
     write_flipbooks()   # after every block's textures
     lay_sources(missing_only=True)
     write_core_scripts()
+    create_languages()   # after every pack's en_US.lang is written
     bump_pack_versions()
 
 

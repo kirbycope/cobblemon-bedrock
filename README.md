@@ -26,6 +26,19 @@ Every pack's description ends with its version ("Cobblemon for Bedrock 2.0.0"), 
 the import and pack lists; delete old copies under Settings, Storage before importing an update. The battle music is
 not in any download (it is the game's own tracks), so battles are silent unless you build the packs yourself.
 
+## Languages
+
+The names of Pokemon, items, blocks and the rest follow the game's language setting in 22 languages besides English:
+Korean, Japanese, Chinese (Simplified and Traditional), Portuguese (Brazil and Portugal), Spanish (Spain and Mexico),
+French (France and Canada), German, Italian, Russian, Ukrainian, Polish, Dutch, Czech, Hungarian, Swedish, Turkish,
+Greek and British English. The words are Java Cobblemon's own: [tools/translate_texts.py](tools/translate_texts.py)
+writes a `.lang` file for each language beside every resource pack's `en_US.lang`, taking each English text's
+translation from the Java mods' lang files (Mexican Spanish borrows Spain's where its own file has a gap, and so on).
+A name the port builds from parts, such as "Spawn Pikachu" or "Poke Ball (Pikachu)", is built again from the translated
+parts, and text the port borrows from vanilla Bedrock takes vanilla's translation. The port's own few words, which no
+Java mod has, are in [src/lang/port_text.json](src/lang/port_text.json). Anything none of these cover stays in English.
+Menus, chat messages and the Pokedex are still in English.
+
 ## Adding a new add-on
 
 Packs on Bedrock cannot call each other's scripts, so the add-ons talk to Cobblemon through
