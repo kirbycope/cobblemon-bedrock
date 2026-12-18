@@ -462,7 +462,7 @@ def entity(nbt, pos, rng):
 
 
 def convert(src, dst, invalid=None, unmapped=None, processors=None, air_as_void=False, loot_path=None, loot_counts=None, overrides=None, region=None,
-            foundation=0, brush_counts=None):
+            foundation=0, brush_counts=None, fit=None):
     """Write one .mcstructure; returns the set of Bedrock names it uses. Unmapped Java names are counted into
     `unmapped` (a dict) when given; `processors` (from parse_processors) run over every block first, with a
     random seed fixed by the file name so a rebuild gives the same result. air_as_void leaves the world's own
@@ -474,7 +474,10 @@ def convert(src, dst, invalid=None, unmapped=None, processors=None, air_as_void=
     template, each column of its floor carried down in the floor's own block (stone bricks where the floor is a slab,
     stairs, glass or the like), so a building placed that much lower stands on a plinth where the ground falls away
     rather than floating over a slope, as Java's terrain adaptation would have it. brush_counts, a dict, counts the
-    suspicious blocks' loot tables alone."""
+    suspicious blocks' loot tables alone. fit, a dict with a marker block's name ("block") and the building's index
+    ("site"), puts that block with cobblemon:corner 0 and 1 at two spots of the bottom layer that have the same block
+    over them (the plinth, so the script can put them back from it) and sets fit's "p" and "q" to the two spots and
+    "size" to the structure's; src/shared/ground_fit.js finds the building's turn from them and fits the ground to it."""
     invalid = load_invalid() if invalid is None else invalid
     with open(src, "rb") as file: java = read_nbt(gzip.decompress(file.read()))
     sx, sy, sz = java["size"]
@@ -564,6 +567,17 @@ def convert(src, dst, invalid=None, unmapped=None, processors=None, air_as_void=
                 for y in range(foundation): grown[(x * tall + y) * sz + z] = block
         position_data = {str((int(i) // sz // sy * tall + int(i) // sz % sy + foundation) * sz + int(i) % sz): v for i, v in position_data.items()}
         layer, sy = grown, tall
+    if fit is not None:
+        at = lambda x, y, z: layer[(x * sy + y) * sz + z]
+        spots = [(x, z) for x in range(sx) for z in range(sz) if sy > 1 and at(x, 0, z) not in (-1, air) and at(x, 1, z) == at(x, 0, z)]
+        if spots:
+            p = spots[0]
+            q = max(spots, key=lambda s: abs(s[0] - p[0]) + abs(s[1] - p[1]))
+            if q != p:
+                for corner, (x, z) in enumerate((p, q)):
+                    layer[(x * sy) * sz + z] = palette_index((fit["block"], json.dumps({"cobblemon:corner": (INT, corner), "cobblemon:site": (INT, fit["site"])}, sort_keys=True)))
+                names.add(fit["block"])
+                fit.update(p=[p[0], 0, p[1]], q=[q[0], 0, q[1]], size=[sx, sy, sz])
     # the mobs saved in the template, at the same spot in it (a structure's entities stand off its origin, which is 0)
     entities = []
     for saved in java.get("entities", []):
