@@ -17,6 +17,7 @@
 // (pokerus beside Cobblemon, cobblemon inside Cobblemon EX) lists what was changed, "<setting>" shows one,
 // "<setting> <value>" sets it, "reset [setting]" puts one or all back.
 import { makeSettings } from "./settings.js";
+import { tr } from "./text.js";
 
 export const INFECTED = "pokerus:pokerus", CURED = "pokerus:pokerus_cured";
 export const X = "pokerus_x", Y = "pokerus_y", LAST_CHECKED_DAY = "last_checked_day";   // the Pokemon's own data (pokemon.data)
@@ -34,8 +35,8 @@ const config = makeSettings("Pokerus", "cobblemon:pokerus_config", {
 export const SETTINGS = config.values;
 export const { parse: parseSetting, apply: applySettings, load: loadSettings, configure } = config;
 
-export const GAINED = (name) => `${name} has been infected with Pokérus!`;
-export const CURED_TEXT = (name) => `${name}'s Pokérus has been cured.`;
+export const GAINED = (name) => tr("pokerus.notifications.pokerus.gained", "%1$s has been infected with Pokérus!", name);
+export const CURED_TEXT = (name) => tr("pokerus.notifications.pokerus.cured", "%1$s's Pokérus has been cured.", name);
 
 // Random.nextInt(n): 0 to n - 1; nextInt(a, b): a to b - 1
 const nextInt = (rand, a, b) => (b === undefined ? Math.floor(rand() * a) : a + Math.floor(rand() * (b - a)));

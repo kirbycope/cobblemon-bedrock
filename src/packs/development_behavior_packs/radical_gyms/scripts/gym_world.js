@@ -5,6 +5,7 @@
 // Cobblemon's (asked to fill one). main.js wires `ask` to the cobblemon-api.
 import { world, system, BlockVolume, EntityComponentTypes } from "@minecraft/server";
 import { GYM_CASES, GYM_LEAGUE, GYM_TRAINER_IDS, GYM_TRAINER_NAMES, GYM_GEMS, GYM_PLATES } from "./gyms.js";
+import { tr, keyed, join } from "./text.js";
 
 // ask(op, args, to): a request to Cobblemon (to none) or another add-on; main.js sets it
 let ask = () => Promise.reject(new Error("not connected"));
@@ -190,7 +191,7 @@ export async function callFromDoor(entrance, player) {
         if (gem && system.currentTick - (doorTold.get(key) ?? -Infinity) >= 600) {
             doorTold.set(key, system.currentTick);
             const gemName = gem.slice(gem.indexOf(":") + 1).split("_").map(cap).join(" ");
-            try { player.sendMessage(`§7You have beaten ${GYM_TRAINER_NAMES[spot.trainer]}. Press the button by the sign with a ${gemName} to call them back.`); } catch (e) { }
+            try { player.sendMessage(join("§7", tr("cbm.gym.call_back_hint", "You have beaten %1$s. Press the button by the sign with a %2$s to call them back.", GYM_TRAINER_NAMES[spot.trainer], keyed(`item.${gem}.name`, gemName)))); } catch (e) { }
         }
         return "beaten";
     }
@@ -239,7 +240,7 @@ world.afterEvents.buttonPush.subscribe(({ block, source }) => {
     let slot = -1;
     for (let i = 0; i < (inv?.size ?? 0); i++) if (inv.getItem(i)?.typeId === gem) { slot = i; break; }
     const gemName = gem.slice(gem.indexOf(":") + 1).split("_").map(cap).join(" ");
-    if (slot < 0) { source.sendMessage(`§7You need a ${gemName} to call ${name} back.`); return; }
+    if (slot < 0) { source.sendMessage(join("§7", tr("cbm.gym.need_gem", "You need a %1$s to call %2$s back.", keyed(`item.${gem}.name`, gemName), name))); return; }
     const item = inv.getItem(slot);
     if (item.amount > 1) { item.amount--; inv.setItem(slot, item); } else inv.setItem(slot);
     const spot = findMarker(block.dimension, m.block.location, "rematch_spot", m.trainer, 2, 1);

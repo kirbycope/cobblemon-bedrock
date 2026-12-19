@@ -18,6 +18,7 @@ import * as cc from "./cobblecuisine.js";
 import { CC_ITEMS, CC_COMPOST, CC_POTENCY } from "./cobblecuisine_data.js";
 import { CONTENT } from "./content.js";
 import * as mixer from "./mixer.js";
+import { tr, keyed, join } from "./text.js";
 
 export const api = createAddon({ id: "cobblecuisine", name: "CobbleCuisine", version: "2.0.0" });
 const ns = api.commandNamespace;
@@ -137,13 +138,13 @@ function heldStack(player) {
 }
 export async function partySelect(player, id, title, apply) {
     const slots = await api.request("party.get", { player: player.id });
-    if (!slots.length) { player.sendMessage("§7You have no Pokemon to use it on."); return; }
+    if (!slots.length) { player.sendMessage(join("§7", keyed("cbm.cc.no_pokemon", "You have no Pokemon to use it on."))); return; }
     const states = await Promise.all(slots.map((s) => api.request("pokemon.get", { owner: player.id, pid: s.pid }).catch(() => null)));
     const names = await Promise.all(slots.map((s, i) => (states[i]?.nickname ? states[i].nickname : speciesOf(s.species).then((x) => x.name).catch(() => "Pokemon"))));
-    const form = new ActionFormData().title(title).body("§7Use it on which Pokemon?");
+    const form = new ActionFormData().title(title).body(join("§7", keyed("cbm.cc.which_pokemon", "Use it on which Pokemon?")));
     slots.forEach((s, i) => {
         const p = states[i], health = p?.maxHp ? Math.round((100 * p.hp) / p.maxHp) : 100;
-        form.button(`${names[i]} §8Lv ${s.level}\n${s.fainted ? "§cFainted" : `§7HP ${health}%`}`);
+        form.button(join(`${names[i]} §8`, tr("cobblemon.label.lv", "Lv. %1$s", s.level), "\n", s.fainted ? join("§c", keyed("cbm.fainted", "Fainted")) : `§7HP ${health}%`));
     });
     const r = await form.show(player);
     if (r.canceled || r.selection === undefined || !player.isValid) return;
@@ -211,7 +212,7 @@ api.answer("item.use", ({ player, entity, item }) => {
     const p = playerOf(player);
     if (!p || !cc.feedKind(String(item))) return {};
     const lore = heldStack(p)?.getLore?.() ?? [];
-    feedingView({ entity }, p).then((f) => cc.feed(p, f, String(item), lore)).then((fed) => { if (!fed && p.isValid) p.sendMessage("§7It won't have any effect."); }).catch(warn("item.use"));
+    feedingView({ entity }, p).then((f) => cc.feed(p, f, String(item), lore)).then((fed) => { if (!fed && p.isValid) p.sendMessage(join("§7", keyed("cbm.no_effect", "It won't have any effect."))); }).catch(warn("item.use"));
     return {};
 });
 
@@ -315,7 +316,7 @@ system.afterEvents.scriptEventReceive.subscribe(({ id, message, sourceEntity }) 
     } else if (id === `${ns}:cc_meals`) {
         if (sourceEntity?.typeId !== "minecraft:player") return;
         if (String(message ?? "").trim() === "clear") cc.clearMeals(sourceEntity);
-        try { sourceEntity.sendMessage(cc.describeMeals(sourceEntity).join("\n")); } catch (e) { }
+        try { sourceEntity.sendMessage(join(...cc.describeMeals(sourceEntity).flatMap((l, i) => (i ? ["\n", l] : [l])))); } catch (e) { }
     }
 }, { namespaces: [ns] });
 

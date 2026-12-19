@@ -2,7 +2,7 @@
 // formatting and parsing, the overlay's title, the shop's limits and the bank, as the mod's decompiled code has them
 // (java_cobbledollars/); the money from Cobblemon's battle.ended, the Poke Mart clerk's clicks through rule.shop, and
 // the packs port.py writes
-import { M, mon, battle, check, flush, mod, addonMod } from "../harness.mjs";
+import { M, mon, battle, check, flush, mod, addonMod, textOf } from "../harness.mjs";
 import { readFileSync, existsSync } from "node:fs";
 
 const EX = !!process.env.COBBLEMON_EX;   // run.mjs --ex: the scripts are build/ex's, CobbleDollars' under scripts/addons
@@ -104,7 +104,7 @@ check("the default shop is CobbleDollars' two categories", C.shopOf(undefined).l
     check("the chosen item is drawn large, the inventory with its counts", /great_ball/.test(v.buttons[first + 5][1]) && v.buttons[first + 6 + 27][0].trim() === "§r12"
         && v.buttons[first + 6 + 28][0].trim() === "" && v.buttons[first + 6][1].endsWith("/shop/none"));
     const noBank = C.shopView(shop, { cat: 0, offer: 0, amount: 1 }, 0n, inventory, false).buttons[first + 4];
-    check("Bank shows for the merchant only, its label too", v.buttons[first + 4][0] === "Bank" && v.buttons[first + 4][1].endsWith("/shop/bank")
+    check("Bank shows for the merchant only, its label too", textOf(v.buttons[first + 4][0]) === "Bank" && v.buttons[first + 4][1].endsWith("/shop/bank")
         && noBank[0] === "" && noBank[1].endsWith("/shop/none"));
     const fieldBytes = (s) => Buffer.byteLength(s, "utf8");
     check("every field fills its width exactly, so the layout's slices line up", fieldBytes(v.body) === L.SHOP_LAYOUT.reduce((n, [, w]) => n + w, 0), String(fieldBytes(v.body)));

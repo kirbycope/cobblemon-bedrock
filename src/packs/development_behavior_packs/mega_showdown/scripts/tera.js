@@ -11,6 +11,7 @@ import { ActionFormData } from "@minecraft/server-ui";
 import { TERA_TYPES, TERA_SHARDS, TERA_ORB, OMNI_RINGS, TERA_POUCHES, POUCH_SLOTS, TERA_TINT, SHARDS_REQUIRED, SHARD_DROP_RATE, STELLAR_DROP_RATE,
     TERA_TEXT } from "./tera_data.js";
 import { carried, carries, putBack, cap, particle, sound } from "./util.js";
+import { tr, keyed, join, pokemonText } from "./text.js";
 
 const TERA_PROP = "cobblemon:tera", TINT_PROP = "cobblemon:tera_rgb", PLAY_PROP = "cobblemon:tera_play";
 const RINGS = new Set(OMNI_RINGS), POUCHES = new Set(TERA_POUCHES), POUCH_DATA = "mega_showdown:tera_pouch";
@@ -60,7 +61,7 @@ export function teraEffects(p, player, hasTerapagos) {
     spendOrb(player, hasTerapagos);
     teraLook(p.entity, p.species, type, true);
     return [{ state: { pokemon: p.entity, tera: type, keep: true } },
-        { say: `§d${TERA_TEXT.terastallize.replace("%1$s", p.name).replace("%2$s", cap(type))}` }];
+        { say: join("§d", tr("cobblemon.battle.terastallize", TERA_TEXT.terastallize, pokemonText(p), keyed(`cobblemon.type.${type}`, cap(type)))) }];
 }
 // TeraHatsLayer and the crystal shader leave Terapagos as it is
 export function teraLook(entity, species, type, play) {
@@ -89,7 +90,7 @@ export function teraShardUse(player, pokemon, id, fixed) {
     const type = TERA_SHARDS[id];
     if (!type || fixed || pokemon.teraType === type) return null;
     const hand = player.getComponent("minecraft:inventory")?.container?.getItem(player.selectedSlotIndex);
-    if (hand?.typeId !== id || hand.amount < SHARDS_REQUIRED) return { text: `§c${TERA_TEXT.tera_requirements.replace("%d", SHARDS_REQUIRED)}` };
+    if (hand?.typeId !== id || hand.amount < SHARDS_REQUIRED) return { text: join("§c", tr("message.mega_showdown.tera_requirements", TERA_TEXT.tera_requirements, SHARDS_REQUIRED)) };
     return { set: { teraType: type }, spend: SHARDS_REQUIRED };
 }
 // the shards spent from the hand (not in creative)
@@ -136,9 +137,11 @@ export function openTeraPouch(player) {
     if (!item || !POUCHES.has(item.typeId)) return;
     const data = pouchContents(item);
     const held = POUCH_SLOTS.filter((t) => data[t] > 0);
-    const form = new ActionFormData().title("Tera Pouch").body(held.length ? held.map((t) => `${cap(t)}: ${data[t]}`).join("\n") : "§7Empty");
-    form.button("Put in all Tera Shards");
-    for (const t of held) form.button(`Take out ${cap(t)} Tera Shards`);
+    const typeText = (t) => keyed(`cobblemon.type.${t}`, cap(t));
+    const form = new ActionFormData().title(keyed(`item.${item.typeId}.name`, "Tera Pouch"))
+        .body(held.length ? join(...held.flatMap((t, i) => [...(i ? ["\n"] : []), typeText(t), `: ${data[t]}`])) : join("§7", keyed("cbm.msd.empty", "Empty")));
+    form.button(keyed("cbm.msd.put_in_shards", "Put in all Tera Shards"));
+    for (const t of held) form.button(tr("cbm.msd.take_out_shards", "Take out %1$s", keyed(`item.mega_showdown:${t}_tera_shard.name`, `${cap(t)} Tera Shards`)));
     form.show(player).then((r) => {
         if (r.canceled || !player.isValid) return;
         const now = inv.getItem(slot);
@@ -152,7 +155,7 @@ export function openTeraPouch(player) {
                 cur[type] = (cur[type] ?? 0) + it.amount; moved += it.amount;
                 inv.setItem(i, undefined);
             }
-            if (!moved) { player.sendMessage("§7You have no Tera Shards to put in."); return; }
+            if (!moved) { player.sendMessage(join("§7", keyed("cbm.msd.no_shards", "You have no Tera Shards to put in."))); return; }
             savePouch(player, slot, now, cur);
             try { player.playSound("armor.equip_leather"); } catch (e) { }
             return;
@@ -168,6 +171,6 @@ export function openTeraPouch(player) {
         }
         if (left > 0) cur[type] = left; else delete cur[type];
         savePouch(player, slot, now, cur);
-        if (left > 0) player.sendMessage("§7Your inventory is full.");
+        if (left > 0) player.sendMessage(join("§7", keyed("cbm.msd.inventory_full", "Your inventory is full.")));
     }).catch(() => { });
 }

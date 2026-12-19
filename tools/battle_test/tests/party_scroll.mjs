@@ -15,7 +15,11 @@ check("then the steps of PartyOverlay's ceil(transition x 14)", steps === "bcefg
 check("and none once its 10 ticks are over", at(27) === "z" && at(100) === "z");
 pika.nameTag = "";   // the stand-in entity has no name tag of its own
 const record = M.partyRecord(pika, true, b.player);
-check("the slot's record carries it as its last field, 64 bytes as the HUD counts them", Buffer.byteLength(record) === 64 && record.endsWith("Lv.z"), record);
+check("the slot's record carries it as its last field, 100 bytes as the HUD counts them", Buffer.byteLength(record) === 100 && record.endsWith("Lv.z"), record);
+check("its name field is the species' lang key, padded with backticks the HUD takes off", record.slice(0, 48) === "entity.cobblemon:p0025_pikachu.name".padEnd(48, "`"), record.slice(0, 48));
+pika.nameTag = "Sparky";
+check("a nickname goes as typed", M.partyRecord(pika, true, b.player).slice(0, 48) === "Sparky".padEnd(48, "`"));
+pika.nameTag = "";
 
 const g = mon("Bulbasaur", { level: 10 }), bulba = g.entity, b2 = battle(g, mon("Rattata", { level: 5 }));
 M.gainExperience(b2, g, null, 1);

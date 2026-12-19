@@ -15,6 +15,7 @@ import { ActionFormData, ModalFormData, MessageFormData, FormCancelationReason }
 import { createAddon } from "./cobblemon-api.js";
 import { CONTENT } from "./content.js";
 import * as research from "./research_tasks.js";
+import { tr, keyed, join } from "./text.js";
 
 export const api = createAddon({ id: "cobblemonresearchtasks", name: "Research Tasks", version: "2.0.0" });
 // the icons of its items (content.js), which the screens drawing the player's inventory show (the pot, the Mixer)
@@ -70,7 +71,7 @@ function presets() {
     return { [research.DEFAULT_PRESET]: research.emptyChanges(), ...saved };
 }
 // MasteryManager.sendActionBar: gold, over the hotbar
-function tell(player, message) { try { player.onScreenDisplay.setActionBar(`§6${message}`); } catch (e) { } }
+function tell(player, message) { try { player.onScreenDisplay.setActionBar(join("§6", message)); } catch (e) { } }
 // a handler run on a player's records: saved when it changed them, each task it finished told
 export function onRecords(player, run) {
     if (!player?.isValid) return;
@@ -78,7 +79,7 @@ export function onRecords(player, run) {
         master();
         const out = run(dataOf(player));
         if (out?.changed) save(player);
-        for (const label of out?.done ?? []) tell(player, `Completed: ${label}`);
+        for (const label of out?.done ?? []) tell(player, tr("cbm.research.completed", "Completed: %1$s", label));
     } catch (e) { warn("records")(e); }
 }
 
@@ -195,9 +196,15 @@ const canEdit = (player) => { try { return player.playerPermissionLevel >= 2 && 
 // an item's name as Cobblemon's item.name gives it: its id's words, each with a capital
 export const itemName = (id) => id.slice(id.indexOf(":") + 1).split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 const stacks = (items) => (items ?? []).map((s) => `${s.count} ${itemName(s.id)}`).join(", ");
+// an item stack list in the player's language: each item by its own name key
+const stackText = (items) => join(...(items ?? []).flatMap((s, i) => [...(i ? [", "] : []), `${s.count} `, keyed(`item.${s.id}.name`, itemName(s.id))]));
+const TITLE = () => keyed("cbm.research.title", "Research Tasks");
+const BACK = () => keyed("gui.back", "Back");
+// a species by its entity's key, else its name as the list has it
+const nameText = (e) => (e?.typeId ? keyed(`entity.${e.typeId}.name`, e.name) : e?.name ?? "");
 function header(data) {
     const o = research.overall(data), bars = Math.round(o.pct / 5);
-    return `${o.done}§7 / ${o.total} §7tasks (§a${o.pct.toFixed(1)}§7%%)§r\n§a${"|".repeat(bars)}§8${"|".repeat(20 - bars)}§r`;
+    return join(tr("cbm.research.tasks_done", "%1$s§7 / %2$s §7tasks", o.done, o.total), ` (§a${o.pct.toFixed(1)}§7%%)§r\n§a${"|".repeat(bars)}§8${"|".repeat(20 - bars)}§r`);
 }
 // a form, shown again a second later while the player is busy in another screen
 function show(player, form, then, busy = 0) {
@@ -214,31 +221,31 @@ export function open(player) {
 }
 function openNow(player) {
     const data = dataOf(player), last = entries().find((e) => e.key === player.getDynamicProperty(LAST));
-    const form = new ActionFormData().title("Research Tasks").body(header(data));
+    const form = new ActionFormData().title(TITLE()).body(header(data));
     const go = [];
-    form.button("Milestone Rewards", research.ICON_GIFT); go.push(() => milestones(player));
-    form.button("Pokémon"); go.push(() => list(player, 0, ""));
-    form.button("Search Pokémon..."); go.push(() => search(player));
-    if (last) { form.button(`${last.name} #${last.dex}`, last.icon); go.push(() => speciesPage(player, last.key)); }
+    form.button(keyed("cbm.research.milestones", "Milestone Rewards"), research.ICON_GIFT); go.push(() => milestones(player));
+    form.button(keyed("cbm.research.pokemon", "Pokémon")); go.push(() => list(player, 0, ""));
+    form.button(keyed("cbm.research.search_pokemon", "Search Pokémon...")); go.push(() => search(player));
+    if (last) { form.button(join(nameText(last), ` #${last.dex}`), last.icon); go.push(() => speciesPage(player, last.key)); }
     show(player, form, (r) => { if (!r.canceled) go[r.selection]?.(); });
 }
 // the ten milestones: claimed (a check), ready to claim (a gift) or out of reach yet; one pressed is claimed
 // (ClaimGlobalRewardPayload), one out of reach shows what it gives
 function milestones(player, note = "") {
     const data = dataOf(player), pct = research.overall(data).pct;
-    const form = new ActionFormData().title("Research Tasks").body(`${header(data)}${note ? `\n\n${note}` : ""}`);
+    const form = new ActionFormData().title(TITLE()).body(note ? join(header(data), "\n\n", note) : header(data));
     research.TIER_REQUIRED.forEach((need, i) => {
         const claimed = data.g.includes(i + 1), unlocked = pct >= need - 0.1;
         // plain text: the icon tells claimed from claimable, and a colour code goes unreadable on the hover's green
-        form.button(`${need}%%${claimed ? " (claimed)" : ""}\n${stacks(research.tierRewards(i + 1))}`, claimed ? research.ICON_DONE : unlocked ? research.ICON_GIFT : undefined);
+        form.button(join(`${need}%%`, claimed ? keyed("cbm.research.claimed_tag", " (claimed)") : "", "\n", stackText(research.tierRewards(i + 1))), claimed ? research.ICON_DONE : unlocked ? research.ICON_GIFT : undefined);
     });
-    form.button("Back");
+    form.button(BACK());
     show(player, form, (r) => {
         if (r.canceled) return;
         if (r.selection === 10) { openNow(player); return; }
         const tier = r.selection + 1;
         if (data.g.includes(tier)) { milestones(player); return; }
-        if (pct < research.TIER_REQUIRED[tier - 1] - 0.1) { milestones(player, `§7${research.TIER_REQUIRED[tier - 1]}%%: §f${stacks(research.tierRewards(tier))}`); return; }
+        if (pct < research.TIER_REQUIRED[tier - 1] - 0.1) { milestones(player, join(`§7${research.TIER_REQUIRED[tier - 1]}%%: §f`, stackText(research.tierRewards(tier)))); return; }
         master();
         const { message, items } = research.claimTier(data, tier);
         if (items.length) { give(player, items); save(player); }
@@ -247,7 +254,7 @@ function milestones(player, note = "") {
     });
 }
 function search(player) {
-    new ModalFormData().title("Research Tasks").textField("Search", "Search Pokémon...").show(player).then((r) => {
+    new ModalFormData().title(TITLE()).textField(keyed("cbm.research.search", "Search"), keyed("cbm.research.search_pokemon", "Search Pokémon...")).show(player).then((r) => {
         if (!r.canceled) list(player, 0, String(r.formValues?.[0] ?? "").replace(/[%§]/g, "").trim());
     }).catch(() => { });
 }
@@ -257,16 +264,16 @@ function list(player, page, query) {
     const shown = q ? entries().filter((e) => e.name.toLowerCase().includes(q) || String(e.dex).includes(q)) : entries();
     const pages = Math.max(1, Math.ceil(shown.length / PAGE));
     page = Math.min(Math.max(0, page), pages - 1);
-    const form = new ActionFormData().title("Research Tasks").body(`${q ? `§7"${query}": ` : ""}§7${shown.length} Pokémon, page ${page + 1} of ${pages}`);
+    const form = new ActionFormData().title(TITLE()).body(join(q ? `§7"${query}": ` : "", "§7", tr("cbm.research.list_page", "%1$s Pokémon, page %2$s of %3$s", shown.length, page + 1, pages)));
     const go = [];
-    if (page > 0) { form.button("Previous page"); go.push(() => list(player, page - 1, query)); }
+    if (page > 0) { form.button(keyed("cbm.research.previous_page", "Previous page")); go.push(() => list(player, page - 1, query)); }
     for (const e of shown.slice(page * PAGE, page * PAGE + PAGE)) {
         const done = research.isSpeciesComplete(data, e.key), claimed = data.r.includes(e.key);
-        form.button(`${e.name} #${e.dex}${done ? (claimed ? " (claimed)" : " (reward ready)") : ""}`, e.icon);
+        form.button(join(nameText(e), ` #${e.dex}`, done ? (claimed ? keyed("cbm.research.claimed_tag", " (claimed)") : keyed("cbm.research.ready_tag", " (reward ready)")) : ""), e.icon);
         go.push(() => speciesPage(player, e.key, () => list(player, page, query)));
     }
-    if (page < pages - 1) { form.button("Next page"); go.push(() => list(player, page + 1, query)); }
-    form.button("Back"); go.push(() => openNow(player));
+    if (page < pages - 1) { form.button(keyed("cbm.research.next_page", "Next page")); go.push(() => list(player, page + 1, query)); }
+    form.button(BACK()); go.push(() => openNow(player));
     show(player, form, (r) => { if (!r.canceled) go[r.selection]?.(); });
 }
 // a species' page (drawPokemonDetailsFixed): its tasks, done ones in green and the rest with their progress, and its reward
@@ -276,20 +283,21 @@ function speciesPage(player, key, back = () => openNow(player)) {
     const data = dataOf(player), e = entries().find((x) => x.key === key) ?? { key, dex: research.dexOf(key), name: research.pathOf(key) };
     player.setDynamicProperty(LAST, key);
     const tasks = research.tasksOf(key) ?? [], complete = research.isSpeciesComplete(data, key), claimed = data.r.includes(key);
-    const lines = [`§6§l${e.name} §r§7#${e.dex}`];
-    if (complete && claimed) lines.push("§2Completed & Claimed");
-    lines.push("", "§l§7Tasks§r");
-    if (!tasks.length) lines.push("§8No tasks defined");
+    const lines = [join("§6§l", nameText(e), ` §r§7#${e.dex}`)];
+    if (complete && claimed) lines.push(join("§2", keyed("cbm.research.completed_claimed", "Completed & Claimed")));
+    lines.push("", join("§l§7", keyed("cbm.research.tasks", "Tasks"), "§r"));
+    if (!tasks.length) lines.push(join("§8", keyed("cbm.research.no_tasks", "No tasks defined")));
     for (const t of tasks) {
         const done = research.isDone(data, key, t), target = research.targetOf(t), cur = research.progress(data, key, t);
-        lines.push(done ? `§a${research.bookLabel(e.name, t)}` : `§f${research.bookLabel(e.name, t)}${target > 1 ? ` §7${Math.min(cur, target)}/${target}` : ""}`);
+        const label = research.bookText(nameText(e), t), text = typeof label === "string" ? label.replaceAll("%", "%%") : label;
+        lines.push(done ? join("§a", text) : join("§f", text, target > 1 ? ` §7${Math.min(cur, target)}/${target}` : ""));
     }
     const rewards = research.speciesRewards(key);
-    if (rewards.length) lines.push("", `§7Reward: §f${stacks(rewards)}`);
-    const form = new ActionFormData().title("Research Tasks").body(lines.join("\n").replaceAll("%", "%%"));
+    if (rewards.length) lines.push("", join("§7", tr("cbm.research.reward", "Reward: %1$s", join("§f", stackText(rewards)))));
+    const form = new ActionFormData().title(TITLE()).body(join(...lines.flatMap((l, i) => (i ? ["\n", l] : [l]))));
     const go = [];
     if (complete && !claimed) {
-        form.button("Complete - Claim Reward!", research.ICON_GIFT);
+        form.button(keyed("cbm.research.claim", "Complete - Claim Reward!"), research.ICON_GIFT);
         go.push(() => {
             const { message, items } = research.claimSpecies(data, key);
             if (items.length) { give(player, items); save(player); }
@@ -298,7 +306,7 @@ function speciesPage(player, key, back = () => openNow(player)) {
         });
     }
     if (canEdit(player)) { form.button("Edit Tasks"); go.push(() => editor(player, key, tasks.map((t) => ({ ...t })), back)); }
-    form.button("Back"); go.push(back);
+    form.button(BACK()); go.push(back);
     show(player, form, (r) => { if (!r.canceled) go[r.selection]?.(); });
 }
 

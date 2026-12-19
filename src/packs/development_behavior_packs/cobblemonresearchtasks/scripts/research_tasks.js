@@ -26,6 +26,7 @@
 //   server then refused; here the book shows what the server counts.
 // - The mod's presets are files shared by every world; here they are the world's.
 import { RT_TYPES, RT_IDS, RT_TITLES, RT_ITEMS, RT_TASKS, RT_SPECIES_REWARDS, RT_TIERS } from "./research_tasks_data.js";
+import { tr, keyed, join } from "./text.js";
 
 export const BOOK = "cobblemonresearchtasks:research_book";
 export const DATA = "cobblemonresearchtasks:data";              // a player's records (PlayerMasteryData), in pieces
@@ -182,6 +183,24 @@ export function bookLabel(name, t) {
         default: return "Task";
     }
 }
+// the same in the player's language: the species by its key, each kind's words by the port's key (port_text.json)
+export function bookText(name, t) {
+    if (t?.title != null) return t.title;
+    if (!t?.type) return keyed("cbm.research.task", "Task");
+    const s = name ?? keyed("cbm.research.this_pokemon", "this Pokémon"), amt = amountOf(t);
+    switch (t.type) {
+        case "DEFEAT_ANY_COUNT": return tr("cbm.research.defeat_any", "Defeat %1$s Pokémon using %2$s", amt, s);
+        case "CAPTURE_THIS": return amt > 1 ? tr("cbm.research.capture_n", "Capture a %1$s %2$s×", s, amt) : tr("cbm.research.capture", "Capture a %1$s", s);
+        case "EVOLVE_THIS": return tr("cbm.research.evolve", "Evolve a Pokemon into %1$s", s);
+        case "DEFEAT_SPECIES": return tr("cbm.research.defeat_species", "Defeat %1$s %2$s× using %3$s", t.targetSpecies ?? "target", amt, s);
+        case "DEFEAT_TYPE_COUNT": return tr("cbm.research.defeat_type", "Defeat %1$s %2$s-type Pokémon using %3$s", amt, t.targetType ?? "", s);
+        case "FRIENDSHIP_AT_LEAST": return tr("cbm.research.friendship", "Reach friendship %1$s+ with %2$s", t.friendship ?? amt, s);
+        case "FISH_THIS": return tr("cbm.research.fish", "Fish up this Pokémon %1$s×", amt);
+        case "LEVEL_UP_COUNT": return tr("cbm.research.level_up", "Level up %1$s %2$s×", s, amt);
+        case "RIDE_DISTANCE_BLOCKS": return tr("cbm.research.ride", "Ride %1$s for %2$s blocks", s, Math.max(1, amt));
+        default: return keyed("cbm.research.task", "Task");
+    }
+}
 // an editor card's line (buildTaskDetails)
 export function taskDetails(t) {
     // plain text: it is the second line of an editor button, where a colour code is unreadable on grey or on the hover's green
@@ -280,21 +299,21 @@ export function rideStep(track, location) {
 // claimGlobalTier: { message, items } (no message for a tier already claimed or out of range)
 export function claimTier(data, tier) {
     if (!(tier >= 1 && tier <= 10) || data.g.includes(tier)) return { message: null, items: [] };
-    if (overall(data).pct + 1e-6 < TIER_REQUIRED[tier - 1]) return { message: `Not enough completion for tier ${tier}`, items: [] };
+    if (overall(data).pct + 1e-6 < TIER_REQUIRED[tier - 1]) return { message: tr("cbm.research.not_enough", "Not enough completion for tier %1$s", tier), items: [] };
     const items = tierRewards(tier);
-    if (!items?.length) return { message: `No rewards configured for tier ${tier}`, items: [] };
+    if (!items?.length) return { message: tr("cbm.research.no_tier_rewards", "No rewards configured for tier %1$s", tier), items: [] };
     data.g.push(tier);
-    return { message: `Completed Tier ${tier} of the Research Tasks`, items };
+    return { message: tr("cbm.research.tier_done", "Completed Tier %1$s of the Research Tasks", tier), items };
 }
 // claimSpeciesReward
 export function claimSpecies(data, raw) {
     const key = keyOf(raw);
     if (!key || data.r.includes(key)) return { message: null, items: [] };
-    if (!isSpeciesComplete(data, key)) return { message: "Complete all tasks first", items: [] };
+    if (!isSpeciesComplete(data, key)) return { message: keyed("cbm.research.complete_first", "Complete all tasks first"), items: [] };
     const items = speciesRewards(key);
-    if (!items?.length) return { message: "No rewards configured for this Pokémon", items: [] };
+    if (!items?.length) return { message: keyed("cbm.research.no_species_rewards", "No rewards configured for this Pokémon"), items: [] };
     data.r.push(key);
-    return { message: "Claimed species reward", items };
+    return { message: keyed("cbm.research.claimed", "Claimed species reward"), items };
 }
 
 // --- the command ------------------------------------------------------------------------------------------------------------

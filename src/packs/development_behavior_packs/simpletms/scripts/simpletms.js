@@ -31,6 +31,7 @@ import { world, system, ItemStack, EntityComponentTypes } from "@minecraft/serve
 import { ActionFormData, ModalFormData, FormCancelationReason } from "@minecraft/server-ui";
 import { makeSettings } from "./settings.js";
 import { ST_MOVES, ST_SPECIES } from "./simpletms_data.js";
+import { tr, keyed, join } from "./text.js";
 
 // --- the settings (SimpleTMsConfig, its defaults) ----------------------------------------------------------------------
 const config = makeSettings("SimpleTMs", "cobblemon:simpletms_config", {
@@ -66,6 +67,8 @@ export const itemId = (move, tr) => `simpletms:${tr ? "tr" : "tm"}_${move}`;
 export const isSimpleTms = (id) => !!id?.startsWith("simpletms:");
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 export function moveName(move) { return api.MOVES?.[move]?.name ?? cap(move); }
+// the move's name in the player's language, by Cobblemon's key
+export const moveText = (move) => keyed(`cobblemon.move.${move}`, moveName(move));
 const iconOf = (move, tr) => `textures/items/simpletms/${tr ? "tr" : "tm"}_${ST_MOVES[INDEX.get(move)]?.[1] ?? "normal"}`;
 
 // The item's tooltip (MoveLearnItem.appendHoverText, BlankTmItem's, MoveCaseItem's) as its lore: Bedrock shows no hover
@@ -88,11 +91,13 @@ export function loreOf(id) {
 let api = {};
 export function init(deps) { api = deps; }
 const FAIL = {
-    notValid: () => "Not a valid move -- move does not exist!",
-    knows: (p, m) => `${p} already knows ${m}`,
-    cannot: (p, m) => `${p} can't learn ${m}`,
-    tms: () => "TM's have been disabled in this world", trs: () => "TR's have been disabled in this world",
-    blankTms: () => "Blank TM's have been disabled in this world", blankTrs: () => "Blank TR's have been disabled in this world",
+    notValid: () => keyed("simpletms.error.not_learnable.not_valid_move", "Not a valid move -- move does not exist!"),
+    knows: (p, m) => tr("simpletms.error.not_learnable.already_knows_move", "%1$s already knows %2$s", p, m),
+    cannot: (p, m) => tr("simpletms.error.not_learnable.not_in_learnable_moves", "%1$s can't learn %2$s", p, m),
+    tms: () => keyed("simpletms.error.not_usable.tms_disabled", "TM's have been disabled in this world"),
+    trs: () => keyed("simpletms.error.not_usable.trs_disabled", "TR's have been disabled in this world"),
+    blankTms: () => keyed("simpletms.error.not_usable.blank_tms_disabled", "Blank TM's have been disabled in this world"),
+    blankTrs: () => keyed("simpletms.error.not_usable.blank_trs_disabled", "Blank TR's have been disabled in this world"),
 };
 // a learnset (one form's, from simpletms_data.js) has move n in a category the settings allow
 export function learnsetAllows(ls, n, cfg = settings) {
@@ -114,7 +119,7 @@ export function levelMoves(ls, maxLevel = Infinity) {
 // whether a Pokemon of this species, with these types and knowing these moves, may learn move from a TM or TR; the
 // failure message when not. Its own form first and then every other form of the species, as the mod checks them
 export function canLearn({ typeId, name, types, known }, move, tr, cfg = settings) {
-    const n = INDEX.get(move), shown = moveName(move);
+    const n = INDEX.get(move), shown = moveText(move);
     if (!api.MOVES?.[move] || n === undefined) return { ok: false, message: FAIL.notValid() };
     if ((!cfg.tmsUsable && !tr) || (!cfg.trsUsable && tr)) return { ok: false, message: tr ? FAIL.trs() : FAIL.tms() };
     if (known.includes(move)) return { ok: false, message: FAIL.knows(name, shown) };
@@ -175,9 +180,9 @@ export async function teach(player, e, id) {
     try {
         if (v.moves.length < 4) await api.setMoves(e, [...v.moves, it.move]);
         else await api.setBenched(e, [...v.benched, it.move]);
-    } catch (err) { tell(player, `${v.name} can't learn ${moveName(it.move)}`); return false; }
+    } catch (err) { tell(player, FAIL.cannot(v.name, moveText(it.move))); return false; }
     if (!player.isValid) return false;
-    tell(player, `${v.name} learned ${moveName(it.move)}!`);
+    tell(player, tr("simpletms.success.learned", "%1$s learned %2$s!", v.name, moveText(it.move)));
     try { player.playSound("random.levelup"); } catch (err) { }
     if (!creative(player)) {
         wearHeld(player, held);   // a TR shrinks by one, a TM wears
@@ -187,16 +192,16 @@ export async function teach(player, e, id) {
 }
 // a Blank TM or TR copies the move: the TM or TR of it to the player, a pling, the blank spent
 export function copyMove(player, e, id, move) {
-    const tr = id === BLANK_TR, held = heldItem(player);
+    const isTr = id === BLANK_TR, held = heldItem(player);
     if (held?.typeId !== id || !e) return false;
-    if ((tr && !settings.blankTRsUsable) || (!tr && !settings.blankTMsUsable)) { tell(player, tr ? FAIL.blankTrs() : FAIL.blankTms()); return false; }
-    if (onCooldown(player, id)) { tell(player, `${tr ? "Blank TR" : "Blank TM"} is on cooldown for ${cooldownText(settings.blankTMCooldownTicks)}`); return false; }
+    if ((isTr && !settings.blankTRsUsable) || (!isTr && !settings.blankTMsUsable)) { tell(player, isTr ? FAIL.blankTrs() : FAIL.blankTms()); return false; }
+    if (onCooldown(player, id)) { tell(player, tr("simpletms.error.not_learnable.on_cooldown", "%1$s is on cooldown for %2$s", keyed(`item.${id}.name`, isTr ? "Blank TR" : "Blank TM"), cooldownText(settings.blankTMCooldownTicks))); return false; }
     if (!INDEX.has(move)) return false;
-    give(player, new ItemStack(itemId(move, tr), 1));
+    give(player, new ItemStack(itemId(move, isTr), 1));
     try { player.playSound("note.pling"); } catch (err) { }
     if (!creative(player)) {
         if (held.amount > 1) { held.amount--; setHeld(player, held); } else setHeld(player, undefined);
-        if (!tr && settings.blankTMCooldownTicks > 0) cooldowns.set(`${player.id}|${id}`, system.currentTick + settings.blankTMCooldownTicks);
+        if (!isTr && settings.blankTMCooldownTicks > 0) cooldowns.set(`${player.id}|${id}`, system.currentTick + settings.blankTMCooldownTicks);
     }
     return true;
 }
@@ -219,8 +224,8 @@ async function partySelect(player, title, status, pick) {
     try { members = await api.party(player); } catch (e) { }
     if (!members.length || !player.isValid) return;
     const states = members.map(status);
-    const form = new ActionFormData().title(title).body("§7Choose a Pokemon.");
-    members.forEach((e, n) => form.button(states[n] === true ? label(e) : `${label(e)}\n${states[n]}`));
+    const form = new ActionFormData().title(title).body(join("§7", keyed("cbm.tms.choose_pokemon", "Choose a Pokemon.")));
+    members.forEach((e, n) => form.button(states[n] === true ? label(e) : join(label(e), "\n", states[n])));
     form.show(player).then((r) => {
         if (r.canceled || r.selection === undefined || !player.isValid) return;
         const e = members[r.selection];
@@ -230,7 +235,7 @@ async function partySelect(player, title, status, pick) {
 }
 // MoveSelectCallbacks.create: the moves, each with its type, category and PP
 function moveSelect(player, title, moves, canSelect, pick, tr = false) {
-    const form = new ActionFormData().title(title).body("§7Choose a move.");
+    const form = new ActionFormData().title(title).body(join("§7", keyed("cbm.tms.choose_move", "Choose a move.")));
     for (const m of moves) {
         const data = api.MOVES?.[m], ok = canSelect(m);
         form.button(`${moveName(m)}${ok ? "" : " (no item)"}\n${cap(data?.type ?? ST_MOVES[INDEX.get(m)]?.[1] ?? "normal")}, ${data?.category ?? "Status"}${data?.pp ? `, ${data.pp} PP` : ""}`,
@@ -316,14 +321,14 @@ export function onWildKnockedOut(player, e, inBattle) {
     if (!player?.isValid || !(inBattle ? settings.dropInBattle : settings.dropOutsideOfBattle)) return;
     const kind = dropKind(Math.random(), inBattle);
     if (!kind) return;
-    const tr = kind === "tr", count = inBattle ? settings.numberOfMovesToChooseFromInBattle : settings.numberOfMovesToChooseFromOutsideBattle;
+    const isTr = kind === "isTr", count = inBattle ? settings.numberOfMovesToChooseFromInBattle : settings.numberOfMovesToChooseFromOutsideBattle;
     const name = e.name, moves = dropCandidates(e.typeId, e.form, e.level ?? 1, e.types ?? [], count);
-    if (!moves.length) { tell(player, `${name} has no moves to drop`); return; }
+    if (!moves.length) { tell(player, tr("simpletms.error.no_moves_to_drop", "%1$s has no moves to drop", name)); return; }
     if (count > 1) {
-        tell(player, `${name} has dropped a TM/TR. Select a move from the list to gain it's item!`);
+        tell(player, tr("simpletms.message.select_move_to_drop", "%1$s has dropped a TM/TR. Select a move from the list to gain it's item!", name));
         // the choice opens once the player is out of the battle, whose screens would cover it
-        (pending.get(player.id) ?? pending.set(player.id, []).get(player.id)).push({ name, moves, tr });
-    } else give(player, new ItemStack(itemId(moves[Math.floor(Math.random() * moves.length)], tr), 1));
+        (pending.get(player.id) ?? pending.set(player.id, []).get(player.id)).push({ name, moves, isTr });
+    } else give(player, new ItemStack(itemId(moves[Math.floor(Math.random() * moves.length)], isTr), 1));
 }
 const offering = new Set();
 system.runInterval(() => {
@@ -334,7 +339,7 @@ system.runInterval(() => {
         if (offering.has(id) || api.inBattle?.(player)) continue;
         const drop = list[0];
         offering.add(id);
-        const form = new ActionFormData().title(drop.tr ? "TR" : "TM").body(`§7${drop.name} has dropped a ${drop.tr ? "TR" : "TM"}. Select a move from the list to gain it's item!`);
+        const form = new ActionFormData().title(drop.tr ? "TR" : "TM").body(join("§7", tr("simpletms.message.select_move_to_drop", "%1$s has dropped a TM/TR. Select a move from the list to gain it's item!", drop.name)));
         for (const m of drop.moves) form.button(`${moveName(m)}\n${cap(ST_MOVES[INDEX.get(m)][1])}, ${cap(ST_MOVES[INDEX.get(m)][2])}`, iconOf(m, drop.tr));
         form.show(player).then((r) => {
             offering.delete(id);

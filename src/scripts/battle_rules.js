@@ -4,6 +4,7 @@
 // ClientBattle.spectating). main.js hands each function the engine pieces it needs in a ctx, so nothing here imports it.
 import { system, world } from "@minecraft/server";
 import { ActionFormData, uiManager } from "@minecraft/server-ui";
+import { tr, keyed, join } from "./text.js";
 
 // CobblemonConfig.awardExperienceOnBattleLoss (false): the experience for a knocked-out foe is paid only once its whole
 // team is knocked out, so a forfeit, a loss, a flight or a player leaving pays none; the EVs are paid either way
@@ -64,16 +65,16 @@ export function payExperience(real, ctx) {
 // lang's capture.not_wild, capture.not_your_turn, capture.busy, capture.not_single, capture.in_battle, you_in_battle), or
 // null when the catch may go ahead. `mine` is the thrower's own battle, if any
 export function captureRefusal(s) {
-    if (!s.wild) return `That ${s.name} is not a wild Pokémon.`;
+    if (!s.wild) return tr("cobblemon.capture.not_wild", "That %1$s is not a wild Pokémon.", s.name);
     if (s.mine?.foe) {
-        if (s.mine.trainer) return `That ${s.name} is not a wild Pokémon.`;
-        if (!s.asked && !s.mine.minimised) return "It's not your turn to act.";
-        return s.capturing ? `The ${s.name} is busy!` : null;
+        if (s.mine.trainer) return tr("cobblemon.capture.not_wild", "That %1$s is not a wild Pokémon.", s.name);
+        if (!s.asked && !s.mine.minimised) return keyed("cobblemon.capture.not_your_turn", "It's not your turn to act.");
+        return s.capturing ? tr("cobblemon.capture.busy", "The %1$s is busy!", s.name) : null;
     }
-    if (s.inBattle && s.mine?.doubles) return "You can only capture wild Pokémon in a 1v1 battle.";
-    if (s.inBattle) return `That ${s.name} is in a battle and cannot be caught by you.`;
-    if (s.capturing) return `The ${s.name} is busy!`;
-    if (s.mine && !s.asked) return "You can't do that while in a battle!";
+    if (s.inBattle && s.mine?.doubles) return keyed("cobblemon.capture.not_single", "You can only capture wild Pokémon in a 1v1 battle.");
+    if (s.inBattle) return tr("cobblemon.capture.in_battle", "That %1$s is in a battle and cannot be caught by you.", s.name);
+    if (s.capturing) return tr("cobblemon.capture.busy", "The %1$s is busy!", s.name);
+    if (s.mine && !s.asked) return keyed("cobblemon.you_in_battle", "You can't do that while in a battle!");
     return null;
 }
 
@@ -87,7 +88,7 @@ export function forcedTie(view, leaverId, ctx) {
         const other = real.player?.id === leaverId ? real.opponent : real.player;
         if (other?.isValid) {
             try { uiManager.closeAllForms(other); } catch (e) { }
-            try { other.sendMessage("§7The battle ended."); } catch (e) { }
+            try { other.sendMessage(join("§7", keyed("cbm.battle.the_battle_ended", "The battle ended."))); } catch (e) { }
         }
     }
     try { ctx.endBattle(real); } catch (e) { console.warn(`[cobblemon] a leaving player's battle did not end cleanly: ${e}`); }
@@ -111,7 +112,7 @@ function spectatorScreen(real, viewer, ctx) {
     form.show(viewer).then(() => {
         const now = spectating.get(viewer.id);
         if (!now || now.real !== real || now.refreshing) return;   // closed to be drawn again, or by the battle's end
-        stopSpectating(viewer.id, real, "§7You stopped spectating.");   // Leave, or the screen closed
+        stopSpectating(viewer.id, real, join("§7", keyed("cbm.battle.stopped_spectating", "You stopped spectating.")));   // Leave, or the screen closed
     }).catch(() => { });
 }
 export function refreshSpectators(real, ctx) {
@@ -141,7 +142,7 @@ export function endSpectating(real) {
     for (const id of [...(real.spectators ?? [])]) {
         const rec = spectating.get(id);
         if (rec) rec.refreshing = true;   // the screen closing is the battle's end, not the viewer leaving
-        try { const viewer = world.getEntity(id); if (viewer?.isValid) { uiManager.closeAllForms(viewer); viewer.sendMessage("§7The battle ended."); } } catch (e) { }
+        try { const viewer = world.getEntity(id); if (viewer?.isValid) { uiManager.closeAllForms(viewer); viewer.sendMessage(join("§7", keyed("cbm.battle.the_battle_ended", "The battle ended."))); } } catch (e) { }
         stopSpectating(id, real);
     }
 }

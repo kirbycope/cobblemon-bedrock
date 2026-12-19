@@ -37,7 +37,49 @@ translation from the Java mods' lang files (Mexican Spanish borrows Spain's wher
 A name the port builds from parts, such as "Spawn Pikachu" or "Poke Ball (Pikachu)", is built again from the translated
 parts, and text the port borrows from vanilla Bedrock takes vanilla's translation. The port's own few words, which no
 Java mod has, are in [src/lang/port_text.json](src/lang/port_text.json). Anything none of these cover stays in English.
-Menus, chat messages and the Pokedex are still in English.
+Messages the scripts send are being moved over too. A message, action bar line or plain form (the battle's Forfeit
+question, the PC's Release question, the search boxes) is written in the scripts as
+`tr("cobblemon.challenge.accept.sender", "%1$s accepted the challenge!", name)` from
+[src/scripts/text.js](src/scripts/text.js), which sends the player a key their own client translates. port.py reads each
+`tr()` or `keyed()` call's key and English into the pack's `en_US.lang`, so every key is written out in full rather than
+built from parts; a Java Cobblemon key takes Java's translations, and a key of the port's own (`cbm.*`) takes its words
+from `src/lang/port_text.json`. Where one of Java's thinner lang files only repeats the English (Swedish, Dutch,
+Hungarian, Czech, Turkish and Greek have many such gaps), the port's own entry in `port_text.json` fills it. Pokemon,
+move, ability, nature, type and stat names in a message go out as Java's own keys, so they read in the player's language
+too. That now covers the battle log and challenges, the chat messages (items and medicine, TMs, trades, fishing,
+fossils, the healing machine, the PC and pasture, capture refusals, spectating), the plain forms (item and party
+pickers, the Mart and the Nurse, the Habitat Block, bait, nicknames, the PC's Release question), the riding hints, the
+toasts, the party HUD's names, and the Summary and PC screens. The HUD and these screens pack their text into
+fixed-width fields, so a name or title goes there as its bare lang key (padded with backticks the screen takes off),
+which the client's label shows translated, and a toast's description goes last as a translated message. The screens'
+fixed words (Nature, Ability, Power, Exp. Points, Wallpaper, Recall All and the rest) are Java Cobblemon's own keys,
+and a PC box's default name is a key per box (`cbm.pc.box.1` to `cbm.pc.box.40`) built from Java's "Box %1$s".
+A label can't be both a key and bold, so the bold words (the Stats page's tabs, the Ride labels, the Other page's bar
+names) and the Stats hexagon's tinted labels are keys of the port's own (`cbm.bold.*`, `cbm.hex.*`) whose text keeps
+its colour code in front of Java's word. A mark's title ("%1$s the Alpha") puts the name in a different place in each
+language, so it shows as three labels, the text before the name, the name and the text after it, each a key split
+from that language's own title. The pasture list sends each row's name last, as a translated message. The Starter
+and Pokedex screens do the same: names, categories, regions, filters, stat names and the move list go as keys, and a
+species' Pokedex text (or its abilities) goes last as a translated message. An entry met only as a female or a shiny
+keeps its species' translated name. The battle screens work the same way: each Pokemon's name on its tile, the switch
+and target tiles and each move tile carry the species' or move's key in a field 40 wide (the longest key), the menu's
+tiles are Java's keys (`cobblemon.battle.ui.fight` and the rest) and the log was already translated line by line. A
+marked Pokemon's title in a battle line ("Go! Bulbasaur the Alpha!") uses the same split keys as the Summary, and the
+flee hint is Java's `cobblemon.battle.run_prompt`. A nickname stays as typed, and so does the name and level label
+over a Pokemon, since an entity's name tag is shown as written. The Pokedex's weight, height and seat count are split
+keys like a mark's title (the text before and after the number, from Java's `cobblemon.ui.pokedex.weight` and the
+others), its ride style line is Java's `cobblemon.ui.ride_style.*` keys, and its drop list names each item by its key
+in Java's own amount and chance formats. An item's tooltip is one lore line, a key of the port's own (`cbm.tip.<item>`)
+whose text in each language is Java's tooltip lines wrapped to the tooltip's width; a TM's lore names its move by key,
+and the Poke Rod's bait line and the party item's hints are keys too (a party item from an older version gets the
+keyed hints the next time its player spawns). The add-on packs' scripts use the same `tr()`
+and `keyed()` calls, through a copy of `text.js` that port.py puts in each add-on that imports it: PokeNav, Research
+Tasks, Raid Dens, Mega Showdown, SimpleTMs, TM Craft, Fight or Flight, CobbleDollars, CobbleCuisine, Radical Trainers'
+Trainer Card and Trainer Association, Repel, Pokerus, Catch Rate Display, pasture breeding, Radical Gyms, the badges,
+Size Variations, CobbleLoots and CobbleFurnies, each on its Java mod's own keys where it has them. Still in English:
+regional form names (Alolan Vulpix, also on the battle tiles), the spectator's Leave button, Radical Trainers'
+dialogue and trainer names, research task titles, the Aprijuice and seasoned bait lore, the add-ons' admin screens and
+command output.
 
 ## Adding a new add-on
 

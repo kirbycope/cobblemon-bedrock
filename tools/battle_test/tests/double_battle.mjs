@@ -1,11 +1,11 @@
 // Double battles: two Pokemon a side, a move at the chosen target (or the other foe when that one is down), spread moves
 // at three quarters of their damage, turn order across all four, and side conditions and end of turn for every Pokemon
 import { readFileSync } from "node:fs";
-import { M, mon, move, check, flush, battle, mod } from "../harness.mjs";
+import { M, mon, move, check, flush, battle, mod, textOf, textLog } from "../harness.mjs";
 
 function doubles(mine, theirs) {
-    const log = [];
-    const player = { id: `player-${Math.random()}`, name: "Tester", isValid: true, location: { x: 0, y: 0, z: 0 }, getDynamicProperty() { }, setDynamicProperty() { }, sendMessage: (t) => log.push(String(t).replace(/§./g, "")), playSound() { } };
+    const log = textLog();
+    const player = { id: `player-${Math.random()}`, name: "Tester", isValid: true, location: { x: 0, y: 0, z: 0 }, getDynamicProperty() { }, setDynamicProperty() { }, sendMessage: (t) => log.push(textOf(t).replace(/§./g, "")), playSound() { } };
     const b = { player, doubles: true, trainer: "Test", turn: 1, log, said: [], slots: { a: [null, null], b: [null, null] }, picks: [] };
     mine.forEach((f, i) => M.setSlot(b, "a", i, f));
     theirs.forEach((f, i) => M.setSlot(b, "b", i, f));
@@ -76,12 +76,13 @@ const lv = { level: 50 };
         if (/^[\w\s+*()-]+$/.test(expr)) consts[name] = Function(...Object.keys(consts), `return ${expr};`)(...Object.values(consts));
     }
     const b = doubles([mon("Pikachu", lv), mon("Eevee", lv)], [mon("Rattata", lv), mon("Pidgey", lv)]);
-    b.choosing = "1"; b.log = [];
+    b.choosing = "1"; b.log = textLog();
     const body = Buffer.from(M.battleBody(b));
     const at = (a, n) => body.subarray(a, a + n).toString();
+    const name = (a) => at(a, consts.BATTLE_NAME).replace(/`/g, "");   // a species' key, padded with "`"
     check("the body's log starts where the layout reads it", body.length === consts.BATTLE_LOG, `${body.length} against ${consts.BATTLE_LOG}`);
     check("the double battle's flag and the slot choosing", at(consts.BATTLE_DBL, 2) === "d1", at(consts.BATTLE_DBL, 2));
-    check("the second slots' names in the double battle's part", at(consts.BATTLE_SIDES2, 7) === "Eevee  " && at(consts.BATTLE_SIDES2 + consts.BATTLE_SIDE, 6) === "Pidgey");
+    check("the second slots' names in the double battle's part", name(consts.BATTLE_SIDES2) === "entity.cobblemon:p0133_eevee.name" && name(consts.BATTLE_SIDES2 + consts.BATTLE_SIDE) === "entity.cobblemon:p0016_pidgey.name");
     const one = Buffer.from(M.battleBody(M.holdBattle({ ...b, doubles: false, ally: b.slots.a[0], foe: b.slots.b[0] })));
     check("a single battle's body is as long, flagged s", one.length === consts.BATTLE_LOG && one.subarray(consts.BATTLE_DBL, consts.BATTLE_DBL + 1).toString() === "s");
 }

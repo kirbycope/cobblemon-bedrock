@@ -2,7 +2,7 @@
 // custom sizes, the categories, the shoulder and ride limits (Cobblemon's rule.size_limits) and labels (rule.size_labels),
 // the essences (rule.item_use), the resizes from Cobblemon's events through pokemon.edit's size (and the Mini and Jumbo
 // Marks following it), /pokesizer, the settings, main.js and the packs
-import { M, D, check, mod, mon, addonMod, startAddon } from "../harness.mjs";
+import { M, D, check, mod, mon, addonMod, startAddon, textOf } from "../harness.mjs";
 import { world } from "@minecraft/server";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 
@@ -66,10 +66,10 @@ await sv.request("rule.size_limits", V.sizeLimits()); await sv.request("rule.siz
 // --- the essences ----------------------------------------------------------------------------------------------------
 const E = (n) => `cobblemonsizevariation:${n}_essence`;
 check("Tiny, Normal and Huge set the sizer's minimum, 1 and the maximum", near(V.essenceUse(E("tiny"), 1, "Eevee").size, 0.2) && V.essenceUse(E("normal"), 1.7, "Eevee").size === 1
-    && near(V.essenceUse(E("huge"), 1, "Eevee").size, 2.0) && V.essenceUse(E("huge"), 1, "Eevee").message === "Eevee is now size 2.00");
+    && near(V.essenceUse(E("huge"), 1, "Eevee").size, 2.0) && textOf(V.essenceUse(E("huge"), 1, "Eevee").message) === "Eevee is now size 2.00");
 check("Shrink and Growth move it a tenth", near(V.essenceUse(E("growth"), 1, "Eevee").size, 1.1) && near(V.essenceUse(E("shrink"), 0.25, "Eevee").size, 0.15));
 check("and are kept, with a message, at the end they push toward", V.essenceUse(E("growth"), 2.0, "Eevee").size === undefined
-    && V.essenceUse(E("growth"), 2.0, "Eevee").message === "Eevee is at maximum size!" && V.essenceUse(E("shrink"), 0.2, "Eevee").message === "Eevee is at minimum size!");
+    && textOf(V.essenceUse(E("growth"), 2.0, "Eevee").message) === "Eevee is at maximum size!" && textOf(V.essenceUse(E("shrink"), 0.2, "Eevee").message) === "Eevee is at minimum size!");
 check("anything else is not an essence", V.essenceUse("cobblemon:rare_candy", 1, "Eevee") === undefined);
 {
     const f = mon("Eevee", { level: 10 }), e = f.entity;
@@ -78,9 +78,9 @@ check("anything else is not an essence", V.essenceUse("cobblemon:rare_candy", 1,
     const use = sv.answers.get("item.use");
     const huge = await use({ player: "sv-owner", entity: e.id, item: E("huge"), sneaking: false });
     check("an essence used on your own Pokemon (item.use) sets its size through pokemon.edit, and is spent", near(e.getDynamicProperty("cobblemon:scale"), 2.0)
-        && huge.message === "Eevee is now size 2.00" && huge.consume === true, JSON.stringify(huge));
+        && textOf(huge.message) === "Eevee is now size 2.00" && huge.consume === true, JSON.stringify(huge));
     const again = await use({ player: "sv-owner", entity: e.id, item: E("growth"), sneaking: false });
-    check("and the next Growth Essence is refused, and kept", near(e.getDynamicProperty("cobblemon:scale"), 2.0) && again.message === "Eevee is at maximum size!" && !again.consume);
+    check("and the next Growth Essence is refused, and kept", near(e.getDynamicProperty("cobblemon:scale"), 2.0) && textOf(again.message) === "Eevee is at maximum size!" && !again.consume);
     check("on anyone else's Pokemon it does nothing", (await use({ player: "someone-else", entity: e.id, item: E("tiny"), sneaking: false })) === null && near(e.getDynamicProperty("cobblemon:scale"), 2.0));
     check("Cobblemon hands the essences to the add-on, but not when sneaking (the wheel)", M.itemUseAddon(E("tiny"), false) === "cobblemonsizevariation" && !M.itemUseAddon(E("tiny"), true));
 }

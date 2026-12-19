@@ -20,6 +20,7 @@ import { canTera, teraEffects, teraLook, clearTeraLook, rechargeTeraOrb, teraSha
 import * as fusion from "./fusion.js";
 import { registerPedestal, sweepPedestals, useIcons } from "./pedestal.js";
 import { playerOf, entityOf, sound } from "./util.js";
+import { tr, keyed, join, pokemonText } from "./text.js";
 
 export const api = createAddon({ id: "mega_showdown", name: "Mega Showdown", version: "2.0.0" });
 fusion.initFusion(api);
@@ -89,7 +90,7 @@ api.answer("item.use", async ({ player: playerId, entity, item }) => {
         await fusion.useOn(player, target, item, pokemon);
         return { consume: false };
     }
-    if (pokemon.owner !== player.id) return { consume: false, message: "§7That isn't your Pokemon." };
+    if (pokemon.owner !== player.id) return { consume: false, message: join("§7", keyed("cbm.msd.not_yours", "That isn't your Pokemon.")) };
     if (isTeraShard(item)) {
         const r = teraShardUse(player, pokemon, item, fusion.fixedTera(pokemon.species, pokemon.form));
         if (!r) return { consume: false };
@@ -102,7 +103,7 @@ api.answer("item.use", async ({ player: playerId, entity, item }) => {
     if (DYNAMAX_ITEMS.has(item)) {
         const name = pokemon.nickname || (await api.request("species.get", { species: pokemon.species }).then((s) => s.name, () => "It"));
         const r = dynamaxItem(item, pokemon, name);
-        if (!r) return { consume: false, message: "§7It won't have any effect." };
+        if (!r) return { consume: false, message: join("§7", keyed("cbm.no_effect", "It won't have any effect.")) };
         if (r.keep) return { consume: false, message: r.text };
         await api.request("pokemon.edit", { entity, set: r.set });
         if (r.drink) sound(target, "random.drink", { volume: 0.4, pitch: 0.5 + Math.random() * 0.5 });

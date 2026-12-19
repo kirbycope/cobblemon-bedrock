@@ -46,6 +46,7 @@
 // has no move data and is off for wild Pokemon), and scoreboard teams in the friendly fire rules (Bedrock has none).
 import { world, system, EntityDamageCause } from "@minecraft/server";
 import { FOF, FOF_MOVES, FOF_VISUAL, FOF_MOVE_EFFECTS, FOF_TYPE_DATA, FOF_ABILITY_TRIGGERS } from "./fight_or_flight_data.js";
+import { tr, keyed, join } from "./text.js";
 
 let D = null;   // main.js's views of Cobblemon's Pokemon and data, and its requests to the core
 export function initFightOrFlight(deps) { D = deps; }
@@ -998,7 +999,7 @@ function announceMove(e, id) {
         if (p.dimension.id !== e.dimension.id || Math.abs(p.location.x - e.location.x) > 8 || Math.abs(p.location.y - e.location.y) > 8 || Math.abs(p.location.z - e.location.z) > 8) continue;
         const target = angry.get(e.id)?.target;
         const colour = D.prop(e, D.OWNER) === p.id ? "§9" : target === p.id ? "§c" : D.isAlpha(e) ? "§4" : "§7";
-        try { p.onScreenDisplay.setActionBar(`${colour}${name}: ${move}`); } catch (err) { }
+        try { p.onScreenDisplay.setActionBar(join(`${colour}${name}: `, moveText(id))); } catch (err) { }
     }
 }
 // an alpha with a target picks a damaging move at random every wild_alpha_switch_move_interval seconds: a special one
@@ -1275,6 +1276,18 @@ const STAFF_NEXT_CMD = { MOVE_ATTACK: "MOVE", MOVE: "STAY", STAY: "ATTACK", ATTA
 export const STAFF_MODE_NAMES = { SEND: "Send command to your Pokémon", SETMOVE: "Select move slot", SETCMDMODE: "Choose the command mode of this staff" };
 export const STAFF_CMD_NAMES = { MOVE_ATTACK: "Move Attack", MOVE: "Move", STAY: "Hold Position", ATTACK: "Attack Target", ATTACK_POSITION: "Attack Position(W.I.P.)",
     AUTO_BATTLE: "Auto Battle", NOCMD: "No Command", CLEAR: "Clear All Command" };
+// the same names in the player's language, by the mod's own keys
+const STAFF_MODE_TEXT = { SEND: keyed("item.fightorflight.pokestaff.mode.send", STAFF_MODE_NAMES.SEND),
+    SETMOVE: keyed("item.fightorflight.pokestaff.mode.selectmoveslot", STAFF_MODE_NAMES.SETMOVE),
+    SETCMDMODE: keyed("item.fightorflight.pokestaff.mode.selectcommand", STAFF_MODE_NAMES.SETCMDMODE) };
+const STAFF_CMD_TEXT = { MOVE_ATTACK: keyed("item.fightorflight.pokestaff.command.move_attack", STAFF_CMD_NAMES.MOVE_ATTACK),
+    MOVE: keyed("item.fightorflight.pokestaff.command.move", STAFF_CMD_NAMES.MOVE), STAY: keyed("item.fightorflight.pokestaff.command.stay", STAFF_CMD_NAMES.STAY),
+    ATTACK: keyed("item.fightorflight.pokestaff.command.attack_target", STAFF_CMD_NAMES.ATTACK),
+    ATTACK_POSITION: keyed("item.fightorflight.pokestaff.command.attack_position", STAFF_CMD_NAMES.ATTACK_POSITION),
+    AUTO_BATTLE: keyed("item.fightorflight.pokestaff.command.auto_battle", STAFF_CMD_NAMES.AUTO_BATTLE),
+    NOCMD: keyed("item.fightorflight.pokestaff.command.no_cmd", STAFF_CMD_NAMES.NOCMD), CLEAR: keyed("item.fightorflight.pokestaff.command.clear_cmd", STAFF_CMD_NAMES.CLEAR) };
+const modeText = (mode) => STAFF_MODE_TEXT[mode] ?? mode, cmdText = (cmd) => STAFF_CMD_TEXT[cmd] ?? cmd;
+const moveText = (id) => keyed(`cobblemon.move.${id}`, D.MOVES[id]?.name ?? id);
 export function nextStaffMode(mode) { return STAFF_NEXT_MODE[mode] ?? "SETCMDMODE"; }
 export function nextStaffCommand(cmd) { return STAFF_NEXT_CMD[cmd] ?? "NOCMD"; }
 function staffOf(stack) {
@@ -1294,11 +1307,11 @@ function saveStaff(player, stack, st) {
 export function useStaff(player, stack) {
     if (!FOF.can_use_poke_staff) return;
     const st = staffOf(stack);
-    if (player.isSneaking) { st.mode = nextStaffMode(st.mode); saveStaff(player, stack, st); player.sendMessage(STAFF_MODE_NAMES[st.mode]); return; }
-    if (st.mode === "SETMOVE") { st.slot = (st.slot + 1) % 4; st.cmd = "NOCMD"; saveStaff(player, stack, st); player.sendMessage(`Move slot: ${st.slot + 1}`); return; }
-    if (st.mode === "SETCMDMODE") { st.cmd = nextStaffCommand(st.cmd); st.slot = -1; saveStaff(player, stack, st); player.sendMessage(STAFF_CMD_NAMES[st.cmd]); return; }
+    if (player.isSneaking) { st.mode = nextStaffMode(st.mode); saveStaff(player, stack, st); player.sendMessage(modeText(st.mode)); return; }
+    if (st.mode === "SETMOVE") { st.slot = (st.slot + 1) % 4; st.cmd = "NOCMD"; saveStaff(player, stack, st); player.sendMessage(tr("item.fightorflight.pokestaff.desc2", "Move slot: %1$s", st.slot + 1)); return; }
+    if (st.mode === "SETCMDMODE") { st.cmd = nextStaffCommand(st.cmd); st.slot = -1; saveStaff(player, stack, st); player.sendMessage(cmdText(st.cmd)); return; }
     const e = D.selectedOut?.(player);
-    if (!e?.isValid) { player.sendMessage("§7Send out a Pokémon first."); return; }
+    if (!e?.isValid) { player.sendMessage(join("§7", keyed("cbm.fof.send_out", "Send out a Pokémon first."))); return; }
     const name = D.nameOf?.(e) ?? D.POKEMON[e.typeId]?.name ?? "Pokémon";
     if (st.cmd !== "NOCMD") { giveCommand(player, e, st.cmd, name); return; }
     if (st.slot < 0) return;
@@ -1306,18 +1319,18 @@ export function useStaff(player, stack) {
     if (!id) return;
     // SendMoveSlotHandler: the move it already has picked again, when that is a status move, is used
     if (id === currentMove(e)?.id && D.MOVES[id]?.category === "Status") {
-        if (useStatusMove(e, ownedFoe(e, undefined))) player.sendMessage(`[ ${name} ] ${D.MOVES[id].name}`);
+        if (useStatusMove(e, ownedFoe(e, undefined))) player.sendMessage(join(`[ ${name} ] `, moveText(id)));
         return;
     }
     const r = switchMove(e, id);
-    if (r === "busy") player.sendMessage(`[ ${name} ] is using a move. You can't change its move now.`);
-    else if (r === "choice") player.sendMessage(`[ ${name} ] Current held item only allows the use of a single move.`);
-    else player.sendMessage(`[ ${name} ] Selected move: ${D.MOVES[id]?.name ?? id}`);
+    if (r === "busy") player.sendMessage(tr("item.fightorflight.pokestaff.move.failed.busy", "[ %1$s ] is using a move. You can't change its move now.", name));
+    else if (r === "choice") player.sendMessage(tr("item.fightorflight.pokestaff.move.failed.choice_item", "[ %1$s ] Current held item only allows the use of a single move.", name));
+    else player.sendMessage(tr("item.fightorflight.pokestaff.move", "[ %1$s ] Selected move: %2$s", name, moveText(id)));
 }
 // FOFUtils.createCommandData: the block looked at within 16 for a move order, the living thing looked at within 16 for an
 // attack, the Pokemon's own spot for holding position
 function giveCommand(player, e, cmd, name) {
-    if (cmd === "CLEAR") { clearCommand(e); player.sendMessage(`[ ${name} ] Selected Command: ${STAFF_CMD_NAMES[cmd]}`); return; }
+    if (cmd === "CLEAR") { clearCommand(e); player.sendMessage(tr("item.fightorflight.pokestaff.command", "[ %1$s ] Selected Command: %2$s", name, cmdText(cmd))); return; }
     const c = { cmd };
     if (cmd === "MOVE" || cmd === "MOVE_ATTACK" || cmd === "ATTACK_POSITION") {
         let pos;
@@ -1327,14 +1340,14 @@ function giveCommand(player, e, cmd, name) {
     } else if (cmd === "ATTACK") {
         let t;
         try { t = player.getEntitiesFromViewDirection({ maxDistance: 16 }).map((r) => r.entity).find((x) => x.id !== e.id && isAlive(x)); } catch (err) { }
-        if (!t) { player.sendMessage("§7Look at what it should attack."); return; }
+        if (!t) { player.sendMessage(join("§7", keyed("cbm.fof.look_at_target", "Look at what it should attack."))); return; }
         c.target = t.id;
     } else if (cmd === "STAY") c.pos = [Math.floor(e.location.x), Math.floor(e.location.y), Math.floor(e.location.z)];
     // an order that no longer holds it in place lets it follow again
     const before = commandOf(e), holding = ["MOVE", "MOVE_ATTACK", "STAY"].includes(cmd);
     if (before?.held && !holding) clearCommand(e); else if (before?.held) c.held = true;
     setCommand(e, c);
-    player.sendMessage(`[ ${name} ] Selected Command: ${STAFF_CMD_NAMES[cmd]}`);
+    player.sendMessage(tr("item.fightorflight.pokestaff.command", "[ %1$s ] Selected Command: %2$s", name, cmdText(cmd)));
 }
 // the move indicator (enable_move_indicator): while a staff is in hand, the selected Pokemon's move and what is ready
 function staffHud() {
@@ -1344,10 +1357,10 @@ function staffHud() {
         try { item = p.getComponent("minecraft:inventory").container.getItem(p.selectedSlotIndex); } catch (err) { continue; }
         if (item?.typeId !== STAFF) continue;
         const e = D.selectedOut?.(p), st = staffOf(item);
-        if (!e?.isValid) { try { p.onScreenDisplay.setActionBar(`§7${STAFF_MODE_NAMES[st.mode]}`); } catch (err) { } continue; }
+        if (!e?.isValid) { try { p.onScreenDisplay.setActionBar(join("§7", modeText(st.mode))); } catch (err) { } continue; }
         const m = currentMove(e), s = state.get(e.id), wait = Math.max(0, Math.ceil(((s?.next ?? 0) - system.currentTick) / 20));
         const cmd = commandOf(e)?.cmd ?? "NOCMD";
-        try { p.onScreenDisplay.setActionBar(`§f${D.nameOf?.(e) ?? ""}: §e${m?.name ?? "-"}§7 ${wait ? `${wait}s` : "ready"}  §8|§7 ${STAFF_CMD_NAMES[cmd]}  §8|§7 ${STAFF_MODE_NAMES[st.mode]}`); } catch (err) { }
+        try { p.onScreenDisplay.setActionBar(join(`§f${D.nameOf?.(e) ?? ""}: §e`, m ? moveText(m.id) : "-", "§7 ", wait ? `${wait}s` : keyed("cbm.fof.ready", "ready"), "  §8|§7 ", cmdText(cmd), "  §8|§7 ", modeText(st.mode))); } catch (err) { }
     }
 }
 

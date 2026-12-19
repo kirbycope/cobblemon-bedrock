@@ -5,7 +5,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { check, addonMod } from "../harness.mjs";
+import { check, addonMod, textOf } from "../harness.mjs";
 
 const EX = !!process.env.COBBLEMON_EX;
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
@@ -170,7 +170,7 @@ const stack = (typeId, amount) => ({ typeId, amount });
 function crafter(slots) {
     const inv = { size: 36, getItem: (i) => slots[i], setItem: (i, v) => { slots[i] = v; }, addItem: (it) => { added.push([it.typeId, it.amount]); return undefined; } };
     const added = [], said = [], sounds = [];
-    const player = { getComponent: () => ({ container: inv }), sendMessage: (t) => said.push(String(t)), playSound: (id) => sounds.push(id), dimension: { spawnItem() { } }, location: {} };
+    const player = { getComponent: () => ({ container: inv }), sendMessage: (t) => said.push(textOf(t)), playSound: (id) => sounds.push(id), dimension: { spawnItem() { } }, location: {} };
     return { inv, player, slots, added, said, sounds };
 }
 let c = crafter([stack("minecraft:red_wool", 1), undefined, stack("minecraft:stick", 1), stack("minecraft:stick", 1)]);

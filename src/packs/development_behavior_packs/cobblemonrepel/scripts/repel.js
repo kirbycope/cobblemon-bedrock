@@ -13,6 +13,7 @@
 // block is loaded and is no longer one is dropped when a check finds it. The game rules are world properties, set and
 // shown by cobblemon:repelrange, cobblemon:superrepelrangemultiplier and cobblemon:maxrepelrangemultiplier.
 import { world, system, Direction } from "@minecraft/server";
+import { keyed } from "./text.js";
 
 export const NS = "cobblemonrepel";
 export const REPEL = `${NS}:repel`, SUPER_REPEL = `${NS}:super_repel`, MAX_REPEL = `${NS}:max_repel`;
@@ -27,8 +28,8 @@ export const RULES = {
 export const TEXT = {
     info: (range) => `Prevents Pokémon spawns in a §d${range}§7 block radius`,
     rightClick: "Right click in the air to check if any Repels are nearby",
-    nearby: "There's already a Repel nearby",
-    notFound: "No Repels found nearby",
+    nearby: keyed("block.cobblemonrepel.repel.nearby", "There's already a Repel nearby"),
+    notFound: keyed("block.cobblemonrepel.repel.not_found", "No Repels found nearby"),
     disabled: "§cRepels have been disabled",
 };
 

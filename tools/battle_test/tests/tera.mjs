@@ -160,7 +160,7 @@ check("Cobblemon's battle line", TD.TERA_TEXT.terastallize === "%1$s has Terasta
     world.getEntity = (id) => (id === target.id ? target : undefined);
     const use = () => H.apiRequest("mega_showdown", "item.use", { player: player.id, entity: target.id, item: "mega_showdown:water_tera_shard" });
     const r = await use();
-    check("49 shards: Mega Showdown's message, nothing spent", r?.message?.includes("You need 50 of these to be used") && target.getDynamicProperty(TERA_TYPE) === "fire" && player.stacks[0].amount === 49, JSON.stringify(r));
+    check("49 shards: Mega Showdown's message, nothing spent", JSON.stringify(r?.message ?? "").includes("message.mega_showdown.tera_requirements") && JSON.stringify(r.message).includes("50") && target.getDynamicProperty(TERA_TYPE) === "fire" && player.stacks[0].amount === 49, JSON.stringify(r));
     player.stacks[0].amount = 60;
     await use();
     check("50 change its Tera Type, and are spent", target.getDynamicProperty(TERA_TYPE) === "water" && player.stacks[0].amount === 10, `${target.getDynamicProperty(TERA_TYPE)} ${player.stacks[0]?.amount}`);

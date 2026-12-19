@@ -9,6 +9,7 @@
 import { Z_CRYSTALS, Z_RINGS, Z_MOVES } from "./zmove_data.js";
 import { OMNI_RINGS } from "./tera_data.js";
 import { carries, particle, sound, entityOf } from "./util.js";
+import { tr, keyed, join, pokemonText } from "./text.js";
 
 const RINGS = new Set([...Z_RINGS, ...OMNI_RINGS]);   // the Omni Ring counts for every gimmick (GimmickTurnCheck)
 // GimmickTurnCheck.hasGimmick(Z_POWER): a Z-Ring the trainer carries
@@ -53,5 +54,5 @@ export function zEffects(p, moveId) {
     const e = entityOf(p.entity);
     particle(e, "cobblemon:z_moves");
     sound(e, "mega_showdown.z_move", { volume: 0.2, pitch: 0.75 });
-    return [{ say: `§e${p.name} surrounded itself with its Z-Power!` }, { move: { pokemon: p.entity, move: id, signature: !!crystalOf(p)?.from } }];
+    return [{ say: join("§e", tr("cobblemon.battle.zpower", "%1$s surrounded itself with its Z-Power!", pokemonText(p))) }, { move: { pokemon: p.entity, move: id, signature: !!crystalOf(p)?.from } }];
 }

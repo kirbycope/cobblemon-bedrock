@@ -7,10 +7,11 @@
 // the Pokemon as dynamic properties, and a fainted Pokemon sits out until a healing machine or the
 // professor heals it.
 import { CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus } from "@minecraft/server";
-import { BlockTypes } from "@minecraft/server";
+import { BlockTypes, ItemTypes } from "@minecraft/server";
 import { world, system, EntityComponentTypes, EntityInitializationCause, ItemStack, InputButton, ButtonState, BlockPermutation, MolangVariableMap, EntityDamageCause, EquipmentSlot, BlockVolume, StructureRotation, StructureSaveMode } from "@minecraft/server";
 import { ActionFormData, FormCancelationReason, MessageFormData, ModalFormData, uiManager } from "@minecraft/server-ui";
 import { FORM_ROUTES, ROUTE_TITLE_WIDTH } from "./form_routes.js";
+import { tr, join, keyed, speciesName, englishNames, moveName as moveText, abilityName as abilityText, natureName as natureText, typeName as typeText } from "./text.js";
 import { SPAWN_MULTIPLIERS } from "./spawn_multipliers.js";
 // PINNED: Cobblemon EX's table is the run's with every part present (tools/split/compose_ex.py marks it), whole for EX's
 // spawn rules, so an add-on's own table, written for its separate pack's rules, is not laid over it (content.register)
@@ -19,7 +20,8 @@ import { registerDecorComponents, tangleInBush, TERRAIN_PLANTS, litEnough } from
 import { POT_SHAPED, POT_SHAPELESS, SEASONINGS, SEASONING_FILTERS, APRIJUICES, ITEM_ICONS, BROTH_INDEX, DYE_COLOURS, SNACK_PALETTE } from "./pot.js";
 import { POT_LAYOUT } from "./pot_layout.js";
 import { POKEMON, MOVES, METRONOME_POOL, TYPES, BALLS, ABILITY_NAMES, ABILITY_DESC, MOVE_DESC, NATURES, TIME_RANGES } from "./data.js";
-import { SUMMARY_LAYOUT } from "./summary_layout.js";
+englishNames({ species: (id) => POKEMON[id]?.name, move: (id) => MOVES[id]?.name, ability: (id) => ABILITY_NAMES[id], nature: (id) => cap(id), type: (id) => cap(id) });
+import { SUMMARY_LAYOUT, SUMMARY_KEYS } from "./summary_layout.js";
 import { NPC_SCENES, NPC_BATTLER } from "./npc_dialogue.js";
 import { initStorageNpc, tickStorageNpc, sceneNext, sceneAction, tellStarterSkipped } from "./storage_npc.js";
 import { parsePastureKey } from "./storage_npc.js";
@@ -44,14 +46,14 @@ import * as ctrStore from "./addons/cobbled_counter/store.js";   // #part cobble
 import { SHOULDER } from "./shoulder.js";
 import { DEX_VARIATIONS } from "./dex_variations.js";
 import { TM_LAYOUT, TM_ROWS, TM_ICONS, TM_TAGS } from "./tm_layout.js";
-import { PC_LAYOUT, PC_SLOT_LAYOUT, PC_WALLPAPERS, PC_FOCUS_RETURN } from "./pc_layout.js";
+import { PC_LAYOUT, PC_SLOT_LAYOUT, PC_KEYS, PC_SLOT_KEYS, PC_WALLPAPERS, PC_FOCUS_RETURN } from "./pc_layout.js";
 import { PC_ALT_WALLS } from "./pc_alt_walls.js";
 import { PARTY_FACES } from "./party_faces.js";
 import { SHINY_VARIANTS, VARIANT_FORMS, VARIANT_LOOKS, LAYER_FEATURES } from "./variants.js";
 import { seasonFor, seasonLook, isSeasonal, revivalPotentialMarks, buildMoveset, ALPHA_SLOTS, WILD_SLOTS, preEvolutionsOf, evolutionMovesOf, exchangePp } from "./progression.js";
 import { MOVE_FX, FX_ANIMS, FX_PRIMARY, FX_BONES, FX_FORWARD } from "./move_fx.js";
-import { DEX_LAYOUT } from "./dex_layout.js";
-import { STARTERS, STARTER_LAYOUT } from "./starters.js";
+import { DEX_LAYOUT, DEX_KEYS } from "./dex_layout.js";
+import { STARTERS, STARTER_LAYOUT, STARTER_KEYS } from "./starters.js";
 import { BERRIES, FOSSILS, APRICORN_TREES } from "./blocks.js";
 import { FORMATIONS, BRUSH_LOOT } from "./fossil_loot.js";
 import { heightRangeOk, groundOffset, pokecenterRolls, villageHouses, kitSite, kitOutline, kitDoorstep, KIT_OUTLINE_RANGE, NURSE_TYPE } from "./worldgen.js";
@@ -68,7 +70,7 @@ import { NATIONAL, REGIONS, DEX_INFO } from "./dex.js";
 import { DEX_V1 } from "./dex_v1.js";
 import { DEX_EVO_TREES, DEX_EVO_OF } from "./dex_evolution.js";
 import { SENDOUT_WATER, BED_SLEEPERS } from "./world_rules.js";
-import { HELD_ITEMS, MEDICINE, CANDIES, EV_ITEMS, MINTS, EV_BERRIES, HOLD_BLACKLIST, TOOLTIPS, POKE_FOOD, HYPER_CANDIES, MOCHIS } from "./items.js";
+import { HELD_ITEMS, MEDICINE, CANDIES, EV_ITEMS, MINTS, EV_BERRIES, HOLD_BLACKLIST, TOOLTIPS, TOOLTIP_KEYED, POKE_FOOD, HYPER_CANDIES, MOCHIS } from "./items.js";
 import { HELD_INDEX, HELD_ICONS, HELD_WORN, HELD_HIDDEN } from "./held_display.js";
 import { initGimmickLooks, watchGimmickLook } from "./gimmick_looks.js";
 import { DISPLAY_INDEX, DISPLAY_BLOCK } from "./display_case.js";
@@ -94,7 +96,12 @@ const ROUTE_OF = new Map(Object.entries(FORM_ROUTES).flatMap(([kind, screens]) =
     ActionFormData.prototype.body = function (text) { this.cbmBody = text; return body.call(this, text); };
     ActionFormData.prototype.show = function (player) {
         const kind = typeof this.cbmTitle === "string" && ROUTE_OF.get(/^cbm:([a-z]+)/.exec(this.cbmTitle)?.[1]);
-        if (kind && !this.cbmRouted) { this.cbmRouted = true; this[kind](padBytes(this.cbmTitle, ROUTE_TITLE_WIDTH) + (this.cbmBody ?? "")); }
+        if (kind && !this.cbmRouted) {
+            this.cbmRouted = true;
+            // a body that is a RawMessage (text.js) stays one, so the client puts it in the player's language first
+            const head = padBytes(this.cbmTitle, ROUTE_TITLE_WIDTH), body = this.cbmBody;
+            this[kind](body !== null && typeof body === "object" ? { rawtext: [{ text: head }, ...(body.rawtext ?? [body])] } : head + (body ?? ""));
+        }
         return show.call(this, player);
     };
 }
@@ -133,7 +140,26 @@ function teraTypeOf(entity, types) {
 }
 const dmaxLevelOf = (entity) => Math.max(0, Math.min(MAX_DYNAMAX_LEVEL, Number(prop(entity, DMAX_LEVEL) ?? 0)));
 const STAT_NAMES = { hp: "HP", atk: "Attack", def: "Defense", spa: "Sp. Atk", spd: "Sp. Def", spe: "Speed", accuracy: "accuracy", evasion: "evasiveness" };
-const STATUS_TEXT = { brn: "was burned", par: "is paralyzed! It may be unable to move", psn: "was poisoned", tox: "was badly poisoned", slp: "fell asleep", frz: "was frozen solid" };
+const STAT_TEXT = {
+    hp: keyed("cobblemon.stat.hp.name", "HP"),
+    atk: keyed("cobblemon.stat.attack.name", "Attack"),
+    def: keyed("cobblemon.stat.defence.name", "Defense"),
+    spa: keyed("cobblemon.stat.special_attack.name", "Sp. Atk"),
+    spd: keyed("cobblemon.stat.special_defence.name", "Sp. Def"),
+    spe: keyed("cobblemon.stat.speed.name", "Speed"),
+    accuracy: keyed("cobblemon.stat.accuracy.name", "Accuracy"),
+    evasion: keyed("cobblemon.stat.evasion.name", "Evasion")
+};
+function statText(stat) { return STAT_TEXT[stat] ?? stat; }
+// a status's line as Java's cobblemon.status.*.apply
+const STATUS_APPLY = {
+    brn: (n) => tr("cobblemon.status.burn.apply", "%1$s was burned!", n),
+    par: (n) => tr("cobblemon.status.paralysis.apply", "%1$s was paralyzed!", n),
+    psn: (n) => tr("cobblemon.status.poison.apply", "%1$s was poisoned!", n),
+    tox: (n) => tr("cobblemon.status.poisonbadly.apply", "%1$s was badly poisoned!", n),
+    slp: (n) => tr("cobblemon.status.sleep.apply", "%1$s fell asleep!", n),
+    frz: (n) => tr("cobblemon.status.frozen.apply", "%1$s was frozen solid!", n)
+};
 const STATUS_TAG = { brn: "§6BRN§r", par: "§ePAR§r", psn: "§5PSN§r", tox: "§5TOX§r", slp: "§7SLP§r", frz: "§bFRZ§r" };
 const STATUS_IMMUNE = { brn: ["fire"], par: ["electric"], psn: ["poison", "steel"], tox: ["poison", "steel"], frz: ["ice"] };
 // abilities that make a move type miss, and the ones that power up a type in a pinch
@@ -216,18 +242,30 @@ function itemGone(battle, f, item) {
     if (f.ability === "unburden") f.unburden = true;
     if (!item.endsWith("_berry")) return;
     if (f.ability === "cheekpouch" && f.hp > 0 && f.hp < f.stats.hp) {
-        f.hp = Math.min(f.stats.hp, f.hp + Math.floor(f.stats.hp / 3)); say(battle, `§a${f.info.name}'s Cheek Pouch restored its HP!`); syncHealth(f);
+        f.hp = Math.min(f.stats.hp, f.hp + Math.floor(f.stats.hp / 3)); say(battle, join("§a", tr("cbm.battle.x_s_x_restored_its_hp", "%1$s's %2$s restored its HP!", battlerName(f), abText("cheekpouch")))); syncHealth(f);
     }
     if (f.ability === "cudchew" && !f.cudChewing) f.cudChew = { item, turn: battle.turn };
 }
 // two-turn moves: what each says as it charges (Showdown's prepare messages), the stat it raises then, where it hides
 // the user, and the moves that still reach a Pokemon hidden there (Showdown's onInvulnerability)
+// a two-turn move's first turn, as Java's cobblemon.battle.prepare lines (Solar Blade and Shadow Force share Solar Beam's and Phantom Force's)
 const CHARGE_TEXT = {
-    solarbeam: "absorbed light!", solarblade: "absorbed light!", fly: "flew up high!", bounce: "sprang up!", dig: "burrowed its way under the ground!",
-    dive: "hid underwater!", phantomforce: "vanished instantly!", shadowforce: "vanished instantly!", skullbash: "tucked in its head!",
-    skyattack: "became cloaked in a harsh light!", razorwind: "whipped up a whirlwind!", meteorbeam: "is overflowing with space power!",
-    freezeshock: "became cloaked in a freezing light!", iceburn: "became cloaked in freezing air!", geomancy: "is absorbing power!",
-    electroshot: "absorbed electricity!"
+    solarbeam: (n) => tr("cobblemon.battle.prepare.solarbeam", "%1$s absorbed light!", n),
+    solarblade: (n) => tr("cobblemon.battle.prepare.solarbeam", "%1$s absorbed light!", n),
+    fly: (n) => tr("cobblemon.battle.prepare.fly", "%1$s flew up high!", n),
+    bounce: (n) => tr("cobblemon.battle.prepare.bounce", "%1$s sprang up!", n),
+    dig: (n) => tr("cobblemon.battle.prepare.dig", "%1$s burrowed its way under the ground!", n),
+    dive: (n) => tr("cobblemon.battle.prepare.dive", "%1$s hid underwater!", n),
+    phantomforce: (n) => tr("cobblemon.battle.prepare.phantomforce", "%1$s vanished instantly!", n),
+    shadowforce: (n) => tr("cobblemon.battle.prepare.phantomforce", "%1$s vanished instantly!", n),
+    skullbash: (n) => tr("cobblemon.battle.prepare.skullbash", "%1$s tucked in its head!", n),
+    skyattack: (n) => tr("cobblemon.battle.prepare.skyattack", "%1$s became cloaked in a harsh light!", n),
+    razorwind: (n) => tr("cobblemon.battle.prepare.razorwind", "%1$s whipped up a whirlwind!", n),
+    meteorbeam: (n) => tr("cobblemon.battle.prepare.meteorbeam", "%1$s is overflowing with space power!", n),
+    freezeshock: (n) => tr("cobblemon.battle.prepare.freezeshock", "%1$s became cloaked in a freezing light!", n),
+    iceburn: (n) => tr("cobblemon.battle.prepare.iceburn", "%1$s became cloaked in freezing air!", n),
+    geomancy: (n) => tr("cobblemon.battle.prepare.geomancy", "%1$s is absorbing power!", n),
+    electroshot: (n) => tr("cobblemon.battle.prepare.electroshot", "%1$s absorbed electricity!", n)
 };
 const CHARGE_BOOST = { skullbash: { def: 1 }, meteorbeam: { spa: 1 }, electroshot: { spa: 1 } };
 const SEMI_INVULNERABLE = { fly: "air", bounce: "air", dig: "ground", dive: "water", phantomforce: "gone", shadowforce: "gone" };
@@ -247,11 +285,11 @@ function forcedMove(f) {
 // why a Pokemon cannot pick a move this turn: Disable, an Encore on another of its moves, a Taunt on a status move (not
 // one used as a Z-Move, which Taunt lets through)
 function blockedWhy(f, m) {
-    if (f.disabled?.id === m.id) return `${f.info.name}'s ${m.name} is disabled!`;
-    if (f.encore && f.encore.id !== m.id) return `${f.info.name} can only use ${MOVES[f.encore.id]?.name ?? m.name} after the encore!`;
-    if (f.taunt > 0 && m.category === "Status" && !m.zPowered) return `${f.info.name} can't use ${m.name} after the taunt!`;
-    if (f.torment && f.lastMove === m.id && m.id !== "struggle") return `${f.info.name} can't use the same move twice in a row due to the torment!`;
-    if (f.throatChop > 0 && m.flags?.includes("sound")) return `The effects of Throat Chop prevent ${f.info.name} from using ${m.name}!`;
+    if (f.disabled?.id === m.id) return tr("cbm.battle.x_s_x_is_disabled", "%1$s's %2$s is disabled!", battlerName(f), mvName(m));
+    if (f.encore && f.encore.id !== m.id) return tr("cbm.battle.x_can_only_use_x_after_the", "%1$s can only use %2$s after the encore!", battlerName(f), mvName(MOVES[f.encore.id] ? { id: f.encore.id } : m));
+    if (f.taunt > 0 && m.category === "Status" && !m.zPowered) return tr("cobblemon.battle.cant.taunt", "%1$s can't use %2$s after the taunt!", battlerName(f), mvName(m));
+    if (f.torment && f.lastMove === m.id && m.id !== "struggle") return tr("cbm.battle.x_can_t_use_the_same_move", "%1$s can't use the same move twice in a row due to the torment!", battlerName(f));
+    if (f.throatChop > 0 && m.flags?.includes("sound")) return tr("cbm.battle.the_effects_of_throat_chop_prevent_x", "The effects of Throat Chop prevent %1$s from using %2$s!", battlerName(f), mvName(m));
     return null;
 }
 function canPick(f, m) { return m.left > 0 && !blockedWhy(f, m); }
@@ -262,8 +300,8 @@ function trap(battle, f, by, move) {
     if (move.trap === "partial") {
         if (f.bound) return;
         f.bound = { by, id: move.id, name: move.name, turns: held(by) === "grip_claw" ? 7 : 4 + Math.floor(Math.random() * 2), share: held(by) === "binding_band" ? 6 : 8 };
-        say(battle, `§7${f.info.name} was trapped by ${move.name}!`);
-    } else if (!f.trappedBy) { f.trappedBy = by; say(battle, `§7${f.info.name} can no longer escape!`); }
+        say(battle, join("§7", tr("cbm.battle.x_was_trapped_by_x", "%1$s was trapped by %2$s!", battlerName(f), mvName(move))));
+    } else if (!f.trappedBy) { f.trappedBy = by; say(battle, join("§7", tr("cobblemon.battle.activate.trapped", "%1$s can no longer escape!", battlerName(f)))); }
 }
 function trappedIn(battle, f) {
     // a Shed Shell and a Smoke Ball (Showdown's onTrapPokemon at priority -10) slip every trap
@@ -408,8 +446,12 @@ function effectiveness(moveType, defenderTypes, ringTarget = false) {
 
 // Battle weather, as Showdown's: rain, sun, sand and snow for five turns (eight with the matching rock), from a move
 // or an ability on entry. The world's own weather does not carry into a battle, as in Cobblemon.
-const WEATHER_TEXT = { rain: ["It started to rain!", "The rain stopped."], sun: ["The sunlight turned harsh!", "The harsh sunlight faded."],
-    sand: ["A sandstorm kicked up!", "The sandstorm subsided."], snow: ["It started to snow!", "The snow stopped."] };
+const WEATHER_TEXT = {
+    rain: [keyed("cobblemon.battle.weather.raindance.start", "It started to rain!"), keyed("cobblemon.battle.weather.raindance.end", "The rain stopped.")],
+    sun: [keyed("cobblemon.battle.weather.sunnyday.start", "The sunlight turned harsh!"), keyed("cobblemon.battle.weather.sunnyday.end", "The sunlight faded.")],
+    sand: [keyed("cobblemon.battle.weather.sandstorm.start", "A sandstorm kicked up!"), keyed("cobblemon.battle.weather.sandstorm.end", "The sandstorm subsided.")],
+    snow: [keyed("cobblemon.battle.weather.snow.start", "It started to snow!"), keyed("cobblemon.battle.weather.snow.end", "The snow stopped.")]
+};
 const WEATHER_ROCKS = { rain: "damp_rock", sun: "heat_rock", sand: "smooth_rock", snow: "icy_rock" };
 const WEATHER_ABILITIES = { drizzle: "rain", drought: "sun", sandstream: "sand", snowwarning: "snow", orichalcumpulse: "sun" };
 const WEATHER_SPEED = { swiftswim: "rain", chlorophyll: "sun", sandrush: "sand", slushrush: "snow" };
@@ -420,7 +462,7 @@ function weatherOf(battle) {
 function setWeather(battle, kind, setter) {
     if (weatherOf(battle) === kind) return false;
     battle.weather = { kind, turns: held(setter) === WEATHER_ROCKS[kind] ? 8 : 5 };
-    say(battle, `§b${WEATHER_TEXT[kind][0]}`);
+    say(battle, join("§b", WEATHER_TEXT[kind][0]));
     battleForms(battle);
     return true;
 }
@@ -431,10 +473,10 @@ function setWeather(battle, kind, setter) {
 // it, and Psychic Terrain keeps priority moves off it. A terrain seed raises its holder's Defense (Electric, Grassy) or
 // Sp. Def (Misty, Psychic) once its terrain is up
 const TERRAIN_TEXT = {
-    electric: ["An electric current ran across the battlefield!", "The electricity disappeared from the battlefield."],
-    grassy: ["Grass grew to cover the battlefield!", "The grass disappeared from the battlefield."],
-    misty: ["Mist swirled around the battlefield!", "The mist disappeared from the battlefield."],
-    psychic: ["The battlefield got weird!", "The weirdness disappeared from the battlefield."]
+    electric: [keyed("cobblemon.battle.fieldstart.electricterrain", "An electric current ran across the battlefield!"), keyed("cobblemon.battle.fieldend.electricterrain", "The electricity disappeared from the battlefield.")],
+    grassy: [keyed("cobblemon.battle.fieldstart.grassyterrain", "Grass grew to cover the battlefield!"), keyed("cobblemon.battle.fieldend.grassyterrain", "The grass disappeared from the battlefield.")],
+    misty: [keyed("cobblemon.battle.fieldstart.mistyterrain", "Mist swirls around the battlefield!"), keyed("cobblemon.battle.fieldend.mistyterrain", "The mist disappeared from the battlefield.")],
+    psychic: [keyed("cobblemon.battle.fieldstart.psychicterrain", "The battlefield got weird!"), keyed("cobblemon.battle.fieldend.psychicterrain", "The weirdness disappeared from the battlefield!")]
 };
 const TERRAIN_ABILITIES = { electricsurge: "electric", hadronengine: "electric", grassysurge: "grassy", mistysurge: "misty", psychicsurge: "psychic" };
 const TERRAIN_SEEDS = { electric: { def: 1 }, grassy: { def: 1 }, misty: { spd: 1 }, psychic: { spd: 1 } };
@@ -445,16 +487,16 @@ function terrainOf(battle) { return realBattle(battle)?.terrain?.kind ?? null; }
 function teraformZero(battle, f) {
     const w = battle.weather?.kind, t = terrainOf(battle);
     if (!w && !t) return;
-    say(battle, `§7${f.info.name}'s Teraform Zero activated!`);
-    if (w) { say(battle, `§b${WEATHER_TEXT[w][1]}`); battle.weather = null; }
-    if (t) { say(battle, `§a${TERRAIN_TEXT[t][1]}`); realBattle(battle).terrain = null; for (const x of [battle.ally, battle.foe]) if (x) mimicry(battle, x); }
+    say(battle, join("§7", tr("cbm.battle.x_s_x_activated", "%1$s's %2$s activated!", battlerName(f), abText("teraformzero"))));
+    if (w) { say(battle, join("§b", WEATHER_TEXT[w][1])); battle.weather = null; }
+    if (t) { say(battle, join("§a", TERRAIN_TEXT[t][1])); realBattle(battle).terrain = null; for (const x of [battle.ally, battle.foe]) if (x) mimicry(battle, x); }
     battleForms(battle);
 }
 function onGround(battle, f) { return !!(battle && realBattle(battle).gravity > 0) || !!f.ingrain || (!(f.magnetRise > 0) && !(f.telekinesis > 0) && !f.info.types.includes("flying") && f.ability !== "levitate" && held(f) !== "air_balloon" && !f.hiding); }
 function setTerrain(battle, kind, setter) {
     if (terrainOf(battle) === kind) return false;
     realBattle(battle).terrain = { kind, turns: held(setter) === "terrain_extender" ? 8 : 5 };
-    say(battle, `§a${TERRAIN_TEXT[kind][0]}`);
+    say(battle, join("§a", TERRAIN_TEXT[kind][0]));
     for (const f of [battle.ally, battle.foe]) { terrainSeed(battle, f); mimicry(battle, f); }
     return true;
 }
@@ -468,13 +510,13 @@ function mimicry(battle, f) {
 }
 function roomService(battle, f) {
     if (held(f) !== "room_service" || f.hp <= 0 || !(realBattle(battle).trickRoom > 0)) return;
-    useUp(battle, f, `§7${f.info.name}'s Room Service!`);
+    useUp(battle, f, join("§7", tr("cbm.battle.x_s_room_service", "%1$s's Room Service!", battlerName(f))));
     boost(battle, f, { spe: -1 });
 }
 function terrainSeed(battle, f) {
     const kind = terrainOf(battle);
     if (!kind || f.hp <= 0 || held(f) !== `${kind}_seed`) return;
-    useUp(battle, f, `§7${f.info.name}'s ${itemName(f.held)}!`);
+    useUp(battle, f, join("§7", tr("cbm.battle.x_s_x", "%1$s's %2$s!", battlerName(f), itemText(f.held))));
     boost(battle, f, TERRAIN_SEEDS[kind]);
 }
 // a move's priority with its user's ability (Showdown's onModifyPriority): Prankster +1 for status moves, Gale Wings +1
@@ -504,11 +546,11 @@ function allyGoesFirst(battle, ally, foe, move, foeMove) {
 // at a quarter of HP or less for a move of no more than normal priority, and Quick Draw three times in ten for a damaging move
 function goesFirst(battle, f, m) {
     if (held(f) === "custap_berry" && !unnerved(battle, f) && (m?.priority ?? 0) <= 0 && f.hp > 0 && f.hp <= f.stats.hp / (f.ability === "gluttony" ? 2 : 4)) {
-        useUp(battle, f, `§7${f.info.name} can act faster than normal, thanks to its Custap Berry!`);
+        useUp(battle, f, join("§7", tr("cobblemon.battle.activate.custapberry", "%1$s can act faster than normal, thanks to its Custap Berry!", battlerName(f))));
         return true;
     }
-    if (held(f) === "quick_claw" && Math.random() < 0.2) { say(battle, `§7${f.info.name} can act faster than normal, thanks to its Quick Claw!`); return true; }
-    if (f.ability === "quickdraw" && m && m.category !== "Status" && Math.random() < 0.3) { say(battle, `§7${f.info.name} can act faster than normal, thanks to its Quick Draw!`); return true; }
+    if (held(f) === "quick_claw" && Math.random() < 0.2) { say(battle, join("§7", tr("cobblemon.battle.activate.quickclaw", "%1$s can act faster than normal, thanks to its Quick Claw!", battlerName(f)))); return true; }
+    if (f.ability === "quickdraw" && m && m.category !== "Status" && Math.random() < 0.3) { say(battle, join("§7", tr("cbm.battle.x_can_act_faster_than_normal_thanks_2", "%1$s can act faster than normal, thanks to its %2$s!", battlerName(f), abText("quickdraw")))); return true; }
     return false;
 }
 // which goes first by speed: the faster, a tie either way, and under Trick Room the slower
@@ -527,15 +569,15 @@ const SIDE_MOVES = { reflect: "Reflect", lightscreen: "Light Screen", auroraveil
 const HAZARDS = { stealthrock: 1, spikes: 3, toxicspikes: 2, stickyweb: 1, gmaxsteelsurge: 1 };   // G-Max Steelsurge's steel (dynamax.js)
 // the side and field moves, and the status moves that act on HP, stats or types outright: true when the move was one
 function fieldMove(battle, a, d, move) {
-    const name = a.info.name, used = () => say(battle, `§e${name} used ${move.name}!`), fail = () => say(battle, "§7But it failed!");
+    const name = a.info.name, used = () => say(battle, join("§e", tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(a), mvName(move)))), fail = () => say(battle, join("§7", tr("cobblemon.battle.fail", "But it failed.")));
     // a move at the user's partner (Showdown's adjacentAlly target) needs one: it fails in a single battle
     if (move.target === "adjacentAlly") {
         used();
         if (!battle.doubles || d === a || d.sideKey !== a.sideKey || d.hp <= 0) { fail(); return true; }
-        if (move.id === "helpinghand") { d.helped = battle.turn; say(battle, `§7${name} is ready to help ${d.info.name}!`); return true; }
+        if (move.id === "helpinghand") { d.helped = battle.turn; say(battle, join("§7", tr("cobblemon.battle.singleturn.helpinghand", "%2$s is ready to help %1$s!", battlerName(d), battlerName(a)))); return true; }
         if (move.id === "dragoncheer") {
             if (d.cheered) { fail(); return true; }
-            d.cheered = d.info.types.includes("dragon") ? 2 : 1; say(battle, `§7${d.info.name} is getting pumped!`); return true;
+            d.cheered = d.info.types.includes("dragon") ? 2 : 1; say(battle, join("§7", tr("cobblemon.battle.start.focusenergy", "%1$s is getting pumped!", battlerName(d)))); return true;
         }
         if (move.boosts) { boost(battle, d, move.boosts, a); return true; }
         return false;
@@ -545,8 +587,8 @@ function fieldMove(battle, a, d, move) {
         used();
         if (side[move.id] > 0 || (move.id === "auroraveil" && weatherOf(battle) !== "snow")) { fail(); return true; }
         side[move.id] = move.id === "tailwind" ? 4 : ["reflect", "lightscreen", "auroraveil"].includes(move.id) && held(a) === "light_clay" ? 8 : 5;
-        say(battle, `§a${SIDE_MOVES[move.id]} protects ${name}'s team.`);
-        if (move.id === "tailwind" && a.ability === "windpower") { a.charged = true; say(battle, `§7Being hit by the wind charged ${name} with power!`); }
+        say(battle, join("§a", tr("cbm.battle.x_protects_x_s_team", "%1$s protects %2$s's team.", moveText(move.id), battlerName(a))));
+        if (move.id === "tailwind" && a.ability === "windpower") { a.charged = true; say(battle, join("§7", tr("cbm.battle.being_hit_by_the_wind_charged_x", "Being hit by the wind charged %1$s with power!", battlerName(a)))); }
         if (move.id === "tailwind" && a.ability === "windrider") boost(battle, a, { atk: 1 });
         return true;
     }
@@ -555,7 +597,7 @@ function fieldMove(battle, a, d, move) {
         used();
         if ((side[move.id] ?? 0) >= HAZARDS[move.id]) { fail(); return true; }
         side[move.id] = (side[move.id] ?? 0) + 1;
-        say(battle, `§7${move.name} was scattered around ${d.info.name}'s team!`);
+        say(battle, join("§7", tr("cbm.battle.x_was_scattered_around_x_s_team", "%1$s was scattered around %2$s's team!", mvName(move), battlerName(d))));
         return true;
     }
     switch (move.id) {
@@ -563,7 +605,7 @@ function fieldMove(battle, a, d, move) {
             const real = realBattle(battle);
             used();
             real.trickRoom = real.trickRoom > 0 ? 0 : 5;
-            say(battle, real.trickRoom ? `§d${name} twisted the dimensions!` : "§7The twisted dimensions returned to normal!");
+            say(battle, real.trickRoom ? join("§d", tr("cobblemon.battle.fieldstart.trickroom", "%1$s twisted the dimensions!", battlerName(a))) : join("§7", tr("cobblemon.battle.fieldend.trickroom", "The twisted dimensions returned to normal!")));
             for (const f of [battle.ally, battle.foe]) roomService(battle, f);
             return true;
         }
@@ -576,31 +618,31 @@ function fieldMove(battle, a, d, move) {
         case "haze":
             used();
             for (const f of [a, d]) for (const k of Object.keys(f.stages)) f.stages[k] = 0;
-            say(battle, "§7All stat changes were eliminated!");
+            say(battle, join("§7", tr("cobblemon.battle.clearallboost", "All stat changes were eliminated!")));
             return true;
         case "bellydrum":
             used();
             if (a.hp <= a.stats.hp / 2 || a.stages.atk >= 6) { fail(); return true; }
             a.hp -= Math.floor(a.stats.hp / 2); syncHealth(a); a.stages.atk = 6;
-            say(battle, `§7${name} cut its own HP and maximized its Attack!`);
+            say(battle, join("§7", tr("cobblemon.battle.setboost.bellydrum", "%1$s cut its own HP and maximized its Attack!", battlerName(a))));
             return true;
         case "painsplit": {
             used();
             const avg = Math.floor((a.hp + d.hp) / 2);
             a.hp = Math.min(a.stats.hp, avg); d.hp = Math.min(d.stats.hp, avg); syncHealth(a); syncHealth(d);
-            say(battle, "§7The battlers shared their pain!");
+            say(battle, join("§7", tr("cobblemon.battle.sethp.painsplit", "The battlers shared their pain!")));
             return true;
         }
         case "healbell": case "aromatherapy": {
             used();
             a.status = null; a.sleep = 0;
             for (const k of Object.values(realBattle(battle).kept ?? {})) if (k) k.status = null;
-            say(battle, `§a${name}'s team was cured of its status conditions!`);
+            say(battle, join("§a", tr("cbm.battle.x_s_team_was_cured_of_its", "%1$s's team was cured of its status conditions!", battlerName(a))));
             return true;
         }
         case "charge":
             used();
-            a.charged = true; say(battle, `§e${name} began charging power!`);
+            a.charged = true; say(battle, join("§e", tr("cobblemon.battle.start.charge", "%1$s began charging power!", battlerName(a))));
             boost(battle, a, { spd: 1 }, a);
             return true;
         case "transform":
@@ -631,39 +673,39 @@ function fieldMove(battle, a, d, move) {
             used();
             if (a.noRetreat) { fail(); return true; }
             a.noRetreat = true; boost(battle, a, { atk: 1, def: 1, spa: 1, spd: 1, spe: 1 }, a);
-            say(battle, `§7${name} can no longer escape because it used No Retreat!`);
+            say(battle, join("§7", tr("cobblemon.battle.start.noretreat", "%1$s can no longer escape because it used No Retreat!", battlerName(a))));
             return true;
         case "curse":
             used();
             if (a.info.types.includes("ghost")) {
                 if (d.cursed) { fail(); return true; }
                 a.hp = Math.max(0, a.hp - Math.floor(a.stats.hp / 2)); syncHealth(a);
-                d.cursed = true; say(battle, `§7${name} cut its own HP and put a curse on ${d.info.name}!`);
+                d.cursed = true; say(battle, join("§7", tr("cobblemon.battle.start.curse", "%1$s cut its own HP and put a curse on %2$s!", battlerName(a), battlerName(d))));
             } else boost(battle, a, { spe: -1, atk: 1, def: 1 }, a);
             return true;
         case "growth": { used(); const n = weatherOf(battle) === "sun" ? 2 : 1; boost(battle, a, { atk: n, spa: n }, a); return true; }
-        case "psychup": used(); a.stages = { ...d.stages }; say(battle, `§7${name} copied ${d.info.name}'s stat changes!`); return true;
+        case "psychup": used(); a.stages = { ...d.stages }; say(battle, join("§7", tr("cobblemon.battle.copyboost.generic", "%1$s copied %2$s's stat changes!", battlerName(a), battlerName(d)))); return true;
         case "guardswap": case "powerswap": case "heartswap": {
             used();
             const keys = { guardswap: ["def", "spd"], powerswap: ["atk", "spa"], heartswap: Object.keys(a.stages) }[move.id];
             for (const k of keys) [a.stages[k], d.stages[k]] = [d.stages[k], a.stages[k]];
-            say(battle, `§7${name} switched stat changes with ${d.info.name}!`);
+            say(battle, join("§7", tr("cbm.battle.x_switched_stat_changes_with_x", "%1$s switched stat changes with %2$s!", battlerName(a), battlerName(d))));
             return true;
         }
         case "guardsplit": case "powersplit": {
             used();
             // the stored stats, without the Wild Alpha steps (Guard Split's and Power Split's storedStats)
             for (const k of move.id === "guardsplit" ? ["def", "spd"] : ["atk", "spa"]) { const mid = Math.floor((a.stats[k] + d.stats[k]) / 2); a.stats[k] = mid; d.stats[k] = mid; }
-            say(battle, `§7${name} shared its ${move.id === "guardsplit" ? "guard" : "power"} with ${d.info.name}!`);
+            say(battle, join("§7", move.id === "guardsplit" ? tr("cbm.battle.x_shared_its_guard_with_x", "%1$s shared its guard with %2$s!", battlerName(a), battlerName(d)) : tr("cbm.battle.x_shared_its_power_with_x", "%1$s shared its power with %2$s!", battlerName(a), battlerName(d))));
             return true;
         }
-        case "speedswap": used(); [a.stats.spe, d.stats.spe] = [d.stats.spe, a.stats.spe]; say(battle, `§7${name} switched Speed with ${d.info.name}!`); return true;
-        case "powertrick": used(); [a.stats.atk, a.stats.def] = [a.stats.def, a.stats.atk]; say(battle, `§7${name} switched its Attack and Defense!`); return true;
+        case "speedswap": used(); [a.stats.spe, d.stats.spe] = [d.stats.spe, a.stats.spe]; say(battle, join("§7", tr("cbm.battle.x_switched_speed_with_x", "%1$s switched Speed with %2$s!", battlerName(a), battlerName(d)))); return true;
+        case "powertrick": used(); [a.stats.atk, a.stats.def] = [a.stats.def, a.stats.atk]; say(battle, join("§7", tr("cobblemon.battle.start.powertrick", "%1$s switched its Attack and Defense!", battlerName(a)))); return true;
         case "topsyturvy":
             used();
             if (!Object.values(d.stages).some((v) => v)) { fail(); return true; }
             for (const k of Object.keys(d.stages)) d.stages[k] = -d.stages[k];
-            say(battle, `§7${d.info.name}'s stat changes were all reversed!`);
+            say(battle, join("§7", tr("cbm.battle.x_s_stat_changes_were_all_reversed", "%1$s's stat changes were all reversed!", battlerName(d))));
             return true;
         case "venomdrench":
             used();
@@ -687,8 +729,8 @@ function fieldMove(battle, a, d, move) {
             if (d.stages.atk <= -6) { fail(); return true; }
             const heal = Math.floor(alphaStat(d, "atk") * stage(d.stages.atk) * (held(a) === "big_root" ? 1.3 : 1));
             boost(battle, d, { atk: -1 }, a);
-            if (d.ability === "liquidooze") hurt(battle, a, heal, `${name} sucked up the liquid ooze!`);
-            else if (!a.healBlock) { a.hp = Math.min(a.stats.hp, a.hp + heal); syncHealth(a); say(battle, `§a${name} restored its HP.`); }
+            if (d.ability === "liquidooze") hurt(battle, a, heal, tr("cobblemon.battle.activate.liquidooze", "%1$s sucked up the liquid ooze!", battlerName(a)));
+            else if (!a.healBlock) { a.hp = Math.min(a.stats.hp, a.hp + heal); syncHealth(a); say(battle, join("§a", tr("cobblemon.battle.heal.generic", "%1$s restored its HP.", battlerName(a)))); }
             return true;
         }
         case "spite": {
@@ -696,7 +738,7 @@ function fieldMove(battle, a, d, move) {
             const last = d.moves.find((m) => m.id === d.lastMove);
             if (!last || last.left <= 0) { fail(); return true; }
             const cut = Math.min(4, last.left); last.left -= cut;
-            say(battle, `§7It reduced the PP of ${d.info.name}'s ${last.name} by ${cut}!`);
+            say(battle, join("§7", tr("cobblemon.battle.activate.spite", "It reduced the PP of %1$s's %2$s by %3$s!", battlerName(d), mvName(last), cut)));
             return true;
         }
         case "tidyup": {
@@ -704,21 +746,21 @@ function fieldMove(battle, a, d, move) {
             const real = realBattle(battle);
             for (const side of Object.values(real.sides ?? {})) for (const k of Object.keys(HAZARDS)) delete side[k];
             for (const f of [a, d]) f.sub = 0;
-            say(battle, "§7Tidying up complete!");
+            say(battle, join("§7", tr("cobblemon.battle.activate.tidyup", "Tidying up complete!")));
             boost(battle, a, { atk: 1, spe: 1 }, a);
             return true;
         }
         case "autotomize":
             used();
             boost(battle, a, { spe: 2 }, a);
-            a.info = { ...a.info, weight: Math.max(1, (a.info.weight ?? 100) - 1000) }; say(battle, `§7${name} became nimble!`);
+            a.info = { ...a.info, weight: Math.max(1, (a.info.weight ?? 100) - 1000) }; say(battle, join("§7", tr("cobblemon.battle.start.autotomize", "%1$s became nimble!", battlerName(a))));
             return true;
         // ---- types
         case "conversion": {
             used();
             const t = MOVES[a.moves.find((m) => m.id)?.id]?.type;
             if (!t || typesLocked(a) || (a.info.types.length === 1 && a.info.types[0] === t)) { fail(); return true; }
-            a.info = { ...a.info, types: [t] }; say(battle, `§7${name}'s type changed to ${cap(t)}!`);
+            a.info = { ...a.info, types: [t] }; say(battle, join("§7", tr("cbm.battle.x_s_type_changed_to_x", "%1$s's type changed to %2$s!", battlerName(a), cap(t))));
             return true;
         }
         case "conversion2": {
@@ -727,17 +769,17 @@ function fieldMove(battle, a, d, move) {
             const resists = hit ? Object.keys(TYPES).filter((t) => effectiveness(hit, [t]) < 1 && !a.info.types.includes(t)) : [];
             if (!resists.length || typesLocked(a)) { fail(); return true; }
             const t = resists[Math.floor(Math.random() * resists.length)];
-            a.info = { ...a.info, types: [t] }; say(battle, `§7${name}'s type changed to ${cap(t)}!`);
+            a.info = { ...a.info, types: [t] }; say(battle, join("§7", tr("cbm.battle.x_s_type_changed_to_x", "%1$s's type changed to %2$s!", battlerName(a), cap(t))));
             return true;
         }
-        case "reflecttype": used(); if (typesLocked(a)) { fail(); return true; } a.info = { ...a.info, types: [...d.info.types] }; say(battle, `§7${name}'s type became the same as ${d.info.name}'s!`); return true;
+        case "reflecttype": used(); if (typesLocked(a)) { fail(); return true; } a.info = { ...a.info, types: [...d.info.types] }; say(battle, join("§7", tr("cbm.battle.x_s_type_became_the_same_as", "%1$s's type became the same as %2$s's!", battlerName(a), battlerName(d)))); return true;
         case "magicpowder": case "trickortreat": case "forestscurse": case "camouflage": {
             used();
             const t = { magicpowder: "psychic", trickortreat: "ghost", forestscurse: "grass", camouflage: { electric: "electric", grassy: "grass", misty: "fairy", psychic: "psychic" }[terrainOf(battle)] ?? "normal" }[move.id];
             const f = move.id === "camouflage" ? a : d, added = move.id === "trickortreat" || move.id === "forestscurse";
             if (typesLocked(f) || (f.info.types.includes(t) && (added || f.info.types.length === 1))) { fail(); return true; }
             f.info = { ...f.info, types: added ? [...f.info.types.filter((x) => x !== "ghost" && x !== "grass").slice(0, 2), t] : [t] };
-            say(battle, added ? `§7${cap(t)} type was added to ${f.info.name}!` : `§7${f.info.name}'s type changed to ${cap(t)}!`);
+            say(battle, join("§7", added ? tr("cobblemon.battle.start.typeadd", "%2$s type was added to %1$s!", battlerName(f), typeText(t)) : tr("cbm.battle.x_s_type_changed_to_x", "%1$s's type changed to %2$s!", battlerName(f), typeText(t))));
             return true;
         }
         // ---- abilities: taken, given, swapped or suppressed for the battle; a switch out gives the own one back
@@ -746,25 +788,25 @@ function fieldMove(battle, a, d, move) {
             const give = (f, ab) => { f.baseAbility ??= f.ability; f.ability = ab; };
             // Ability Shield: the holder's ability is not changed or suppressed
             const shield = [a, d].find((f) => held(f) === "ability_shield" && (f === d || move.id === "skillswap" || move.id === "roleplay" || move.id === "doodle"));
-            if (shield) { say(battle, `§7${shield.info.name}'s Ability is protected by the Ability Shield!`); return true; }
+            if (shield) { say(battle, join("§7", tr("cbm.battle.x_s_ability_is_protected_by_the_2", "%1$s's Ability is protected by the %2$s!", battlerName(shield), itemText("ability_shield")))); return true; }
             if (move.id === "skillswap") {
                 if (NO_SWAP.has(a.ability) || NO_SWAP.has(d.ability)) { fail(); return true; }
                 const mine = a.ability; give(a, d.ability); give(d, mine);
-                say(battle, `§7${name} swapped Abilities with its target!`);
+                say(battle, join("§7", tr("cobblemon.battle.activate.skillswap", "%1$s swapped Abilities with its target!", battlerName(a))));
             } else if (move.id === "roleplay" || move.id === "doodle") {
                 if (!d.ability || NO_TRACE.has(d.ability) || a.ability === d.ability) { fail(); return true; }
-                give(a, d.ability); say(battle, `§7${name} copied ${d.info.name}'s ${abilityName(d.ability)}!`);
+                give(a, d.ability); say(battle, join("§7", tr("cbm.battle.x_copied_x_s_x", "%1$s copied %2$s's %3$s!", battlerName(a), battlerName(d), abText(d.ability))));
             } else if (move.id === "entrainment") {
                 if (CANT_SUPPRESS.has(d.ability) || d.ability === "truant" || d.ability === a.ability || NO_TRACE.has(a.ability)) { fail(); return true; }
-                give(d, a.ability); say(battle, `§7${d.info.name} acquired ${abilityName(a.ability)}!`);
+                give(d, a.ability); say(battle, join("§7", tr("cbm.battle.x_acquired_x", "%1$s acquired %2$s!", battlerName(d), abText(a.ability))));
             } else if (move.id === "gastroacid") {
                 if (!d.ability || CANT_SUPPRESS.has(d.ability)) { fail(); return true; }
-                give(d, null); say(battle, `§7${d.info.name}'s Ability was suppressed!`);
+                give(d, null); say(battle, join("§7", tr("cbm.battle.x_s_ability_was_suppressed", "%1$s's Ability was suppressed!", battlerName(d))));
             } else {
                 const ab = move.id === "simplebeam" ? "simple" : "insomnia";
                 if (d.ability === ab || CANT_SUPPRESS.has(d.ability) || d.ability === "truant") { fail(); return true; }
-                give(d, ab); say(battle, `§7${d.info.name} acquired ${abilityName(ab)}!`);
-                if (ab === "insomnia" && d.status === "slp") { d.status = null; say(battle, `§7${d.info.name} woke up!`); }
+                give(d, ab); say(battle, join("§7", tr("cbm.battle.x_acquired_x", "%1$s acquired %2$s!", battlerName(d), abText(ab))));
+                if (ab === "insomnia" && d.status === "slp") { d.status = null; say(battle, join("§7", tr("cobblemon.status.sleep.cure", "%1$s woke up!", battlerName(d)))); }
             }
             return true;
         }
@@ -773,46 +815,46 @@ function fieldMove(battle, a, d, move) {
             used();
             if (d.hp >= d.stats.hp || d.healBlock > 0) { fail(); return true; }
             const share = move.id === "floralhealing" && terrainOf(battle) === "grassy" ? 2 / 3 : 1 / 2;
-            d.hp = Math.min(d.stats.hp, d.hp + Math.round(d.stats.hp * share)); syncHealth(d); say(battle, `§a${d.info.name}'s HP was restored.`);
+            d.hp = Math.min(d.stats.hp, d.hp + Math.round(d.stats.hp * share)); syncHealth(d); say(battle, join("§a", tr("cobblemon.battle.heal.grassyterrain", "%1$s's HP was restored.", battlerName(d))));
             return true;
         }
         case "purify":
             used();
             if (!d.status) { fail(); return true; }
-            d.status = null; say(battle, `§a${d.info.name} was purified!`);
-            if (!a.healBlock && a.hp < a.stats.hp) { a.hp = Math.min(a.stats.hp, a.hp + Math.round(a.stats.hp / 2)); syncHealth(a); say(battle, `§a${name} restored its HP.`); }
+            d.status = null; say(battle, join("§a", tr("cbm.battle.x_was_purified", "%1$s was purified!", battlerName(d))));
+            if (!a.healBlock && a.hp < a.stats.hp) { a.hp = Math.min(a.stats.hp, a.hp + Math.round(a.stats.hp / 2)); syncHealth(a); say(battle, join("§a", tr("cobblemon.battle.heal.generic", "%1$s restored its HP.", battlerName(a)))); }
             return true;
         case "junglehealing": case "refresh": {
             used();
             const cures = move.id === "refresh" ? ["brn", "par", "psn", "tox"] : ["brn", "par", "psn", "tox", "slp", "frz"];
             const cured = a.status && cures.includes(a.status), heals = move.id === "junglehealing" && a.hp < a.stats.hp && !a.healBlock;
             if (!cured && !heals) { fail(); return true; }
-            if (cured) { a.status = null; say(battle, `§a${name}'s status returned to normal!`); }
-            if (heals) { a.hp = Math.min(a.stats.hp, a.hp + Math.round(a.stats.hp / 4)); syncHealth(a); say(battle, `§a${name} restored its HP.`); }
+            if (cured) { a.status = null; say(battle, join("§a", tr("cbm.battle.x_s_status_returned_to_normal", "%1$s's status returned to normal!", battlerName(a)))); }
+            if (heals) { a.hp = Math.min(a.stats.hp, a.hp + Math.round(a.stats.hp / 4)); syncHealth(a); say(battle, join("§a", tr("cobblemon.battle.heal.generic", "%1$s restored its HP.", battlerName(a)))); }
             return true;
         }
         case "aquaring": case "ingrain":
             used();
             if (a[move.id]) { fail(); return true; }
-            a[move.id] = true; say(battle, move.id === "aquaring" ? `§7${name} surrounded itself with a veil of water!` : `§7${name} planted its roots!`);
+            a[move.id] = true; say(battle, join("§7", move.id === "aquaring" ? tr("cobblemon.battle.start.aquaring", "%1$s surrounded itself with a veil of water!", battlerName(a)) : tr("cobblemon.battle.start.ingrain", "%1$s planted its roots!", battlerName(a))));
             return true;
         case "healblock":
             used();
             if (d.healBlock > 0) { fail(); return true; }
-            d.healBlock = 5; say(battle, `§7${d.info.name} was prevented from healing!`);
+            d.healBlock = 5; say(battle, join("§7", tr("cobblemon.battle.start.healblock", "%1$s was prevented from healing!", battlerName(d))));
             return true;
         // ---- Stockpile, Swallow (Spit Up is in movePower): up to three, each raising Defense and Sp. Def
         case "stockpile":
             used();
             if ((a.stockpile ?? 0) >= 3) { fail(); return true; }
-            a.stockpile = (a.stockpile ?? 0) + 1; say(battle, `§7${name} stockpiled ${a.stockpile}!`);
+            a.stockpile = (a.stockpile ?? 0) + 1; say(battle, join("§7", tr("cobblemon.battle.start.stockpile", "%1$s stockpiled %2$s!", battlerName(a), a.stockpile)));
             boost(battle, a, { def: 1, spd: 1 }, a);
             return true;
         case "swallow": {
             used();
             if (!a.stockpile || a.healBlock > 0) { fail(); return true; }
             const n = a.stockpile;
-            if (a.hp < a.stats.hp) { a.hp = Math.min(a.stats.hp, a.hp + Math.floor(a.stats.hp * [0, 0.25, 0.5, 1][n])); syncHealth(a); say(battle, `§a${name} restored its HP.`); }
+            if (a.hp < a.stats.hp) { a.hp = Math.min(a.stats.hp, a.hp + Math.floor(a.stats.hp * [0, 0.25, 0.5, 1][n])); syncHealth(a); say(battle, join("§a", tr("cobblemon.battle.heal.generic", "%1$s restored its HP.", battlerName(a)))); }
             spentStockpile(battle, a);
             return true;
         }
@@ -822,14 +864,15 @@ function fieldMove(battle, a, d, move) {
             const side = sideOf(battle, a);
             if (move.id !== "craftyshield" && battle.movedFirst !== a) { fail(); return true; }
             side[move.id] = battle.turn;
-            say(battle, `§7${{ quickguard: "Quick Guard", wideguard: "Wide Guard", craftyshield: "Crafty Shield" }[move.id]} protected ${name}'s team!`);
+            say(battle, join("§7", { quickguard: (n) => tr("cobblemon.battle.singleturn.quickguard", "Quick Guard protected %1$s's team!", n), wideguard: (n) => tr("cobblemon.battle.singleturn.wideguard", "Wide Guard protected %1$s's team!", n),
+                craftyshield: (n) => tr("cobblemon.battle.singleturn.craftyshield", "Crafty Shield protected %1$s's team!", n) }[move.id](battlerName(a))));
             return true;
         }
         case "magiccoat": case "snatch":
             used();
             if (battle.movedFirst !== a) { fail(); return true; }
             a[move.id === "magiccoat" ? "magicCoat" : "snatch"] = battle.turn;
-            say(battle, move.id === "magiccoat" ? `§7${name} shrouded itself with Magic Coat!` : `§7${name} waits for a target to make a move!`);
+            say(battle, join("§7", move.id === "magiccoat" ? tr("cobblemon.battle.singleturn.magiccoat", "%1$s shrouded itself with Magic Coat!", battlerName(a)) : tr("cbm.battle.x_waits_for_a_target_to_make", "%1$s waits for a target to make a move!", battlerName(a))));
             return true;
         // ---- the field for five turns: Gravity, Magic Room, Wonder Room, Mud Sport, Water Sport; Fairy Lock for this turn
         // and the next; Court Change swaps the sides' conditions; Ion Deluge and Electrify for this turn
@@ -838,25 +881,25 @@ function fieldMove(battle, a, d, move) {
             used();
             if (real[key] > 0 && key === "gravity") { fail(); return true; }
             real[key] = real[key] > 0 && (key === "magicroom" || key === "wonderroom") ? 0 : 5;
-            say(battle, `§7${FIELD_TEXT[key][real[key] ? 0 : 1]}`);
+            say(battle, join("§7", FIELD_TEXT[key][real[key] ? 0 : 1]));
             if (key === "magicroom") for (const f of [battle.ally, battle.foe]) f.magicRoom = real.magicroom > 0;
             if (key === "gravity") for (const f of [battle.ally, battle.foe]) if (f.hiding === "air") { f.hiding = null; f.charging = null; }
             return true;
         }
-        case "fairylock": { used(); const real = realBattle(battle); if (real.fairyLock > 0) { fail(); return true; } real.fairyLock = 2; say(battle, "§7No one will be able to run away during the next turn!"); return true; }
+        case "fairylock": { used(); const real = realBattle(battle); if (real.fairyLock > 0) { fail(); return true; } real.fairyLock = 2; say(battle, join("§7", tr("cobblemon.battle.fieldactivate.fairylock", "No one will be able to run away during the next turn!"))); return true; }
         case "courtchange": {
             used();
             const real = realBattle(battle);
             real.sides ??= { a: {}, b: {} };
             [real.sides.a, real.sides.b] = [real.sides.b, real.sides.a];
-            say(battle, `§7${name} swapped the battle effects affecting each side of the field!`);
+            say(battle, join("§7", tr("cobblemon.battle.activate.courtchange", "%1$s swapped the battle effects affecting each side of the field!", battlerName(a))));
             return true;
         }
-        case "iondeluge": used(); realBattle(battle).ionDeluge = battle.turn; say(battle, "§7A deluge of ions showers the battlefield!"); return true;
+        case "iondeluge": used(); realBattle(battle).ionDeluge = battle.turn; say(battle, join("§7", tr("cobblemon.battle.fieldactivate.iondeluge", "A deluge of ions showers the battlefield!"))); return true;
         case "electrify":
             used();
             if (battle.movedFirst !== a) { fail(); return true; }
-            d.electrify = battle.turn; say(battle, `§7${d.info.name}'s moves have been electrified!`);
+            d.electrify = battle.turn; say(battle, join("§7", tr("cobblemon.battle.singleturn.electrify", "%1$s's moves have been electrified!", battlerName(d))));
             return true;
         // ---- items: swapped, given, brought back, eaten, kept from working; for the battle only, as nothing saves it,
         // but for Recycle, which brings back an item used up
@@ -864,28 +907,28 @@ function fieldMove(battle, a, d, move) {
             used();
             if ((!a.held && !d.held) || d.ability === "stickyhold" || heldLocked(a) || heldLocked(d)) { fail(); return true; }
             [a.held, d.held] = [d.held, a.held];
-            say(battle, `§7${name} switched items with its target!`);
-            if (a.held) say(battle, `§7${name} obtained one ${itemName(a.held)}.`);
-            if (d.held) say(battle, `§7${d.info.name} obtained one ${itemName(d.held)}.`);
+            say(battle, join("§7", tr("cobblemon.battle.activate.switcheroo", "%1$s switched items with its target!", battlerName(a))));
+            if (a.held) say(battle, join("§7", tr("cobblemon.battle.item.trick", "%1$s obtained one %2$s.", battlerName(a), itemText(a.held))));
+            if (d.held) say(battle, join("§7", tr("cobblemon.battle.item.trick", "%1$s obtained one %2$s.", battlerName(d), itemText(d.held))));
             for (const f of [a, d]) if (!f.held && f.ability === "unburden") f.unburden = true;
             return true;
         }
         case "bestow":
             used();
             if (!a.held || d.held || heldLocked(a)) { fail(); return true; }
-            d.held = a.held; a.held = null; say(battle, `§7${d.info.name} received ${itemName(d.held)} from ${name}!`);
+            d.held = a.held; a.held = null; say(battle, join("§7", tr("cobblemon.battle.item.bestow", "%1$s received %2$s from %3$s!", battlerName(d), itemText(d.held), battlerName(a))));
             if (a.ability === "unburden") a.unburden = true;
             return true;
         case "recycle":
             used();
             if (a.held || !a.lastItem) { fail(); return true; }
             a.held = a.lastItem; a.lastItem = null; setProp(a.entity, "cobblemon:held", a.held);
-            say(battle, `§7${name} found one ${itemName(a.held)}!`);
+            say(battle, join("§7", tr("cobblemon.battle.item.recycle", "%1$s found one %2$s!", battlerName(a), itemText(a.held))));
             return true;
         case "embargo":
             used();
             if (d.embargo > 0) { fail(); return true; }
-            d.embargo = 5; say(battle, `§7${d.info.name} can't use items anymore!`);
+            d.embargo = 5; say(battle, join("§7", tr("cobblemon.battle.start.embargo", "%1$s can't use items anymore!", battlerName(d))));
             return true;
         case "stuffcheeks": case "teatime": {
             used();
@@ -899,47 +942,47 @@ function fieldMove(battle, a, d, move) {
         case "foresight": case "odorsleuth": case "miracleeye":
             used();
             d.identified = move.id === "miracleeye" ? "dark" : "ghost"; d.stages.evasion = Math.min(0, d.stages.evasion);
-            say(battle, `§7${name} identified ${d.info.name}!`);
+            say(battle, join("§7", tr("cbm.battle.x_identified_x", "%1$s identified %2$s!", battlerName(a), battlerName(d))));
             return true;
-        case "laserfocus": used(); a.laserFocus = battle.turn + 1; say(battle, `§7${name} concentrated intensely!`); return true;
-        case "lockon": case "mindreader": used(); a.lockOn = { target: d, turn: battle.turn + 1 }; say(battle, `§7${name} took aim at ${d.info.name}!`); return true;
+        case "laserfocus": used(); a.laserFocus = battle.turn + 1; say(battle, join("§7", tr("cobblemon.battle.start.laserfocus", "%1$s concentrated intensely!", battlerName(a)))); return true;
+        case "lockon": case "mindreader": used(); a.lockOn = { target: d, turn: battle.turn + 1 }; say(battle, join("§7", tr("cobblemon.battle.start.lockon", "%2$s took aim at %1$s!", battlerName(d), battlerName(a)))); return true;
         case "telekinesis":
             used();
-            d.telekinesis = 3; say(battle, `§7${d.info.name} was hurled into the air!`);
+            d.telekinesis = 3; say(battle, join("§7", tr("cobblemon.battle.start.telekinesis", "%1$s was hurled into the air!", battlerName(d))));
             return true;
         case "corrosivegas":
             // melts the target's item for the rest of the battle (Sticky Hold keeps it)
             used();
             if (!d.held || d.ability === "stickyhold") { fail(); return true; }
-            say(battle, `§7${name} corroded ${d.info.name}'s ${itemName(d.held)}!`); d.held = null;
+            say(battle, join("§7", tr("cobblemon.battle.enditem.corrosivegas", "%3$s corroded %1$s's %2$s!", battlerName(d), itemText(d.held), battlerName(a)))); d.held = null;
             if (d.ability === "unburden") d.unburden = true;
             return true;
         case "magnetrise":
             used();
             if (a.magnetRise > 0 || a.ingrain || realBattle(battle).gravity > 0) { fail(); return true; }
-            a.magnetRise = 5; say(battle, `§7${name} levitated with electromagnetism!`);
+            a.magnetRise = 5; say(battle, join("§7", tr("cobblemon.battle.start.magnetrise", "%1$s levitated with electromagnetism!", battlerName(a))));
             return true;
         case "nightmare":
             used();
             if (d.status !== "slp" || d.nightmare) { fail(); return true; }
-            d.nightmare = true; say(battle, `§7${d.info.name} began having a nightmare!`);
+            d.nightmare = true; say(battle, join("§7", tr("cobblemon.battle.start.nightmare", "%1$s began having a nightmare!", battlerName(d))));
             return true;
         case "octolock":
             used();
             if (d.octolock || d.info.types.includes("ghost")) { fail(); return true; }
-            d.octolock = a; d.trappedBy = a; say(battle, `§7${d.info.name} can no longer escape because of Octolock!`);
+            d.octolock = a; d.trappedBy = a; say(battle, join("§7", tr("cobblemon.battle.start.octolock", "%1$s can no longer escape because of Octolock!", battlerName(d))));
             return true;
         case "torment":
             used();
             if (d.torment) { fail(); return true; }
-            d.torment = true; say(battle, `§7${d.info.name} was subjected to torment!`);
+            d.torment = true; say(battle, join("§7", tr("cobblemon.battle.start.torment", "%1$s was subjected to torment!", battlerName(d))));
             return true;
-        case "imprison": used(); a.imprison = true; say(battle, `§7${name} sealed any moves its target shares with it!`); return true;
-        case "grudge": used(); a.grudge = true; say(battle, `§7${name} wants its target to bear a grudge!`); return true;
+        case "imprison": used(); a.imprison = true; say(battle, join("§7", tr("cobblemon.battle.start.imprison", "%1$s sealed any moves its target shares with it!", battlerName(a)))); return true;
+        case "grudge": used(); a.grudge = true; say(battle, join("§7", tr("cobblemon.battle.singlemove.grudge", "%1$s wants its target to bear a grudge!", battlerName(a)))); return true;
         case "tarshot":
             used();
             boost(battle, d, { spe: -1 }, a);
-            if (!d.tarShot) { d.tarShot = true; say(battle, `§7${d.info.name} became weaker to fire!`); }
+            if (!d.tarShot) { d.tarShot = true; say(battle, join("§7", tr("cobblemon.battle.start.tarshot", "%1$s became weaker to fire!", battlerName(d)))); }
             return true;
         case "captivate": {
             used();
@@ -952,7 +995,7 @@ function fieldMove(battle, a, d, move) {
             used();
             if (!a.status || d.status) { fail(); return true; }
             inflict(battle, d, a.status, true, a);
-            if (d.status) { a.status = null; say(battle, `§a${name} was cured!`); }
+            if (d.status) { a.status = null; say(battle, join("§a", tr("cbm.battle.x_was_cured", "%1$s was cured!", battlerName(a)))); }
             return true;
         // Shed Tail: a substitute of a quarter of HP, for half of it, handed to the one the trainer sends in
         case "shedtail": {
@@ -960,7 +1003,7 @@ function fieldMove(battle, a, d, move) {
             const cost = Math.ceil(a.stats.hp / 2);
             if (a.hp <= cost || !benchOf(battle, a === battle.ally ? "ally" : "foe").length) { fail(); return true; }
             a.hp -= cost; syncHealth(a);
-            say(battle, `§7${name} shed its tail to create a decoy!`);
+            say(battle, join("§7", tr("cobblemon.battle.start.shedtail", "%1$s shed its tail to create a decoy!", battlerName(a))));
             battle.swap = { side: a === battle.ally ? "ally" : "foe", sub: Math.floor(a.stats.hp / 4) };
             return true;
         }
@@ -972,7 +1015,7 @@ function fieldMove(battle, a, d, move) {
             applyMedicine(down, { revive: 0.5 });
             const k = battle.kept?.[memberKey(down)];
             if (k) { k.hp = undefined; k.status = null; }
-            say(battle, `§a${POKEMON[down.typeId]?.name ?? "The Pokemon"} was revived and is ready to fight again!`);
+            say(battle, join("§a", tr("cobblemon.battle.heal.revivalblessing", "%1$s was revived and is ready to fight again!", POKEMON[down.typeId] ? speciesName(down.typeId) : "The Pokemon")));
             return true;
         }
         // Showdown's Follow Me and Rage Powder: the user draws the foes' one-target moves this turn (Rage Powder not
@@ -981,13 +1024,13 @@ function fieldMove(battle, a, d, move) {
             used();
             if (!battle.doubles) { fail(); return true; }
             a.spotlit = { turn: battle.turn, powder: move.id === "ragepowder", rank: 1 };
-            say(battle, `§7${name} became the center of attention!`);
+            say(battle, join("§7", tr("cobblemon.battle.singleturn.followme", "%1$s became the center of attention!", battlerName(a))));
             return true;
         case "spotlight":
             used();
             if (!battle.doubles) { fail(); return true; }
             d.spotlit = { turn: battle.turn, powder: false, rank: 2 };
-            say(battle, `§7${d.info.name} became the center of attention!`);
+            say(battle, join("§7", tr("cobblemon.battle.singleturn.followme", "%1$s became the center of attention!", battlerName(d))));
             return true;
         // Ally Switch: the user and its partner trade places, so a move aimed at a place hits the other; used again
         // the next turn it works one time in three, then one in nine, and so on, as Protect does
@@ -1000,18 +1043,18 @@ function fieldMove(battle, a, d, move) {
             const n = battle.doubles ? slotCount(battle) : 0, partner = battle.doubles && !(n === 3 && a.slot === 1) ? battle.slots[a.sideKey][a.slot === 0 ? n - 1 : 0] : null;
             if (!alive(partner)) { fail(); return true; }
             swapPlaces(battle, a, partner);
-            say(battle, `§7${name} and ${partner.info.name} switched places!`);
+            say(battle, join("§7", tr("cobblemon.battle.activate.allyswitch", "%1$s and %2$s switched places!", battlerName(a), battlerName(partner))));
             return true;
         }
         case "focusenergy":
             used();
             if (a.focusEnergy) { fail(); return true; }
-            a.focusEnergy = true; say(battle, `§7${name} is getting pumped!`);
+            a.focusEnergy = true; say(battle, join("§7", tr("cobblemon.battle.start.focusenergy", "%1$s is getting pumped!", battlerName(a))));
             return true;
         case "soak":
             used();
             if (typesLocked(d) || (d.info.types.length === 1 && d.info.types[0] === "water")) { fail(); return true; }
-            d.info = { ...d.info, types: ["water"] }; say(battle, `§7${d.info.name} transformed into the Water type!`);
+            d.info = { ...d.info, types: ["water"] }; say(battle, join("§7", tr("cbm.battle.x_transformed_into_the_water_type", "%1$s transformed into the Water type!", battlerName(d))));
             return true;
         // Showdown's protecting moves: the user is safe from moves with the protect flag this turn, failing when it moves
         // last or, used again in a row, two times in three, then eight in nine; the shields answer contact as well
@@ -1020,31 +1063,31 @@ function fieldMove(battle, a, d, move) {
             used();
             if (battle.movedFirst !== a || Math.random() >= 1 / Math.pow(3, a.protectChain ?? 0)) { a.protectChain = 0; fail(); return true; }
             a.protectChain = (a.protectChain ?? 0) + 1;
-            if (move.id === "endure") { a.enduring = battle.turn; say(battle, `§7${name} braced itself!`); }
-            else { a.protected = { turn: battle.turn, kind: move.id }; say(battle, `§7${name} protected itself!`); }
+            if (move.id === "endure") { a.enduring = battle.turn; say(battle, join("§7", tr("cobblemon.battle.singleturn.endure", "%1$s braced itself!", battlerName(a)))); }
+            else { a.protected = { turn: battle.turn, kind: move.id }; say(battle, join("§7", tr("cobblemon.battle.activate.protect", "%1$s protected itself!", battlerName(a)))); }
             return true;
         case "substitute":
             used();
-            if (a.sub > 0) { say(battle, `§7${name} already has a substitute!`); return true; }
-            if (a.hp <= Math.floor(a.stats.hp / 4)) { say(battle, "§7But it does not have enough HP left to make a substitute!"); return true; }
+            if (a.sub > 0) { say(battle, join("§7", tr("cbm.battle.x_already_has_a_substitute", "%1$s already has a substitute!", battlerName(a)))); return true; }
+            if (a.hp <= Math.floor(a.stats.hp / 4)) { say(battle, join("§7", tr("cbm.battle.but_it_does_not_have_enough_hp", "But it does not have enough HP left to make a substitute!"))); return true; }
             a.hp -= Math.floor(a.stats.hp / 4); syncHealth(a); a.sub = Math.floor(a.stats.hp / 4);
-            say(battle, `§7${name} put in a substitute!`);
+            say(battle, join("§7", tr("cobblemon.battle.start.substitute", "%1$s put in a substitute!", battlerName(a))));
             return true;
         case "leechseed":
             used();
-            if (d.info.types.includes("grass")) { say(battle, `§7It doesn't affect ${d.info.name}...`); return true; }
+            if (d.info.types.includes("grass")) { say(battle, join("§7", tr("cbm.battle.it_doesn_t_affect_x", "It doesn't affect %1$s...", battlerName(d)))); return true; }
             if (d.seeded) { fail(); return true; }
-            d.seeded = true; say(battle, `§a${d.info.name} was seeded!`);
+            d.seeded = true; say(battle, join("§a", tr("cobblemon.battle.start.leechseed", "%1$s was seeded!", battlerName(d))));
             return true;
         case "taunt":
             used();
             if (d.taunt > 0 || d.ability === "oblivious") { fail(); return true; }
-            d.taunt = battle.movedFirst === a ? 3 : 4; say(battle, `§7${d.info.name} fell for the taunt!`);   // three turns, four when the target had already moved (Taunt's onStart)
+            d.taunt = battle.movedFirst === a ? 3 : 4; say(battle, join("§7", tr("cobblemon.battle.start.taunt", "%1$s fell for the taunt!", battlerName(d))));   // three turns, four when the target had already moved (Taunt's onStart)
             return true;
         case "yawn":
             used();
             if (d.status || d.yawn || sideOf(battle, d).safeguard > 0 || ["insomnia", "vitalspirit", "sweetveil"].includes(d.ability)) { fail(); return true; }
-            d.yawn = 2; say(battle, `§7${name} made ${d.info.name} drowsy!`);
+            d.yawn = 2; say(battle, join("§7", tr("cbm.battle.x_made_x_drowsy", "%1$s made %2$s drowsy!", battlerName(a), battlerName(d))));
             return true;
         case "wish": {
             used();
@@ -1056,12 +1099,12 @@ function fieldMove(battle, a, d, move) {
         case "perishsong":
             used();
             for (const f of [a, d]) if (!f.perish && f.ability !== "soundproof") f.perish = 4;
-            say(battle, "§7All Pokemon that heard the song will faint in three turns!");
+            say(battle, join("§7", tr("cobblemon.battle.fieldactivate.perishsong", "All Pokémon that heard the song will faint in three turns!")));
             return true;
         case "destinybond":
             used();
             if (a.lastMove === "destinybond") { fail(); return true; }
-            a.destinyBond = true; say(battle, `§7${name} is hoping to take its attacker down with it!`);
+            a.destinyBond = true; say(battle, join("§7", tr("cobblemon.battle.singlemove.destinybond", "%1$s is hoping to take its attacker down with it!", battlerName(a))));
             return true;
         // Showdown's Encore: the target's last move, for three turns (four when it has already moved this turn), its
         // other moves off; and Disable: that move off for four turns (five when it has already moved)
@@ -1070,7 +1113,7 @@ function fieldMove(battle, a, d, move) {
             const m = d.moves.find((x) => x.id === d.lastMove);
             if (!m || d.encore || m.left <= 0 || m.flags?.includes("failencore")) { fail(); return true; }
             d.encore = { id: m.id, turns: battle.movedFirst === a ? 3 : 4 };
-            say(battle, `§7${d.info.name} received an encore!`);
+            say(battle, join("§7", tr("cbm.battle.x_received_an_encore", "%1$s received an encore!", battlerName(d))));
             return true;
         }
         case "disable": {
@@ -1078,7 +1121,7 @@ function fieldMove(battle, a, d, move) {
             const m = d.moves.find((x) => x.id === d.lastMove);
             if (!m || d.disabled || m.left <= 0) { fail(); return true; }
             d.disabled = { id: m.id, turns: battle.movedFirst === a ? 4 : 5 };
-            say(battle, `§7${d.info.name}'s ${m.name} was disabled!`);
+            say(battle, join("§7", tr("cobblemon.battle.start.disable", "%1$s's %2$s was disabled!", battlerName(d), mvName(m))));
             return true;
         }
         case "partingshot":
@@ -1089,7 +1132,7 @@ function fieldMove(battle, a, d, move) {
             // Showdown's forceSwitch: the target is dragged out for another of its side at random (useMove's pivot), and
             // with nothing on the bench to bring in, as against a lone wild Pokemon, it fails
             used();
-            if (ability(d, a) === "suctioncups") { say(battle, `§7${d.info.name} anchors itself with Suction Cups!`); return true; }
+            if (ability(d, a) === "suctioncups") { say(battle, join("§7", tr("cbm.battle.x_anchors_itself_with_x", "%1$s anchors itself with %2$s!", battlerName(d), abText("suctioncups")))); return true; }
             if (battle.pvp || !benchOf(battle, d === battle.ally ? "ally" : "foe").length) fail();
             else battle.swap = { side: d === battle.ally ? "ally" : "foe", drag: true };
             return true;
@@ -1101,14 +1144,14 @@ function fieldMove(battle, a, d, move) {
 function entryHazards(battle, f) {
     const side = sideOf(battle, f), grounded = !f.info.types.includes("flying") && f.ability !== "levitate" && held(f) !== "air_balloon";
     if (held(f) === "heavy_duty_boots") return;
-    if (side.stealthrock) hurt(battle, f, (f.stats.hp / 8) * effectiveness("rock", f.info.types), `Pointed stones dug into ${f.info.name}!`);
-    if (side.gmaxsteelsurge) hurt(battle, f, (f.stats.hp / 8) * effectiveness("steel", f.info.types), `The sharp steel bit into ${f.info.name}!`);
-    if (side.spikes && grounded) hurt(battle, f, f.stats.hp / [8, 6, 4][side.spikes - 1], `${f.info.name} is hurt by the spikes!`);
+    if (side.stealthrock) hurt(battle, f, (f.stats.hp / 8) * effectiveness("rock", f.info.types), tr("cobblemon.battle.damage.stealthrock", "Pointed stones dug into %1$s!", battlerName(f)));
+    if (side.gmaxsteelsurge) hurt(battle, f, (f.stats.hp / 8) * effectiveness("steel", f.info.types), tr("cbm.battle.the_sharp_steel_bit_into_x", "The sharp steel bit into %1$s!", battlerName(f)));
+    if (side.spikes && grounded) hurt(battle, f, f.stats.hp / [8, 6, 4][side.spikes - 1], tr("cbm.battle.x_is_hurt_by_the_spikes", "%1$s is hurt by the spikes!", battlerName(f)));
     if (side.toxicspikes && grounded) {
-        if (f.info.types.includes("poison")) { delete side.toxicspikes; say(battle, `§7The poison spikes disappeared from around ${f.info.name}'s team!`); }
+        if (f.info.types.includes("poison")) { delete side.toxicspikes; say(battle, join("§7", tr("cbm.battle.the_poison_spikes_disappeared_from_around_x", "The poison spikes disappeared from around %1$s's team!", battlerName(f)))); }
         else inflict(battle, f, side.toxicspikes >= 2 ? "tox" : "psn", false);
     }
-    if (side.stickyweb && grounded) { say(battle, `§7${f.info.name} was caught in a sticky web!`); boost(battle, f, { spe: -1 }); }
+    if (side.stickyweb && grounded) { say(battle, join("§7", tr("cobblemon.battle.activate.stickyweb", "%1$s was caught in a sticky web!", battlerName(f)))); boost(battle, f, { spe: -1 }); }
 }
 // a stat as Showdown's Pokemon.getStat reads it: with the Wild Alpha boost's steps (alphaBoosts, the 1.5 to 4 table). Only
 // getStat applies them, so they reach speed order and the speed and stat comparisons, never calculateStat's Attack and
@@ -1131,6 +1174,10 @@ function speedOf(f, battle) {
 
 // every battle message goes to chat and to the battle screen's log (BattleMessagePane), which keeps the last 40 to scroll back through
 function say(battle, text) { sayEach(battle, text, text); }
+// text an add-on hands over: a string, or a message ({ translate }, { rawtext }) so each player reads it in their language
+// an add-on's words as a form or chat takes them: a message as it came, anything else as a string
+function words(x) { return x && typeof x === "object" && isWords(x) ? x : String(x ?? ""); }
+function isWords(x) { return typeof x === "string" ? x.length > 0 : !!x && typeof x === "object" && (typeof x.translate === "string" || Array.isArray(x.rawtext) || typeof x.text === "string"); }
 // Move effects (MoveInstruction, ActionEffects): each move used plays its action effect, Cobblemon's timeline for the
 // move (move_fx.js, from data/cobblemon/action_effects) or generic_move: the user's attack animation, the sounds and the
 // particles, the target's impact. The battle goes on when the effect's "effects" hold is released, so a battle keeps a
@@ -1300,66 +1347,68 @@ function boost(battle, target, boosts, source, zeffect = false) {
     let lowered = false;
     for (const [stat, amount] of Object.entries(boosts ?? {})) {
         if (amount < 0 && source && source !== target && sideOf(battle, target).mist > 0) {
-            say(battle, `§7${target.info.name} is protected by the mist!`); continue;
+            say(battle, join("§7", tr("cobblemon.battle.activate.mist", "%1$s is protected by the mist!", battlerName(target)))); continue;
         }
         if (amount < 0 && source && source !== target && held(target) === "clear_amulet") {
-            say(battle, `§7${target.info.name}'s Clear Amulet prevents its stats from being lowered!`); continue;
+            say(battle, join("§7", tr("cbm.battle.x_s_x_prevents_its_stats_from", "%1$s's %2$s prevents its stats from being lowered!", battlerName(target), itemText("clear_amulet")))); continue;
         }
         if (amount < 0 && guard !== undefined && (guard === null || guard.includes(stat))) {
-            say(battle, `§7${target.info.name}'s ${abilityName(target.ability)} prevents its stats from being lowered!`); continue;
+            say(battle, join("§7", tr("cbm.battle.x_s_x_prevents_its_stats_from", "%1$s's %2$s prevents its stats from being lowered!", battlerName(target), abText(target.ability)))); continue;
         }
         const before = target.stages[stat];
         target.stages[stat] = Math.max(-6, Math.min(6, before + (target.ability === "simple" ? amount * 2 : target.ability === "contrary" ? -amount : amount)));
         const name = STAT_NAMES[stat] ?? stat, change = target.stages[stat] - before;
-        if (!change) say(battle, `§7${target.info.name}'s ${name} won't go any ${amount > 0 ? "higher" : "lower"}!`);
+        if (!change) say(battle, join("§7", amount > 0 ? tr("cobblemon.battle.boost.cap.single", "%1$s's %2$s won't go any higher.", battlerName(target), statText(stat)) : tr("cobblemon.battle.unboost.cap.single", "%1$s's %2$s won't go any lower.", battlerName(target), statText(stat))));
         // a Z-Move's boost (BoostInstruction's zeffect lines): "boosted its Attack sharply using its Z-Power!"
-        else if (zeffect && change > 0) say(battle, `§7${target.info.name} boosted its ${name}${change >= 3 ? " drastically" : change === 2 ? " sharply" : ""} using its Z-Power!`);
-        else say(battle, `§7${target.info.name}'s ${name} ${change > 0 ? "rose" : "fell"}${Math.abs(change) >= 2 ? " sharply" : ""}!`);
+        else if (zeffect && change > 0) say(battle, join("§7", change >= 3 ? tr("cobblemon.battle.boost.severe.zeffect", "%1$s boosted its %2$s drastically using its Z-Power!", battlerName(target), statText(stat))
+            : change === 2 ? tr("cobblemon.battle.boost.sharp.zeffect", "%1$s boosted its %2$s sharply using its Z-Power!", battlerName(target), statText(stat)) : tr("cobblemon.battle.boost.slight.zeffect", "%1$s boosted its %2$s using its Z-Power!", battlerName(target), statText(stat))));
+        else say(battle, join("§7", (change >= 2 ? tr("cobblemon.battle.boost.sharp", "%1$s's %2$s rose sharply.", battlerName(target), statText(stat)) : change > 0 ? tr("cobblemon.battle.boost.slight", "%1$s's %2$s rose.", battlerName(target), statText(stat))
+            : change <= -2 ? tr("cobblemon.battle.unboost.sharp", "%1$s's %2$s harshly fell.", battlerName(target), statText(stat)) : tr("cobblemon.battle.unboost.slight", "%1$s's %2$s fell.", battlerName(target), statText(stat)))));
         if (change < 0) { lowered = true; target.loweredTurn = battle.turn; }
         if (change > 0) target.raisedTurn = battle.turn;
         if (change) fighterSound(target, change > 0 ? "up" : "down");
     }
     if (lowered && held(target) === "eject_pack" && target.hp > 0 && (target === battle.ally || battle.pvp)) {
-        useUp(battle, target, `§7${target.info.name} is switched out by the Eject Pack!`);
+        useUp(battle, target, join("§7", tr("cobblemon.battle.enditem.ejectpack", "%1$s is switched out by the Eject Pack!", battlerName(target))));
         if (target === battle.ally) battle.ejectAlly = true; else battle.ejectFoe = true;
     }
     if (lowered && held(target) === "white_herb") {
         for (const k of Object.keys(target.stages)) if (target.stages[k] < 0) target.stages[k] = 0;
-        useUp(battle, target, `§7${target.info.name} returned its stats to normal using its White Herb!`);
+        useUp(battle, target, join("§7", tr("cbm.battle.x_returned_its_stats_to_normal_using", "%1$s returned its stats to normal using its White Herb!", battlerName(target))));
     }
     // Opportunist copies what the other side's Pokemon gained
     const other = target === battle.ally ? battle.foe : target === battle.foe ? battle.ally : null;
     const raised = Object.fromEntries(Object.entries(boosts ?? {}).filter(([, v]) => v > 0));
     if (other?.ability === "opportunist" && other.hp > 0 && Object.keys(raised).length && !battle.copying) {
-        battle.copying = true; say(battle, `§7${other.info.name}'s Opportunist!`); boost(battle, other, raised, other); battle.copying = false;
+        battle.copying = true; say(battle, join("§7", tr("cbm.battle.x_s_x", "%1$s's %2$s!", battlerName(other), abText("opportunist")))); boost(battle, other, raised, other); battle.copying = false;
     }
     // Defiant and Competitive answer a drop from the foe
     if (lowered && source && source !== target) {
-        if (target.ability === "defiant") { say(battle, `§7${target.info.name}'s Defiant!`); boost(battle, target, { atk: 2 }); }
-        if (target.ability === "competitive") { say(battle, `§7${target.info.name}'s Competitive!`); boost(battle, target, { spa: 2 }); }
+        if (target.ability === "defiant") { say(battle, join("§7", tr("cbm.battle.x_s_x", "%1$s's %2$s!", battlerName(target), abText("defiant")))); boost(battle, target, { atk: 2 }); }
+        if (target.ability === "competitive") { say(battle, join("§7", tr("cbm.battle.x_s_x", "%1$s's %2$s!", battlerName(target), abText("competitive")))); boost(battle, target, { spa: 2 }); }
     }
 }
 
 function inflict(battle, target, status, announceFailure, source) {
-    if (source && source !== target && sideOf(battle, target).safeguard > 0) { if (announceFailure) say(battle, `§7${target.info.name} is protected by Safeguard!`); return; }
+    if (source && source !== target && sideOf(battle, target).safeguard > 0) { if (announceFailure) say(battle, join("§7", tr("cobblemon.battle.activate.safeguard", "%1$s is protected by Safeguard!", battlerName(target)))); return; }
     const terrain = terrainOf(battle);
     if (!target.status && onGround(battle, target) && (terrain === "misty" || (terrain === "electric" && status === "slp"))) {
-        if (announceFailure) say(battle, `§7${target.info.name} surrounds itself with ${terrain === "misty" ? "a protective mist" : "electrified terrain"}!`);
+        if (announceFailure) say(battle, join("§7", terrain === "misty" ? tr("cobblemon.battle.activate.mistyterrain", "%1$s surrounds itself with a protective mist!", battlerName(target)) : tr("cobblemon.battle.activate.electricterrain", "%1$s surrounds itself with electrified terrain!", battlerName(target))));
         return;
     }
     const guard = (ability(target, source) === "leafguard" && weatherOf(battle) === "sun") || (target.ability === "shieldsdown" && target.form === "meteor-form") ? ["slp", "par", "brn", "frz", "psn", "tox"] : STATUS_GUARD[ability(target, source)] ?? [];
     if (target.hp <= 0 || target.status || (STATUS_IMMUNE[status] ?? []).some((t) => target.info.types.includes(t)) || guard.includes(status)) {
-        if (announceFailure) say(battle, guard.includes(status) ? `§7${target.info.name}'s ${abilityName(target.ability)} prevents it!` : "§7But it failed!");
+        if (announceFailure) say(battle, guard.includes(status) ? join("§7", tr("cbm.battle.x_s_x_prevents_it", "%1$s's %2$s prevents it!", battlerName(target), abText(target.ability))) : join("§7", tr("cobblemon.battle.fail", "But it failed.")));
         return;
     }
     target.status = status;
     fighterSound(target, status);
     if (status === "slp") target.sleep = 1 + Math.floor(Math.random() * 3);
-    say(battle, `§d${target.info.name} ${STATUS_TEXT[status] ?? "was afflicted"}!`);
+    say(battle, join("§d", STATUS_APPLY[status] ? STATUS_APPLY[status](battlerName(target)) : tr("cbm.battle.x_was_afflicted", "%1$s was afflicted!", battlerName(target))));
     if (source?.ability === "poisonpuppeteer" && source !== target && (status === "psn" || status === "tox")) confuse(battle, target);
     // Synchronize passes burn, paralysis and poison back
     if (target.ability === "synchronize" && source && source !== target && ["brn", "par", "psn", "tox"].includes(status)) {
-        say(battle, `§7${target.info.name}'s Synchronize!`); inflict(battle, source, status === "tox" ? "psn" : status, false);
+        say(battle, join("§7", tr("cbm.battle.x_s_x", "%1$s's %2$s!", battlerName(target), abText("synchronize")))); inflict(battle, source, status === "tox" ? "psn" : status, false);
     }
 }
 
@@ -1368,29 +1417,29 @@ function canAct(battle, f, move) {
     // in Showdown's onBeforeMove order: sleep and freeze (priority 10), Truant (9), flinch (8), confusion (3), Attract (2),
     // paralysis (1), so a sleeping Pokemon counts its sleep down even when a flinch would have stopped it
     if (f.status === "slp") {
-        if (f.sleep > 0) { f.sleep -= f.ability === "earlybird" ? 2 : 1; if (f.sleep >= 0) { say(battle, `§7${f.info.name} is fast asleep.`); return !!move?.sleepUsable; } }
-        f.status = null; f.sleep = 0; say(battle, `§7${f.info.name} woke up!`);
+        if (f.sleep > 0) { f.sleep -= f.ability === "earlybird" ? 2 : 1; if (f.sleep >= 0) { say(battle, join("§7", tr("cobblemon.status.sleep.is", "%1$s is fast asleep.", battlerName(f)))); return !!move?.sleepUsable; } }
+        f.status = null; f.sleep = 0; say(battle, join("§7", tr("cobblemon.status.sleep.cure", "%1$s woke up!", battlerName(f))));
     }
     if (f.status === "frz") {
         // a move with Showdown's defrost flag (Flame Wheel, Scald and the rest) thaws its user outright, no roll
-        if (move?.flags?.includes("defrost") || Math.random() < 0.2) { f.status = null; say(battle, `§7${f.info.name} thawed out!`); }
-        else { say(battle, `§7${f.info.name} is frozen solid!`); return false; }
+        if (move?.flags?.includes("defrost") || Math.random() < 0.2) { f.status = null; say(battle, join("§7", tr("cobblemon.status.frozen.cure", "%1$s thawed out!", battlerName(f)))); }
+        else { say(battle, join("§7", tr("cobblemon.status.frozen.is", "%1$s is frozen solid!", battlerName(f)))); return false; }
     }
     if (f.ability === "truant") {
-        if (f.truant) { f.truant = false; say(battle, `§7${f.info.name} is loafing around!`); return false; }
+        if (f.truant) { f.truant = false; say(battle, join("§7", tr("cobblemon.battle.cant.truant", "%1$s is loafing around!", battlerName(f)))); return false; }
         f.truant = true;
     }
     if (f.flinched && f.dmax) f.flinched = false;   // Showdown's dynamax condition: no flinching
     if (f.flinched) {
         f.flinched = false;
-        say(battle, `§7${f.info.name} flinched and couldn't move!`);
+        say(battle, join("§7", tr("cobblemon.battle.cant.flinch", "%1$s flinched and couldn't move!", battlerName(f))));
         if (f.ability === "steadfast") boost(battle, f, { spe: 1 });
         return false;
     }
     if (f.confused) {
-        if (--f.confused <= 0) { f.confused = 0; say(battle, `§7${f.info.name} snapped out of its confusion!`); }
+        if (--f.confused <= 0) { f.confused = 0; say(battle, join("§7", tr("cobblemon.battle.end.confusion", "%1$s snapped out of its confusion!", battlerName(f)))); }
         else {
-            say(battle, `§7${f.info.name} is confused!`);
+            say(battle, join("§7", tr("cobblemon.battle.activate.confusion", "%1$s is confused!", battlerName(f))));
             if (Math.random() < 1 / 3) { confusionHit(battle, f); return false; }
         }
     }
@@ -1398,18 +1447,18 @@ function canAct(battle, f, move) {
         const other = f === battle.ally ? battle.foe : battle.ally;
         if (f.attracted !== other || other.hp <= 0) f.attracted = null;
         else {
-            say(battle, `§d${f.info.name} is in love with ${other.info.name}!`);
-            if (Math.random() < 0.5) { say(battle, `§7${f.info.name} is immobilized by love!`); return false; }
+            say(battle, join("§d", tr("cobblemon.battle.activate.attract", "%1$s is in love with %2$s!", battlerName(f), battlerName(other))));
+            if (Math.random() < 0.5) { say(battle, join("§7", tr("cobblemon.battle.cant.attract", "%1$s is immobilized by love!", battlerName(f)))); return false; }
         }
     }
-    if (f.status === "par" && Math.random() < 0.25) { say(battle, `§7${f.info.name} is paralyzed! It can't move!`); return false; }
+    if (f.status === "par" && Math.random() < 0.25) { say(battle, join("§7", tr("cbm.battle.x_is_paralyzed_it_can_t_move", "%1$s is paralyzed! It can't move!", battlerName(f)))); return false; }
     return true;
 }
 function attract(battle, f, by) {
     const [g1, g2] = [genderOf(f.entity), genderOf(by.entity)];
     if (f.hp <= 0 || f.attracted || g1 === "genderless" || g2 === "genderless" || g1 === g2 || f.ability === "oblivious") return false;
-    f.attracted = by; say(battle, `§d${f.info.name} fell in love with ${by.info.name}!`);
-    if (held(f) === "destiny_knot" && !by.attracted) { say(battle, `§7${f.info.name}'s Destiny Knot!`); attract(battle, by, f); }
+    f.attracted = by; say(battle, join("§d", tr("cbm.battle.x_fell_in_love_with_x", "%1$s fell in love with %2$s!", battlerName(f), battlerName(by))));
+    if (held(f) === "destiny_knot" && !by.attracted) { say(battle, join("§7", tr("cbm.battle.x_s_x", "%1$s's %2$s!", battlerName(f), itemText("destiny_knot")))); attract(battle, by, f); }
     return true;
 }
 // Showdown's confusion: two to five turns, and each turn one time in three the Pokemon hits itself instead of moving,
@@ -1417,14 +1466,14 @@ function attract(battle, f, by) {
 // off, a Persim or Lum Berry cures it at once, and switching out ends it. True when it took hold
 function confuse(battle, f, quiet = false, fatigue = false) {
     if (f.hp <= 0) return false;
-    if (f.confused) { if (!quiet) say(battle, `§7${f.info.name} is already confused!`); return false; }
-    if (f.ability === "owntempo") { if (!quiet) say(battle, `§7${f.info.name}'s Own Tempo prevents confusion!`); return false; }
-    if (!fatigue && sideOf(battle, f).safeguard > 0) { if (!quiet) say(battle, `§7${f.info.name} is protected by Safeguard!`); return false; }
-    if (!fatigue && terrainOf(battle) === "misty" && onGround(battle, f)) { if (!quiet) say(battle, `§7${f.info.name} surrounds itself with a protective mist!`); return false; }
+    if (f.confused) { if (!quiet) say(battle, join("§7", tr("cbm.battle.x_is_already_confused", "%1$s is already confused!", battlerName(f)))); return false; }
+    if (f.ability === "owntempo") { if (!quiet) say(battle, join("§7", tr("cbm.battle.x_s_x_prevents_confusion", "%1$s's %2$s prevents confusion!", battlerName(f), abText("owntempo")))); return false; }
+    if (!fatigue && sideOf(battle, f).safeguard > 0) { if (!quiet) say(battle, join("§7", tr("cobblemon.battle.activate.safeguard", "%1$s is protected by Safeguard!", battlerName(f)))); return false; }
+    if (!fatigue && terrainOf(battle) === "misty" && onGround(battle, f)) { if (!quiet) say(battle, join("§7", tr("cobblemon.battle.activate.mistyterrain", "%1$s surrounds itself with a protective mist!", battlerName(f)))); return false; }
     f.confused = 2 + Math.floor(Math.random() * 4);
     fighterSound(f, "confusion");
-    say(battle, `§7${f.info.name} became confused${fatigue ? " due to fatigue" : ""}!`);
-    if (held(f) === "persim_berry" || held(f) === "lum_berry") { f.confused = 0; useUp(battle, f, `§a${f.info.name}'s ${itemName(f.held)} snapped it out of its confusion!`); }
+    say(battle, join("§7", fatigue ? tr("cbm.battle.x_became_confused_due_to_fatigue", "%1$s became confused due to fatigue!", battlerName(f)) : tr("cobblemon.battle.start.confusion", "%1$s became confused!", battlerName(f))));
+    if (held(f) === "persim_berry" || held(f) === "lum_berry") { f.confused = 0; useUp(battle, f, join("§a", tr("cbm.battle.x_s_x_snapped_it_out_of", "%1$s's %2$s snapped it out of its confusion!", battlerName(f), itemText(f.held)))); }
     return true;
 }
 // Showdown's damage roll (battle.js randomizer): one of sixteen, 85 to 100 percent, floored at each step
@@ -1433,7 +1482,7 @@ function confusionHit(battle, f) {
     const a = f.stats.atk * stage(f.stages.atk), d = f.stats.def * stage(f.stages.def);
     const dmg = Math.max(1, damageRoll(Math.floor(Math.floor((Math.floor((2 * f.level) / 5 + 2) * 40 * a) / d) / 50) + 2));
     f.hp = Math.max(0, f.hp - dmg);
-    say(battle, `§c${f.info.name} hurt itself in its confusion! ${dmg} damage.`);
+    say(battle, join("§c", tr("cbm.battle.x_hurt_itself_in_its_confusion_x", "%1$s hurt itself in its confusion! %2$s damage.", battlerName(f), dmg)));
     syncHealth(f);
 }
 
@@ -1446,72 +1495,76 @@ const NO_SLEEP_TALK = new Set(["assist", "beakblast", "belch", "bide", "celebrat
     "mefirst", "metronome", "mimic", "mirrormove", "naturepower", "shelltrap", "sketch", "sleeptalk", "uproar"]);
 function healMove(battle, f, move) {
     const w = weatherOf(battle);
-    if (f.healBlock > 0 && (move.heal || WEATHER_HEALS.has(move.id) || move.id === "shoreup" || move.id === "rest")) { say(battle, `§7${f.info.name} can't use ${move.name} because of Heal Block!`); return true; }
+    if (f.healBlock > 0 && (move.heal || WEATHER_HEALS.has(move.id) || move.id === "shoreup" || move.id === "rest")) { say(battle, join("§7", tr("cobblemon.battle.cant.healblock", "%1$s can't use %2$s because of Heal Block!", battlerName(f), mvName(move)))); return true; }
     let share = move.heal ? move.heal[0] / move.heal[1] : null;
     if (WEATHER_HEALS.has(move.id)) share = w === "sun" ? 2 / 3 : w ? 1 / 4 : 1 / 2;
     if (move.id === "shoreup") share = w === "sand" ? 2 / 3 : 1 / 2;
     if (move.id === "rest") {
-        if (f.status === "slp" || ["insomnia", "vitalspirit", "comatose", "purifyingsalt"].includes(f.ability)) { say(battle, "§7But it failed."); return true; }
-        if (f.hp >= f.stats.hp) { say(battle, `§7${f.info.name}'s HP is full!`); return true; }
+        if (f.status === "slp" || ["insomnia", "vitalspirit", "comatose", "purifyingsalt"].includes(f.ability)) { say(battle, join("§7", tr("cobblemon.battle.fail", "But it failed."))); return true; }
+        if (f.hp >= f.stats.hp) { say(battle, join("§7", tr("cobblemon.battle.fail.heal", "%1$s's HP is full!", battlerName(f)))); return true; }
         f.status = "slp"; f.sleep = 2; f.hp = f.stats.hp; syncHealth(f);
-        say(battle, `§7${f.info.name} fell asleep!`); say(battle, `§a${f.info.name} restored its HP.`);
+        say(battle, join("§7", tr("cobblemon.status.sleep.apply", "%1$s fell asleep!", battlerName(f)))); say(battle, join("§a", tr("cobblemon.battle.heal.generic", "%1$s restored its HP.", battlerName(f))));
         return true;
     }
     if (share === null) return false;
-    if (f.hp >= f.stats.hp) { say(battle, `§7${f.info.name}'s HP is full!`); return true; }
+    if (f.hp >= f.stats.hp) { say(battle, join("§7", tr("cobblemon.battle.fail.heal", "%1$s's HP is full!", battlerName(f)))); return true; }
     const before = f.hp;
     f.hp = Math.min(f.stats.hp, f.hp + Math.max(1, Math.round(f.stats.hp * share))); syncHealth(f);
-    say(battle, `§a${f.info.name} restored its HP. §7(+${f.hp - before})`);
+    say(battle, join("§a", tr("cbm.battle.x_restored_its_hp_x", "%1$s restored its HP. §7(+%2$s)", battlerName(f), f.hp - before)));
     return true;
 }
 
-const FIELD_TEXT = { gravity: ["Gravity intensified!", "Gravity returned to normal!"], magicroom: ["It created a bizarre area in which Pokemon's held items lose their effects!", "Magic Room wore off, and held items' effects returned to normal!"],
-    wonderroom: ["It created a bizarre area in which Defense and Sp. Def stats are swapped!", "Wonder Room wore off, and Defense and Sp. Def stats returned to normal!"],
-    mudsport: ["Electricity's power was weakened!", "The effects of Mud Sport have faded."], watersport: ["Fire's power was weakened!", "The effects of Water Sport have faded."] };
+const FIELD_TEXT = {
+    gravity: [keyed("cobblemon.battle.fieldstart.gravity", "Gravity intensified!"), keyed("cobblemon.battle.fieldend.gravity", "Gravity returned to normal!")],
+    magicroom: [keyed("cobblemon.battle.fieldstart.magicroom", "A bizarre area where held items lose their effects was created!"), keyed("cobblemon.battle.fieldend.magicroom", "Magic Room wore off, and held items' effects returned to normal!")],
+    wonderroom: [keyed("cobblemon.battle.fieldstart.wonderroom", "It created a bizarre area in which Defense and Sp. Def stats are swapped!"), keyed("cobblemon.battle.fieldend.wonderroom", "Wonder Room wore off, and Defense and Sp. Def stats returned to normal!")],
+    mudsport: [keyed("cobblemon.battle.fieldstart.mudsport", "Electricity's power was weakened!"), keyed("cobblemon.battle.fieldend.mudsport", "The effects of Mud Sport have faded.")],
+    watersport: [keyed("cobblemon.battle.fieldstart.watersport", "Fire's power was weakened!"), keyed("cobblemon.battle.fieldend.watersport", "The effects of Water Sport have faded.")]
+};
 // what a damaging move does to items once it has hit (Showdown's onAfterHit and onHit): Knock Off removes the target's,
 // Thief and Covet take it, Incinerate burns a berry, Bug Bite and Pluck eat it; Clear Smog clears the target's stages
 function itemMove(battle, a, d, move) {
     const name = a.info.name, sticky = (d.ability === "stickyhold" && d.hp > 0) || heldLocked(d);   // a Z-Crystal stays put, and Ogerpon's mask (rule.held_locked)
     if (move.id === "knockoff" && d.held && !sticky) {
-        say(battle, `§7${name} knocked off ${d.info.name}'s ${itemName(d.held)}!`); d.held = null;
+        say(battle, join("§7", tr("cobblemon.battle.enditem.knockoff", "%3$s knocked off %1$s's %2$s!", battlerName(d), itemText(d.held), battlerName(a)))); d.held = null;
         if (d.ability === "unburden") d.unburden = true;
     }
     if ((move.id === "thief" || move.id === "covet") && d.held && !a.held && !sticky) {
-        a.held = d.held; d.held = null; say(battle, `§7${name} stole ${d.info.name}'s ${itemName(a.held)}!`);
+        a.held = d.held; d.held = null; say(battle, join("§7", tr("cobblemon.battle.item.thief", "%1$s stole %3$s's %2$s!", battlerName(a), itemText(a.held), battlerName(d))));
         if (d.ability === "unburden") d.unburden = true;
     }
     if (move.id === "incinerate" && d.held && (d.held.endsWith("_berry") || d.held.endsWith("_gem"))) {
-        say(battle, `§7${d.info.name}'s ${itemName(d.held)} was burned up!`); d.held = null; setProp(d.entity, "cobblemon:held", undefined);
+        say(battle, join("§7", tr("cobblemon.battle.enditem.incinerate", "%1$s's %2$s was burned up!", battlerName(d), itemText(d.held)))); d.held = null; setProp(d.entity, "cobblemon:held", undefined);
     }
     if ((move.id === "bugbite" || move.id === "pluck") && d.held?.endsWith("_berry") && !sticky && a.hp > 0) {
         const berry = d.held, keep = a.held;
         d.held = null; setProp(d.entity, "cobblemon:held", undefined);
-        say(battle, `§7${name} stole and ate its target's ${itemName(berry)}!`);
+        say(battle, join("§7", tr("cobblemon.battle.enditem.stealeat", "%3$s stole and ate its target's %2$s!", "", itemText(berry), battlerName(a))));
         a.held = berry; a.cudChewing = true;
         heldBerry(battle, a, true);
         a.held = keep; a.cudChewing = false;
         if (keep) setProp(a.entity, "cobblemon:held", keep);
     }
-    if (move.id === "clearsmog" && d.hp > 0) { for (const k of Object.keys(d.stages)) d.stages[k] = 0; say(battle, `§7${d.info.name}'s stat changes were removed!`); }
+    if (move.id === "clearsmog" && d.hp > 0) { for (const k of Object.keys(d.stages)) d.stages[k] = 0; say(battle, join("§7", tr("cobblemon.battle.clearboost", "%1$s's stat changes were removed!", battlerName(d)))); }
 }
 // what more a damaging move does once it has hit (Showdown's onHit and onAfterHit)
 function hitMove(battle, a, d, move) {
-    const name = a.info.name, says = (t) => say(battle, `§7${t}`);
+    const name = a.info.name, says = (t) => say(battle, join("§7", t));
     if (move.id === "fellstinger" && d.hp <= 0) boost(battle, a, { atk: 3 }, a);
     if (move.id === "stoneaxe" || move.id === "ceaselessedge") {
         const side = sideOf(battle, d), hazard = move.id === "stoneaxe" ? "stealthrock" : "spikes";
-        if ((side[hazard] ?? 0) < HAZARDS[hazard]) { side[hazard] = (side[hazard] ?? 0) + 1; says(`${move.id === "stoneaxe" ? "Pointed stones float" : "Spikes were scattered"} around ${d.info.name}'s team!`); }
+        if ((side[hazard] ?? 0) < HAZARDS[hazard]) { side[hazard] = (side[hazard] ?? 0) + 1; says(move.id === "stoneaxe" ? tr("cbm.battle.pointed_stones_float_around_x_s_team", "Pointed stones float around %1$s's team!", battlerName(d)) : tr("cbm.battle.spikes_were_scattered_around_x_s_team", "Spikes were scattered around %1$s's team!", battlerName(d))); }
     }
     if (move.id === "icespinner" && terrainOf(battle)) { says(TERRAIN_TEXT[terrainOf(battle)][1]); realBattle(battle).terrain = null; for (const f of [battle.ally, battle.foe]) mimicry(battle, f); }
-    if (move.id === "sparklingaria" && d.hp > 0 && d.status === "brn") { d.status = null; says(`${d.info.name}'s burn was healed!`); }
+    if (move.id === "sparklingaria" && d.hp > 0 && d.status === "brn") { d.status = null; says(tr("cbm.battle.x_s_burn_was_healed", "%1$s's burn was healed!", battlerName(d))); }
     if (move.id === "rage") a.raging = true;
-    if (d.raging && d.hp > 0) { says(`${d.info.name}'s rage is building!`); boost(battle, d, { atk: 1 }, d); }
+    if (d.raging && d.hp > 0) { says(tr("cbm.battle.x_s_rage_is_building", "%1$s's rage is building!", battlerName(d))); boost(battle, d, { atk: 1 }, d); }
     if (d.hp <= 0 && d.grudge) {
         const slot = a.moves.find((m) => m.id === move.id);
-        if (slot) { slot.left = 0; says(`${name}'s ${move.name} lost all its PP due to the grudge!`); }
+        if (slot) { slot.left = 0; says(tr("cbm.battle.x_s_x_lost_all_its_pp", "%1$s's %2$s lost all its PP due to the grudge!", battlerName(a), mvName(move))); }
     }
-    if (move.id === "saltcure" && d.hp > 0 && !d.saltCure) { d.saltCure = true; says(`${d.info.name} is being salt cured!`); }
-    if (move.id === "syrupbomb" && d.hp > 0 && !d.syrup) { d.syrup = 3; says(`${d.info.name} got covered in sticky candy syrup!`); }
+    if (move.id === "saltcure" && d.hp > 0 && !d.saltCure) { d.saltCure = true; says(tr("cobblemon.battle.start.saltcure", "%1$s is being salt cured!", battlerName(d))); }
+    if (move.id === "syrupbomb" && d.hp > 0 && !d.syrup) { d.syrup = 3; says(tr("cobblemon.battle.start.syrupbomb", "%1$s got covered in sticky candy syrup!", battlerName(d))); }
     if (move.id === "throatchop" && d.hp > 0) d.throatChop = 2;
 }
 // Fling: the user's item thrown, its power by the item, and its effect on the target for some
@@ -1533,7 +1586,7 @@ function spentStockpile(battle, f) {
     if (n) boost(battle, f, { def: -n, spd: -n }, f);
 }
 // High Jump Kick and the rest: half the user's HP when the move does not land
-function crash(battle, f, move) { if (move.crash) hurt(battle, f, f.stats.hp / 2, `${f.info.name} kept going and crashed!`); }
+function crash(battle, f, move) { if (move.crash) hurt(battle, f, f.stats.hp / 2, tr("cbm.battle.x_kept_going_and_crashed", "%1$s kept going and crashed!", battlerName(f))); }
 // Cobblemon's status sounds, on the Pokemon they happen to
 const STATUS_SOUNDS = { brn: "cobblemon.status.nonvolatile.burn.actor", par: "cobblemon.status.nonvolatile.paralysis.actor",
     psn: "cobblemon.status.nonvolatile.poison.actor", tox: "cobblemon.status.nonvolatile.toxpoison.actor",
@@ -1545,7 +1598,7 @@ function fighterSound(f, kind) {
 // indirect damage (status, recoil, items): Magic Guard ignores it
 function hurt(battle, f, amount, text) {
     if (f.ability === "magicguard" || f.hp <= 0) return;
-    f.hp = Math.max(0, f.hp - Math.max(1, Math.floor(amount))); say(battle, `§7${text}`); syncHealth(f);
+    f.hp = Math.max(0, f.hp - Math.max(1, Math.floor(amount))); say(battle, join("§7", text)); syncHealth(f);
     f.hurtTurn = battle.turn;
     if (f.hp <= 0) sideOf(battle, f).faintedTurn = battle.turn;
 }
@@ -1582,7 +1635,7 @@ function movePower(battle, a, d, move) {
             real.echo = { turn: battle.turn, times };
             return move.power * times;
         }
-        case "ficklebeam": if (Math.random() < 0.3) { say(battle, `§7${a.info.name} is going all out for this attack!`); return move.power * 2; } return move.power;
+        case "ficklebeam": if (Math.random() < 0.3) { say(battle, join("§7", tr("cobblemon.battle.activate.ficklebeam", "%1$s is going all out for this attack!", battlerName(a)))); return move.power * 2; } return move.power;
         case "lastrespects": return 50 + 50 * Math.min(100, faintedOf(battle, a));
         case "ragefist": return Math.min(350, 50 + 50 * (a.timesHit ?? 0));
         case "spitup": return 100 * (a.stockpile ?? 0);
@@ -1692,7 +1745,7 @@ function useMove(battle, attacker, defender, move, called = false) {
         const st = attacker.info.stats, swapped = { ...st, atk: st.def, def: st.atk, spa: st.spd, spd: st.spa };
         attacker.info = { ...attacker.info, stats: swapped };
         attacker.stats = { ...statsOf(attacker.entity, attacker.info, attacker.level), hp: attacker.stats.hp };
-        say(battle, `§7${attacker.info.name} changed to ${attacker.blade ? "Blade" : "Shield"} Forme!`);
+        say(battle, join("§7", attacker.blade ? tr("cbm.battle.x_changed_to_blade_forme", "%1$s changed to Blade Forme!", battlerName(attacker)) : tr("cbm.battle.x_changed_to_shield_forme", "%1$s changed to Shield Forme!", battlerName(attacker))));
     }
     // Gulp Missile: Surf and Dive catch Cramorant something to spit back at the next Pokemon to hit it
     if (attacker.ability === "gulpmissile" && (move?.id === "surf" || move?.id === "dive") && !attacker.gulp) attacker.gulp = attacker.hp > attacker.stats.hp / 2 ? "gulping" : "gorging";
@@ -1700,7 +1753,7 @@ function useMove(battle, attacker, defender, move, called = false) {
     if ((attacker.ability === "libero" || attacker.ability === "protean") && !attacker.protean && move?.type && move.type !== "???" && !typesLocked(attacker)
         && !(attacker.info.types.length === 1 && attacker.info.types[0] === move.type)) {
         attacker.protean = true; attacker.info = { ...attacker.info, types: [move.type] };
-        say(battle, `§7${attacker.info.name}'s ${abilityName(attacker.ability)} made it the ${cap(move.type)} type!`);
+        say(battle, join("§7", tr("cbm.battle.x_s_x_made_it_the_x", "%1$s's %2$s made it the %3$s type!", battlerName(attacker), abText(attacker.ability), cap(move.type))));
     }
     const name = attacker.info.name, outer = battle.curFx, outcome = { used: false, missed: false }, before = defender.hp, outerSaid = battle.said, said = [];
     battle.curFx = outcome; battle.said = said;
@@ -1715,7 +1768,7 @@ function useMove(battle, attacker, defender, move, called = false) {
     if (defender !== attacker && defender.hp < before && defender.hp > 0) countProgress(defender, (p) => { p.damage = (p.damage ?? 0) + defender.stats.hp - defender.hp; });
     if (defender.hp <= 0 && defender.destinyBond && attacker !== defender && attacker.hp > 0) {
         attacker.hp = 0; syncHealth(attacker);
-        say(battle, `§c${defender.info.name} took its attacker down with it!`);
+        say(battle, join("§c", tr("cobblemon.battle.activate.destinybond", "%1$s took its attacker down with it!", battlerName(defender))));
     }
     // Showdown's selfSwitch and forceSwitch, once the move has worked: a damaging one has to have hit, a status one not
     // to have failed or missed
@@ -1731,7 +1784,7 @@ function useMove(battle, attacker, defender, move, called = false) {
         if (move.id === "healingwish" || move.id === "lunardance") sideOf(battle, attacker).healingWish = move.id;
         attacker.hp = 0; syncHealth(attacker); sideOf(battle, attacker).faintedTurn = battle.turn;
     }
-    if (outcome.used && move.halfRecoil && attacker.hp > 0 && !outcome.damp) hurt(battle, attacker, Math.ceil(attacker.stats.hp / 2), `${name} cut its own HP to power up its move!`);
+    if (outcome.used && move.halfRecoil && attacker.hp > 0 && !outcome.damp) hurt(battle, attacker, Math.ceil(attacker.stats.hp / 2), tr("cobblemon.battle.damage.mindblown", "%1$s cut its own HP to power up its move!", battlerName(attacker)));
     if (worked && move.flags?.includes("recharge") && !battle.pvp) attacker.mustRecharge = true;
     if (defender.bide && attacker !== defender && defender.hp < before) defender.bide.dmg += before - defender.hp;
     if ((move.id === "rollout" || move.id === "iceball") && !battle.pvp && outcome.used) {
@@ -1742,10 +1795,10 @@ function useMove(battle, attacker, defender, move, called = false) {
     if (worked && move.category !== "Status" && defender.ability === "cursedbody" && attacker !== defender && attacker.hp > 0 && !attacker.disabled
         && attacker.moves.some((m) => m.id === move.id) && Math.random() < 0.3) {
         attacker.disabled = { id: move.id, turns: 4 };
-        say(battle, `§7${name}'s ${move.name} was disabled by ${defender.info.name}'s Cursed Body!`);
+        say(battle, join("§7", tr("cbm.battle.x_s_x_was_disabled_by_x_2", "%1$s's %2$s was disabled by %3$s's %4$s!", battlerName(attacker), mvName(move), battlerName(defender), abText("cursedbody"))));
     }
-    if (worked && move.id === "steelroller" && terrainOf(battle)) { say(battle, `§7${TERRAIN_TEXT[terrainOf(battle)][1]}`); realBattle(battle).terrain = null; }
-    if (worked && move.category !== "Status" && defender.ability === "seedsower" && attacker !== defender) { say(battle, `§7${defender.info.name}'s Seed Sower!`); setTerrain(battle, "grassy", defender); }
+    if (worked && move.id === "steelroller" && terrainOf(battle)) { say(battle, join("§7", TERRAIN_TEXT[terrainOf(battle)][1])); realBattle(battle).terrain = null; }
+    if (worked && move.category !== "Status" && defender.ability === "seedsower" && attacker !== defender) { say(battle, join("§7", tr("cbm.battle.x_s_x", "%1$s's %2$s!", battlerName(defender), abText("seedsower")))); setTerrain(battle, "grassy", defender); }
     if (worked && (move.id === "rapidspin" || move.id === "mortalspin") && attacker.hp > 0) {
         attacker.bound = null; attacker.seeded = false;
         for (const k of Object.keys(HAZARDS)) delete sideOf(battle, attacker)[k];
@@ -1788,7 +1841,7 @@ function pivot(battle, swap, then) {
         if (!bench.length) { then(); return; }
         const pass = (f) => { if (swap.pass) { f.stages = { ...leaving.stages }; f.focusEnergy = leaving.focusEnergy; } if (swap.sub) f.sub = swap.sub; };
         if (swap.side === "foe") {
-            if (!gymNextPokemon(battle, { random: swap.drag, then: () => { pass(battle.foe); if (swap.drag) say(battle, `§7${battle.foe.info.name} was dragged out!`); then(); } })) then();
+            if (!gymNextPokemon(battle, { random: swap.drag, then: () => { pass(battle.foe); if (swap.drag) say(battle, join("§7", tr("cobblemon.battle.dragged_out", "%1$s was dragged out!", battlerName(battle.foe)))); then(); } })) then();
             return;
         }
         const chosen = swap.drag ? Promise.resolve(bench[Math.floor(Math.random() * bench.length)]) : chooseSwitch(battle, true);
@@ -1796,7 +1849,7 @@ function pivot(battle, swap, then) {
             if (!battles.has(battle.player.id)) return;
             if (entity) {
                 switchTo(battle, entity); pass(battle.ally);
-                if (swap.drag) say(battle, `§7${battle.ally.info.name} was dragged out!`);
+                if (swap.drag) say(battle, join("§7", tr("cobblemon.battle.dragged_out", "%1$s was dragged out!", battlerName(battle.ally))));
             }
             then();
         }).catch((e) => battleFailed(battle, e));
@@ -1806,7 +1859,7 @@ function pivot(battle, swap, then) {
 // true when this one failed
 const TELEKINESIS_IMMUNE = new Set(["diglett", "dugtrio", "sandygast", "palossand"]);
 function moveFails(battle, a, d, move, firstAction) {
-    const name = a.info.name, fail = (why = "But it failed!") => { say(battle, `§e${name} used ${move.name}!§r §7${why}`); return true; };
+    const name = a.info.name, fail = (why = "But it failed!") => { say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(a), mvName(move)), "§r §7", why))); return true; };
     if (move.selfdestruct && [a, d].some((f) => f.hp > 0 && f.ability === "damp")) {
         if (battle.curFx) battle.curFx.damp = true;
         return fail(`${(a.ability === "damp" ? a : d).info.name}'s Damp prevents ${name} from using ${move.name}!`);
@@ -1838,7 +1891,7 @@ function moveFails(battle, a, d, move, firstAction) {
         const others = a.moves.filter((m) => m.id && m.id !== "lastresort");
         if (!others.length || !a.moves.some((m) => m.id === "lastresort") || others.some((m) => !a.usedIds?.has(m.id))) return fail();
     }
-    if (move.id === "poltergeist") say(battle, `§7${d.info.name} is about to be attacked by its ${itemName(d.held)}!`);
+    if (move.id === "poltergeist") say(battle, join("§7", tr("cobblemon.battle.activate.poltergeist", "%1$s is about to be attacked by its %3$s!", battlerName(d), "", itemText(d.held))));
     return false;
 }
 // the delayed hits of Future Sight and Doom Desire, at the end of the turn they come due
@@ -1848,7 +1901,7 @@ function futureHits(battle) {
         if (!due || --due.turns > 0) continue;
         delete side.futureSight;
         if (f.hp <= 0) continue;
-        say(battle, `§7${f.info.name} took the ${MOVES[due.id].name} attack!`);
+        say(battle, join("§7", tr("cbm.battle.x_took_the_x_attack", "%1$s took the %2$s attack!", battlerName(f), mvName({ id: due.id }))));
         useMove(battle, due.from, f, { ...MOVES[due.id], id: `${due.id}_hit`, delayed: true }, true);
     }
 }
@@ -1857,10 +1910,10 @@ function runMove(battle, attacker, defender, move, called = false) {
     const defAb = (atkAb === "myceliummight" && move.category === "Status") || move.ignoreAbility ? null : ability(defender, attacker);
     attacker.destinyBond = false;   // it holds only until the user moves again
     // (a Z status move goes through Taunt: Showdown's taunt condition lets isZ moves by)
-    if (attacker.taunt > 0 && move.category === "Status" && move.id && !move.zPowered) { say(battle, `§7${name} can't use ${move.name} after the taunt!`); return; }
-    if (!called && attacker.disabled?.id === move.id) { say(battle, `§7${name}'s ${move.name} is disabled!`); return; }
+    if (attacker.taunt > 0 && move.category === "Status" && move.id && !move.zPowered) { say(battle, join("§7", tr("cobblemon.battle.cant.taunt", "%1$s can't use %2$s after the taunt!", battlerName(attacker), mvName(move)))); return; }
+    if (!called && attacker.disabled?.id === move.id) { say(battle, join("§7", tr("cbm.battle.x_s_x_is_disabled", "%1$s's %2$s is disabled!", battlerName(attacker), mvName(move)))); return; }
     if (!called && move.id && (blockedWhy(attacker, move) || (defender.imprison && defender.moves.some((m) => m.id === move.id)))) {
-        say(battle, `§7${blockedWhy(attacker, move) ?? `${name} can't use its sealed ${move.name}!`}`); return;
+        say(battle, join("§7", blockedWhy(attacker, move) ?? tr("cobblemon.battle.cant.imprison", "%1$s can't use its sealed %2$s!", battlerName(attacker), mvName(move)))); return;
     }
     attacker.grudge = false;
     if (move.id !== "rage") attacker.raging = false;
@@ -1875,15 +1928,15 @@ function runMove(battle, attacker, defender, move, called = false) {
     if (moveFails(battle, attacker, defender, move, firstAction)) return;
     if (move.id === "naturepower") {
         const id = { electric: "thunderbolt", grassy: "energyball", misty: "moonblast", psychic: "psychic" }[terrainOf(battle)] ?? "triattack";
-        say(battle, `§e${name} used Nature Power!§r §7Nature Power turned into ${MOVES[id].name}!`);
+        say(battle, join("§e", tr("cbm.battle.x_used_x_nature_power_turned_into", "%1$s used %3$s!§r §7Nature Power turned into %2$s!", battlerName(attacker), mvName({ id: id }), mvName({ id: "naturepower" }))));
         useMove(battle, attacker, defender, { id, ...MOVES[id], pp: 1, left: 1 }, true);
         return;
     }
     if (move.id === "futuresight" || move.id === "doomdesire") {
         const side = sideOf(battle, defender);
-        if (side.futureSight) { say(battle, `§e${name} used ${move.name}!§r §7But it failed!`); return; }
+        if (side.futureSight) { say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", tr("cobblemon.battle.fail", "But it failed.")))); return; }
         side.futureSight = { id: move.id, from: attacker, turns: 3 };
-        say(battle, `§e${name} used ${move.name}!§r §7${name} ${move.id === "futuresight" ? "foresaw an attack" : "chose Doom Desire as its destiny"}!`);
+        say(battle, join("§e", tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", move.id === "futuresight" ? tr("cobblemon.battle.start.futuresight", "%1$s foresaw an attack!", battlerName(attacker)) : tr("cobblemon.battle.start.doomdesire", "%1$s chose Doom Desire as its destiny!", battlerName(attacker))));
         return;
     }
     if (!called && !second && move.left !== undefined) move.left -= defender.ability === "pressure" && move.left > 1 ? 2 : 1;
@@ -1893,41 +1946,41 @@ function runMove(battle, attacker, defender, move, called = false) {
     attacker.hiding = null;
     if (move.flags?.includes("charge") && !second && !battle.pvp) {
         const w = weatherOf(battle), skip = ((move.id === "solarbeam" || move.id === "solarblade") && w === "sun") || (move.id === "electroshot" && w === "rain");
-        say(battle, `§e${name} ${CHARGE_TEXT[move.id] ?? "is charging up!"}`);
+        say(battle, join("§e", CHARGE_TEXT[move.id] ? CHARGE_TEXT[move.id](battlerName(attacker)) : tr("cbm.battle.x_is_charging_up", "%1$s is charging up!", battlerName(attacker))));
         if (CHARGE_BOOST[move.id]) boost(battle, attacker, CHARGE_BOOST[move.id], attacker);
-        if (!skip && held(attacker) === "power_herb") useUp(battle, attacker, `§7${name} became fully charged due to its Power Herb!`);
+        if (!skip && held(attacker) === "power_herb") useUp(battle, attacker, join("§7", tr("cobblemon.battle.enditem.powerherb", "%1$s became fully charged due to its Power Herb!", battlerName(attacker))));
         else if (!skip) { attacker.charging = move.id; attacker.hiding = SEMI_INVULNERABLE[move.id] ?? null; return; }
     }
     attacker.charging = null;
     // Showdown's Bide: two turns storing the damage the user takes, then twice that back at the foe, whatever its type
     if (move.id === "bide" && !battle.pvp) {
-        if (!attacker.bide) { attacker.bide = { turns: 2, dmg: 0 }; say(battle, `§e${name} used Bide!§r §7${name} is storing energy!`); return; }
-        if (--attacker.bide.turns > 0) { say(battle, `§7${name} is storing energy!`); return; }
+        if (!attacker.bide) { attacker.bide = { turns: 2, dmg: 0 }; say(battle, join("§e", join(tr("cbm.battle.x_used_x", "%1$s used %2$s!", battlerName(attacker), mvName({ id: "bide" })), "§r §7", tr("cobblemon.battle.activate.bide", "%1$s is storing energy!", battlerName(attacker))))); return; }
+        if (--attacker.bide.turns > 0) { say(battle, join("§7", tr("cobblemon.battle.activate.bide", "%1$s is storing energy!", battlerName(attacker)))); return; }
         const stored = attacker.bide.dmg;
         attacker.bide = null;
-        say(battle, `§e${name} unleashed its energy!`);
-        if (!stored) { say(battle, "§7But it failed!"); return; }
+        say(battle, join("§e", tr("cobblemon.battle.end.bide", "%1$s unleashed its energy!", battlerName(attacker))));
+        if (!stored) { say(battle, join("§7", tr("cobblemon.battle.fail", "But it failed."))); return; }
         const dealt = Math.min(stored * 2, defender.hp);
         defender.hp -= dealt; defender.lastHit = { dmg: dealt, physical: true, tick: system.currentTick };
-        say(battle, `§7${dealt} damage.`); syncHealth(defender);
+        say(battle, join("§7", tr("cbm.battle.x_damage", "%1$s damage.", dealt))); syncHealth(defender);
         return;
     }
     if (move.id === "weatherball" && WEATHER_BALL[weatherOf(battle)]) move = { ...move, type: WEATHER_BALL[weatherOf(battle)] };
     if (move.id === "terrainpulse" && terrainOf(battle) && onGround(battle, attacker)) move = { ...move, type: TERRAIN_PULSE[terrainOf(battle)] };
     move = teraBlast(attacker, move);   // Tera Blast takes a Terastallized user's Tera Type (tera.js)
     // Sleep Talk and Snore work only while the user sleeps; Sleep Talk uses another of its moves at random, without PP
-    if (move.sleepUsable && attacker.status !== "slp") { say(battle, `§e${name} used ${move.name}!§r §7But it failed.`); return; }
+    if (move.sleepUsable && attacker.status !== "slp") { say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", tr("cobblemon.battle.fail", "But it failed.")))); return; }
     if (move.id === "sleeptalk") {
         const callable = attacker.moves.filter((m) => m.id && !NO_SLEEP_TALK.has(m.id) && !MOVES[m.id]?.sleepUsable);
-        say(battle, `§e${name} used ${move.name}!`);
-        if (!callable.length) { say(battle, "§7But it failed."); return; }
+        say(battle, join("§e", tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move))));
+        if (!callable.length) { say(battle, join("§7", tr("cobblemon.battle.fail", "But it failed."))); return; }
         useMove(battle, attacker, defender, callable[Math.floor(Math.random() * callable.length)], true);
         return;
     }
     // Metronome uses one of the moves Showdown lets it call (flags.metronome, METRONOME_POOL) at random, without PP
     if (move.id === "metronome") {
         const id = METRONOME_POOL[Math.floor(Math.random() * METRONOME_POOL.length)];
-        say(battle, `§e${name} used Metronome!§r §7Waggling a finger let it use ${MOVES[id].name}!`);
+        say(battle, join("§e", tr("cbm.battle.x_used_x_waggling_a_finger_let", "%1$s used %3$s!§r §7Waggling a finger let it use %2$s!", battlerName(attacker), mvName({ id: id }), mvName({ id: "metronome" }))));
         useMove(battle, attacker, defender, { id, ...MOVES[id], pp: 1, left: 1 }, true);
         return;
     }
@@ -1935,23 +1988,23 @@ function runMove(battle, attacker, defender, move, called = false) {
     // (Toxic from a Poison type reaches one in the air or underground too, hitStepInvulnerabilityEvent)
     if (!self && defender.hiding && !REACHES_HIDDEN[defender.hiding]?.includes(move.id) && atkAb !== "noguard" && defAb !== "noguard" && !(move.id === "toxic" && attacker.info.types.includes("poison"))) {
         if (battle.curFx) battle.curFx.missed = true;
-        say(battle, `§e${name} used ${move.name}!§r §7${defender.info.name} avoided the attack!`);
+        say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", tr("cbm.battle.x_avoided_the_attack", "%1$s avoided the attack!", battlerName(defender)))));
         return;
     }
-    if (move.breaksProtect && defender.protected?.turn === battle.turn) { defender.protected = null; say(battle, `§7${defender.info.name} fell for the feint!`); }
+    if (move.breaksProtect && defender.protected?.turn === battle.turn) { defender.protected = null; say(battle, join("§7", tr("cbm.battle.x_fell_for_the_feint", "%1$s fell for the feint!", battlerName(defender)))); }
     // Max Guard keeps out everything; a Max Move or a Z-Move goes through any other protection for a quarter of its damage
     // (Showdown's isZOrMaxPowered)
     const maxGuard = defender.protected?.turn === battle.turn && defender.protected.kind === "maxguard";
     if (!self && !maxGuard && (move.isMax || move.zPowered) && defender.protected?.turn === battle.turn && move.category !== "Status") {
-        move = { ...move, brokeProtect: true }; say(battle, `§7${defender.info.name} couldn't fully protect itself and got hurt!`);
+        move = { ...move, brokeProtect: true }; say(battle, join("§7", tr("cobblemon.battle.zbroken", "%1$s couldn't fully protect itself and got hurt!", battlerName(defender))));
     } else if (!self && defender.protected?.turn === battle.turn && (maxGuard || move.flags?.includes("protect")) && !(atkAb === "unseenfist" && move.contact && !maxGuard)
         && !(["kingsshield", "silktrap", "obstruct"].includes(defender.protected.kind) && move.category === "Status")) {
         if (battle.curFx) battle.curFx.missed = true;
-        say(battle, `§e${name} used ${move.name}!§r §7${defender.info.name} protected itself!`);
+        say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", tr("cobblemon.battle.activate.protect", "%1$s protected itself!", battlerName(defender)))));
         crash(battle, attacker, move);
         if (move.contact && held(attacker) !== "protective_pads") {
             const kind = defender.protected.kind;
-            if (kind === "spikyshield") hurt(battle, attacker, attacker.stats.hp / 8, `${name} was hurt by the Spiky Shield!`);
+            if (kind === "spikyshield") hurt(battle, attacker, attacker.stats.hp / 8, tr("cbm.battle.x_was_hurt_by_the_spiky_shield", "%1$s was hurt by the Spiky Shield!", battlerName(attacker)));
             else if (kind === "kingsshield") boost(battle, attacker, { atk: -1 }, defender);
             else if (kind === "silktrap") boost(battle, attacker, { spe: -1 }, defender);
             else if (kind === "obstruct") boost(battle, attacker, { def: -2 }, defender);
@@ -1964,33 +2017,33 @@ function runMove(battle, attacker, defender, move, called = false) {
     if (!self && attacker !== defender && ((guard.quickguard === battle.turn && priorityOf(battle, attacker, move) > 0)
         || (guard.wideguard === battle.turn && ["allAdjacent", "allAdjacentFoes"].includes(move.target))
         || (guard.craftyshield === battle.turn && move.category === "Status"))) {
-        say(battle, `§e${name} used ${move.name}!§r §7${defender.info.name}'s team is protected!`);
+        say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", tr("cbm.battle.x_s_team_is_protected", "%1$s's team is protected!", battlerName(defender)))));
         return;
     }
     if (self && move.category === "Status" && defender.snatch === battle.turn && attacker !== defender && !battle.bouncing) {
-        defender.snatch = null; say(battle, `§7${defender.info.name} snatched ${name}'s move!`);
+        defender.snatch = null; say(battle, join("§7", tr("cobblemon.battle.activate.snatch", "%1$s snatched %2$s's move!", battlerName(defender), battlerName(attacker))));
         battle.bouncing = true;
         try { useMove(battle, defender, attacker, move, true); } finally { battle.bouncing = false; }
         return;
     }
     if (!self && move.category === "Status" && move.flags?.includes("reflectable") && defender.magicCoat === battle.turn && !battle.bouncing && attacker !== defender) {
-        say(battle, `§7${defender.info.name} bounced the ${move.name} back!`);
+        say(battle, join("§7", tr("cobblemon.battle.ability.magicbounce", "%1$s bounced the %2$s back!", battlerName(defender), mvName(move))));
         battle.bouncing = true;
         try { useMove(battle, defender, attacker, move, true); } finally { battle.bouncing = false; }
         return;
     }
     if (!self && move.category === "Status" && move.flags?.includes("reflectable") && defAb === "magicbounce" && !battle.bouncing && attacker !== defender) {
-        say(battle, `§7${defender.info.name} bounced the ${move.name} back!`);
+        say(battle, join("§7", tr("cobblemon.battle.ability.magicbounce", "%1$s bounced the %2$s back!", battlerName(defender), mvName(move))));
         battle.bouncing = true;
         try { useMove(battle, defender, attacker, move, true); } finally { battle.bouncing = false; }
         return;
     }
     if (!self && move.category === "Status" && defAb === "goodasgold" && attacker !== defender && !["all", "foeSide", "allySide", "allyTeam"].includes(move.target)) {
-        say(battle, `§e${name} used ${move.name}!§r §7It doesn't affect ${defender.info.name}... (Good as Gold)`);
+        say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", tr("cbm.battle.it_doesn_t_affect_x_x", "It doesn't affect %1$s... (%2$s)", battlerName(defender), abText("goodasgold")))));
         return;
     }
     if (!self && defender.sub > 0 && move.category === "Status" && move.target !== "all" && !move.flags?.includes("sound") && !move.flags?.includes("bypasssub")) {
-        say(battle, `§e${name} used ${move.name}!§r §7But it failed!`);
+        say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", tr("cobblemon.battle.fail", "But it failed."))));
         return;
     }
     const sure = (attacker.lockOn?.target === defender && attacker.lockOn.turn >= battle.turn - 1) || (defender.telekinesis > 0 && !move.ohko)
@@ -2015,53 +2068,53 @@ function runMove(battle, attacker, defender, move, called = false) {
         if (move.ohko) chance = attacker.level >= defender.level ? (move.ohko === "Ice" && !attacker.info.types.includes("ice") ? 20 : 30) + attacker.level - defender.level : 0;
         if (Math.random() * 100 >= chance) {
             if (battle.curFx) battle.curFx.missed = true;
-            say(battle, `§7${name} used ${move.name}... it missed!`);
+            say(battle, join("§7", tr("cbm.battle.x_used_x_it_missed", "%1$s used %2$s... it missed!", battlerName(attacker), mvName(move))));
             crash(battle, attacker, move);
-            if (held(attacker) === "blunder_policy") { useUp(battle, attacker, `§7${name}'s Blunder Policy!`); boost(battle, attacker, { spe: 2 }); }
+            if (held(attacker) === "blunder_policy") { useUp(battle, attacker, join("§7", tr("cbm.battle.x_s_blunder_policy", "%1$s's Blunder Policy!", battlerName(attacker)))); boost(battle, attacker, { spe: 2 }); }
             return;
         }
     }
     if (move.weather) {
-        say(battle, `§e${name} used ${move.name}!`);
-        if (!setWeather(battle, move.weather, attacker)) say(battle, "§7But it failed!");
+        say(battle, join("§e", tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move))));
+        if (!setWeather(battle, move.weather, attacker)) say(battle, join("§7", tr("cobblemon.battle.fail", "But it failed.")));
         return;
     }
     if (move.terrain) {
-        say(battle, `§e${name} used ${move.name}!`);
-        if (!setTerrain(battle, move.terrain, attacker)) say(battle, "§7But it failed!");
+        say(battle, join("§e", tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move))));
+        if (!setTerrain(battle, move.terrain, attacker)) say(battle, join("§7", tr("cobblemon.battle.fail", "But it failed.")));
         return;
     }
     if (!self && priorityOf(battle, attacker, move) > 0 && ["dazzling", "queenlymajesty", "armortail"].includes(defAb)) {
-        say(battle, `§e${name} used ${move.name}!§r §7${defender.info.name}'s ${abilityName(defender.ability)} makes it unable to use the move!`);
+        say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", tr("cbm.battle.x_s_x_makes_it_unable_to", "%1$s's %2$s makes it unable to use the move!", battlerName(defender), abText(defender.ability)))));
         return;
     }
     if (!self && atkAb === "prankster" && move.category === "Status" && defender.info.types.includes("dark")) {
-        say(battle, `§e${name} used ${move.name}!§r §7It doesn't affect ${defender.info.name}...`);
+        say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", tr("cbm.battle.it_doesn_t_affect_x", "It doesn't affect %1$s...", battlerName(defender)))));
         return;
     }
     if (!self && priorityOf(battle, attacker, move) > 0 && terrainOf(battle) === "psychic" && onGround(battle, defender)) {
-        say(battle, `§e${name} used ${move.name}!§r §7${defender.info.name} is protected by the Psychic Terrain!`);
+        say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", tr("cbm.battle.x_is_protected_by_the_psychic_terrain", "%1$s is protected by the Psychic Terrain!", battlerName(defender)))));
         return;
     }
-    if (move.id === "steelroller" && !terrainOf(battle)) { say(battle, `§e${name} used ${move.name}!§r §7But it failed!`); return; }
+    if (move.id === "steelroller" && !terrainOf(battle)) { say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", tr("cobblemon.battle.fail", "But it failed.")))); return; }
     if (fieldMove(battle, attacker, defender, move)) return;
     if (move.id === "defensecurl") attacker.curled = true;   // Rollout and Ice Ball hit twice as hard after it
-    if (self) { say(battle, `§e${name} used ${move.name}!`); if (!healMove(battle, attacker, move)) boost(battle, attacker, move.boosts, attacker); return; }
+    if (self) { say(battle, join("§e", tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)))); if (!healMove(battle, attacker, move)) boost(battle, attacker, move.boosts, attacker); return; }
     if ((move.id === "thunderwave" && effectiveness(move.type, defender.info.types) === 0)
         || (move.flags?.includes("powder") && (defender.info.types.includes("grass") || defAb === "overcoat"))
         || (move.ohko && (defender.dmax || effectiveness(move.type, defender.info.types) === 0 || (move.id === "sheercold" && defender.info.types.includes("ice"))))) {
-        say(battle, `§e${name} used ${move.name}!§r §7It doesn't affect ${defender.info.name}...`); return;
+        say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", tr("cbm.battle.it_doesn_t_affect_x", "It doesn't affect %1$s...", battlerName(defender))))); return;
     }
-    if (move.flags?.includes("powder") && held(defender) === "safety_goggles") { say(battle, `§e${name} used ${move.name}!§r §7${defender.info.name} is protected by its Safety Goggles!`); return; }
+    if (move.flags?.includes("powder") && held(defender) === "safety_goggles") { say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", tr("cbm.battle.x_is_protected_by_its_x", "%1$s is protected by its %2$s!", battlerName(defender), itemText("safety_goggles"))))); return; }
     if (move.type === "ground" && move.category !== "Status" && (defender.magnetRise > 0 || defender.telekinesis > 0) && !(realBattle(battle).gravity > 0)) {
-        say(battle, `§e${name} used ${move.name}!§r §7It doesn't affect ${defender.info.name}...`); return;
+        say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", tr("cbm.battle.it_doesn_t_affect_x", "It doesn't affect %1$s...", battlerName(defender))))); return;
     }
     if (move.type === "ground" && move.category !== "Status" && held(defender) === "air_balloon" && !(realBattle(battle).gravity > 0)) {
-        say(battle, `§e${name} used ${move.name}!§r §7It doesn't affect ${defender.info.name}... (Air Balloon)`); return;
+        say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", tr("cbm.battle.it_doesn_t_affect_x_x", "It doesn't affect %1$s... (%2$s)", battlerName(defender), itemText("air_balloon"))))); return;
     }
     if ((ABILITY_IMMUNE[defAb] === move.type && move.category !== "Status") || (defAb === "soundproof" && move.flags?.includes("sound"))
         || (defAb === "bulletproof" && move.flags?.includes("bullet")) || (defAb === "windrider" && move.flags?.includes("wind"))) {
-        say(battle, `§e${name} used ${move.name}!§r §7It doesn't affect ${defender.info.name}... (${abilityName(defender.ability)})`);
+        say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", tr("cbm.battle.it_doesn_t_affect_x_x", "It doesn't affect %1$s... (%2$s)", battlerName(defender), abText(defender.ability)))));
         if (["voltabsorb", "waterabsorb", "dryskin", "eartheater"].includes(defAb) && defender.hp < defender.stats.hp) {
             defender.hp = Math.min(defender.stats.hp, defender.hp + Math.floor(defender.stats.hp / 4)); syncHealth(defender);
         }
@@ -2073,31 +2126,31 @@ function runMove(battle, attacker, defender, move, called = false) {
         return;
     }
     if (move.ohko) {
-        if (defAb === "sturdy") { say(battle, `§e${name} used ${move.name}!§r §7${defender.info.name} endured it with Sturdy!`); return; }
-        say(battle, `§e${name} used ${move.name}!§r §cIt's a one-hit KO!`); defender.hp = 0; syncHealth(defender); return;
+        if (defAb === "sturdy") { say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", tr("cbm.battle.x_endured_it_with_x", "%1$s endured it with %2$s!", battlerName(defender), abText("sturdy"))))); return; }
+        say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §c", tr("cbm.battle.it_s_a_one_hit_ko", "It's a one-hit KO!")))); defender.hp = 0; syncHealth(defender); return;
     }
-    let dealt = 0, note = "", shielded = false;   // shielded: a substitute took the hit, so its effects do not reach the target
+    let dealt = 0, note = [], shielded = false;   // shielded: a substitute took the hit, so its effects do not reach the target
     let critTaken = false;
     const hpBefore = defender.hp;
     // Sheer Force drops a move's added effects (its secondaries), not what the move does to its user
     const sheer = atkAb === "sheerforce" && !!(move.secondary || move.secondaries);
     const fixed = fixedDamage(battle, attacker, defender, move);
     if (fixed !== undefined) {
-        if (effectiveness(move.type, defender.info.types, held(defender) === "ring_target") === 0) { say(battle, `§e${name} used ${move.name}!§r §7It doesn't affect ${defender.info.name}...`); return; }
-        if (!fixed) { say(battle, `§e${name} used ${move.name}!§r §7But it failed!`); return; }
+        if (effectiveness(move.type, defender.info.types, held(defender) === "ring_target") === 0) { say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", tr("cbm.battle.it_doesn_t_affect_x", "It doesn't affect %1$s...", battlerName(defender))))); return; }
+        if (!fixed) { say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", tr("cobblemon.battle.fail", "But it failed.")))); return; }
         dealt = Math.min(fixed, defender.hp); defender.hp -= dealt;
         defender.lastHit = { dmg: dealt, physical: move.category === "Physical", tick: system.currentTick };
-        say(battle, `§e${name} used ${move.name}!§r ${dealt} damage.`); syncHealth(defender);
+        say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r ", tr("cbm.battle.x_damage", "%1$s damage.", dealt)))); syncHealth(defender);
         if (move.id === "finalgambit") { attacker.hp = 0; syncHealth(attacker); }
         return;
     }
     let power0 = movePower(battle, attacker, defender, move);
     power0 = teraPower(attacker, move, power0);   // a Terastallized user's 60 power floor (tera.js)
     if (move.id === "present" && !power0) {
-        say(battle, `§e${name} used Present!`);
-        if (defender.hp >= defender.stats.hp) { say(battle, `§7${defender.info.name} can't receive the gift!`); return; }
+        say(battle, join("§e", tr("cbm.battle.x_used_x", "%1$s used %2$s!", battlerName(attacker), mvName({ id: "present" }))));
+        if (defender.hp >= defender.stats.hp) { say(battle, join("§7", tr("cbm.battle.x_can_t_receive_the_gift", "%1$s can't receive the gift!", battlerName(defender)))); return; }
         defender.hp = Math.min(defender.stats.hp, defender.hp + Math.floor(defender.stats.hp / 4)); syncHealth(defender);
-        say(battle, `§a${defender.info.name} restored HP.`);
+        say(battle, join("§a", tr("cbm.battle.x_restored_hp", "%1$s restored HP.", battlerName(defender))));
         return;
     }
     if (power0) {
@@ -2113,12 +2166,12 @@ function runMove(battle, attacker, defender, move, called = false) {
         defender.gleam = null;
         eff = teraShell(battle, defender, move, defAb, eff);   // Terapagos's Tera Shell at full HP (gimmicks.js)
         const stab = stabFor(attacker, move.type, true);   // once a move, a Stellar type's boost spent by it (tera.js)
-        if (eff === 0) { say(battle, `§e${name} used ${move.name}!§r §7It doesn't affect ${defender.info.name}...`); crash(battle, attacker, move); return; }
-        if (defAb === "wonderguard" && eff <= 1) { say(battle, `§e${name} used ${move.name}!§r §7${defender.info.name}'s Wonder Guard protects it!`); return; }
+        if (eff === 0) { say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", tr("cbm.battle.it_doesn_t_affect_x", "It doesn't affect %1$s...", battlerName(defender))))); crash(battle, attacker, move); return; }
+        if (defAb === "wonderguard" && eff <= 1) { say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", tr("cbm.battle.x_s_x_protects_it", "%1$s's %2$s protects it!", battlerName(defender), abText("wonderguard"))))); return; }
         const physical = move.category === "Physical";
         if (["brickbreak", "psychicfangs", "ragingbull"].includes(move.id)) {
             const side = sideOf(battle, defender);
-            if (side.reflect > 0 || side.lightscreen > 0 || side.auroraveil > 0) { delete side.reflect; delete side.lightscreen; delete side.auroraveil; say(battle, "§7The wall shattered!"); }
+            if (side.reflect > 0 || side.lightscreen > 0 || side.auroraveil > 0) { delete side.reflect; delete side.lightscreen; delete side.auroraveil; say(battle, join("§7", tr("cbm.battle.the_wall_shattered", "The wall shattered!"))); }
         }
         const noCrit = defAb === "shellarmor" || defAb === "battlearmor" || sideOf(battle, defender).luckychant > 0;
         let critStage = Math.max(0, (move.critRatio ?? 1) - 1) + (atkAb === "superluck" ? 1 : 0) + (attacker.focusEnergy ? 2 : 0) + (attacker.cheered ?? 0);
@@ -2133,7 +2186,7 @@ function runMove(battle, attacker, defender, move, called = false) {
         let total = 0, landed = 0;
         shielded = false;
         for (let h = 0; h < hits && defender.hp > 0; h++) {
-            note = "";
+            note = [];
             const crit = !noCrit && (move.willCrit || attacker.laserFocus >= battle.turn || (atkAb === "merciless" && (defender.status === "psn" || defender.status === "tox")) || Math.random() < [1 / 24, 1 / 8, 1 / 2, 1][Math.min(3, critStage)]);
             // a critical hit ignores the attacker's drops and the defender's raises; Unaware ignores the other side's stages
             const atkKey = move.atkStat ?? (physical ? "atk" : "spa"), defKey = move.defStat ?? (physical ? "def" : "spd"), user = move.targetAttack ? defender : attacker;
@@ -2200,7 +2253,7 @@ function runMove(battle, attacker, defender, move, called = false) {
             if (atkAb === "toughclaws" && move.contact) power *= 1.3;
             if (atkAb === "reckless" && move.recoil) power *= 1.2;
             if (sheer) power *= 1.3;
-            if (held(attacker) === `${move.type}_gem`) { power *= 1.3; useUp(battle, attacker, `§7The ${cap(move.type)} Gem strengthened ${name}'s power!`); }
+            if (held(attacker) === `${move.type}_gem`) { power *= 1.3; useUp(battle, attacker, join("§7", tr("cbm.battle.the_x_gem_strengthened_x_s_power", "The %1$s Gem strengthened %2$s's power!", typeText(move.type), battlerName(attacker)))); }
             if (held(attacker) === "punching_glove" && move.flags?.includes("punch")) power *= 1.1;
             const umbrella = held(attacker) === "utility_umbrella" || held(defender) === "utility_umbrella";
             if (w === "rain" && !umbrella) power *= move.type === "water" ? 1.5 : move.type === "fire" ? 0.5 : 1;
@@ -2219,7 +2272,7 @@ function runMove(battle, attacker, defender, move, called = false) {
             const resist = unnerved(battle, defender) ? null : RESIST_BERRIES[held(defender)];
             if (resist === move.type && (eff > 1 || resist === "normal")) {
                 dmg = Math.floor(dmg / (defender.ability === "ripen" ? 4 : 2));
-                say(battle, `§a${defender.info.name} ate its ${itemName(defender.held)} and weakened the hit!`);
+                say(battle, join("§a", tr("cbm.battle.x_ate_its_x_and_weakened_the", "%1$s ate its %2$s and weakened the hit!", battlerName(defender), itemText(defender.held))));
                 const eaten = defender.held;
                 defender.held = null; setProp(defender.entity, "cobblemon:held", undefined); itemGone(battle, defender, eaten);
             }
@@ -2249,9 +2302,9 @@ function runMove(battle, attacker, defender, move, called = false) {
             if (attacker.helped === battle.turn) dmg = Math.floor(dmg * 1.5);   // Helping Hand
             dmg = Math.max(1, dmg);
             if ((defAb === "disguise" && !defender.busted && !defender.transformed) || (defAb === "iceface" && physical && defender.form !== "noice_face" && !defender.transformed)) {
-                say(battle, h === 0 ? `§e${name} used ${move.name}!§r §7${defAb === "disguise" ? "Its disguise served it as a decoy!" : `${defender.info.name}'s Ice Face took the hit!`}` : "§7The hit was blocked!");
+                say(battle, h === 0 ? join("§e", tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", defAb === "disguise" ? tr("cobblemon.battle.activate.disguise", "Its disguise served it as a decoy!") : tr("cbm.battle.x_s_ice_face_took_the_hit", "%1$s's Ice Face took the hit!", battlerName(defender))) : join("§7", tr("cbm.battle.the_hit_was_blocked", "The hit was blocked!")));
                 shellGleam(battle, defender);
-                if (defAb === "disguise") { defender.busted = true; hurt(battle, defender, defender.stats.hp / 8, `${defender.info.name}'s disguise was busted!`); }
+                if (defAb === "disguise") { defender.busted = true; hurt(battle, defender, defender.stats.hp / 8, tr("cobblemon.battle.damage.pokemonmimikyubusted", "%1$s's disguise was busted!", battlerName(defender))); }
                 else changeForm(battle, defender, "noice_face");
                 landed++;
                 continue;
@@ -2259,32 +2312,32 @@ function runMove(battle, attacker, defender, move, called = false) {
             if (defender.sub > 0 && !move.flags?.includes("sound") && !move.flags?.includes("bypasssub") && atkAb !== "infiltrator") {
                 const took = Math.min(dmg, defender.sub);
                 defender.sub -= took; shielded = true;
-                say(battle, h === 0 ? `§e${name} used ${move.name}!§r §7The substitute took damage for ${defender.info.name}!` : `§7Hit ${h + 1}! The substitute took damage!`);
+                say(battle, h === 0 ? join("§e", tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r §7", tr("cobblemon.battle.activate.substitute", "The substitute took damage for %1$s!", battlerName(defender))) : join("§7", tr("cbm.battle.hit_x_the_substitute_took_damage", "Hit %1$s! The substitute took damage!", h + 1)));
                 shellGleam(battle, defender);
-                if (defender.sub <= 0) { defender.sub = 0; say(battle, `§7${defender.info.name}'s substitute faded!`); }
+                if (defender.sub <= 0) { defender.sub = 0; say(battle, join("§7", tr("cobblemon.battle.end.substitute", "%1$s's substitute faded!", battlerName(defender)))); }
                 landed++;
                 if (defender.sub <= 0) break;
                 continue;
             }
             dealt = Math.min(dmg, defender.hp);
             if (dealt >= defender.hp && (move.id === "falseswipe" || move.id === "holdback")) dealt = defender.hp - 1;
-            if (dealt >= defender.hp && defender.enduring === battle.turn) { dealt = defender.hp - 1; say(battle, `§7${defender.info.name} endured the hit!`); }
+            if (dealt >= defender.hp && defender.enduring === battle.turn) { dealt = defender.hp - 1; say(battle, join("§7", tr("cobblemon.battle.activate.endure", "%1$s endured the hit!", battlerName(defender)))); }
             if (dealt >= defender.hp && defender.hp === defender.stats.hp) {
-                if (defAb === "sturdy") { dealt = defender.hp - 1; say(battle, `§7${defender.info.name} endured the hit with Sturdy!`); }
-                else if (held(defender) === "focus_sash") { dealt = defender.hp - 1; defender.held = null; say(battle, `§7${defender.info.name} hung on using its Focus Sash!`); }
+                if (defAb === "sturdy") { dealt = defender.hp - 1; say(battle, join("§7", tr("cbm.battle.x_endured_the_hit_with_x", "%1$s endured the hit with %2$s!", battlerName(defender), abText("sturdy")))); }
+                else if (held(defender) === "focus_sash") { dealt = defender.hp - 1; defender.held = null; say(battle, join("§7", tr("cobblemon.battle.enditem.focussash", "%1$s hung on using its Focus Sash!", battlerName(defender)))); }
             }
-            if (dealt >= defender.hp && held(defender) === "focus_band" && Math.random() < 0.1) { dealt = defender.hp - 1; say(battle, `§7${defender.info.name} hung on using its Focus Band!`); }
+            if (dealt >= defender.hp && held(defender) === "focus_band" && Math.random() < 0.1) { dealt = defender.hp - 1; say(battle, join("§7", tr("cobblemon.battle.activate.focusband", "%1$s hung on using its Focus Band!", battlerName(defender)))); }
             defender.hp -= dealt;
             defender.lastHit = { dmg: dealt, physical, tick: system.currentTick, turn: battle.turn, by: attacker };
             if (dealt) { defender.hurtTurn = battle.turn; defender.timesHit = (defender.timesHit ?? 0) + 1; }
             if (defender.hp <= 0) sideOf(battle, defender).faintedTurn = battle.turn;
             if (crit) {
-                note += " A critical hit!"; critTaken = true;
+                note.push(" ", tr("cbm.battle.a_critical_hit", "A critical hit!")); critTaken = true;
                 attacker.critsThisBattle = (attacker.critsThisBattle ?? 0) + 1;
                 countProgress(attacker, (p) => { p.crits = attacker.critsThisBattle; });   // this battle's, CritInstruction
             }
-            if (h === 0) { if (eff > 1) note += " It's super effective!"; else if (eff < 1) note += " It's not very effective..."; }
-            say(battle, h === 0 ? `§e${name} used ${move.name}!§r ${dmg} damage.${note}` : `§7Hit ${h + 1}! ${dmg} damage.${note}`);
+            if (h === 0) { if (eff > 1) note.push(" ", tr("cbm.battle.it_s_super_effective", "It's super effective!")); else if (eff < 1) note.push(" ", tr("cbm.battle.it_s_not_very_effective", "It's not very effective...")); }
+            say(battle, h === 0 ? join("§e", tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move)), "§r ", tr("cbm.battle.x_damage", "%1$s damage.", dmg), ...note) : join("§7", tr("cbm.battle.hit_x", "Hit %1$s!", h + 1), " ", tr("cbm.battle.x_damage", "%1$s damage.", dmg), ...note));
             shellGleam(battle, defender);
             syncHealth(defender);
             total += dealt; landed++;
@@ -2293,21 +2346,21 @@ function runMove(battle, attacker, defender, move, called = false) {
         if (move.type === "electric") attacker.charged = false;
         defender.lastHit = { dmg: dealt, physical, tick: system.currentTick, turn: battle.turn, by: attacker };
         // the hit thaws a frozen target (Scald and the rest); Smelling Salts cures paralysis, Wake-Up Slap sleep
-        if (dealt && defender.hp > 0 && defender.status === "frz" && (move.thaws || move.type === "fire")) { defender.status = null; say(battle, `§7${defender.info.name} thawed out!`); }
+        if (dealt && defender.hp > 0 && defender.status === "frz" && (move.thaws || move.type === "fire")) { defender.status = null; say(battle, join("§7", tr("cobblemon.status.frozen.cure", "%1$s thawed out!", battlerName(defender)))); }
         if (dealt && defender.hp > 0 && ((move.id === "smellingsalts" && defender.status === "par") || (move.id === "wakeupslap" && defender.status === "slp"))) {
-            defender.status = null; say(battle, `§7${defender.info.name} was cured of its ${move.id === "smellingsalts" ? "paralysis" : "sleep"}!`);
+            defender.status = null; say(battle, join("§7", move.id === "smellingsalts" ? tr("cobblemon.status.paralysis.cure", "%1$s was cured of its paralysis!", battlerName(defender)) : tr("cbm.battle.x_was_cured_of_its_sleep", "%1$s was cured of its sleep!", battlerName(defender))));
         }
         // Tera Blast as Stellar lowers its user's Attack and Sp. Atk (tera.js)
         if (dealt && move.stellarBlast && attacker.hp > 0) boost(battle, attacker, { atk: -1, spa: -1 }, attacker);
         if (dealt && (move.id === "burnup" || move.id === "doubleshock") && !typesLocked(attacker)) {
             const lost = move.id === "burnup" ? "fire" : "electric";
             attacker.info = { ...attacker.info, types: attacker.info.types.length > 1 ? attacker.info.types.filter((t) => t !== lost) : ["???"] };
-            say(battle, `§7${name} used up all its ${move.id === "burnup" ? "fire" : "electricity"}!`);
+            say(battle, join("§7", move.id === "burnup" ? tr("cbm.battle.x_used_up_all_its_fire", "%1$s used up all its fire!", battlerName(attacker)) : tr("cobblemon.battle.start.doubleshock", "%1$s used up all of its electricity!", battlerName(attacker))));
         }
         if (move.id === "spitup") spentStockpile(battle, attacker);
         if (move.id === "fling" && attacker.held) {
             const item = held(attacker) ?? "";
-            say(battle, `§7${name} flung its ${itemName(attacker.held)}!`);
+            say(battle, join("§7", tr("cobblemon.battle.enditem.fling", "%1$s flung its %2$s!", battlerName(attacker), itemText(attacker.held))));
             useUp(battle, attacker);
             if (defender.hp > 0) {
                 const status = { flame_orb: "brn", toxic_orb: "tox", light_ball: "par", poison_barb: "psn" }[item];
@@ -2321,37 +2374,37 @@ function runMove(battle, attacker, defender, move, called = false) {
         if (move.stealsBoosts) {
             const raised = Object.fromEntries(Object.entries(defender.stages).filter(([, v]) => v > 0));
             for (const k of Object.keys(raised)) defender.stages[k] = 0;
-            if (Object.keys(raised).length) { say(battle, `§7${name} stole the target's boosted stats!`); boost(battle, attacker, raised, attacker); }
+            if (Object.keys(raised).length) { say(battle, join("§7", tr("cbm.battle.x_stole_the_target_s_boosted_stats", "%1$s stole the target's boosted stats!", battlerName(attacker)))); boost(battle, attacker, raised, attacker); }
         }
-        if (hits > 1) say(battle, `§7Hit ${landed} time${landed === 1 ? "" : "s"}!`);
-        if (move.drain && defender.ability === "liquidooze") hurt(battle, attacker, Math.max(1, Math.floor((dealt * move.drain[0]) / move.drain[1])), `${name} sucked up the liquid ooze!`);
+        if (hits > 1) say(battle, join("§7", landed === 1 ? tr("cobblemon.battle.hit_count_singular", "Hit 1 time!") : tr("cobblemon.battle.hit_count", "Hit %1$s times!", landed)));
+        if (move.drain && defender.ability === "liquidooze") hurt(battle, attacker, Math.max(1, Math.floor((dealt * move.drain[0]) / move.drain[1])), tr("cobblemon.battle.activate.liquidooze", "%1$s sucked up the liquid ooze!", battlerName(attacker)));
         else if (move.drain && attacker.hp < attacker.stats.hp && !attacker.healBlock) {
             const heal = Math.max(1, Math.floor((dealt * move.drain[0]) / move.drain[1] * (held(attacker) === "big_root" ? 1.3 : 1)));
-            attacker.hp = Math.min(attacker.stats.hp, attacker.hp + heal); say(battle, `§a${name} drained ${heal} HP.`); syncHealth(attacker);
+            attacker.hp = Math.min(attacker.stats.hp, attacker.hp + heal); say(battle, join("§a", tr("cbm.battle.x_drained_x_hp", "%1$s drained %2$s HP.", battlerName(attacker), heal))); syncHealth(attacker);
         }
         // Chloroblast's recoil is half the user's maximum HP once it deals damage (Showdown's calcRecoilDamage)
         if ((move.recoil || (move.id === "chloroblast" && dealt > 0)) && atkAb !== "rockhead") {
             const hpBefore = attacker.hp;
-            hurt(battle, attacker, move.recoil ? (dealt * move.recoil[0]) / move.recoil[1] : Math.round(attacker.stats.hp / 2), `${name} is damaged by recoil!`);
+            hurt(battle, attacker, move.recoil ? (dealt * move.recoil[0]) / move.recoil[1] : Math.round(attacker.stats.hp / 2), tr("cbm.battle.x_is_damaged_by_recoil", "%1$s is damaged by recoil!", battlerName(attacker)));
             if (attacker.hp > 0) countProgress(attacker, (p) => { p.recoil = (p.recoil ?? 0) + hpBefore - attacker.hp; });
         }
         if (dealt && held(attacker) === "shell_bell" && attacker.hp > 0 && attacker.hp < attacker.stats.hp) {
-            attacker.hp = Math.min(attacker.stats.hp, attacker.hp + Math.max(1, Math.floor(dealt / 8))); say(battle, `§a${name} restored a little HP using its Shell Bell!`); syncHealth(attacker);
+            attacker.hp = Math.min(attacker.stats.hp, attacker.hp + Math.max(1, Math.floor(dealt / 8))); say(battle, join("§a", tr("cbm.battle.x_restored_a_little_hp_using_its_4", "%1$s restored a little HP using its %2$s!", battlerName(attacker), itemText("shell_bell")))); syncHealth(attacker);
         }
-        if (dealt && held(defender) === "air_balloon") useUp(battle, defender, `§7${defender.info.name}'s Air Balloon popped!`);
+        if (dealt && held(defender) === "air_balloon") useUp(battle, defender, join("§7", tr("cobblemon.battle.enditem.airballoon", "%1$s's Air Balloon popped!", battlerName(defender))));
         const hitBerry = unnerved(battle, defender) ? null : held(defender);
         if (dealt && defender.hp > 0 && hitBerry === "enigma_berry" && eff > 1) {
-            useUp(battle, defender, `§a${defender.info.name} ate its Enigma Berry!`); defender.hp = Math.min(defender.stats.hp, defender.hp + Math.floor(defender.stats.hp / 4)); syncHealth(defender);
+            useUp(battle, defender, join("§a", tr("cbm.battle.x_ate_its_enigma_berry", "%1$s ate its Enigma Berry!", battlerName(defender)))); defender.hp = Math.min(defender.stats.hp, defender.hp + Math.floor(defender.stats.hp / 4)); syncHealth(defender);
         } else if (dealt && ((hitBerry === "jaboca_berry" && physical) || (hitBerry === "rowap_berry" && !physical))) {
-            useUp(battle, defender, `§a${defender.info.name} ate its ${itemName(hitBerry)}!`); hurt(battle, attacker, attacker.stats.hp / 8, `${name} was hurt by the ${itemName(hitBerry)}!`);
+            useUp(battle, defender, join("§a", tr("cobblemon.battle.enditem.eat", "%1$s ate its %2$s!", battlerName(defender), itemText(hitBerry)))); hurt(battle, attacker, attacker.stats.hp / 8, tr("cbm.battle.x_was_hurt_by_the_x", "%1$s was hurt by the %2$s!", battlerName(attacker), itemText(hitBerry)));
         } else if (dealt && defender.hp > 0 && ((hitBerry === "kee_berry" && physical) || (hitBerry === "maranga_berry" && !physical))) {
-            useUp(battle, defender, `§a${defender.info.name} ate its ${itemName(hitBerry)}!`); boost(battle, defender, { [physical ? "def" : "spd"]: 1 });
+            useUp(battle, defender, join("§a", tr("cobblemon.battle.enditem.eat", "%1$s ate its %2$s!", battlerName(defender), itemText(hitBerry)))); boost(battle, defender, { [physical ? "def" : "spd"]: 1 });
         }
-        if (dealt && defender.hp > 0 && eff > 1 && held(defender) === "weakness_policy") { useUp(battle, defender, `§7${defender.info.name}'s Weakness Policy!`); boost(battle, defender, { atk: 2, spa: 2 }); }
+        if (dealt && defender.hp > 0 && eff > 1 && held(defender) === "weakness_policy") { useUp(battle, defender, join("§7", tr("cbm.battle.x_s_weakness_policy", "%1$s's Weakness Policy!", battlerName(defender)))); boost(battle, defender, { atk: 2, spa: 2 }); }
         const hitBoost = HIT_BOOSTS[held(defender)];
-        if (dealt && defender.hp > 0 && hitBoost && hitBoost[0] === move.type) { useUp(battle, defender, `§7${defender.info.name}'s ${itemName(defender.held)}!`); boost(battle, defender, hitBoost[1]); }
-    } else say(battle, `§e${name} used ${move.name}!`);
-    if (move.flags?.includes("sound") && held(attacker) === "throat_spray" && attacker.hp > 0) { useUp(battle, attacker, `§7${name}'s Throat Spray!`); boost(battle, attacker, { spa: 1 }); }
+        if (dealt && defender.hp > 0 && hitBoost && hitBoost[0] === move.type) { useUp(battle, defender, join("§7", tr("cbm.battle.x_s_x", "%1$s's %2$s!", battlerName(defender), itemText(defender.held)))); boost(battle, defender, hitBoost[1]); }
+    } else say(battle, join("§e", tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(attacker), mvName(move))));
+    if (move.flags?.includes("sound") && held(attacker) === "throat_spray" && attacker.hp > 0) { useUp(battle, attacker, join("§7", tr("cbm.battle.x_s_throat_spray", "%1$s's Throat Spray!", battlerName(attacker)))); boost(battle, attacker, { spa: 1 }); }
     if (move.status && !shielded) inflict(battle, defender, move.status, true, attacker);
     if (move.boosts && defender.hp > 0 && !shielded) boost(battle, defender, move.boosts, attacker);
     if (move.confuse && defender.hp > 0 && !shielded) confuse(battle, defender);
@@ -2374,7 +2427,7 @@ function runMove(battle, attacker, defender, move, called = false) {
     if (dealt && defender.hp > 0 && !sheer && !shielded) {
         if (move.id === "burningjealousy" && defender.raisedTurn === battle.turn) inflict(battle, defender, "brn", false, attacker);
         if (move.id === "alluringvoice" && defender.raisedTurn === battle.turn) confuse(battle, defender, true);
-        if (move.id === "psychicnoise" && !(defender.healBlock > 0)) { defender.healBlock = 2; say(battle, `§7${defender.info.name} was prevented from healing!`); }
+        if (move.id === "psychicnoise" && !(defender.healBlock > 0)) { defender.healBlock = 2; say(battle, join("§7", tr("cobblemon.battle.start.healblock", "%1$s was prevented from healing!", battlerName(defender)))); }
     }
     // King's Rock, Razor Fang and Stench add a 10 percent flinch secondary (onModifyMove), so Serene Grace doubles it, Sheer
     // Force drops it with the move's other added effects, and Shield Dust and a Covert Cloak keep it off
@@ -2382,25 +2435,25 @@ function runMove(battle, attacker, defender, move, called = false) {
         && defender.ability !== "innerfocus" && defAb !== "shielddust" && held(defender) !== "covert_cloak" && Math.random() * 100 < 10 * (atkAb === "serenegrace" ? 2 : 1)) defender.flinched = true;
     // Eject Button sends its holder back when it is hit; Red Card sends back the Pokemon that hit its holder
     if (dealt && defender.hp > 0 && attacker.hp > 0) {
-        if (held(defender) === "eject_button" && defender === battle.ally) { useUp(battle, defender, `§7${defender.info.name} is switched out with the Eject Button!`); battle.ejectAlly = true; }
-        else if (held(defender) === "eject_button" && defender === battle.foe && battle.pvp) { useUp(battle, defender, `§7${defender.info.name} is switched out with the Eject Button!`); battle.ejectFoe = true; }
+        if (held(defender) === "eject_button" && defender === battle.ally) { useUp(battle, defender, join("§7", tr("cobblemon.battle.enditem.ejectbutton", "%1$s is switched out with the Eject Button!", battlerName(defender)))); battle.ejectAlly = true; }
+        else if (held(defender) === "eject_button" && defender === battle.foe && battle.pvp) { useUp(battle, defender, join("§7", tr("cobblemon.battle.enditem.ejectbutton", "%1$s is switched out with the Eject Button!", battlerName(defender)))); battle.ejectFoe = true; }
         else if (held(defender) === "red_card" && attacker.ability === "suctioncups") { }
-        else if (held(defender) === "red_card" && attacker === battle.ally) { useUp(battle, defender, `§7${defender.info.name} held up its Red Card against ${name}!`); battle.ejectAlly = true; }
+        else if (held(defender) === "red_card" && attacker === battle.ally) { useUp(battle, defender, join("§7", tr("cobblemon.battle.enditem.redcard", "%1$s held up its Red Card against %3$s!", battlerName(defender), "", battlerName(attacker)))); battle.ejectAlly = true; }
         else if (held(defender) === "red_card" && attacker === battle.foe) {
-            useUp(battle, defender, `§7${defender.info.name} held up its Red Card against ${name}!`);
+            useUp(battle, defender, join("§7", tr("cobblemon.battle.enditem.redcard", "%1$s held up its Red Card against %3$s!", battlerName(defender), "", battlerName(attacker))));
             if (!battle.trainer) battle.dragFoe = true;   // a wild Pokemon is sent away, which ends the battle
             else if (battle.pvp) battle.ejectFoe = true;   // another player's goes back for one they choose
         }
     }
-    if (move === STRUGGLE) { attacker.hp = Math.max(0, attacker.hp - Math.max(1, Math.floor(attacker.stats.hp / 4))); say(battle, `§7${name} is damaged by recoil!`); syncHealth(attacker); }
-    if (dealt && held(attacker) === "life_orb" && !sheer) hurt(battle, attacker, attacker.stats.hp / 10, `${name} lost some of its HP!`);
-    if (dealt && contact && held(defender) === "rocky_helmet") hurt(battle, attacker, attacker.stats.hp / 6, `${name} was hurt by the Rocky Helmet!`);
-    if (dealt && contact && (defAb === "roughskin" || defAb === "ironbarbs")) hurt(battle, attacker, attacker.stats.hp / 8, `${name} was hurt by ${defender.info.name}'s ${abilityName(defender.ability)}!`);
+    if (move === STRUGGLE) { attacker.hp = Math.max(0, attacker.hp - Math.max(1, Math.floor(attacker.stats.hp / 4))); say(battle, join("§7", tr("cbm.battle.x_is_damaged_by_recoil", "%1$s is damaged by recoil!", battlerName(attacker)))); syncHealth(attacker); }
+    if (dealt && held(attacker) === "life_orb" && !sheer) hurt(battle, attacker, attacker.stats.hp / 10, tr("cobblemon.battle.damage.lifeorb", "%1$s lost some of its HP!", battlerName(attacker)));
+    if (dealt && contact && held(defender) === "rocky_helmet") hurt(battle, attacker, attacker.stats.hp / 6, tr("cbm.battle.x_was_hurt_by_the_rocky_helmet", "%1$s was hurt by the Rocky Helmet!", battlerName(attacker)));
+    if (dealt && contact && (defAb === "roughskin" || defAb === "ironbarbs")) hurt(battle, attacker, attacker.stats.hp / 8, tr("cbm.battle.x_was_hurt_by_x_s_x", "%1$s was hurt by %2$s's %3$s!", battlerName(attacker), battlerName(defender), abText(defender.ability)));
     for (const f of [attacker, defender]) heldBerry(battle, f);
     if (dealt && contact && attacker.hp > 0) {
         if (held(defender) === "sticky_barb" && !attacker.held) {
             // Sticky Barb moves to the Pokemon that touches its holder
-            attacker.held = defender.held; defender.held = null; say(battle, `§7The Sticky Barb latched onto ${name}!`);
+            attacker.held = defender.held; defender.held = null; say(battle, join("§7", tr("cbm.battle.the_x_latched_onto_x", "The %2$s latched onto %1$s!", battlerName(attacker), itemText("sticky_barb"))));
             setProp(attacker.entity, "cobblemon:held", attacker.held); setProp(defender.entity, "cobblemon:held", undefined);
         }
         let status = ABILITY_CONTACT[defAb], chance = 0.3;
@@ -2409,7 +2462,7 @@ function runMove(battle, attacker, defender, move, called = false) {
             const r = Math.random() * 100, safe = powderSafe(attacker);
             status = safe ? null : r < 11 ? "slp" : r < 21 ? "par" : r < 30 ? "psn" : null; chance = 1;
         }
-        if (status && Math.random() < chance) { say(battle, `§7${defender.info.name}'s ${abilityName(defender.ability)}!`); inflict(battle, attacker, status, false); }
+        if (status && Math.random() < chance) { say(battle, join("§7", tr("cbm.battle.x_s_x", "%1$s's %2$s!", battlerName(defender), abText(defender.ability)))); inflict(battle, attacker, status, false); }
     }
     if (dealt) abilityHit(battle, attacker, defender, move, { contact, critTaken, hpBefore, sheer });
     if (dealt && defAb === "stamina" && defender.hp > 0) boost(battle, defender, { def: 1 });
@@ -2419,7 +2472,7 @@ function runMove(battle, attacker, defender, move, called = false) {
     if (defender.hp <= 0 && (atkAb === "moxie" || atkAb === "chillingneigh" || atkAb === "asoneglastrier")) boost(battle, attacker, { atk: 1 });
     if (defender.hp <= 0 && (atkAb === "grimneigh" || atkAb === "asonespectrier" || atkAb === "soulheart")) boost(battle, attacker, { spa: 1 });
     if (defender.hp <= 0 && atkAb === "battlebond" && !attacker.bondDone && attacker.hp > 0) {
-        attacker.bondDone = true; say(battle, `§7${name} became fully charged due to its bond with its trainer!`); boost(battle, attacker, { atk: 1, spa: 1, spe: 1 });
+        attacker.bondDone = true; say(battle, join("§7", tr("cbm.battle.x_became_fully_charged_due_to_its", "%1$s became fully charged due to its bond with its trainer!", battlerName(attacker)))); boost(battle, attacker, { atk: 1, spa: 1, spe: 1 });
     }
     if (defender.hp <= 0 && atkAb === "beastboost") {
         const best = ["atk", "def", "spa", "spd", "spe"].reduce((x, y) => (alphaStat(attacker, y) > alphaStat(attacker, x) ? y : x));
@@ -2434,61 +2487,61 @@ const CANT_SUPPRESS = new Set(["asone", "battlebond", "comatose", "disguise", "g
 const NO_SWAP = new Set([...CANT_SUPPRESS, "wonderguard", "illusion", "hungerswitch", "neutralizinggas", "imposter", "receiver",
     "powerofalchemy", "trace", "wanderingspirit", "protosynthesis", "quarkdrive", "poisonpuppeteer"]);
 function abilityHit(battle, attacker, defender, move, { contact, critTaken, hpBefore, sheer }) {
-    const name = attacker.info.name, dName = defender.info.name, ab = defender.ability, says = (t) => say(battle, `§7${t}`);
+    const name = attacker.info.name, dName = defender.info.name, ab = defender.ability, says = (t) => say(battle, join("§7", t));
     const alive = defender.hp > 0, fainted = !alive;
-    if (fainted && contact && ab === "aftermath" && attacker.ability !== "damp") hurt(battle, attacker, attacker.stats.hp / 4, `${name} was caught in the aftermath!`);
-    if (fainted && ab === "innardsout") hurt(battle, attacker, hpBefore, `${name} was hurt by ${dName}'s Innards Out!`);
-    if (ab === "cottondown" && attacker.hp > 0) { says(`${dName}'s Cotton Down!`); boost(battle, attacker, { spe: -1 }, defender); }
-    if (contact && (ab === "gooey" || ab === "tanglinghair") && attacker.hp > 0) { says(`${dName}'s ${abilityName(ab)}!`); boost(battle, attacker, { spe: -1 }, defender); }
+    if (fainted && contact && ab === "aftermath" && attacker.ability !== "damp") hurt(battle, attacker, attacker.stats.hp / 4, tr("cbm.battle.x_was_caught_in_the_aftermath", "%1$s was caught in the aftermath!", battlerName(attacker)));
+    if (fainted && ab === "innardsout") hurt(battle, attacker, hpBefore, tr("cbm.battle.x_was_hurt_by_x_s_innards", "%1$s was hurt by %2$s's Innards Out!", battlerName(attacker), battlerName(defender)));
+    if (ab === "cottondown" && attacker.hp > 0) { says(tr("cbm.battle.x_s_cotton_down", "%1$s's Cotton Down!", battlerName(defender))); boost(battle, attacker, { spe: -1 }, defender); }
+    if (contact && (ab === "gooey" || ab === "tanglinghair") && attacker.hp > 0) { says(tr("cbm.battle.x_s_x", "%1$s's %2$s!", battlerName(defender), abText(ab))); boost(battle, attacker, { spe: -1 }, defender); }
     if (contact && ab === "perishbody" && !attacker.perish) {
         attacker.perish = 4; if (!defender.perish && alive) defender.perish = 4;
         says("Both Pokemon will faint in three turns!");
     }
     if (defender.gulp && attacker.hp > 0) {
         const prey = defender.gulp; defender.gulp = null;
-        hurt(battle, attacker, attacker.stats.hp / 4, `${dName} spat out its ${prey === "gulping" ? "Arrokuda" : "Pikachu"} at ${name}!`);
+        hurt(battle, attacker, attacker.stats.hp / 4, tr("cbm.battle.x_spat_out_its_x_at_x", "%1$s spat out its %2$s at %3$s!", battlerName(defender), speciesName(prey === "gulping" ? "cobblemon:p0846_arrokuda" : "cobblemon:p0025_pikachu"), battlerName(attacker)));
         if (prey === "gulping") boost(battle, attacker, { def: -1 }, defender); else inflict(battle, attacker, "par", false, defender);
     }
-    if (ab === "sandspit" && setWeather(battle, "sand", defender)) says(`${dName}'s Sand Spit whipped up a sandstorm!`);
+    if (ab === "sandspit" && setWeather(battle, "sand", defender)) says(tr("cbm.battle.x_s_sand_spit_whipped_up_a", "%1$s's Sand Spit whipped up a sandstorm!", battlerName(defender)));
     if (alive && ab === "steamengine" && (move.type === "water" || move.type === "fire")) boost(battle, defender, { spe: 6 });
     if (alive && ab === "watercompaction" && move.type === "water") boost(battle, defender, { def: 2 });
-    if (alive && ab === "angerpoint" && critTaken && defender.stages.atk < 6) { defender.stages.atk = 6; says(`${dName} maxed its Attack!`); }
-    if (alive && ab === "electromorphosis") { defender.charged = true; says(`Being hit by ${move.name} charged ${dName} with power!`); }
-    if (alive && ab === "windpower" && move.flags?.includes("wind")) { defender.charged = true; says(`Being hit by ${move.name} charged ${dName} with power!`); }
+    if (alive && ab === "angerpoint" && critTaken && defender.stages.atk < 6) { defender.stages.atk = 6; says(tr("cbm.battle.x_maxed_its_attack", "%1$s maxed its Attack!", battlerName(defender))); }
+    if (alive && ab === "electromorphosis") { defender.charged = true; says(tr("cbm.battle.being_hit_by_x_charged_x_with", "Being hit by %1$s charged %2$s with power!", mvName(move), battlerName(defender))); }
+    if (alive && ab === "windpower" && move.flags?.includes("wind")) { defender.charged = true; says(tr("cbm.battle.being_hit_by_x_charged_x_with", "Being hit by %1$s charged %2$s with power!", mvName(move), battlerName(defender))); }
     if (move.category === "Physical" && ab === "toxicdebris") {
         const side = sideOf(battle, attacker);
-        if ((side.toxicspikes ?? 0) < 2) { side.toxicspikes = (side.toxicspikes ?? 0) + 1; says(`Poison spikes were scattered around ${name}'s team!`); }
+        if ((side.toxicspikes ?? 0) < 2) { side.toxicspikes = (side.toxicspikes ?? 0) + 1; says(tr("cbm.battle.poison_spikes_were_scattered_around_x_s", "Poison spikes were scattered around %1$s's team!", battlerName(attacker))); }
     }
     // Anger Shell and Berserk: a hit that takes its holder from above half its HP to half or below
     const halved = alive && hpBefore > defender.stats.hp / 2 && defender.hp <= defender.stats.hp / 2 && !sheer;
     if (halved && ab === "angershell") boost(battle, defender, { atk: 1, spa: 1, spe: 1, def: -1, spd: -1 });
     if (halved && ab === "berserk") boost(battle, defender, { spa: 1 });
     if (halved && (ab === "emergencyexit" || ab === "wimpout") && attacker.hp > 0) {
-        says(`${dName}'s ${abilityName(ab)}!`);
+        says(tr("cbm.battle.x_s_x", "%1$s's %2$s!", battlerName(defender), abText(ab)));
         if (defender === battle.ally) battle.ejectAlly = true;
         else if (battle.pvp) battle.ejectFoe = true;
         else if (!battle.trainer) battle.dragFoe = true;
     }
     if (alive && ab === "colorchange" && move.type !== "???" && !defender.info.types.includes(move.type) && !typesLocked(defender)) {
-        defender.info = { ...defender.info, types: [move.type] }; says(`${dName}'s Color Change made it the ${cap(move.type)} type!`);
+        defender.info = { ...defender.info, types: [move.type] }; says(tr("cbm.battle.x_s_color_change_made_it_the", "%1$s's Color Change made it the %2$s type!", battlerName(defender), typeText(move.type)));
     }
     // the ability takers: Mummy and Lingering Aroma spread themselves to the Pokemon touching them; Wandering Spirit trades
     if (contact && attacker.hp > 0 && (ab === "mummy" || ab === "lingeringaroma") && attacker.ability !== ab && !CANT_SUPPRESS.has(attacker.ability) && held(attacker) !== "ability_shield") {
-        attacker.baseAbility ??= attacker.ability; attacker.ability = ab; says(`${name}'s ability became ${abilityName(ab)}!`);
+        attacker.baseAbility ??= attacker.ability; attacker.ability = ab; says(tr("cobblemon.battle.ability.replace", "%1$s's ability became %2$s!", battlerName(attacker), abText(ab)));
     }
     if (contact && attacker.hp > 0 && alive && ab === "wanderingspirit" && !NO_SWAP.has(attacker.ability) && held(attacker) !== "ability_shield") {
         attacker.baseAbility ??= attacker.ability; defender.baseAbility ??= ab;
         [attacker.ability, defender.ability] = [ab, attacker.ability];
-        says(`${dName} swapped abilities with ${name}!`);
+        says(tr("cbm.battle.x_swapped_abilities_with_x", "%1$s swapped abilities with %2$s!", battlerName(defender), battlerName(attacker)));
     }
     // item takers: Pickpocket takes the item of the Pokemon that touched it, Magician that of the one it hit; for the
     // battle only, as nothing saves the change, so each item is back with its owner afterwards
     if (contact && alive && ab === "pickpocket" && !defender.held && attacker.held && attacker.ability !== "stickyhold") {
-        defender.held = attacker.held; attacker.held = null; says(`${dName} stole ${name}'s ${itemName(defender.held)}!`);
+        defender.held = attacker.held; attacker.held = null; says(tr("cobblemon.battle.item.thief", "%1$s stole %3$s's %2$s!", battlerName(defender), itemText(defender.held), battlerName(attacker)));
         if (attacker.ability === "unburden") attacker.unburden = true;
     }
     if (attacker.ability === "magician" && attacker.hp > 0 && !attacker.held && defender.held && defender.ability !== "stickyhold") {
-        attacker.held = defender.held; defender.held = null; says(`${name} stole ${dName}'s ${itemName(attacker.held)}!`);
+        attacker.held = defender.held; defender.held = null; says(tr("cobblemon.battle.item.thief", "%1$s stole %3$s's %2$s!", battlerName(attacker), itemText(attacker.held), battlerName(defender)));
         if (defender.ability === "unburden") defender.unburden = true;
     }
     if (contact && ab === "cutecharm" && attacker.hp > 0 && Math.random() < 0.3) attract(battle, attacker, defender);
@@ -2500,10 +2553,10 @@ function abilityHit(battle, attacker, defender, move, { contact, critTaken, hpBe
 
 // the abilities that act at the end of a turn (Showdown's onResidual)
 function endOfTurnAbility(battle, f, other) {
-    const name = f.info.name, says = (t) => say(battle, `§7${t}`);
+    const name = f.info.name, says = (t) => say(battle, join("§7", t));
     if (f.ability === "hungerswitch" && !f.transformed) changeForm(battle, f, f.form === "hangry-mode" ? null : "hangry-mode");
-    if (f.ability === "hydration" && f.status && weatherOf(battle) === "rain") { f.status = null; say(battle, `§a${name}'s Hydration cured its status!`); }
-    if (f.ability === "baddreams" && other.hp > 0 && other.status === "slp") hurt(battle, other, other.stats.hp / 8, `${other.info.name} is tormented by ${name}'s Bad Dreams!`);
+    if (f.ability === "hydration" && f.status && weatherOf(battle) === "rain") { f.status = null; say(battle, join("§a", tr("cbm.battle.x_s_x_cured_its_status", "%1$s's %2$s cured its status!", battlerName(f), abText("hydration")))); }
+    if (f.ability === "baddreams" && other.hp > 0 && other.status === "slp") hurt(battle, other, other.stats.hp / 8, tr("cbm.battle.x_is_tormented_by_x_s_bad", "%1$s is tormented by %2$s's Bad Dreams!", battlerName(other), battlerName(f)));
     if (f.ability === "moody") {
         const stats = ["atk", "def", "spa", "spd", "spe"];
         const ups = stats.filter((k) => f.stages[k] < 6), up = ups[Math.floor(Math.random() * ups.length)];
@@ -2512,10 +2565,10 @@ function endOfTurnAbility(battle, f, other) {
     }
     // Harvest: the berry it ate grows back half the time, every time in sun; Pickup: the item the other used up this turn
     if (f.ability === "harvest" && !f.held && f.lastItem?.endsWith("_berry") && (weatherOf(battle) === "sun" || Math.random() < 0.5)) {
-        f.held = f.lastItem; f.lastItem = null; setProp(f.entity, "cobblemon:held", f.held); says(`${name} harvested one ${itemName(f.held)}!`);
+        f.held = f.lastItem; f.lastItem = null; setProp(f.entity, "cobblemon:held", f.held); says(tr("cobblemon.battle.item.harvest", "%1$s harvested one %2$s!", battlerName(f), itemText(f.held)));
     }
     if (f.ability === "pickup" && !f.held && other.lastItem && other.itemGoneTurn === battle.turn) {
-        f.held = other.lastItem; other.lastItem = null; says(`${name} found one ${itemName(f.held)}!`);
+        f.held = other.lastItem; other.lastItem = null; says(tr("cobblemon.battle.item.recycle", "%1$s found one %2$s!", battlerName(f), itemText(f.held)));
     }
     if (f.cudChew && f.cudChew.turn < battle.turn) {
         const { item } = f.cudChew, keep = f.held;
@@ -2538,10 +2591,10 @@ function heldBerry(battle, f, force = false) {
         f.status = null; used = true;
     } else if (item === "berry_juice" && f.hp <= f.stats.hp / 2) {
         f.hp = Math.min(f.stats.hp, f.hp + 20); syncHealth(f);
-        useUp(battle, f, `§a${f.info.name}'s Berry Juice activated!`);
+        useUp(battle, f, join("§a", tr("cobblemon.battle.enditem.berryjuice", "%1$s's Berry Juice activated!", battlerName(f))));
         return;
     } else if (item === "eggant_berry" && (f.attracted || force)) {
-        f.attracted = null; used = true; say(battle, `§a${f.info.name} got over its infatuation!`);
+        f.attracted = null; used = true; say(battle, join("§a", tr("cobblemon.battle.end.attract", "%1$s got over its infatuation!", battlerName(f))));
     } else if (item === "leppa_berry") {
         const empty = f.moves.find((m) => m.left === 0);
         if (empty) { empty.left = Math.min(empty.pp, 10); used = true; }
@@ -2555,12 +2608,12 @@ function heldBerry(battle, f, force = false) {
     } else if (PINCH_BERRIES[item] && (force || f.hp <= pinch)) {
         const stat = PINCH_BERRIES[item] === "random" ? ["atk", "def", "spa", "spd", "spe"][Math.floor(Math.random() * 5)] : PINCH_BERRIES[item];
         const eaten = f.held;
-        say(battle, `§a${f.info.name} ate its ${itemName(f.held)}!`); f.held = null; setProp(f.entity, "cobblemon:held", undefined);
-        if (stat === "focus") { f.focusEnergy = true; say(battle, `§7${f.info.name} is getting pumped!`); } else boost(battle, f, { [stat]: (item === "starf_berry" ? 2 : 1) * ripe });
+        say(battle, join("§a", tr("cobblemon.battle.enditem.eat", "%1$s ate its %2$s!", battlerName(f), itemText(f.held)))); f.held = null; setProp(f.entity, "cobblemon:held", undefined);
+        if (stat === "focus") { f.focusEnergy = true; say(battle, join("§7", tr("cobblemon.battle.start.focusenergy", "%1$s is getting pumped!", battlerName(f)))); } else boost(battle, f, { [stat]: (item === "starf_berry" ? 2 : 1) * ripe });
         itemGone(battle, f, eaten);
         return;
     }
-    if (used) { const eaten = f.held; say(battle, `§a${f.info.name} ate its ${itemName(f.held)}!`); f.held = null; setProp(f.entity, "cobblemon:held", undefined); itemGone(battle, f, eaten); }
+    if (used) { const eaten = f.held; say(battle, join("§a", tr("cobblemon.battle.enditem.eat", "%1$s ate its %2$s!", battlerName(f), itemText(f.held)))); f.held = null; setProp(f.entity, "cobblemon:held", undefined); itemGone(battle, f, eaten); }
 }
 const PINCH_BERRIES = { liechi_berry: "atk", ganlon_berry: "def", petaya_berry: "spa", apicot_berry: "spd", salac_berry: "spe", starf_berry: "random", lansat_berry: "focus" };
 // the type berries halve a super effective hit of their type (Chilan any Normal hit) and are eaten
@@ -2732,14 +2785,14 @@ function enter(battle, f, other) {
         delete sideOf(battle, f).healingWish;
         f.hp = f.stats.hp; f.status = null; syncHealth(f);
         if (wish === "lunardance") for (const m of f.moves) m.left = m.pp;
-        say(battle, `§a${f.info.name} became cloaked in ${wish === "lunardance" ? "mystical moonlight" : "a healing wish"}!`);
+        say(battle, join("§a", wish === "lunardance" ? tr("cobblemon.battle.heal.lunardance", "%1$s became cloaked in mystical moonlight!", battlerName(f)) : tr("cbm.battle.x_became_cloaked_in_a_healing_wish", "%1$s became cloaked in a healing wish!", battlerName(f))));
     }
     zHealOnEntry(battle, f);   // a Z-Move's healreplacement (zmoves.js)
     entryHazards(battle, f);
     // Neutralizing Gas: while its holder is out, the other side's ability does nothing; it comes back once it has gone
     if (other.gassed !== undefined && f.ability !== "neutralizinggas") { other.ability = other.gassed; delete other.gassed; }
     if (f.ability === "neutralizinggas" && !CANT_SUPPRESS.has(other.ability) && other.hp > 0 && held(other) !== "ability_shield") {
-        say(battle, "§7Neutralizing gas filled the area!"); other.gassed = other.ability; other.ability = null;
+        say(battle, join("§7", tr("cbm.battle.neutralizing_gas_filled_the_area", "Neutralizing gas filled the area!"))); other.gassed = other.ability; other.ability = null;
     }
     if (other.ability === "neutralizinggas" && other.hp > 0 && !CANT_SUPPRESS.has(f.ability) && held(f) !== "ability_shield") { f.gassed = f.ability; f.ability = null; }
     entryAbility(battle, f, other);
@@ -2765,7 +2818,7 @@ function changeForm(battle, f, form, text) {
     f.info = { ...species, ...(species.variants?.[n] ?? {}), name: f.info.name };   // it is still the same Pokemon by name
     f.stats = { ...statsOf(e, f.info, f.level), hp: f.stats.hp };
     keepTera(f);   // a Terastallized Pokemon keeps its Tera Type through a form change
-    if (text) say(battle, `§7${text}`);
+    if (text) say(battle, join("§7", text));
     return true;
 }
 // the forms that follow HP and weather: Zen Mode at half HP, Schooling above a quarter from level 20, Shields Down's
@@ -2774,14 +2827,14 @@ function battleForms(battle) {
     for (const f of [battle.ally, battle.foe]) {
         if (!f || f.hp <= 0) continue;
         const half = f.hp <= f.stats.hp / 2, name = f.info.name.split(" (")[0];
-        if (f.ability === "zenmode") changeForm(battle, f, half ? "zen-mode" : null, half ? `${name} triggered Zen Mode!` : `Zen Mode ended!`);
+        if (f.ability === "zenmode") changeForm(battle, f, half ? "zen-mode" : null, half ? tr("cbm.battle.x_triggered_zen_mode", "%1$s triggered Zen Mode!", battlerName(f)) : tr("cbm.battle.zen_mode_ended", "Zen Mode ended!"));
         if (f.ability === "schooling") {
             const school = f.level >= 20 && f.hp > f.stats.hp / 4;
-            changeForm(battle, f, school ? "school-form" : null, school ? `${name} formed a school!` : `${name} stopped schooling!`);
+            changeForm(battle, f, school ? "school-form" : null, school ? tr("cobblemon.battle.formechange.school", "%1$s formed a school!", battlerName(f)) : tr("cobblemon.battle.formechange.wishiwashi", "%1$s stopped schooling!", battlerName(f)));
         }
-        if (f.ability === "shieldsdown") changeForm(battle, f, half ? null : "meteor-form", half ? "Its shell broke!" : `${name} put up its shell!`);
+        if (f.ability === "shieldsdown") changeForm(battle, f, half ? null : "meteor-form", half ? tr("cbm.battle.its_shell_broke", "Its shell broke!") : tr("cbm.battle.x_put_up_its_shell", "%1$s put up its shell!", battlerName(f)));
         if (f.ability === "flowergift") changeForm(battle, f, weatherOf(battle) === "sun" ? "sunshine-form" : null);
-        if (f.ability === "iceface" && f.form === "noice_face" && weatherOf(battle) === "snow") changeForm(battle, f, null, `${name}'s Ice Face was restored!`);
+        if (f.ability === "iceface" && f.form === "noice_face" && weatherOf(battle) === "snow") changeForm(battle, f, null, tr("cbm.battle.x_s_ice_face_was_restored", "%1$s's Ice Face was restored!", battlerName(f)));
     }
 }
 // Imposter and Transform: the user takes the target's types, stats but HP, stat stages, ability and moves (5 PP each),
@@ -2795,7 +2848,7 @@ function transform(battle, f, target, text) {
     f.moves = target.moves.filter((m) => m.id).map((m) => ({ ...m, pp: 5, left: 5 }));
     f.ability = target.ability; f.transformed = true;
     keepTera(f);
-    say(battle, `§7${text ?? `${f.info.name} transformed into ${target.info.name}!`}`);
+    say(battle, join("§7", text ?? tr("cobblemon.battle.transform", "%1$s transformed into %2$s", battlerName(f), battlerName(target))));
     return true;
 }
 function untransform(f) {
@@ -2826,23 +2879,23 @@ function burmyCloaks(battle) {
             const shiny = looks[cur]?.[2] ?? 0, n = looks.findIndex((l) => l[0] === cloak && l[2] === shiny);
             if (n < 0 || n === cur) continue;
             if (e.isProxy) { e.slot.rec.v = n; saveParty(player.id); } else try { e.triggerEvent(`cobblemon:set_variant_${n}`); } catch (err) { }
-            player.sendMessage(`§7${nicknameOf(e) || "Burmy"} changed its cloak!`);
+            player.sendMessage(join("§7", tr("cbm.burmy.changed_its_cloak", "%1$s changed its cloak!", memberText(e))));
         }
     }
 }
 // what an ability does as its holder comes in (Showdown's onStart and onSwitchIn)
 function entryAbility(battle, f, other) {
     embody(battle, f);   // and a Terastallized Ogerpon's Embody Aspect raises its stat
-    const name = f.info.name, says = (t) => say(battle, `§7${t}`);
+    const name = f.info.name, says = (t) => say(battle, join("§7", t));
     if (f.ability === "trace" && other.ability && !NO_TRACE.has(other.ability)) {
         f.baseAbility ??= "trace"; f.ability = other.ability;
-        says(`${name} traced ${other.info.name}'s ${abilityName(other.ability)}!`);
+        says(tr("cbm.battle.x_traced_x_s_x", "%1$s traced %2$s's %3$s!", battlerName(f), battlerName(other), abText(other.ability)));
         if (f.ability !== "trace") entryAbility(battle, f, other);
         return;
     }
     if (f.ability === "airlock" || f.ability === "cloudnine") says("The effects of the weather disappeared.");
-    if (f.ability === "unnerve" || f.ability === "asoneglastrier" || f.ability === "asonespectrier") says(`${other.info.name} is too nervous to eat Berries!`);
-    if (f.ability === "slowstart") { f.slowStart = battle.turn + 5; says(`${name} can't get it going!`); }
+    if (f.ability === "unnerve" || f.ability === "asoneglastrier" || f.ability === "asonespectrier") says(tr("cbm.battle.x_is_too_nervous_to_eat_berries", "%1$s is too nervous to eat Berries!", battlerName(other)));
+    if (f.ability === "slowstart") { f.slowStart = battle.turn + 5; says(tr("cbm.battle.x_can_t_get_it_going", "%1$s can't get it going!", battlerName(f))); }
     if (f.ability === "download") {
         const foes = opponentsOf(battle, f, other);
         const def = foes.reduce((n, o) => n + alphaStat(o, "def") * stage(o.stages.def), 0), spd = foes.reduce((n, o) => n + alphaStat(o, "spd") * stage(o.stages.spd), 0);
@@ -2850,35 +2903,35 @@ function entryAbility(battle, f, other) {
     }
     if (f.ability === "intrepidsword" && !f.swordDone) { f.swordDone = true; boost(battle, f, { atk: 1 }); }
     if (f.ability === "dauntlessshield" && !f.shieldDone) { f.shieldDone = true; boost(battle, f, { def: 1 }); }
-    if (f.ability === "supersweetsyrup" && !f.syrupDone) { f.syrupDone = true; says(`A supersweet aroma is wafting from ${name}!`); for (const o of opponentsOf(battle, f, other)) boost(battle, o, { evasion: -1 }, f); }
+    if (f.ability === "supersweetsyrup" && !f.syrupDone) { f.syrupDone = true; says(tr("cbm.battle.a_supersweet_aroma_is_wafting_from_x", "A supersweet aroma is wafting from %1$s!", battlerName(f))); for (const o of opponentsOf(battle, f, other)) boost(battle, o, { evasion: -1 }, f); }
     if (f.ability === "screencleaner") {
         const real = realBattle(battle);
         for (const side of Object.values(real.sides ?? {})) for (const k of ["reflect", "lightscreen", "auroraveil"]) delete side[k];
-        says(`${name}'s Screen Cleaner removed the screens!`);
+        says(tr("cbm.battle.x_s_screen_cleaner_removed_the_screens", "%1$s's Screen Cleaner removed the screens!", battlerName(f)));
     }
-    if (f.ability === "anticipation" && other.moves?.some((m) => { const d = MOVES[m.id]; return d && (d.ohko || (d.category !== "Status" && effectiveness(d.type, f.info.types) > 1)); })) says(`${name} shuddered!`);
+    if (f.ability === "anticipation" && other.moves?.some((m) => { const d = MOVES[m.id]; return d && (d.ohko || (d.category !== "Status" && effectiveness(d.type, f.info.types) > 1)); })) says(tr("cbm.battle.x_shuddered", "%1$s shuddered!", battlerName(f)));
     if (f.ability === "forewarn") {
         const power = (m) => { const d = MOVES[m.id]; return !d ? -1 : d.ohko ? 150 : ["counter", "metalburst", "mirrorcoat"].includes(m.id) ? 120 : d.category === "Status" ? 0 : d.power || 80; };
         const best = (other.moves ?? []).filter((m) => m.id).reduce((x, y) => (power(y) > power(x) ? y : x), { id: null });
-        if (best.id) says(`${name}'s Forewarn alerted it to ${MOVES[best.id].name}!`);
+        if (best.id) says(tr("cbm.battle.x_s_forewarn_alerted_it_to_x", "%1$s's Forewarn alerted it to %2$s!", battlerName(f), mvName({ id: best.id })));
     }
     if (f.ability === "imposter" && other.hp > 0) transform(battle, f, other, `${f.info.name} transformed into ${other.info.name}!`);
     // Zero to Hero: a Palafin that has switched out once this battle comes back in its Hero Form
-    if (f.ability === "zerotohero" && realBattle(battle).heroes?.has(f.entity?.id)) changeForm(battle, f, "hero-form", `${f.info.name} underwent a heroic transformation!`);
-    if (f.ability === "frisk") for (const o of opponentsOf(battle, f, other)) if (o.held) says(`${name} frisked ${o.info.name} and found its ${itemName(o.held)}!`);
+    if (f.ability === "zerotohero" && realBattle(battle).heroes?.has(f.entity?.id)) changeForm(battle, f, "hero-form", tr("cbm.battle.x_underwent_a_heroic_transformation", "%1$s underwent a heroic transformation!", battlerName(f)));
+    if (f.ability === "frisk") for (const o of opponentsOf(battle, f, other)) if (o.held) says(tr("cobblemon.battle.item.frisk", "%3$s frisked %1$s and found its %2$s!", battlerName(o), itemText(o.held), battlerName(f)));
     if ((f.ability === "protosynthesis" || f.ability === "quarkdrive") && !paradoxStat(battle, f) && held(f) === "booster_energy") {
-        useUp(battle, f, `§7${name} used its Booster Energy!`); f.boosterEnergy = true;
+        useUp(battle, f, join("§7", tr("cbm.battle.x_used_its_booster_energy", "%1$s used its Booster Energy!", battlerName(f)))); f.boosterEnergy = true;
     }
     const raised = paradoxStat(battle, f);
-    if (raised) says(`${name}'s ${STAT_NAMES[raised]} was heightened by ${abilityName(f.ability)}!`);
-    if (WEATHER_ABILITIES[f.ability]) { say(battle, `§7${f.info.name}'s ${abilityName(f.ability)}!`); setWeather(battle, WEATHER_ABILITIES[f.ability], f); }
-    if (TERRAIN_ABILITIES[f.ability]) { say(battle, `§7${f.info.name}'s ${abilityName(f.ability)}!`); setTerrain(battle, TERRAIN_ABILITIES[f.ability], f); }
+    if (raised) says(tr("cbm.battle.x_s_x_was_heightened_by_x", "%1$s's %2$s was heightened by %3$s!", battlerName(f), statText(raised), abText(f.ability)));
+    if (WEATHER_ABILITIES[f.ability]) { say(battle, join("§7", tr("cbm.battle.x_s_x", "%1$s's %2$s!", battlerName(f), abText(f.ability)))); setWeather(battle, WEATHER_ABILITIES[f.ability], f); }
+    if (TERRAIN_ABILITIES[f.ability]) { say(battle, join("§7", tr("cbm.battle.x_s_x", "%1$s's %2$s!", battlerName(f), abText(f.ability)))); setTerrain(battle, TERRAIN_ABILITIES[f.ability], f); }
     terrainSeed(battle, f);
     roomService(battle, f);
     if (f.ability === "intimidate") {
-        say(battle, `§7${f.info.name}'s Intimidate!`);
+        say(battle, join("§7", tr("cbm.battle.x_s_x", "%1$s's %2$s!", battlerName(f), abText("intimidate"))));
         for (const o of opponentsOf(battle, f, other)) {
-            if (INTIMIDATE_GUARD.has(o.ability)) say(battle, `§7${o.info.name}'s ${abilityName(o.ability)} prevents it!`);
+            if (INTIMIDATE_GUARD.has(o.ability)) say(battle, join("§7", tr("cbm.battle.x_s_x_prevents_it", "%1$s's %2$s prevents it!", battlerName(o), abText(o.ability))));
             else boost(battle, o, { atk: -1 }, f);
         }
     }
@@ -2915,9 +2968,9 @@ system.runInterval(() => {
             const raw = prop(e, STATUS);
             if (!raw) continue;
             let st; try { st = JSON.parse(raw); } catch (err) { setProp(e, STATUS, undefined); continue; }
-            const name = nicknameOf(e) || POKEMON[e.typeId].name;
+            const name = memberText(e);
             if (prop(e, FAINTED)) { setProp(e, STATUS, undefined); continue; }
-            if (--st.left <= 0) { setProp(e, STATUS, undefined); player.sendMessage(`${name} ${STATUS_CURED[st.s] ?? "recovered"}!`); continue; }
+            if (--st.left <= 0) { setProp(e, STATUS, undefined); player.sendMessage(cureText(st.s, name)); continue; }
             if ((st.s === "psn" || st.s === "tox") && Math.random() < 1 / 15) {
                 try {
                     const h = e.getComponent(EntityComponentTypes.Health), amount = Math.max(1, Math.round(h.effectiveMax * (st.s === "tox" ? 0.1 : 0.05)));
@@ -2927,7 +2980,7 @@ system.runInterval(() => {
                     } else if (h.currentValue - amount <= 0) {
                         // as currentHealth reaching 0 does: it faints
                         setProp(e, FAINTED, true); loseFriendship(e, 1); setProp(e, STATUS, undefined); h.setCurrentValue(1);
-                        player.sendMessage(`§c${name} fainted!`); continue;
+                        player.sendMessage(faintedText(nicknameOf(e) || speciesName(e.typeId))); continue;
                     } else h.setCurrentValue(h.currentValue - amount);
                 } catch (err) { }
             }
@@ -2943,9 +2996,34 @@ const OWNER = "cobblemon:owner";
 // Nicknames live in a property of their own, so the name tag can carry Cobblemon's label; a nickname from before
 // (a plain name tag, not a label) still counts
 const NICK = "cobblemon:nickname", BATTLE_WINS = "cobblemon:battle_wins";
-function titled(e, name) {
-    const mark = MARKS[prop(e, "cobblemon:active_mark")];
-    return mark?.[2] ? mark[2].replace("{}", name) : name;
+function titled(e, name, colour) {
+    const id = prop(e, "cobblemon:active_mark"), mark = MARKS[id];
+    if (!mark?.[2]) return name;
+    const [before, after = ""] = mark[2].split("{}");   // a translated name stays one, inside the title
+    // a chat line's (its colour given): each side of the title is the key split from that language's own title
+    // (cbm.mark.<id>.pre and .post, port.py's mark_text), and the line's colour follows each, past its "§r"
+    if (colour !== undefined) {
+        const short = String(id).split(":")[1];
+        return join(keyed(`cbm.mark.${short}.pre`, before), colour, name, keyed(`cbm.mark.${short}.post`, after), colour);
+    }
+    return typeof name === "object" ? join(before, name, after) : before + name + after;
+}
+// a battler's name in the player's language: its species' (speciesName), unless the battle shows another name for it
+// (a nickname, Illusion's disguise, a clone's), which stays as it is
+function levelTag(f) { return join(" §7(", tr("cobblemon.ui.lv.number", "Lv.%1$s", f.level), ")"); }
+function battlerName(f) {
+    const id = f.entity?.typeId;
+    return id && POKEMON[id]?.name === f.info.name ? speciesName(id) : f.info.name;
+}
+// a move's, ability's or item's name in the player's language where the packs name it (text.js; an item by its
+// item's own name key), else the English name as before
+function mvName(m) { return m?.id && MOVES[m.id] ? moveText(m.id) : m?.name ?? ""; }
+function abText(id) { return ABILITY_NAMES[id] ? abilityText(id) : abilityName(id); }
+function itemText(id) {
+    if (!id) return "";
+    const full = id.includes(":") ? id : `cobblemon:${id}`;
+    let known; try { known = full.startsWith("cobblemon:") && ItemTypes.get(full); } catch (e) { }
+    return known ? keyed(`item.${full}.name`, itemName(id)) : itemName(id);
 }
 function nicknameOf(entity) {
     const nick = prop(entity, NICK);
@@ -2959,9 +3037,28 @@ function nicknameOf(entity) {
 // turns up in a player's inventory without them. Lore keeps two stacks apart, so a picked-up item that has none
 // yet lands in a slot of its own beside the stack it belongs to (a missed Poke Ball, issue 74): once it has its
 // lore it joins any stack of the same item with room, earlier slots first, and keeps its own slot only for the rest
+// A Java-keyed tooltip is one lore line, its key (cbm.tip.<item>), whose text in each language carries its own line
+// breaks, so every player reads it in theirs; lore set before that (the English lines) is replaced the same way
+const TIP_KEYED = new Set(TOOLTIP_KEYED);
+function tooltipLore(typeId) {
+    if (TIP_KEYED.has(typeId)) return [keyed(`cbm.tip.${typeId}`, TOOLTIPS[typeId].map((line) => `§7${line}`).join("\n"))];
+    if (TM_INDEX.has(typeId)) { const id = TMS[TM_INDEX.get(typeId)][0]; return [join("§7", MOVES[id] ? moveText(id) : "Unknown Move")]; }
+    const lines = TOOLTIPS[typeId] ?? addonLore(typeId);
+    return lines?.map((line) => `§7${line}`);
+}
+// whether an item's lore is still the English lines a tooltip used to set, to be set again as its key
+function oldTooltip(item, lore) {
+    const lines = TOOLTIPS[item.typeId] ?? tmLore(item.typeId);
+    return !!lines && (TIP_KEYED.has(item.typeId) || TM_INDEX.has(item.typeId)) && lore.length === lines.length && lore.every((l, i) => l === `§7${lines[i]}`);
+}
+function needsTooltip(item) {
+    if (!item) return false;
+    try { if (item.getRawLore().some((line) => line.translate || line.rawtext)) return false; } catch (e) { }
+    const lore = item.getLore();
+    return lore.length ? oldTooltip(item, lore) : !!tooltipLore(item.typeId);
+}
 function withTooltip(item) {
-    const lines = item && (TOOLTIPS[item.typeId] ?? tmLore(item.typeId) ?? addonLore(item.typeId));
-    if (lines && !item.getLore().length) try { item.setLore(lines.map((line) => `§7${line}`)); } catch (e) { }
+    if (needsTooltip(item)) try { item.setLore(tooltipLore(item.typeId)); } catch (e) { }
     return item;
 }
 function mergeInto(inv, i, item) {
@@ -2981,8 +3078,8 @@ system.runInterval(() => {
         const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
         if (!inv) continue;
         for (let i = 0; i < inv.size; i++) {
-            const item = inv.getItem(i), lines = item && (TOOLTIPS[item.typeId] ?? tmLore(item.typeId) ?? addonLore(item.typeId));
-            if (!lines || item.getLore().length) continue;
+            const item = inv.getItem(i);
+            if (!needsTooltip(item)) continue;
             try { mergeInto(inv, i, withTooltip(item)); } catch (e) { }
         }
     }
@@ -3053,9 +3150,11 @@ function learnTms(player, moves, passive = []) {
     // TMMoveManager.sendTMToast: "New TMs Learned!" on the advancement toast frame with the TM's disc, the move's name
     // under it (or "Check the TM Machine" for several), for 4 seconds
     if (fresh.length) {
-        player.sendMessage(fresh.length === 1 ? `§bYou unlocked the ${MOVES[fresh[0]]?.name ?? fresh[0]} TM!` : "§bNew TMs Learned! §7Check the TM Machine");
+        player.sendMessage(fresh.length === 1 ? join("§b", tr("cobblemon.tms.unlock_tm", "You unlocked the %1$s TM!", MOVES[fresh[0]] ? moveText(fresh[0]) : fresh[0]))
+            : join("§b", keyed("cobblemon.tms.new_tms_learned", "New TMs Learned!"), " §7", keyed("cbm.tms.check_the_tm_machine", "Check the TM Machine")));
         const k = TM_BY_MOVE.get(fresh[0]), icon = fresh.length === 1 && k !== undefined ? `${TMS[k][1]}_tm` : "blank_disc";
-        hudToast(player, `textures/items/tms/${icon}`, "New TMs Learned!", fresh.length === 1 ? MOVES[fresh[0]]?.name ?? fresh[0] : "Check the TM Machine", 80);
+        hudToast(player, `textures/items/tms/${icon}`, keyed("cobblemon.tms.new_tms_learned", "New TMs Learned!"),
+            fresh.length === 1 ? (MOVES[fresh[0]] ? moveText(fresh[0]) : fresh[0]) : keyed("cbm.tms.check_the_tm_machine", "Check the TM Machine"), 80);
     }
 }
 // a Pokemon's moves learned without a TM (Pokemon.allAccessibleMoves): its level-up moves to its level, its moves, the
@@ -3106,18 +3205,18 @@ system.runInterval(() => {
     }
 }, 200);
 function teachTm(player, target, itemId) {
-    const n = TM_INDEX.get(itemId), move = TMS[n][0], info = POKEMON[target.typeId], name = nicknameOf(target) || info.name;
-    const moveName = MOVES[move]?.name ?? move;
+    const n = TM_INDEX.get(itemId), move = TMS[n][0], name = memberText(target);
+    const moveName = MOVES[move] ? moveText(move) : move;
     // a move the battles do not carry (33 of the TMs) cannot be taught, as no battle could use it
-    if (!MOVES[move] || !(TM_SPECIES[target.typeId] ?? []).includes(n)) { player.onScreenDisplay.setActionBar(`§c${name} cannot learn ${moveName}!`); return; }
+    if (!MOVES[move] || !(TM_SPECIES[target.typeId] ?? []).includes(n)) { player.onScreenDisplay.setActionBar(join("§c", tr("cobblemon.tms.cannot_learn", "%1$s cannot learn %2$s!", name, moveName))); return; }
     const f = fighter(target), ids = f.moves.map((mv) => mv.id), benched = benchedOf(target);
     if (ids.includes(move) || benched.includes(move) || accessibleMoves(target.typeId, f.level, [], []).has(move)) {
-        player.onScreenDisplay.setActionBar(`§c${name} already knows ${moveName}!`); return;
+        player.onScreenDisplay.setActionBar(join("§c", tr("cobblemon.tms.already_known", "%1$s already knows %2$s!", name, moveName))); return;
     }
     if (player.getGameMode?.() !== "Creative") consumeHand(player);
     if (ids.length < 4) setProp(target, MOVESET, JSON.stringify([...ids, move]));
     else setProp(target, BENCHED, JSON.stringify([...benched, move]));
-    player.onScreenDisplay.setActionBar(`§a${name} learned ${moveName}!`);
+    player.onScreenDisplay.setActionBar(join("§a", tr("cobblemon.tms.teach_move", "%1$s learned %2$s!", name, moveName)));
     try { player.playSound("cobblemon.gui.move_learn"); player.playSound("cobblemon.item.tm.use"); } catch (e) { }
 }
 world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
@@ -3243,7 +3342,7 @@ function openTmMachine(block, player, state = { mode: "t", type: 0, search: "", 
         }
         else if (pick === back + 1 && state.mode === "s" && chosen && !busy) {
             const missing = !countIn(player, ["cobblemon:blank_tm"]) || chosen[3].some((entry) => countIn(player, recipeIds(entry)) < entry[1]);
-            if (missing) player.sendMessage("§cYou need a Blank TM and the recipe's items.");
+            if (missing) player.sendMessage(join("§c", keyed("cbm.tms.need_blank_tm_and_items", "You need a Blank TM and the recipe's items.")));
             else {
                 // the disc and the recipe go in (TMMachineBlockEntity's tm_insert and item_insert)
                 takeFrom(player, ["cobblemon:blank_tm"], 1);
@@ -3254,7 +3353,7 @@ function openTmMachine(block, player, state = { mode: "t", type: 0, search: "", 
             }
         }
         else if (pick === back + 2 && state.mode === "m") {
-            new ModalFormData().title("Search").textField("Search", "", { defaultValue: state.search })
+            new ModalFormData().title(tr("cobblemon.ui.pokedex.search", "Search")).textField(tr("cobblemon.ui.pokedex.search", "Search"), "", { defaultValue: state.search })
                 .show(player).then((q) => { if (!q.canceled) state.search = String(q.formValues?.[0] ?? "").replace(/[%§]/g, "").slice(0, 20); again(); }).catch(() => { });
             return;
         }
@@ -3299,7 +3398,7 @@ function burnTm(block, player, move) {
                 m.s[0] = [`cobblemon:tm_${move}`, (m.s[0]?.[1] ?? 0) + 1];
                 saveTmMachine(here, m);
             } else try { dim.spawnItem(new ItemStack(`cobblemon:tm_${move}`, 1), at); } catch (e) { }
-        } else if (player.isValid) { giveOrDrop(player, `cobblemon:tm_${move}`); player.sendMessage(`§aThe TM Machine made a ${MOVES[move]?.name} TM.`); }
+        } else if (player.isValid) { giveOrDrop(player, `cobblemon:tm_${move}`); player.sendMessage(join("§a", tr("cbm.tms.machine_made", "The TM Machine made a %1$s TM.", moveText(move)))); }
         else try { dim.spawnItem(new ItemStack(`cobblemon:tm_${move}`, 1), at); } catch (e) { }
     }, 1);
 }
@@ -3915,7 +4014,7 @@ function openPot(block, player) {
             else if (b === 2) st.page = Math.max(0, view.page - 1);
             else if (b === 3) st.page = Math.min(view.pages - 1, view.page + 1);
             else if (b === 4) {
-                new ModalFormData().title("Search").textField("Search", "Search...", { defaultValue: st.search ?? "" }).show(player).then((res) => {
+                new ModalFormData().title(tr("cobblemon.ui.pokedex.search", "Search")).textField(tr("cobblemon.ui.pokedex.search", "Search"), "Search...", { defaultValue: st.search ?? "" }).show(player).then((res) => {
                     if (!res.canceled) { st.search = String(res.formValues?.[0] ?? "").normalize("NFD").replace(/[^ -~]/g, "").slice(0, 20).trim(); st.page = 0; }
                     system.run(() => openPot(block, player));
                 }).catch(() => potOpen.delete(player.id));
@@ -4123,7 +4222,7 @@ const showCosmetic = new Set();
 function itemSlot(v, held, cosmetic, player, blank) {
     const shown = showCosmetic.has(player.id) ? cosmetic : held;
     v.imode = showCosmetic.has(player.id) ? "c" : "h";
-    v.ilabel = showCosmetic.has(player.id) ? "Cosmetic Item" : "Held Item";
+    v.ilabel = showCosmetic.has(player.id) ? keyed("cobblemon.cosmetic_item", "Cosmetic Item") : keyed("cobblemon.held_item", "Held Item");
     v.item = (shown && (showCosmetic.has(player.id) ? COSMETIC_ICONS[shown] && `textures/${COSMETIC_ICONS[shown].replace(/^textures\//, "")}` : HELD_ICONS[(HELD_INDEX[shown] ?? 0) - 1])) || blank;
     v.itemName = shown ? itemName(shown) : "";
 }
@@ -4148,8 +4247,8 @@ function cosmeticBase(entity) {
 function offerCosmetic(player, target) {
     if (!target?.isValid || prop(target, OWNER) !== player.id) return;
     const inv = player.getComponent(EntityComponentTypes.Inventory)?.container, hand = inv?.getItem(player.selectedSlotIndex)?.typeId;
-    const worn = prop(target, COSMETIC), name = nicknameOf(target) || POKEMON[target.typeId].name;
-    if (hand && hand === worn) { player.sendMessage(`§c${name} is already wearing ${itemName(hand)}!`); return; }
+    const worn = prop(target, COSMETIC), name = memberText(target);
+    if (hand && hand === worn) { player.sendMessage(join("§c", tr("cobblemon.cosmetic_item.already_wearing", "%1$s is already wearing %2$s!", name, itemText(hand)))); return; }
     const look = hand ? cosmeticLook(target, hand) : null;
     if (hand && look === null) return;
     if (!hand) {
@@ -4162,8 +4261,9 @@ function offerCosmetic(player, target) {
         if (look >= 0) try { target.triggerEvent(`cobblemon:set_variant_${look}`); } catch (e) { }
     }
     if (worn) giveOrDrop(player, worn);
-    player.sendMessage(!hand ? `You retrieved ${itemName(worn)} from ${name}.` : !worn ? `${name} was given ${itemName(hand)} to wear.`
-        : `You retrieved ${itemName(worn)} from ${name} and gave it ${itemName(hand)} to wear.`);
+    player.sendMessage(!hand ? tr("cobblemon.cosmetic_item.take", "You retrieved %1$s from %2$s.", itemText(worn), name)
+        : !worn ? tr("cobblemon.cosmetic_item.give", "%1$s was given %2$s to wear.", name, itemText(hand))
+        : tr("cobblemon.cosmetic_item.replace", "You retrieved %1$s from %2$s and gave it %3$s to wear.", itemText(worn), name, itemText(hand)));
     try { player.dimension.playSound("random.pop", target.location, { volume: 0.6, pitch: 1.4 }); } catch (e) { }
 }
 const WHEEL_ORDER = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
@@ -4177,7 +4277,7 @@ function openWheel(player, target) {
         // offered when there is something to give or take, as InteractPokemonUIPacket's canHoldItem says
         north: { icon: "held", tip: "Change held item", on: !!(heldItem(target) || hand), act: () => {
             if (hand && !HOLD_BLACKLIST.includes(hand)) giveHeld(player, target); else if (heldItem(target)) takeHeld(target);
-            else player.sendMessage("§7Hold the item to give it.");
+            else player.sendMessage(join("§7", keyed("cbm.item.hold_to_give", "Hold the item to give it.")));
         } },
         // offered when the item in hand is one it can wear, or it wears one and the hand is empty (canGiveCosmetic)
         northeast: { icon: "cosmetic", tip: "Change cosmetic item", on: (!!prop(target, COSMETIC) && !hand) || cosmeticLook(target, hand) !== null,
@@ -4324,7 +4424,7 @@ world.afterEvents.playerInteractWithEntity.subscribe((event) => {
             if (target.isValid && target.hasComponent(EntityComponentTypes.IsTamed) && !target.getDynamicProperty(OWNER)) {
                 target.setDynamicProperty(OWNER, player.id);
                 register(player, target.typeId, 2, variantOf(target));
-                player.sendMessage(`§a${POKEMON[target.typeId].name} is now yours!`);
+                player.sendMessage(join("§a", tr("cbm.claim.now_yours", "%1$s is now yours!", speciesName(target.typeId))));
             }
         } catch (e) { }
     }, 2);
@@ -4349,8 +4449,8 @@ function sendOut(battle, entity, spot) {
     sendOutEffect(battle.player, entity);
     battle.ally = f;
     (battle.faced ??= new Set()).add(memberKey(f.entity));
-    const sent = titled(f.entity, nicknameOf(f.entity) || f.info.name);
-    sayEach(battle, `§6Go! ${sent}! §7(Lv ${f.level})`, `§6${battle.player.name} sent out ${sent}! §7(Lv ${f.level})`);   // battle.switch.self and .other
+    const sent = titled(f.entity, nicknameOf(f.entity) || battlerName(f), "§6"), lv = levelTag(f);
+    sayEach(battle, join("§6", tr("cobblemon.battle.switch.self", "Go! %1$s!", sent), lv), join("§6", tr("cobblemon.battle.switch.other", "%1$s sent out %2$s!", battle.player.name, sent), lv));
     enter(battle, f, battle.foe);
     return f;
 }
@@ -4383,10 +4483,10 @@ function askStarting(player, foeEntity) {
         for (const [aid, effects] of answers) {
             for (const fx of Array.isArray(effects) ? effects : []) {
                 if (!fx || typeof fx !== "object") continue;
-                if ("refuse" in fx) { if (typeof fx.refuse === "string" && fx.refuse) { try { player.onScreenDisplay.setActionBar(fx.refuse); } catch (e) { } } return; }
+                if ("refuse" in fx) { if (isWords(fx.refuse)) { try { player.onScreenDisplay.setActionBar(fx.refuse); } catch (e) { } } return; }
                 if (fx.claim) starting.claims.add(aid);
-                if (typeof fx.say === "string") starting.say.push(fx.say);
-                if (typeof fx.appeared === "string") starting.appeared = fx.appeared;
+                if (isWords(fx.say)) starting.say.push(fx.say);
+                if (isWords(fx.appeared)) starting.appeared = fx.appeared;
                 if (fx.foe && typeof fx.foe === "object") Object.assign(starting.foe, fx.foe);
                 if (fx.rules && typeof fx.rules === "object") Object.assign(starting.rules, fx.rules);
             }
@@ -4408,7 +4508,7 @@ function applyStarting(battle, starting) {
 function startBattleNow(player, foeEntity, trainer, starting = null) {
     if (battles.has(player.id)) return;
     const party = findParty(player);
-    if (!party.length) { player.sendMessage("§cYou have no Pokemon that can fight. Claim one with a Poke Ball, or heal yours."); return; }
+    if (!party.length) { player.sendMessage(join("§c", keyed("cbm.battle.no_pokemon_can_fight", "You have no Pokemon that can fight. Claim one with a Poke Ball, or heal yours."))); return; }
     // the selected Pokemon leads, as the send-out key throws it (BattleBuilder.pve's leading Pokemon), else the first able
     const chosen = selectedMember(player), lead = chosen && !prop(chosen, FAINTED) ? chosen : party[0];
     const foe = fighter(foeEntity);
@@ -4419,7 +4519,9 @@ function startBattleNow(player, foeEntity, trainer, starting = null) {
     if (starting) applyStarting(battle, starting);   // battle.starting's answers (a raid boss's HP is the raid's shared pool)
     battleMusic(player, trainer ? "pvn" : "pvw");
     freeze(foeEntity, true);
-    let appeared = trainer ? `§6${typeof trainer === "string" ? trainer : "Trainer"} sent out ${foe.info.name}! §7(Lv ${foe.level})` : `§6A wild ${foe.info.name} appeared! §7(Lv ${foe.level})`;
+    const foeLv = join(" §7(", tr("cobblemon.ui.lv.number", "Lv.%1$s", foe.level), ")");
+    let appeared = trainer ? join("§6", tr("cobblemon.battle.switch.other", "%1$s sent out %2$s!", typeof trainer === "string" ? trainer : "Trainer", battlerName(foe)), foeLv)
+        : join("§6", tr("cbm.battle.wild_appeared", "A wild %1$s appeared!", battlerName(foe)), foeLv);
     if (starting?.appeared) appeared = starting.appeared;
     say(battle, appeared);
     if (!trainer) shinyRing(foe.entity);   // BattleSide.playCries: a wild shiny's ring as the battle starts
@@ -4439,10 +4541,9 @@ function switchTile(battle, e, leaving = battle.ally) {
     const f = e.id === leaving.entity.id ? leaving : battleFighter(battle, e);
     const fainted = (!f.clone && !!prop(e, FAINTED)) || f.hp <= 0 || !!battle.down?.has(memberKey(e));
     const step = fainted ? 0 : Math.max(1, Math.round((Math.max(0, f.hp) / f.stats.hp) * 50));
-    const name = (nicknameOf(e) || f.info.name).normalize("NFD").replace(/[^ -~]/g, "");
     const ball = Math.max(0, BALL_INDEX.indexOf(prop(e, "cobblemon:caught_ball") ?? "cobblemon:poke_ball"));
     const status = !fainted && f.status ? { tox: "psn" }[f.status] ?? f.status : "non";
-    return pad(name, 12) + pad(`Lv.${f.level}`, 6) + "h" + String(step).padStart(2, "0") + status.toUpperCase() + iconOf(e.typeId, variantOf(e))
+    return nameField(e.typeId, f.info.name, nicknameOf(e)) + pad(`Lv.${f.level}`, 6) + "h" + String(step).padStart(2, "0") + status.toUpperCase() + iconOf(e.typeId, variantOf(e))
         + "b" + String(ball).padStart(2, "0") + `§f${fainted ? 0 : Math.max(0, f.hp)}/${f.stats.hp}`;   // a colour code first, or it reads as a number
 }
 function chooseSwitch(battle, forced, leaving = battle.ally) {
@@ -4493,7 +4594,7 @@ function switchTo(battle, entity) {
     const spot = { x: at.x, y: old.isValid ? old.location.y : entity.location.y, z: at.z };
     if (old.isValid) {
         freeze(old, false);
-        if (leaving.hp > 0) sayEach(battle, `§7${battle.ally.info.name}, come back!`, `§7${battle.player.name} withdrew ${battle.ally.info.name}!`);
+        if (leaving.hp > 0) sayEach(battle, join("§7", tr("cobblemon.battle.withdraw.self", "%1$s, come back!", battlerName(battle.ally))), join("§7", tr("cobblemon.battle.withdraw.other", "%1$s withdrew %2$s!", battle.player.name, battlerName(battle.ally))));
         // the one leaving goes back into its ball, fainted or not (SwitchActionResponse recalls it)
         const slot = slotOf(battle.player, old);
         if (slot) recallMember(battle.player, slot);
@@ -4585,7 +4686,7 @@ function statusTag(f) { return f.status ? ` ${STATUS_TAG[f.status]}` : ""; }
 function turn(battle) {
     if (!battles.has(battle.player.id)) return;
     const { ally, foe } = battle;
-    if (!ally.entity.isValid || !foe.entity.isValid) { endBattle(battle, "§7The battle ended."); return; }
+    if (!ally.entity.isValid || !foe.entity.isValid) { endBattle(battle, join("§7", tr("cbm.battle.the_battle_ended", "The battle ended."))); return; }
     if (askTurnStart(battle)) return;   // the add-ons that claimed the battle answer battle.turn_start first (a raid's shared boss)
     faceEachOther(battle);
     battle.turn++;
@@ -4610,17 +4711,17 @@ function turn(battle) {
         if (choice.kind === "catch") { minimise(battle, "§7Throw a Poke Ball at your opponent to capture it."); return; }
         if (choice.kind === "forfeit") {
             // ForfeitConfirmationSelection: asked first, as one press would end a gym or League battle
-            new MessageFormData().title("Forfeit").body("Are you sure you want to forfeit the battle?").button1("Forfeit").button2("Keep battling").show(battle.player).then((r) => {
+            new MessageFormData().title(tr("cobblemon.battle.ui.forfeit", "Forfeit")).body(tr("cobblemon.battle.ui.forfeit_confirmation", "Forfeiting makes you lose the battle. Are you sure?")).button1(tr("cobblemon.battle.ui.forfeit", "Forfeit")).button2(tr("cbm.battle.keep_battling", "Keep battling")).show(battle.player).then((r) => {
                 if (!battles.has(battle.player.id)) return;
-                if (r.selection === 0) endBattle(battle, "§7You forfeited the battle."); else { battle.turn--; turn(battle); }
+                if (r.selection === 0) endBattle(battle, join("§7", tr("cbm.battle.you_forfeited_the_battle", "You forfeited the battle."))); else { battle.turn--; turn(battle); }
             }).catch(() => { });
             return;
         }
         // FleeAttemptActionResponse: Run only says to get away; the battle ends once the player is 32 blocks from the
         // wild Pokemon (PokemonBattle.checkFlee, defaultFleeDistance)
-        if (choice.stuck) { say(battle, `§7${ally.info.name} can't escape!`); battle.turn--; turn(battle); return; }
+        if (choice.stuck) { say(battle, join("§7", tr("cbm.battle.x_can_t_escape", "%1$s can't escape!", battlerName(ally)))); battle.turn--; turn(battle); return; }
         if (choice.kind === "run" && battle.hookRules?.fleeAtOnce) { endBattle(battle, battle.hookRules.fleeAtOnce); return; }   // battle.starting's rules: Run ends it at once (a raid den has no 32 blocks to run)
-        if (choice.kind === "run") { battle.fleeing = true; minimise(battle, "§7Run away from the opposing Pokemon to flee."); return; }
+        if (choice.kind === "run") { battle.fleeing = true; minimise(battle, join("§7", tr("cobblemon.battle.run_prompt", "Run away from the opposing Pokémon to flee and end the battle."))); return; }
         if (choice.kind === "switch") {
             chooseSwitch(battle, false).then((entity) => {
                 if (!battles.has(battle.player.id)) return;
@@ -4640,11 +4741,11 @@ function turn(battle) {
             return;
         }
         if (choice.kind !== "move") { battle.megaArmed = false; battle.dmaxArmed = false; battle.zArmed = false; battle.teraArmed = false; battle.ultraArmed = false; }
-        if (choice.locked) { say(battle, `§7${ally.info.name} can only use ${MOVES[battle.choiceLock]?.name}!`); battle.turn--; turn(battle); return; }
-        if (choice.blocked) { say(battle, `§7${choice.blocked}`); battle.turn--; turn(battle); return; }
+        if (choice.locked) { say(battle, join("§7", tr("cbm.battle.x_can_only_use_x", "%1$s can only use %2$s!", battlerName(ally), mvName({ id: battle.choiceLock })))); battle.turn--; turn(battle); return; }
+        if (choice.blocked) { say(battle, join("§7", choice.blocked)); battle.turn--; turn(battle); return; }
         const move = choice.move;
         if ((held(ally)?.startsWith("choice_") || ally.ability === "gorillatactics") && move !== STRUGGLE && move !== RECHARGE && !ally.dmax && !battle.dmaxArmed) battle.choiceLock = battle.choiceLock ?? move.id;
-        if (move !== STRUGGLE && !lockedIn && move.left <= 0) { say(battle, "§cThere's no PP left for this move!"); battle.turn--; turn(battle); return; }
+        if (move !== STRUGGLE && !lockedIn && move.left <= 0) { say(battle, join("§c", tr("cbm.battle.there_s_no_pp_left_for", "There's no PP left for this move!"))); battle.turn--; turn(battle); return; }
         let foeMove = forcedMove(foe) ?? (battle.gym ? gymFoeAction(battle) : pickFoeMove(foe));
         // the trainer's switch comes first; the player's move then goes at the one coming in
         if (foeMove?.gymSwitch) {
@@ -4672,7 +4773,7 @@ function turn(battle) {
             let m = mine ? move : foeMove;
             // one switched in during the turn does not use the move the one before it chose
             if (a !== (mine ? ally : foe) || a.hp <= 0 || d.hp <= 0 || m === GYM_ITEM) { step(i + 1); return; }
-            if (m === RECHARGE) { a.mustRecharge = false; say(battle, `§7${a.info.name} must recharge!`); step(i + 1); return; }
+            if (m === RECHARGE) { a.mustRecharge = false; say(battle, join("§7", tr("cobblemon.battle.cant.recharge", "%1$s must recharge!", battlerName(a)))); step(i + 1); return; }
             if (a.encore && m.id !== a.encore.id && !a.charging && !a.locked && !a.rolling && !a.bide) m = a.moves.find((x) => x.id === a.encore.id && x.left > 0) ?? m;
             m = maxMoveFor(a, m);   // a Dynamaxed Pokemon's move becomes its Max Move
             const zNext = battle.zNext?.get(a);   // and the move an add-on turned into another (battle.before_moves: a Z-Move)
@@ -4699,6 +4800,16 @@ const GIMMICK_ARMED = { mega: "megaArmed", ultra: "ultraArmed", zmove: "zArmed",
 // "none", a button that is off: ui/server_form.json lets a controller focus a "hit" button and skips a "none" one.
 const HIT = "textures/ui/cobblemon/hit";
 function pad(value, width) { const s = String(value ?? ""); return s.length >= width ? s.slice(0, width) : s + " ".repeat(width - s.length); }
+// the battle screens' name fields (port.py's BATTLE_NAME, the longest species or move key): a species' or move's lang
+// key padded with "`", which the screen takes off and shows in the player's language; a nickname, or a name of its own
+// (a regional form's, a Max Move's), goes as it is, one byte a character as the layout slices it
+const BATTLE_NAME = 40;
+const asciiName = (name) => String(name ?? "").normalize("NFD").replace(/[^ -~]/g, "");
+function nameField(typeId, name, nick) {
+    if (!nick && typeId && name === POKEMON[typeId]?.name) return `entity.${typeId}.name`.padEnd(BATTLE_NAME, "`");
+    return pad(asciiName(nick || name), BATTLE_NAME);
+}
+function moveField(m) { return m?.id && MOVES[m.id] && m.name === MOVES[m.id].name ? `cobblemon.move.${m.id}`.padEnd(BATTLE_NAME, "`") : pad(asciiName(m?.name), BATTLE_NAME); }
 // BattleMessagePane's expand toggle: the log grows to twice its height, showing more lines, until toggled back
 const LOG_TOGGLE = "textures/ui/cobblemon/battle/log_toggle";
 function toggleLog(battle) { battle.logExpanded = !battle.logExpanded; try { battle.player.playSound("cobblemon.gui.click"); } catch (e) { } }
@@ -4708,9 +4819,9 @@ function battleTitle(battle, kind) { return `cbm:battle_${kind}${battle.doubles 
 function battleBody(battle) {
     const ascii = (n) => n.normalize("NFD").replace(/[^ -~]/g, "");   // the layout slices by position, so the body stays one byte a character
     const side = (f) => {
-        if (!f) return " ".repeat(33);
+        if (!f) return " ".repeat(BATTLE_NAME + 19);   // a side's width (port.py's BATTLE_SIDE)
         const step = f.hp > 0 ? Math.max(1, Math.round((Math.max(0, f.hp) / f.stats.hp) * 50)) : 0;
-        return pad(ascii(f.info.name), 14) + pad(`Lv.${f.level}`, 6) + "h" + String(step).padStart(2, "0") + pad(f.hp <= 0 ? "fnt" : f.status ?? "", 3) + iconOf(f.entity?.typeId, variantOf(f.entity))
+        return nameField(f.entity?.typeId, f.info.name) + pad(`Lv.${f.level}`, 6) + "h" + String(step).padStart(2, "0") + pad(f.hp <= 0 ? "fnt" : f.status ?? "", 3) + iconOf(f.entity?.typeId, variantOf(f.entity))
             // the gender, and whether the player has caught this species (BattleOverlay's caught indicator)
             + ({ male: "m", female: "f" }[f.entity?.isValid ? genderOf(f.entity) : ""] ?? "o")
             + (dexStatus(battle.player, f.entity?.typeId) >= 2 ? "y" : "n");
@@ -4722,13 +4833,17 @@ function battleBody(battle) {
     const [a0, b0, a1, b1] = battle.doubles ? [battle.slots[me][0], battle.slots[them][0], battle.slots[me][1], battle.slots[them][1]] : [battle.ally, battle.foe, null, null];
     const [a2, b2] = battle.doubles ? [battle.slots[me][2], battle.slots[them][2]] : [null, null];   // a triple battle's third slots
     const own = ownHp(a0), theirs = theirHp(b0);
-    // the log follows the fixed fields; a lone % would be read as a format there too
-    const log = (battle.log ?? []).slice(-40).map((line) => line.replace(/%/g, "%%")).join("\n");
+    // the log follows the fixed fields; a lone % would be read as a format there too. A line that is a RawMessage (tr())
+    // makes the body one: the client puts each line in the player's language before the layout slices the body, and the
+    // fixed fields before the log keep their places
+    const lines = (battle.log ?? []).slice(-40), escape = (line) => String(line).replace(/%/g, "%%");
     // BattleOverlay's actorDisplayName: the player's and the trainer's names over the tiles when the foe is a trainer's
     const actors = battle.trainer ? pad(ascii(battle.player.name), 16) + pad(ascii(typeof battle.trainer === "string" ? battle.trainer : "Trainer"), 16) : " ".repeat(32);
     const doubled = (battle.doubles ? "d" : "s") + (battle.doubles ? battle.choosing ?? "-" : "-") + side(a1) + side(b1) + "§f" + pad(ownHp(a1), 10) + "§f" + pad(theirHp(b1), 6);
     const tripled = side(a2) + side(b2) + "§f" + pad(ownHp(a2), 10) + "§f" + pad(theirHp(b2), 6);
-    return "~" + side(a0) + side(b0) + "§f" + pad(own, 10) + "§f" + pad(theirs, 6) + (battle.logExpanded ? "e" : "c") + actors + doubled + tripled + log;
+    const head = "~" + side(a0) + side(b0) + "§f" + pad(own, 10) + "§f" + pad(theirs, 6) + (battle.logExpanded ? "e" : "c") + actors + doubled + tripled;
+    if (!lines.some((line) => typeof line === "object")) return head + lines.map(escape).join("\n");
+    return { rawtext: [{ text: head }, ...lines.flatMap((line, i) => [...(i ? [{ text: "\n" }] : []), typeof line === "object" ? line : { text: escape(line) }])] };
 }
 
 // BattleGeneralActionSelection (Fight, Bag, Switch, Run) and then BattleMoveSelection; undefined when the player closes it
@@ -4740,7 +4855,7 @@ system.runInterval(() => {
         // PokemonBattle.checkFlee runs every tick of a wild battle, Run pressed or not, trapped or not: 32 blocks
         // (defaultFleeDistance) from the wild Pokemon the player has fled and the battle ends
         if (battle.pvp || battle.trainer) continue;
-        const fled = () => { try { uiManager.closeAllForms(battle.player); } catch (e) { } endBattle(battle, "§7Got away safely."); };
+        const fled = () => { try { uiManager.closeAllForms(battle.player); } catch (e) { } endBattle(battle, join("§7", tr("cbm.battle.got_away_safely", "Got away safely."))); };
         // a foe that is gone (unloaded behind the player, or removed) has been got away from too
         if (!battle.foe.entity?.isValid) { fled(); continue; }
         try {
@@ -4752,7 +4867,7 @@ system.runInterval(() => {
 function minimise(battle, prompt) {
     battle.minimised = true;
     if (prompt) battle.player.sendMessage(prompt);
-    try { battle.player.onScreenDisplay.setActionBar("§7Sneak to return to the battle."); } catch (e) { }
+    try { battle.player.onScreenDisplay.setActionBar(join("§7", keyed("cbm.battle.sneak_to_return", "Sneak to return to the battle."))); } catch (e) { }
 }
 function restore(battle) {
     if (!battle.minimised) return false;
@@ -4773,7 +4888,8 @@ function pickAction(battle, options) {
     const tiles = battle.trainer ? ["fight", ...switchTile, "forfeit"] : ["fight", ...switchTile, "catch", ...(options.some((o) => o.kind === "run") ? ["run"] : [])];
     const icons = { fight: "menu_fight", switch: "menu_switch", forfeit: "menu_forfeit", catch: "menu_bag", run: "menu_run" };
     const menu = new ActionFormData().title(battleTitle(battle, "menu")).body(battleBody(battle));
-    for (const tile of tiles) menu.button(tile[0].toUpperCase() + tile.slice(1), `${UI}/battle/${icons[tile]}`);
+    // each tile's word is Java's key (cobblemon.battle.ui.fight), which the tile's label shows in the player's language
+    for (const tile of tiles) menu.button(`cobblemon.battle.ui.${tile === "catch" ? "capture" : tile}`, `${UI}/battle/${icons[tile]}`);
     menu.button("", LOG_TOGGLE);
     return menu.show(battle.player).then((r) => {
         if (r.canceled || !battles.has(battle.player.id)) return undefined;
@@ -4783,7 +4899,7 @@ function pickAction(battle, options) {
         if (tile === "forfeit" || tile === "catch") return { kind: tile };
         if (tile === "switch") {
             const sw = options.find((o) => o.kind === "switch");
-            if (!sw) { say(battle, "§7There is no other Pokemon to switch to."); return pickAction(battle, options); }
+            if (!sw) { say(battle, join("§7", tr("cbm.battle.there_is_no_other_pokemon_to", "There is no other Pokemon to switch to."))); return pickAction(battle, options); }
             return sw;
         }
         const moves = options.filter((o) => o.kind === "move");
@@ -4824,7 +4940,7 @@ function pickAction(battle, options) {
             // the category's code after the name (port.py's MOVE_CATEGORY_CODES), for MoveCategoryIcon
             const category = { Physical: "p", Special: "s", Status: "x" }[m.category ?? MOVES[m.id]?.category] ?? "p";
             // the PP padded to five: a one-digit "5/5" after the colour code was a JSON UI parse failure on every button
-            form.button(pad(m.name, 16) + category + colour + (m === STRUGGLE ? "-/-" : `${m.left}/${m.pp}`).padStart(5), `${UI}/battle/move_${m.type ?? "normal"}${off ? "_off" : ""}`);
+            form.button(moveField(m) + category + colour + (m === STRUGGLE ? "-/-" : `${m.left}/${m.pp}`).padStart(5), `${UI}/battle/move_${m.type ?? "normal"}${off ? "_off" : ""}`);
         }
         const shift = options.find((o) => o.kind === "shift");
         form.button("Back", `${UI}/battle/back`);
@@ -4901,6 +5017,15 @@ function activeCode(e, player) {
 // add-on's own, a Mega's or a MissingMons species', through content.register's PARTY_FACES), else the full-body portrait
 const FACES = new Set(PARTY_FACES);
 function partyIcon(icon) { return FACES.has("f" + icon.slice(1)) ? "f" + icon.slice(1) : icon; }
+// the party record's name field (port.py's PARTY_FIELDS): the species' lang key, which the HUD's label shows in the
+// player's language, or the nickname as typed, padded with "`", which the HUD takes off so a key arrives exact
+const PARTY_NAME = 48;
+function padTicks(text, width) { const s = String(text ?? "").replace(/`/g, ""); return s.length >= width ? s.slice(0, width) : s + "`".repeat(width - s.length); }
+function partyName(typeId, nickname, english) {
+    const key = `entity.${typeId}.name`;
+    const name = nickname || (key.length <= PARTY_NAME ? key : english);
+    return name.normalize("NFD").replace(/[^ -~]/g, "").slice(0, nickname ? 12 : PARTY_NAME);
+}
 function partyRecord(e, selected, player) {
     const info = POKEMON[e.typeId];
     const level = prop(e, LEVEL) ?? info.level, group = info.expGroup;
@@ -4911,10 +5036,10 @@ function partyRecord(e, selected, player) {
     const fainted = !!prop(e, FAINTED);
     const steps = (r) => String(Math.max(0, Math.min(18, Math.round(r * 18)))).padStart(2, "0");
     const tag = nicknameOf(e);   // the npc component names every entity "NPC"
-    const name = (tag || info.name).normalize("NFD").replace(/[^ -~]/g, "");
+    const name = partyName(e.typeId, tag, info.name);
     const ball = Math.max(0, BALL_INDEX.indexOf(prop(e, "cobblemon:caught_ball") ?? "cobblemon:poke_ball"));
     const gender = { male: "m", female: "f" }[genderOf(e)] ?? "o";
-    return pad(name, 12) + padBytes(`§r${level}`, 6) + "h" + steps(fainted ? 0 : share) + "e" + steps(level >= 100 ? 1 : (exp - expFor(group, level)) / span)
+    return padTicks(name, PARTY_NAME) + padBytes(`§r${level}`, 6) + "h" + steps(fainted ? 0 : share) + "e" + steps(level >= 100 ? 1 : (exp - expFor(group, level)) / span)
         + "b" + String(ball).padStart(2, "0") + (fainted ? "x" : "n") + gender + partyIcon(iconOf(e.typeId, variantOf(e)))
         + partyNotes(e) + heldCode(e) + (fainted ? "non" : statusOf(e) ?? "non") + (selected ? "a" : "i") + (fainted ? "x" : "n") + (selected ? "a" : "i")
         + "b" + String(ball).padStart(2, "0") + (e.isProxy ? "c" : "o") + activeCode(e, player) + "Lv." + scrollCode(e);
@@ -4929,7 +5054,7 @@ system.runInterval(() => {
         // and while the player has hidden it (HidePartyBinding, here /cobblemon:hideparty)
         const mine = battles.has(player.id) || player.getDynamicProperty(HIDE_PARTY) ? [] : summaryParty(player), sel = selIndex(player);
         // an empty slot is drawn collapsed (party_slot_collapsed) while the party holds any Pokemon, and not at all otherwise
-        const empty = " ".repeat(18) + "h00e00bxxeoi----nn" + " ".repeat(10) + "hzz" + "non" + (mine.length ? "iec" : "iei") + "bxxc" + "n" + "   " + "z";
+        const empty = "`".repeat(PARTY_NAME) + " ".repeat(6) + "h00e00bxxeoi----nn" + " ".repeat(10) + "hzz" + "non" + (mine.length ? "iec" : "iei") + "bxxc" + "n" + "   " + "z";
         const text = PARTY_MARKER + mine.map((e, n) => partyRecord(e, n === sel, player)).join("") + empty.repeat(6 - mine.length);
         const last = partySent.get(player.id);
         if (last && last.text === text && system.currentTick - last.tick < 100) continue;
@@ -4948,7 +5073,7 @@ function foeTurn(battle, chosen) {
     battle.movedFirst = null;   // the player used an item or switched; the foe's move can make nobody flinch
     if (foe.hp > 0 && ally.hp > 0) {
         const m = chosen ?? forcedMove(foe) ?? (battle.gym ? gymFoeAction(battle) : pickFoeMove(foe));
-        if (m === RECHARGE) { foe.mustRecharge = false; say(battle, `§7${foe.info.name} must recharge!`); }
+        if (m === RECHARGE) { foe.mustRecharge = false; say(battle, join("§7", tr("cobblemon.battle.cant.recharge", "%1$s must recharge!", battlerName(foe)))); }
         else if (m !== GYM_ITEM) useMove(battle, foe, ally, m);
     }
     endOfTurn(battle);
@@ -4961,65 +5086,65 @@ function endOfTurn(battle) {
         focus(battle, f);
         if (f.hp <= 0) continue;
         if ((f.status === "psn" || f.status === "tox") && f.ability === "poisonheal") {
-            if (f.hp < f.stats.hp) { f.hp = Math.min(f.stats.hp, f.hp + Math.floor(f.stats.hp / 8)); say(battle, `§a${f.info.name} is healed by its Poison Heal!`); syncHealth(f); }
+            if (f.hp < f.stats.hp) { f.hp = Math.min(f.stats.hp, f.hp + Math.floor(f.stats.hp / 8)); say(battle, join("§a", tr("cbm.battle.x_is_healed_by_its_x", "%1$s is healed by its %2$s!", battlerName(f), abText("poisonheal")))); syncHealth(f); }
         } else if (["brn", "psn", "tox"].includes(f.status)) {
             if (f.status === "tox") f.toxic = Math.min(15, (f.toxic ?? 0) + 1);
             const share = f.status === "brn" ? 1 / (f.ability === "heatproof" ? 32 : 16) : f.status === "tox" ? f.toxic / 16 : 1 / 8;
-            hurt(battle, f, f.stats.hp * share, `${f.info.name} is hurt by its ${f.status === "brn" ? "burn" : "poison"}!`);
+            hurt(battle, f, f.stats.hp * share, f.status === "brn" ? tr("cobblemon.status.burn.hurt", "%1$s was hurt by its burns!", battlerName(f)) : tr("cbm.battle.x_is_hurt_by_its_poison", "%1$s is hurt by its poison!", battlerName(f)));
         }
-        if (f.status && f.ability === "shedskin" && Math.random() < 1 / 3) { f.status = null; say(battle, `§a${f.info.name} shed its skin and was cured!`); }
+        if (f.status && f.ability === "shedskin" && Math.random() < 1 / 3) { f.status = null; say(battle, join("§a", tr("cbm.battle.x_shed_its_skin_and_was_cured", "%1$s shed its skin and was cured!", battlerName(f)))); }
         if (f.ability === "speedboost" && f.hp > 0) boost(battle, f, { spe: 1 });
         endOfTurnAbility(battle, f, f === battle.ally ? battle.foe : battle.ally);
         for (const k of ["aquaring", "ingrain"]) {
             if (f[k] && f.hp > 0 && f.hp < f.stats.hp && !f.healBlock) {
                 f.hp = Math.min(f.stats.hp, f.hp + Math.max(1, Math.floor((f.stats.hp / 16) * (held(f) === "big_root" ? 1.3 : 1)))); syncHealth(f);
-                say(battle, `§a${k === "aquaring" ? "A veil of water restored" : `${f.info.name} absorbed nutrients with its roots and restored`} ${k === "aquaring" ? `${f.info.name}'s HP` : "HP"}!`);
+                say(battle, join("§a", k === "aquaring" ? tr("cobblemon.battle.heal.aquaring", "A veil of water restored %1$s's HP!", battlerName(f)) : tr("cbm.battle.x_absorbed_nutrients_with_its_roots_and", "%1$s absorbed nutrients with its roots and restored HP!", battlerName(f))));
             }
         }
-        if (f.cursed && f.hp > 0) hurt(battle, f, f.stats.hp / 4, `${f.info.name} is afflicted by the curse!`);
-        if (f.healBlock > 0 && --f.healBlock === 0) say(battle, `§7${f.info.name}'s Heal Block wore off!`);
-        if (f.embargo > 0 && --f.embargo === 0) say(battle, `§7${f.info.name} can use items again!`);
-        if (f.nightmare && f.hp > 0) { if (f.status === "slp") hurt(battle, f, f.stats.hp / 4, `${f.info.name} is locked in a nightmare!`); else f.nightmare = false; }
+        if (f.cursed && f.hp > 0) hurt(battle, f, f.stats.hp / 4, tr("cbm.battle.x_is_afflicted_by_the_curse", "%1$s is afflicted by the curse!", battlerName(f)));
+        if (f.healBlock > 0 && --f.healBlock === 0) say(battle, join("§7", tr("cobblemon.battle.end.healblock", "%1$s's Heal Block wore off!", battlerName(f))));
+        if (f.embargo > 0 && --f.embargo === 0) say(battle, join("§7", tr("cobblemon.battle.end.embargo", "%1$s can use items again!", battlerName(f))));
+        if (f.nightmare && f.hp > 0) { if (f.status === "slp") hurt(battle, f, f.stats.hp / 4, tr("cobblemon.battle.damage.nightmare", "%1$s is locked in a nightmare!", battlerName(f))); else f.nightmare = false; }
         if (f.octolock && f.hp > 0) { if (f.octolock.hp > 0) boost(battle, f, { def: -1, spd: -1 }, f.octolock); else f.octolock = null; }
-        if (f.saltCure && f.hp > 0) hurt(battle, f, f.stats.hp / (f.info.types.some((t) => t === "water" || t === "steel") ? 4 : 8), `${f.info.name} is hurt by Salt Cure!`);
-        if (f.syrup > 0 && f.hp > 0) { boost(battle, f, { spe: -1 }, f); if (--f.syrup === 0) say(battle, `§7${f.info.name} sloughed off the candy syrup!`); }
-        if (f.magnetRise > 0 && --f.magnetRise === 0) say(battle, `§7${f.info.name}'s electromagnetism wore off!`);
-        if (f.telekinesis > 0 && --f.telekinesis === 0) say(battle, `§7${f.info.name} was freed from the telekinesis!`);
+        if (f.saltCure && f.hp > 0) hurt(battle, f, f.stats.hp / (f.info.types.some((t) => t === "water" || t === "steel") ? 4 : 8), tr("cobblemon.battle.damage.saltcure", "%1$s is hurt by Salt Cure!", battlerName(f)));
+        if (f.syrup > 0 && f.hp > 0) { boost(battle, f, { spe: -1 }, f); if (--f.syrup === 0) say(battle, join("§7", tr("cbm.battle.x_sloughed_off_the_candy_syrup", "%1$s sloughed off the candy syrup!", battlerName(f)))); }
+        if (f.magnetRise > 0 && --f.magnetRise === 0) say(battle, join("§7", tr("cobblemon.battle.end.magnetrise", "%1$s's electromagnetism wore off!", battlerName(f))));
+        if (f.telekinesis > 0 && --f.telekinesis === 0) say(battle, join("§7", tr("cobblemon.battle.end.telekinesis", "%1$s was freed from the telekinesis!", battlerName(f))));
         if (f.throatChop > 0) f.throatChop--;
-        if (held(f) === "micle_berry" && !unnerved(battle, f) && f.hp > 0 && f.hp <= f.stats.hp / (f.ability === "gluttony" ? 2 : 4)) { f.micle = true; useUp(battle, f, `§a${f.info.name} ate its Micle Berry! Its next move will be more accurate.`); }
+        if (held(f) === "micle_berry" && !unnerved(battle, f) && f.hp > 0 && f.hp <= f.stats.hp / (f.ability === "gluttony" ? 2 : 4)) { f.micle = true; useUp(battle, f, join("§a", tr("cbm.battle.x_ate_its_micle_berry_its_next", "%1$s ate its Micle Berry! Its next move will be more accurate.", battlerName(f)))); }
         const w = weatherOf(battle);
         if (w === "sand" && f.hp > 0 && !f.info.types.some((t) => ["rock", "ground", "steel"].includes(t))
             && !["sandveil", "sandrush", "sandforce", "overcoat"].includes(f.ability) && held(f) !== "safety_goggles") {
-            hurt(battle, f, f.stats.hp / 16, `${f.info.name} is buffeted by the sandstorm!`);
+            hurt(battle, f, f.stats.hp / 16, tr("cobblemon.battle.damage.sandstorm", "%1$s was buffeted by the sandstorm.", battlerName(f)));
         }
         const heal = (w === "rain" && (f.ability === "raindish" || f.ability === "dryskin")) ? (f.ability === "dryskin" ? 8 : 16) : (w === "snow" && f.ability === "icebody") ? 16 : 0;
-        if (heal && f.hp > 0 && f.hp < f.stats.hp) { f.hp = Math.min(f.stats.hp, f.hp + Math.floor(f.stats.hp / heal)); say(battle, `§a${f.info.name} restored HP with its ${abilityName(f.ability)}!`); syncHealth(f); }
-        if (w === "sun" && (f.ability === "dryskin" || f.ability === "solarpower")) hurt(battle, f, f.stats.hp / 8, `${f.info.name} is hurt by the sunlight!`);
+        if (heal && f.hp > 0 && f.hp < f.stats.hp) { f.hp = Math.min(f.stats.hp, f.hp + Math.floor(f.stats.hp / heal)); say(battle, join("§a", tr("cbm.battle.x_restored_hp_with_its_x", "%1$s restored HP with its %2$s!", battlerName(f), abText(f.ability)))); syncHealth(f); }
+        if (w === "sun" && (f.ability === "dryskin" || f.ability === "solarpower")) hurt(battle, f, f.stats.hp / 8, tr("cbm.battle.x_is_hurt_by_the_sunlight", "%1$s is hurt by the sunlight!", battlerName(f)));
     }
-    if (battle.weather && --battle.weather.turns <= 0) { say(battle, `§b${WEATHER_TEXT[battle.weather.kind][1]}`); battle.weather = null; }
+    if (battle.weather && --battle.weather.turns <= 0) { say(battle, join("§b", WEATHER_TEXT[battle.weather.kind][1])); battle.weather = null; }
     battleForms(battle);
     if (terrainOf(battle) === "grassy") {
         for (const f of allActives(battle)) {
         focus(battle, f);
-            if (f.hp > 0 && f.hp < f.stats.hp && onGround(battle, f)) { f.hp = Math.min(f.stats.hp, f.hp + Math.max(1, Math.floor(f.stats.hp / 16))); say(battle, `§a${f.info.name}'s HP was restored by the Grassy Terrain.`); syncHealth(f); }
+            if (f.hp > 0 && f.hp < f.stats.hp && onGround(battle, f)) { f.hp = Math.min(f.stats.hp, f.hp + Math.max(1, Math.floor(f.stats.hp / 16))); say(battle, join("§a", tr("cbm.battle.x_s_hp_was_restored_by_the", "%1$s's HP was restored by the Grassy Terrain.", battlerName(f)))); syncHealth(f); }
         }
     }
     const field = realBattle(battle);
     if (field.terrain && --field.terrain.turns <= 0) {
-        say(battle, `§a${TERRAIN_TEXT[field.terrain.kind][1]}`); field.terrain = null;
+        say(battle, join("§a", TERRAIN_TEXT[field.terrain.kind][1])); field.terrain = null;
         for (const f of allActives(battle)) { focus(battle, f); mimicry(battle, f); }
     }
     for (const f of allActives(battle)) {
         focus(battle, f);
         if (f.hp > 0 && held(f) === "black_sludge") {
-            if (f.info.types.includes("poison")) { if (f.hp < f.stats.hp) { f.hp = Math.min(f.stats.hp, f.hp + Math.max(1, Math.floor(f.stats.hp / 16))); say(battle, `§a${f.info.name} restored a little HP using its Black Sludge!`); syncHealth(f); } }
-            else hurt(battle, f, f.stats.hp / 8, `${f.info.name} was hurt by its Black Sludge!`);
+            if (f.info.types.includes("poison")) { if (f.hp < f.stats.hp) { f.hp = Math.min(f.stats.hp, f.hp + Math.max(1, Math.floor(f.stats.hp / 16))); say(battle, join("§a", tr("cbm.battle.x_restored_a_little_hp_using_its_4", "%1$s restored a little HP using its %2$s!", battlerName(f), itemText("black_sludge")))); syncHealth(f); } }
+            else hurt(battle, f, f.stats.hp / 8, tr("cbm.battle.x_was_hurt_by_its_black_sludge", "%1$s was hurt by its Black Sludge!", battlerName(f)));
         }
-        if (f.hp > 0 && held(f) === "sticky_barb") hurt(battle, f, f.stats.hp / 8, `${f.info.name} was hurt by its Sticky Barb!`);
+        if (f.hp > 0 && held(f) === "sticky_barb") hurt(battle, f, f.stats.hp / 8, tr("cbm.battle.x_was_hurt_by_its_sticky_barb", "%1$s was hurt by its Sticky Barb!", battlerName(f)));
         if (f.hp > 0 && !f.status && held(f) === "flame_orb") inflict(battle, f, "brn", false);
         if (f.hp > 0 && !f.status && held(f) === "toxic_orb") inflict(battle, f, "tox", false);
         if (f.hp > 0 && f.hp < f.stats.hp && held(f) === "leftovers" && !(f.healBlock > 0)) {
-            f.hp = Math.min(f.stats.hp, f.hp + Math.max(1, Math.floor(f.stats.hp / 16))); say(battle, `§a${f.info.name} restored a little HP using its Leftovers!`); syncHealth(f);
+            f.hp = Math.min(f.stats.hp, f.hp + Math.max(1, Math.floor(f.stats.hp / 16))); say(battle, join("§a", tr("cbm.battle.x_restored_a_little_hp_using_its_4", "%1$s restored a little HP using its %2$s!", battlerName(f), itemText("leftovers")))); syncHealth(f);
         }
         heldBerry(battle, f);
     }
@@ -5029,22 +5154,22 @@ function endOfTurn(battle) {
         if (f.seeded && f.hp > 0 && other.hp > 0) {
             const before = f.hp;
             playDamageFx(battle, f, "leechseed");
-            hurt(battle, f, f.stats.hp / 8, `${f.info.name}'s health is sapped by Leech Seed!`);
-            if (f.ability === "liquidooze" && f.hp < before) hurt(battle, other, before - f.hp, `${other.info.name} sucked up the liquid ooze!`);
+            hurt(battle, f, f.stats.hp / 8, tr("cobblemon.battle.damage.leechseed", "%1$s's health is sapped by Leech Seed!", battlerName(f)));
+            if (f.ability === "liquidooze" && f.hp < before) hurt(battle, other, before - f.hp, tr("cobblemon.battle.activate.liquidooze", "%1$s sucked up the liquid ooze!", battlerName(other)));
             else if (other.hp < other.stats.hp && f.hp < before) { other.hp = Math.min(other.stats.hp, other.hp + (before - f.hp)); syncHealth(other); }
         }
         if (f.yawn && --f.yawn === 0 && f.hp > 0 && !f.status) inflict(battle, f, "slp", false);
-        if (f.taunt > 0 && --f.taunt === 0) say(battle, `§7${f.info.name} shook off the taunt!`);
+        if (f.taunt > 0 && --f.taunt === 0) say(battle, join("§7", tr("cobblemon.battle.end.taunt", "%1$s shook off the taunt!", battlerName(f))));
         if (f.bound) {
             if (f.bound.by !== other) f.bound = null;
-            else if (f.bound.turns-- <= 0) { say(battle, `§7${f.info.name} was freed from ${f.bound.name}!`); f.bound = null; }
-            else if (f.hp > 0) { playDamageFx(battle, f, f.bound.id); hurt(battle, f, f.stats.hp / f.bound.share, `${f.info.name} is hurt by ${f.bound.name}!`); }
+            else if (f.bound.turns-- <= 0) { say(battle, join("§7", tr("cbm.battle.x_was_freed_from_x", "%1$s was freed from %2$s!", battlerName(f), f.bound.name))); f.bound = null; }
+            else if (f.hp > 0) { playDamageFx(battle, f, f.bound.id); hurt(battle, f, f.stats.hp / f.bound.share, tr("cbm.battle.x_is_hurt_by_x", "%1$s is hurt by %2$s!", battlerName(f), mvName({ id: f.bound.id }))); }
         }
-        if (f.encore && (--f.encore.turns <= 0 || !(f.moves.find((m) => m.id === f.encore.id)?.left > 0))) { f.encore = null; say(battle, `§7${f.info.name}'s encore ended!`); }
-        if (f.disabled && --f.disabled.turns <= 0) { f.disabled = null; say(battle, `§7${f.info.name}'s move is no longer disabled!`); }
+        if (f.encore && (--f.encore.turns <= 0 || !(f.moves.find((m) => m.id === f.encore.id)?.left > 0))) { f.encore = null; say(battle, join("§7", tr("cbm.battle.x_s_encore_ended", "%1$s's encore ended!", battlerName(f)))); }
+        if (f.disabled && --f.disabled.turns <= 0) { f.disabled = null; say(battle, join("§7", tr("cobblemon.battle.end.disable", "%1$s's move is no longer disabled!", battlerName(f)))); }
         if (f.perish && f.hp > 0) {
             f.perish--;
-            say(battle, `§7${f.info.name}'s perish count fell to ${f.perish}.`);
+            say(battle, join("§7", tr("cobblemon.battle.start.perish", "%1$s's perish count fell to %2$s.", battlerName(f), f.perish)));
             if (f.perish <= 0) { f.hp = 0; syncHealth(f); }
         }
     }
@@ -5053,7 +5178,7 @@ function endOfTurn(battle) {
         const wish = realSides[key]?.wish;
         if (wish && --wish.turns <= 0) {
             delete realSides[key].wish;
-            if (f.hp > 0 && f.hp < f.stats.hp) { f.hp = Math.min(f.stats.hp, f.hp + wish.hp); say(battle, `§a${wish.from}'s wish came true!`); syncHealth(f); }
+            if (f.hp > 0 && f.hp < f.stats.hp) { f.hp = Math.min(f.stats.hp, f.hp + wish.hp); say(battle, join("§a", tr("cobblemon.battle.heal.wish", "%1$s's wish came true!", wish.from))); syncHealth(f); }
         }
     }
     for (const f of allActives(battle)) f.flinched = false;
@@ -5061,12 +5186,12 @@ function endOfTurn(battle) {
     const real = realBattle(battle);
     for (const [key, f] of [["a", sideFront(real, "a")], ["b", sideFront(real, "b")]]) {
         const side = (real.sides ??= { a: {}, b: {} })[key];
-        for (const k of Object.keys(SIDE_MOVES)) if (side[k] > 0 && --side[k] === 0) say(battle, `§7${f.info.name}'s team's ${SIDE_MOVES[k]} wore off.`);
+        for (const k of Object.keys(SIDE_MOVES)) if (side[k] > 0 && --side[k] === 0) say(battle, join("§7", tr("cbm.battle.x_s_team_s_x_wore_off", "%1$s's team's %2$s wore off.", battlerName(f), moveText(k))));
     }
     futureHits(battle);
-    if (real.trickRoom > 0 && --real.trickRoom === 0) say(battle, "§7The twisted dimensions returned to normal!");
+    if (real.trickRoom > 0 && --real.trickRoom === 0) say(battle, join("§7", tr("cobblemon.battle.fieldend.trickroom", "The twisted dimensions returned to normal!")));
     for (const key of Object.keys(FIELD_TEXT)) if (real[key] > 0 && --real[key] === 0) {
-        say(battle, `§7${FIELD_TEXT[key][1]}`);
+        say(battle, join("§7", FIELD_TEXT[key][1]));
         if (key === "magicroom") for (const f of allActives(battle)) f.magicRoom = false;
     }
     if (real.fairyLock > 0) real.fairyLock--;
@@ -5079,7 +5204,7 @@ function afterTurn(battle) {
     if (battle.doubles) { doubleAfterTurn(battle); return; }
     if (battle.foe.hp <= 0) { alphaDrops(battle.foe); faint(battle, battle.foe); return; }
     if (battle.ally.hp <= 0) { faint(battle, battle.ally); return; }
-    if (battle.dragFoe) { battle.dragFoe = false; endBattle(battle, `§7The wild ${battle.foe.info.name} fled!`); return; }
+    if (battle.dragFoe) { battle.dragFoe = false; endBattle(battle, join("§7", tr("cbm.battle.the_wild_x_fled", "The wild %1$s fled!", battlerName(battle.foe)))); return; }
     if (battle.ejectAlly) {
         battle.ejectAlly = false;
         chooseSwitch(battle, true).then((entity) => {
@@ -5174,11 +5299,11 @@ function gainExperience(battle, f, foe, amount) {
     const levelCap = levelCapOf(battle.player);
     if (levelCap < 100 && exp > expFor(group, levelCap)) {
         exp = Math.max(expFor(group, levelCap), before);
-        say(battle, `§e${f.info.name} can't gain experience past the level cap (Lv. ${levelCap}).`);
+        say(battle, join("§e", tr("cbm.battle.x_can_t_gain_experience_past_the", "%1$s can't gain experience past the level cap (Lv. %2$s).", battlerName(f), levelCap)));
         if (exp <= before) { setProp(f.entity, EXP, exp); return; }
         gain = exp - before;
     }
-    say(battle, `§b${f.info.name} gained ${gain} Exp. Points!`);
+    say(battle, join("§b", tr("cbm.battle.x_gained_x_exp_points", "%1$s gained %2$s Exp. Points!", battlerName(f), gain)));
     try { battle.player.playSound("cobblemon.gui.levelup_start"); } catch (e) { }   // PartyOverlayDataControl's bar filling up
     const note = gained.get(f.entity) ?? { exp: 0, move: false };
     note.exp += gain; gained.set(f.entity, note);
@@ -5188,14 +5313,14 @@ function gainExperience(battle, f, foe, amount) {
         const fr = friendshipOf(f.entity);
         gainFriendship(f.entity, fr <= 99 ? 3 : fr <= 199 ? 2 : 0);
         leveled.add(f.entity);
-        say(battle, `§b${f.info.name} grew to level ${level}!`);
+        say(battle, join("§b", tr("cbm.battle.x_grew_to_level_x", "%1$s grew to level %2$s!", battlerName(f), level)));
         try { battle.player.playSound("cobblemon.gui.levelup"); } catch (e) { }
         for (const [at, id] of f.info.learnset ?? []) {
             if (at !== level || ids.includes(id) || !MOVES[id]) continue;
             note.move = true;
             // Pokemon.addExperience: a new move goes into a free slot; with four known it waits to be relearned
-            if (ids.length < 4) { ids.push(id); say(battle, `§b${f.info.name} learned ${MOVES[id].name}!`); }
-            else say(battle, `§7${f.info.name} can learn ${MOVES[id].name}, but already knows four moves. It can be learned later from the Summary.`);
+            if (ids.length < 4) { ids.push(id); say(battle, join("§b", tr("cobblemon.battle.start.mimic", "%1$s learned %2$s!", battlerName(f), mvName({ id: id })))); }
+            else say(battle, join("§7", tr("cbm.battle.x_can_learn_x_but_already_knows", "%1$s can learn %2$s, but already knows four moves. It can be learned later from the Summary.", battlerName(f), mvName({ id: id }))));
         }
     }
     if (level > startLevel) note.up = true;
@@ -5259,7 +5384,7 @@ function faint(battle, fainted) {
     clearTeraLook(fainted?.entity);   // the Tera look goes at a faint (Mega Showdown's CobbleEvents)
     if (askFaint(battle, fainted)) return;   // the add-ons that claimed the battle answer battle.faint first (a raid won for every raider at once)
     if (fainted === battle.foe) {
-        say(battle, `§a${battle.foe.info.name} fainted! ${battle.ally.info.name} wins!`);
+        say(battle, join("§a", tr("cbm.battle.x_fainted_x_wins", "%1$s fainted! %2$s wins!", battlerName(battle.foe), battlerName(battle.ally))));
         try { battle.player.setDynamicProperty(BATTLE_WINS, (battle.player.getDynamicProperty(BATTLE_WINS) ?? 0) + 1); } catch (e) { }
         // FaintInstruction: the faint animation plays, then the wild Pokemon goes, leaving its drops
         const gone = battle.foe.entity, clip = FX_ANIMS[gone?.typeId]?.faint;
@@ -5271,20 +5396,20 @@ function faint(battle, fainted) {
         if (battle.gym && gymNextPokemon(battle)) return;
         battleRules.teamWiped(realBattle(battle), "foe");
         if (battle.gym) gymWon(battle);
-        else if (battle.trainer) say(battle, "§6You defeated the Trainer!");
+        else if (battle.trainer) say(battle, join("§6", tr("cbm.battle.you_defeated_the_trainer", "You defeated the Trainer!")));
         endBattle(battle);
         return;
     }
-    say(battle, `§c${battle.ally.info.name} fainted!`);
+    say(battle, join("§c", tr("cobblemon.battle.fainted", "%1$s fainted!", battlerName(battle.ally))));
     setProp(battle.ally.entity, FAINTED, true); loseFriendship(battle.ally.entity, 1);
     countProgress(battle.ally, (p) => { p.damage = 0; p.recoil = 0; });   // the damage and recoil it lived through start again
     freeze(battle.ally.entity, false);
     try { battle.ally.entity.triggerEvent("cobblemon:stay"); } catch (e) { }
     // battle.starting's rules: with no switching (a raid's raid_party_size of one) the player's one Pokemon is down, and so is their battle
-    if (battle.hookRules?.noSwitch) { endBattle(battle, `§c${battle.ally.info.name} can't fight any more.`); return; }
+    if (battle.hookRules?.noSwitch) { endBattle(battle, join("§c", tr("cbm.battle.x_can_t_fight_any_more", "%1$s can't fight any more.", battlerName(battle.ally)))); return; }
     chooseSwitch(battle, true).then((entity) => {
         if (!battles.has(battle.player.id)) return;
-        if (!entity) { realBattle(battle).playerWiped = true; endBattle(battle, "§cYou have no more Pokemon that can fight!"); return; }
+        if (!entity) { realBattle(battle).playerWiped = true; endBattle(battle, join("§c", tr("cbm.battle.you_have_no_more_pokemon_that_can", "You have no more Pokemon that can fight!"))); return; }
         switchTo(battle, entity);
         system.runTimeout(() => turn(battle), 20);
     }).catch((e) => battleFailed(battle, e));
@@ -5728,11 +5853,11 @@ function applyHookEffects(battle, effects, from) {
     let held = false;
     for (const fx of effects) {
         if (!fx || typeof fx !== "object") continue;
-        if (typeof fx.say === "string") { say(battle, fx.say); continue; }
+        if (isWords(fx.say)) { say(battle, fx.say); continue; }
         if (fx.hold) { realBattle(battle).holding = true; held = true; continue; }
         if (fx.end && typeof fx.end === "object") {
             if (fx.end.winner === "opponent") realBattle(battle).playerWiped = true;
-            endBattle(battle, typeof fx.end.text === "string" ? fx.end.text : undefined);
+            endBattle(battle, isWords(fx.end.text) ? fx.end.text : undefined);
             return true;
         }
         if (fx.field && typeof fx.field === "object") { setFieldFrom(battle, fx.field); continue; }
@@ -5743,7 +5868,7 @@ function applyHookEffects(battle, effects, from) {
         if (!f) continue;
         if (fx.form) {
             const form = typeof spec.form === "string" ? spec.form : null;
-            if (!changeForm(battle, f, form, typeof spec.text === "string" ? spec.text : null)) continue;
+            if (!changeForm(battle, f, form, isWords(spec.text) ? spec.text : null)) continue;
             if (spec.keep) keptOf(battle, f).form = form;
             if (spec.ability) {
                 f.ability = f.info.ability ?? f.ability;
@@ -5809,7 +5934,7 @@ function actorItem(battle, f, id, heal) {
     if (amount) f.hp = Math.min(f.stats.hp, f.hp + amount);
     if (cures) { f.status = null; f.toxic = 0; f.sleep = 0; }
     syncHealth(f);
-    say(battle, `§e${battle.gym.name} used a ${itemName(id)} on ${f.info.name}!`);
+    say(battle, join("§e", tr("cbm.battle.x_used_a_x_on_x", "%1$s used a %2$s on %3$s!", battle.gym.name, itemText(id), battlerName(f))));
     return true;
 }
 // battle.next: the party index the actor sends in, or null for StrongBattleAI's pick
@@ -5939,7 +6064,7 @@ function gymNextPokemon(battle, swap) {
     // the actor's pick (battle.next) comes in a moment; the Pokemon takes longer than that to come out anyway
     if (!pick && g.actor) {
         actorNext(battle, left, swap ? "pivot" : "faint", 0).then((i) => {
-            if (battles.has(battle.player.id) && !bring(left.find(([, k]) => k === i) ?? best())) endBattle(battle, "§7The battle ended.");
+            if (battles.has(battle.player.id) && !bring(left.find(([, k]) => k === i) ?? best())) endBattle(battle, join("§7", tr("cbm.battle.the_battle_ended", "The battle ended.")));
         }).catch((e) => battleFailed(battle, e));
         return true;
     }
@@ -5950,7 +6075,7 @@ function gymNextPokemon(battle, swap) {
         g.at = index; g.turns = 0;
         if (swap) {
             const old = leaving.entity;
-            say(battle, `§7${g.name} withdrew ${leaving.info.name}!`);
+            say(battle, join("§7", tr("cobblemon.battle.withdraw.other", "%1$s withdrew %2$s!", g.name, battlerName(leaving))));
             freeze(old, false);
             beamIn(old, () => (g.npc.isValid ? g.npc.getHeadLocation() : old.location), false, () => { try { if (old.isValid) old.remove(); } catch (e) { } });
         }
@@ -5960,7 +6085,7 @@ function gymNextPokemon(battle, swap) {
             if (next.kept) { Object.assign(f, next.kept); next.kept = null; syncHealth(f); }
             freeze(entity, true);
             battle.foe = f;
-            say(battle, `§6${g.name} sent out ${f.info.name}! §7(Lv ${f.level})`);
+            say(battle, join("§6", tr("cbm.battle.x_sent_out_x_lv_x", "%1$s sent out %2$s! §7(Lv %3$s)", g.name, battlerName(f), f.level)));
             register(battle.player, entity.typeId, 1, variantOf(entity));
             enter(battle, f, battle.ally);
             if (swap?.then) swap.then(); else system.runTimeout(() => turn(battle), 20);
@@ -5972,7 +6097,7 @@ function gymNextPokemon(battle, swap) {
 // RCT does (rctWon)
 function gymWon(battle) {
     const g = battle.gym, player = battle.player;
-    g.won = true; say(battle, `§6You defeated ${g.name}!`); try { player.playSound("random.levelup"); } catch (e) { }
+    g.won = true; say(battle, join("§6", tr("cbm.battle.you_defeated_x", "You defeated %1$s!", g.name))); try { player.playSound("random.levelup"); } catch (e) { }
 }
 // the battle is over, won or lost: the trainer's Pokemon still out goes, and the trainer rests
 function gymEnded(battle) {
@@ -6025,6 +6150,8 @@ const challenges = [];   // { from, to, level, at }
 const challengeRule = new Map();   // player id -> the level rule chosen on the challenge screen
 const challengeFormat = new Map();   // player id -> the format chosen on the challenge screen, "singles" or "doubles"
 const FORMAT_NAMES = { singles: "Single Battle", doubles: "Double Battle", triples: "Triple Battle" };   // lang cobblemon.battle.types.*
+const FORMAT_TEXT = { singles: tr("cobblemon.battle.types.singles", "Single Battle"), doubles: tr("cobblemon.battle.types.doubles", "Double Battle"),
+                      triples: tr("cobblemon.battle.types.triples", "Triple Battle") };
 const FORMAT_ORDER = ["singles", "doubles", "triples"];   // BattleConfigureGUI's pages (Multi and Royal are not carried)
 // Double battles (BattleTypes.DOUBLES: one actor a side with two slots each). The move engine is written for one
 // Pokemon a side, battle.ally against battle.foe, so a double battle keeps its four in battle.slots ("a" the player's,
@@ -6112,7 +6239,7 @@ function shiftToCenter(battle, f) {
     if (!battle.triples || f.slot === 1) return;
     if (mid) swapPlaces(battle, f, mid);
     else { const real = realBattle(battle); real.slots[f.sideKey][f.slot] = null; setSlot(real, f.sideKey, 1, f); swapPlaces(battle, f, f); }
-    say(battle, `§7${f.info.name} moved to the center!`);
+    say(battle, join("§7", tr("cbm.battle.x_moved_to_the_center", "%1$s moved to the center!", battlerName(f))));
 }
 // Showdown's automatic center: with one Pokemon left on each side of a triple battle and the two out of reach, both move
 // to the middle at the start of the turn
@@ -6123,7 +6250,7 @@ function autoCenter(battle) {
     const [x, y] = [livingIn(real, "a")[0], livingIn(real, "b")[0]];
     if (!x || !y || adjacent(real, x, y)) return;
     for (const f of [x, y]) if (f.slot !== 1) { const mid = real.slots[f.sideKey][1]; if (mid) swapPlaces(real, f, mid); else { real.slots[f.sideKey][f.slot] = null; setSlot(real, f.sideKey, 1, f); swapPlaces(real, f, f); } }
-    say(real, "§7The Pokémon were moved to the center!");
+    say(real, join("§7", tr("cbm.battle.the_pokemon_were_moved_to_the", "The Pokémon were moved to the center!")));
 }
 // Rage Powder's immunity: Grass types, Overcoat and Safety Goggles
 function powderSafe(f) { return f.info.types.includes("grass") || f.ability === "overcoat" || held(f) === "safety_goggles"; }
@@ -6150,7 +6277,7 @@ function actionOrder(battle, picks) {
 function startDoubleBattle(player, npc, team, trainer, n = 2) {
     if (!team.length || battles.has(player.id) || !npc.isValid) return;
     const party = findParty(player);
-    if (!party.length) { player.sendMessage("§cYou have no Pokemon that can fight. Claim one with a Poke Ball, or heal yours."); return; }
+    if (!party.length) { player.sendMessage(join("§c", keyed("cbm.battle.no_pokemon_can_fight", "You have no Pokemon that can fight. Claim one with a Poke Ball, or heal yours."))); return; }
     const chosen = selectedMember(player), leads = (chosen && !prop(chosen, FAINTED) ? [chosen, ...party.filter((e) => e.id !== chosen.id)] : party).slice(0, n);
     const foeParty = team.map((spec) => ({ spec, down: false }));
     const foes = foeParty.slice(0, n).map((p, i) => {
@@ -6172,7 +6299,7 @@ function startDoubleBattle(player, npc, team, trainer, n = 2) {
             f.partyIndex = i;
             setSlot(battle, "b", i, f);
             freeze(e, true);
-            say(battle, `§6${trainer.name} sent out ${f.info.name}! §7(Lv ${f.level})`);
+            say(battle, join("§6", tr("cbm.battle.x_sent_out_x_lv_x", "%1$s sent out %2$s! §7(Lv %3$s)", trainer.name, battlerName(f), f.level)));
             register(player, e.typeId, 1, variantOf(e));
         });
         battle.foe = battle.slots.b[0];
@@ -6198,9 +6325,9 @@ function opponentsOf(battle, f, other) {
 function alliesEffect(battle, a, move) {
     for (const p of livingIn(battle, a.sideKey).filter((f) => f !== a)) {
         if (move.boosts) boost(battle, p, move.boosts, a);
-        if (move.id === "junglehealing" && p.status) { p.status = null; say(battle, `§a${p.info.name}'s status returned to normal!`); }
+        if (move.id === "junglehealing" && p.status) { p.status = null; say(battle, join("§a", tr("cbm.battle.x_s_status_returned_to_normal", "%1$s's status returned to normal!", battlerName(p)))); }
         if ((move.heal || move.id === "junglehealing") && p.hp < p.stats.hp && !p.healBlock) {
-            p.hp = Math.min(p.stats.hp, p.hp + Math.round(p.stats.hp / 4)); syncHealth(p); say(battle, `§a${p.info.name} restored its HP.`);
+            p.hp = Math.min(p.stats.hp, p.hp + Math.round(p.stats.hp / 4)); syncHealth(p); say(battle, join("§a", tr("cobblemon.battle.heal.generic", "%1$s restored its HP.", battlerName(p))));
         }
     }
 }
@@ -6231,8 +6358,7 @@ function chooseTarget(battle, f, move) {
     for (const tile of tiles) {
         const g = battle.slots[tile[0]][tile[1]];
         if (!g) { form.button("", `${UI}/battle/target_off`); continue; }
-        const name = (nicknameOf(g.entity) || g.info.name).normalize("NFD").replace(/[^ -~]/g, "");
-        form.button(pad(name, 12) + pad(`Lv.${g.level}`, 6) + iconOf(g.entity?.typeId, variantOf(g.entity)), `${UI}/battle/${can(tile) ? "target" : "target_off"}`);
+        form.button(nameField(g.entity?.typeId, g.info.name, nicknameOf(g.entity)) + pad(`Lv.${g.level}`, 6) + iconOf(g.entity?.typeId, variantOf(g.entity)), `${UI}/battle/${can(tile) ? "target" : "target_off"}`);
     }
     form.button("Back", `${UI}/battle/back`);
     return form.show(battle.player).then((r) => {
@@ -6271,16 +6397,16 @@ function doubleTurn(battle) {
             if (!battles.has(battle.player.id)) return;
             if (!choice) { minimise(battle); return; }
             if (choice.kind === "forfeit") {
-                new MessageFormData().title("Forfeit").body("Are you sure you want to forfeit the battle?").button1("Forfeit").button2("Keep battling").show(battle.player).then((r) => {
+                new MessageFormData().title(tr("cobblemon.battle.ui.forfeit", "Forfeit")).body(tr("cobblemon.battle.ui.forfeit_confirmation", "Forfeiting makes you lose the battle. Are you sure?")).button1(tr("cobblemon.battle.ui.forfeit", "Forfeit")).button2(tr("cbm.battle.keep_battling", "Keep battling")).show(battle.player).then((r) => {
                     if (!battles.has(battle.player.id)) return;
-                    if (r.selection === 0) endBattle(battle, "§7You forfeited the battle."); else ask(k);
+                    if (r.selection === 0) endBattle(battle, join("§7", tr("cbm.battle.you_forfeited_the_battle", "You forfeited the battle."))); else ask(k);
                 }).catch(() => { });
                 return;
             }
-            if (choice.kind === "run" || choice.kind === "catch") { say(battle, "§7There's no running from a Trainer battle!"); ask(k); return; }
+            if (choice.kind === "run" || choice.kind === "catch") { say(battle, join("§7", tr("cbm.battle.there_s_no_running_from_a", "There's no running from a Trainer battle!"))); ask(k); return; }
             if (choice.kind === "shift") { battle.picks.push({ f, kind: "shift" }); ask(k + 1); return; }
             if (choice.kind === "switch") {
-                if (choice.stuck) { say(battle, `§7${f.info.name} can't escape!`); ask(k); return; }
+                if (choice.stuck) { say(battle, join("§7", tr("cbm.battle.x_can_t_escape", "%1$s can't escape!", battlerName(f)))); ask(k); return; }
                 chooseSwitch(battle, false).then((entity) => {
                     if (!battles.has(battle.player.id)) return;
                     if (!entity) { ask(k); return; }
@@ -6289,10 +6415,10 @@ function doubleTurn(battle) {
                 }).catch((e) => battleFailed(battle, e));
                 return;
             }
-            if (choice.locked) { say(battle, `§7${f.info.name} can only use ${MOVES[f.choiceLock]?.name}!`); ask(k); return; }
-            if (choice.blocked) { say(battle, `§7${choice.blocked}`); ask(k); return; }
+            if (choice.locked) { say(battle, join("§7", tr("cbm.battle.x_can_only_use_x", "%1$s can only use %2$s!", battlerName(f), mvName({ id: f.choiceLock })))); ask(k); return; }
+            if (choice.blocked) { say(battle, join("§7", choice.blocked)); ask(k); return; }
             const move = choice.move;
-            if (move !== STRUGGLE && move.left <= 0) { say(battle, "§cThere's no PP left for this move!"); ask(k); return; }
+            if (move !== STRUGGLE && move.left <= 0) { say(battle, join("§c", tr("cbm.battle.there_s_no_pp_left_for", "There's no PP left for this move!"))); ask(k); return; }
             chooseTarget(battle, f, move).then((target) => {
                 if (!battles.has(battle.player.id)) return;
                 if (target === undefined) { ask(k); return; }
@@ -6356,13 +6482,13 @@ function runPicks(battle) {
         let m = moves[i].move;
         if (!alive(a) || !battle.slots[a.sideKey].includes(a) || m === GYM_ITEM) { step(i + 1); return; }
         if (moves[i].kind === "shift") { shiftToCenter(battle, a); step(i + 1); return; }
-        if (m === RECHARGE) { a.mustRecharge = false; say(battle, `§7${a.info.name} must recharge!`); step(i + 1); return; }
+        if (m === RECHARGE) { a.mustRecharge = false; say(battle, join("§7", tr("cobblemon.battle.cant.recharge", "%1$s must recharge!", battlerName(a)))); step(i + 1); return; }
         if (a.encore && m.id !== a.encore.id && !a.charging && !a.locked && !a.rolling && !a.bide) m = a.moves.find((x) => x.id === a.encore.id && x.left > 0) ?? m;
         m = maxMoveFor(a, m);   // a Dynamaxed Pokemon's move becomes its Max Move
         const zNext = battle.zNext?.get(a);   // and the move an add-on turned into another (battle.before_moves: a Z-Move)
         if (zNext) { battle.zNext.delete(a); m = zMoveFrom(m, zNext.move, zNext.signature) ?? m; }
         const targets = moveTargets(battle, a, m, target, ally);
-        if (!targets.length) { focus(battle, a); say(battle, `§e${a.info.name} used ${m.name}!§r §7But there was no target...`); step(i + 1); return; }
+        if (!targets.length) { focus(battle, a); say(battle, join("§e", join(tr("cobblemon.battle.used_move", "%1$s used %2$s!", battlerName(a), mvName(m)), "§r §7", tr("cbm.battle.but_there_was_no_target", "But there was no target...")))); step(i + 1); return; }
         battle.spread = SPREAD_TARGETS.has(m.target) && targets.length > 1;
         let swap = null, swapFrom = null;
         try {
@@ -6409,7 +6535,7 @@ function trainerIn(battle, slot, opts, then) {
         g.party[leaving.partyIndex].kept = { hp: leaving.hp, status: leaving.status, sleep: leaving.sleep, toxic: leaving.toxic, moves: leaving.moves };
         g.party[leaving.partyIndex].out = false;
         const old = leaving.entity;
-        say(battle, `§7${g.name} withdrew ${leaving.info.name}!`);
+        say(battle, join("§7", tr("cobblemon.battle.withdraw.other", "%1$s withdrew %2$s!", g.name, battlerName(leaving))));
         freeze(old, false);
         beamIn(old, () => (g.npc.isValid ? g.npc.getHeadLocation() : old.location), false, () => { try { if (old.isValid) old.remove(); } catch (e) { } });
     }
@@ -6424,7 +6550,7 @@ function trainerIn(battle, slot, opts, then) {
         f.partyIndex = index;
         freeze(entity, true);
         setSlot(battle, "b", slot, f);
-        say(battle, `§6${g.name} sent out ${f.info.name}! §7(Lv ${f.level})`);
+        say(battle, join("§6", tr("cbm.battle.x_sent_out_x_lv_x", "%1$s sent out %2$s! §7(Lv %3$s)", g.name, battlerName(f), f.level)));
         register(battle.player, entity.typeId, 1, variantOf(entity));
         focus(battle, f);
         enter(battle, f, battle.ally);
@@ -6443,7 +6569,7 @@ function pivotSlot(battle, leaving, swap, then) {
             switchSlot(battle, leaving, entity);
             const f = battle.slots.a[leaving.slot];
             if (swap.pass && f !== leaving) { f.stages = { ...leaving.stages }; f.focusEnergy = leaving.focusEnergy; }
-            if (swap.drag) say(battle, `§7${f.info.name} was dragged out!`);
+            if (swap.drag) say(battle, join("§7", tr("cobblemon.battle.dragged_out", "%1$s was dragged out!", battlerName(f))));
         }
         then();
     };
@@ -6458,7 +6584,7 @@ function doubleAfterTurn(battle) {
     for (const f of battle.slots.b) {
         if (!f || f.hp > 0 || f.gone) continue;
         f.gone = true;
-        say(battle, `§a${f.info.name} fainted!`);
+        say(battle, join("§a", tr("cobblemon.battle.fainted", "%1$s fainted!", battlerName(f))));
         if (g?.party[f.partyIndex]) { g.party[f.partyIndex].down = true; g.party[f.partyIndex].out = false; }
         const gone = f.entity, clip = FX_ANIMS[gone?.typeId]?.faint;
         try { if (clip) playClip(gone, clip); } catch (e) { }
@@ -6469,7 +6595,7 @@ function doubleAfterTurn(battle) {
     for (const f of battle.slots.a) {
         if (!f || f.hp > 0 || f.gone) continue;
         f.gone = true;
-        say(battle, `§c${f.info.name} fainted!`);
+        say(battle, join("§c", tr("cobblemon.battle.fainted", "%1$s fainted!", battlerName(f))));
         setProp(f.entity, FAINTED, true); loseFriendship(f.entity, 1);
         countProgress(f, (p) => { p.damage = 0; p.recoil = 0; });
         freeze(f.entity, false);
@@ -6479,12 +6605,12 @@ function doubleAfterTurn(battle) {
     if (!trainerLeft) {
         battleRules.teamWiped(realBattle(battle), "foe");
         if (g) { focus(battle, battle.slots.a.find(alive)); gymWon(battle); }
-        else say(battle, "§6You defeated the Trainer!");
+        else say(battle, join("§6", tr("cbm.battle.you_defeated_the_trainer", "You defeated the Trainer!")));
         endBattle(battle);
         return;
     }
     battle.picks = [];
-    if (!battle.slots.a.some(alive) && !benchFor(battle).length) { realBattle(battle).playerWiped = true; endBattle(battle, "§cYou have no more Pokemon that can fight!"); return; }
+    if (!battle.slots.a.some(alive) && !benchFor(battle).length) { realBattle(battle).playerWiped = true; endBattle(battle, join("§c", tr("cbm.battle.you_have_no_more_pokemon_that_can", "You have no more Pokemon that can fight!"))); return; }
     const foeSlots = battle.slots.b.map((f, i) => i).filter((i) => battle.slots.b[i]?.gone);
     const mineSlots = battle.slots.a.map((f, i) => i).filter((i) => battle.slots.a[i]?.gone);
     const foeNext = (k) => {
@@ -6511,9 +6637,9 @@ function setBattleFormat(player, format) {
     let npc;
     try { npc = player.getEntitiesFromViewDirection({ maxDistance: 16 }).map((h) => h.entity).find((e) => e.typeId.startsWith("cobblemon:npc")); } catch (e) { }
     if (!npc) try { npc = player.dimension.getEntities({ location: player.location, maxDistance: 8 }).find((e) => e.typeId.startsWith("cobblemon:npc")); } catch (e) { }
-    if (!npc) { player.sendMessage("§cLook at an NPC trainer, or stand within 8 blocks of one."); return; }
+    if (!npc) { player.sendMessage(join("§c", keyed("cbm.npc.look_at_a_trainer", "Look at an NPC trainer, or stand within 8 blocks of one."))); return; }
     setProp(npc, BATTLE_FORMAT, fmt === "singles" ? undefined : fmt);
-    player.sendMessage(`§7${npc.nameTag || "The NPC"} now fights ${FORMAT_NAMES[fmt]}s.`);
+    player.sendMessage(join("§7", tr("cbm.npc.now_fights", "%1$s now fights: %2$s", npc.nameTag || "NPC", FORMAT_NAMES[fmt])));
 }
 
 function mirrorOf(battle) {
@@ -6567,7 +6693,7 @@ function startPvpDoubles(p1, p2, level, n = 2) {
     const leads = (p) => (level > 0 ? summaryParty(p) : findParty(p)).slice(0, n);
     const a = leads(p1), b = leads(p2);
     if (!a.length || !b.length) {
-        for (const [p, other, has] of [[p1, p2, a.length], [p2, p1, b.length]]) if (!has) { p.sendMessage("§cYou don't have any Pokémon to battle with!"); other.sendMessage(`§b${p.name}§c doesn't have any Pokémon to battle with!`); }
+        for (const [p, other, has] of [[p1, p2, a.length], [p2, p1, b.length]]) if (!has) { p.sendMessage(join("§c", tr("cobblemon.challenge.error.insufficient_pokemon.self", "You don't have any Pokémon to battle with!"))); other.sendMessage(join("§c", tr("cobblemon.challenge.error.insufficient_pokemon.other", "%1$s doesn't have any Pokémon to battle with!", join("§b", p.name, "§c")))); }
         return;
     }
     const battle = { pvp: true, doubles: true, triples: n === 3, side: 0, player: p1, opponent: p2, trainer: p2.name, adjustLevel: level > 0 ? level : 0, turn: 0, log: [], opponentLog: [],
@@ -6586,12 +6712,12 @@ function startPvpDoubles(p1, p2, level, n = 2) {
             freeze(f.entity, true);
             try { f.entity.teleport({ ...spot, y: f.entity.location.y }, { facingLocation: to.location }); } catch (e) { }
             sendOutEffect(view.player, f.entity);
-            const name = titled(f.entity, nicknameOf(f.entity) || f.info.name);
-            sayEach(view, `§6Go! ${name}! §7(Lv ${f.level})`, `§6${view.player.name} sent out ${name}! §7(Lv ${f.level})`);
+            const name = titled(f.entity, nicknameOf(f.entity) || battlerName(f), "§6");
+            sayEach(view, join("§6", tr("cobblemon.battle.switch.self", "Go! %1$s!", name), levelTag(f)), join("§6", tr("cobblemon.battle.switch.other", "%1$s sent out %2$s!", view.player.name, name), levelTag(f)));
             register(view.opponent, f.entity.typeId, 1, variantOf(f.entity));
         });
     }
-    if (!battle.slots.a.some(Boolean) || !battle.slots.b.some(Boolean)) { endBattle(battle, "§cThe battle could not start here."); return; }
+    if (!battle.slots.a.some(Boolean) || !battle.slots.b.some(Boolean)) { endBattle(battle, join("§c", tr("cbm.battle.the_battle_could_not_start_here", "The battle could not start here."))); return; }
     for (const f of allActives(battle)) { focus(battle, f); enter(battle, f, opponentOf(battle, f)); }
     system.runTimeout(() => faceAll(battle), 2);
     system.runTimeout(() => pvpDoubleTurn(battle), 20);
@@ -6599,7 +6725,7 @@ function startPvpDoubles(p1, p2, level, n = 2) {
 function pvpDoubleTurn(battle) {
     if (!pvpLive(battle)) return;
     for (const [v, key] of [[battle, "a"], [battle.mirror, "b"]]) {
-        if (!v.player.isValid || !battle.slots[key].some((f) => alive(f) && f.entity.isValid)) { pvpEnd(battle, v, `§7${v.player.isValid ? v.player.name : "A player"} forfeited the battle!`); return; }
+        if (!v.player.isValid || !battle.slots[key].some((f) => alive(f) && f.entity.isValid)) { pvpEnd(battle, v, join("§7", tr("cobblemon.battle.forfeit", "%1$s forfeited the battle!", v.player.isValid ? v.player.name : "A player"))); return; }
     }
     battle.turn++;
     recordTurnFaced(battle);   // PokemonBattle.turn: who faced whom, for the experience
@@ -6629,7 +6755,7 @@ function pvpDoubleAsk(view, k) {
     pickAction(view, options).then((choice) => {
         if (!pvpLive(battle) || battle.done[key]) return;
         if (!choice) { minimise(view); return; }
-        if (choice.kind === "forfeit") { pvpEnd(battle, view, `§7${view.player.name} forfeited the battle!`); return; }
+        if (choice.kind === "forfeit") { pvpEnd(battle, view, join("§7", tr("cobblemon.battle.forfeit", "%1$s forfeited the battle!", view.player.name))); return; }
         if (choice.kind === "shift") { battle.picks.push({ f, kind: "shift" }); pvpDoubleAsk(view, k + 1); return; }
         if (choice.kind === "switch") {
             chooseSwitch(view, false, f).then((entity) => {
@@ -6640,9 +6766,9 @@ function pvpDoubleAsk(view, k) {
             }).catch(() => minimise(view));
             return;
         }
-        if (choice.locked) { view.player.sendMessage(`§7${f.info.name} can only use ${MOVES[f.choiceLock]?.name}!`); again(); return; }
+        if (choice.locked) { view.player.sendMessage(join("§7", tr("cbm.battle.can_only_use", "%1$s can only use %2$s!", battlerName(f), moveText(f.choiceLock)))); again(); return; }
         const move = choice.move;
-        if (move !== STRUGGLE && move.left <= 0) { view.player.sendMessage("§cThere's no PP left for this move!"); again(); return; }
+        if (move !== STRUGGLE && move.left <= 0) { view.player.sendMessage(join("§c", keyed("cbm.battle.no_pp_left", "There's no PP left for this move!"))); again(); return; }
         chooseTarget(view, f, move).then((target) => {
             if (!pvpLive(battle) || battle.done[key]) return;
             if (target === undefined) { again(); return; }
@@ -6660,7 +6786,7 @@ function pvpDoubleAfterTurn(battle) {
         for (const f of battle.slots[key]) {
             if (!f || f.hp > 0 || f.gone) continue;
             f.gone = true;
-            say(battle, `§c${f.info.name} fainted!`);
+            say(battle, join("§c", tr("cobblemon.battle.fainted", "%1$s fainted!", battlerName(f))));
             battle.down.add(memberKey(f.entity));
             if (!f.clone) { setProp(f.entity, FAINTED, true); loseFriendship(f.entity, 1); countProgress(f, (p) => { p.damage = 0; p.recoil = 0; }); }
             freeze(f.entity, false);
@@ -6671,8 +6797,8 @@ function pvpDoubleAfterTurn(battle) {
     }
     const out = ["a", "b"].filter((key) => !battle.slots[key].some(alive) && !benchFor(viewOf(battle, key)).length);
     for (const key of out) battleRules.teamWiped(realBattle(battle), viewOf(battle, key));
-    if (out.length === 2) { pvpEnd(battle, null, "§7Both trainers are out of usable Pokémon!"); return; }
-    if (out.length) { const loser = viewOf(battle, out[0]); pvpEnd(battle, loser, `§c${loser.player.name} is out of usable Pokémon!`); return; }
+    if (out.length === 2) { pvpEnd(battle, null, join("§7", tr("cbm.battle.both_trainers_are_out_of_usable_pok", "Both trainers are out of usable Pokémon!"))); return; }
+    if (out.length) { const loser = viewOf(battle, out[0]); pvpEnd(battle, loser, join("§c", tr("cobblemon.battle.lose", "%1$s is out of usable Pokémon!", loser.player.name))); return; }
     battle.picks = [];
     const sides = ["a", "b"].map((key) => [key, viewOf(battle, key), battle.slots[key].filter((f) => f?.gone)]).filter(([, view, gone]) => gone.length && benchFor(view).length);
     if (!sides.length) { system.runTimeout(() => pvpDoubleTurn(battle), 30); return; }
@@ -6692,7 +6818,7 @@ function startPvp(p1, p2, level) {
     if (battles.has(p1.id) || battles.has(p2.id)) return;
     const a = pvpLead(p1, level), b = pvpLead(p2, level);
     if (!a || !b) {
-        for (const [p, other, has] of [[p1, p2, a], [p2, p1, b]]) if (!has) { p.sendMessage("§cYou don't have any Pokémon to battle with!"); other.sendMessage(`§b${p.name}§c doesn't have any Pokémon to battle with!`); }
+        for (const [p, other, has] of [[p1, p2, a], [p2, p1, b]]) if (!has) { p.sendMessage(join("§c", tr("cobblemon.challenge.error.insufficient_pokemon.self", "You don't have any Pokémon to battle with!"))); other.sendMessage(join("§c", tr("cobblemon.challenge.error.insufficient_pokemon.other", "%1$s doesn't have any Pokémon to battle with!", join("§b", p.name, "§c")))); }
         return;
     }
     const battle = { pvp: true, side: 0, player: p1, opponent: p2, trainer: p2.name, adjustLevel: level > 0 ? level : 0, turn: 0, log: [], opponentLog: [],
@@ -6705,14 +6831,14 @@ function startPvp(p1, p2, level) {
     // a lead in its ball comes out of it where it will stand
     for (const [view, f] of [[battle, battle.ally], [m, battle.foe]]) {
         if (f.entity.isProxy) f.entity = materialize(view.player, f.entity, view.spot);
-        if (!f.entity) { endBattle(battle, "§cThe battle could not start here."); return; }
+        if (!f.entity) { endBattle(battle, join("§c", tr("cbm.battle.the_battle_could_not_start_here", "The battle could not start here."))); return; }
     }
     for (const [view, f, other] of [[battle, battle.ally, battle.foe], [m, battle.foe, battle.ally]]) {
         freeze(f.entity, true);
         try { f.entity.teleport({ ...view.spot, y: f.entity.location.y }, { facingLocation: other.entity.location }); } catch (e) { }
         sendOutEffect(view.player, f.entity);
-        const name = titled(f.entity, nicknameOf(f.entity) || f.info.name);
-        sayEach(view, `§6Go! ${name}! §7(Lv ${f.level})`, `§6${view.player.name} sent out ${name}! §7(Lv ${f.level})`);
+        const name = titled(f.entity, nicknameOf(f.entity) || battlerName(f), "§6");
+        sayEach(view, join("§6", tr("cobblemon.battle.switch.self", "Go! %1$s!", name), levelTag(f)), join("§6", tr("cobblemon.battle.switch.other", "%1$s sent out %2$s!", view.player.name, name), levelTag(f)));
         register(view.opponent, f.entity.typeId, 1, variantOf(f.entity));
     }
     enter(battle, battle.ally, battle.foe); enter(m, battle.foe, battle.ally);
@@ -6723,7 +6849,7 @@ function pvpTurn(battle) {
     if (!pvpLive(battle)) return;
     faceEachOther(battle);
     for (const v of [battle, battle.mirror]) {
-        if (!v.player.isValid || !v.ally.entity.isValid) { pvpEnd(battle, v, `§7${v.player.isValid ? v.player.name : "A player"} forfeited the battle!`); return; }
+        if (!v.player.isValid || !v.ally.entity.isValid) { pvpEnd(battle, v, join("§7", tr("cobblemon.battle.forfeit", "%1$s forfeited the battle!", v.player.isValid ? v.player.name : "A player"))); return; }
     }
     battle.turn++;
     recordTurnFaced(battle);   // PokemonBattle.turn: who faced whom, for the experience
@@ -6744,7 +6870,7 @@ function pvpAsk(view) {
     pickAction(view, options).then((choice) => {
         if (!pvpLive(battle) || battle.choices[view.side]) return;
         if (!choice) { minimise(view); return; }
-        if (choice.kind === "forfeit") { pvpEnd(battle, view, `§7${view.player.name} forfeited the battle!`); return; }
+        if (choice.kind === "forfeit") { pvpEnd(battle, view, join("§7", tr("cobblemon.battle.forfeit", "%1$s forfeited the battle!", view.player.name))); return; }
         if (choice.kind === "switch") {
             chooseSwitch(view, false).then((entity) => {
                 if (!pvpLive(battle)) return;
@@ -6753,8 +6879,8 @@ function pvpAsk(view) {
             }).catch(() => minimise(view));
             return;
         }
-        if (choice.locked) { view.player.sendMessage(`§7${ally.info.name} can only use ${MOVES[view.choiceLock]?.name}!`); pvpAsk(view); return; }
-        if (choice.move !== STRUGGLE && choice.move.left <= 0) { view.player.sendMessage("§cThere's no PP left for this move!"); pvpAsk(view); return; }
+        if (choice.locked) { view.player.sendMessage(join("§7", tr("cbm.battle.can_only_use", "%1$s can only use %2$s!", battlerName(ally), moveText(view.choiceLock)))); pvpAsk(view); return; }
+        if (choice.move !== STRUGGLE && choice.move.left <= 0) { view.player.sendMessage(join("§c", keyed("cbm.battle.no_pp_left", "There's no PP left for this move!"))); pvpAsk(view); return; }
         pvpChoose(view, choice);
     }).catch(() => minimise(view));
 }
@@ -6789,7 +6915,7 @@ function pvpAfterTurn(battle) {
     const down = views.filter((v) => v.ally.hp <= 0);
     for (const v of down) {
         const f = v.ally;
-        say(battle, `§c${f.info.name} fainted!`);
+        say(battle, join("§c", tr("cobblemon.battle.fainted", "%1$s fainted!", battlerName(f))));
         battle.down.add(memberKey(f.entity));
         if (!f.clone) { setProp(f.entity, FAINTED, true); loseFriendship(f.entity, 1); countProgress(f, (p) => { p.damage = 0; p.recoil = 0; }); }
         freeze(f.entity, false);
@@ -6799,8 +6925,8 @@ function pvpAfterTurn(battle) {
     }
     const out = down.filter((v) => !pvpReady(v).length);
     for (const v of out) battleRules.teamWiped(realBattle(battle), v);
-    if (out.length === 2) { pvpEnd(battle, null, "§7Both trainers are out of usable Pokémon!"); return; }
-    if (out.length) { pvpEnd(battle, out[0], `§c${out[0].player.name} is out of usable Pokémon!`); return; }
+    if (out.length === 2) { pvpEnd(battle, null, join("§7", tr("cbm.battle.both_trainers_are_out_of_usable_pok", "Both trainers are out of usable Pokémon!"))); return; }
+    if (out.length) { pvpEnd(battle, out[0], join("§c", tr("cobblemon.battle.lose", "%1$s is out of usable Pokémon!", out[0].player.name))); return; }
     const forced = views.filter((v) => down.includes(v) || (v.ejectAlly && pvpReady(v).length));
     battle.ejectAlly = false; battle.ejectFoe = false;
     if (!forced.length) { system.runTimeout(() => pvpTurn(battle), 30); return; }
@@ -6818,14 +6944,14 @@ system.runInterval(() => {
         const mine = view.side === 1 ? "b" : "a";
         const chose = battle.doubles ? battle.done?.[mine] && !battle.done[otherSide(mine)] : battle.choices?.[view.side] && !battle.choices[1 - view.side];
         const replacing = battle.replacing?.has(1 - view.side) && !battle.replacing.has(view.side);
-        if (chose || replacing) { try { view.player.onScreenDisplay.setActionBar(`§7Waiting for ${view.opponent.name}...`); } catch (e) { } }
+        if (chose || replacing) { try { view.player.onScreenDisplay.setActionBar(join("§7", tr("cbm.battle.waiting_for", "Waiting for %1$s...", view.opponent.name))); } catch (e) { } }
     }
 }, 20);
 function pvpEnd(battle, loser, text) {
     battle = realBattle(battle);
     if (!pvpLive(battle)) return;
     if (text) say(battle, text);
-    if (loser) say(battle, `§6${loser.mirror.player.name} won!`);
+    if (loser) say(battle, join("§6", tr("cobblemon.battle.win", "%1$s won!", loser.mirror.player.name)));
     endBattle(battle);
 }
 
@@ -6835,6 +6961,7 @@ function pvpDistance(a, b) {
     return a.dimension.id === b.dimension.id ? Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) : Infinity;
 }
 function ruleName(level) { return level > 0 ? `Level ${level} All` : "Anything Goes"; }
+function ruleText(level) { return level > 0 ? tr("cobblemon.challenge.rule.level", "Level %1$s All", level) : tr("cobblemon.challenge.rule.anything_goes", "Anything Goes"); }
 // BattleConfigureGUI, laid out by ui/server_form.json (CHALLENGE_LAYOUT in port.py): the Single Battle tile, the level
 // rule between its arrows, the target's name, and Challenge, or Accept and Decline for a challenge received
 function openChallenge(player, target) {
@@ -6858,11 +6985,12 @@ function openChallenge(player, target) {
         const click = () => { try { player.playSound("cobblemon.gui.click"); } catch (e) { } };
         if (pending) {
             const i = challenges.indexOf(pending);
-            if (i < 0) { player.sendMessage("§7That request has already expired!"); return; }
+            if (i < 0) { player.sendMessage(join("§7", tr("cobblemon.ui.interact.request_already_expired", "That request has already expired!"))); return; }
             if (pick === 6 || pick === 0) { challenges.splice(i, 1); acceptChallenge(pending); }
             else if (pick === 1) {
                 challenges.splice(i, 1);
-                target.sendMessage(`§b${player.name}§7 declined your challenge...`); player.sendMessage(`§7You declined §b${target.name}§7's challenge.`);
+                target.sendMessage(join("§7", tr("cobblemon.challenge.decline.sender", "%1$s declined your challenge...", join("§b", player.name, "§7"))));
+                player.sendMessage(join("§7", tr("cobblemon.challenge.decline.receiver", "You declined %1$s's challenge.", join("§b", target.name, "§7"))));
             }
             else openChallenge(player, target);
             return;
@@ -6878,14 +7006,14 @@ function openChallenge(player, target) {
     }).catch(() => { });
 }
 function sendChallenge(player, target, level, format = "singles") {
-    if (battles.has(player.id) || battles.has(target.id)) { player.sendMessage("§cTarget is currently unavailable for that action."); return; }
-    if (pvpDistance(player, target) > PVP_RANGE) { player.sendMessage("§cTarget is too far away!"); return; }
-    if (challenges.some((c) => c.from.id === player.id && c.to.id === target.id)) { player.sendMessage(`§cYou already have a pending battle request sent to §b${target.name}§c.`); return; }
-    if (!pvpLead(player, level)) { player.sendMessage("§cYou don't have any Pokémon to battle with!"); return; }
-    if (!pvpLead(target, level)) { player.sendMessage(`§b${target.name}§c doesn't have any Pokémon to battle with!`); return; }
+    if (battles.has(player.id) || battles.has(target.id)) { player.sendMessage(join("§c", tr("cobblemon.ui.interact.unavailable", "Target is currently unavailable for that action."))); return; }
+    if (pvpDistance(player, target) > PVP_RANGE) { player.sendMessage(join("§c", tr("cobblemon.ui.interact.too_far", "Target is too far away!"))); return; }
+    if (challenges.some((c) => c.from.id === player.id && c.to.id === target.id)) { player.sendMessage(join("§c", tr("cobblemon.challenge.error.duplicate", "You already have a pending battle request sent to %1$s.", join("§b", target.name, "§c")))); return; }
+    if (!pvpLead(player, level)) { player.sendMessage(join("§c", tr("cobblemon.challenge.error.insufficient_pokemon.self", "You don't have any Pokémon to battle with!"))); return; }
+    if (!pvpLead(target, level)) { player.sendMessage(join("§c", tr("cobblemon.challenge.error.insufficient_pokemon.other", "%1$s doesn't have any Pokémon to battle with!", join("§b", target.name, "§c")))); return; }
     challenges.push({ from: player, to: target, level, format, at: system.currentTick });
-    player.sendMessage(`§aYou challenged §b${target.name}§a to a ${FORMAT_NAMES[format]}.`);
-    target.sendMessage(`§b${player.name}§a challenged you to a ${FORMAT_NAMES[format]}! §7(${ruleName(level)})`);
+    player.sendMessage(join("§a", tr("cobblemon.challenge.sent", "You challenged %1$s to a %2$s.", join("§b", target.name, "§a"), FORMAT_TEXT[format])));
+    target.sendMessage(join("§a", tr("cobblemon.challenge.received", "%1$s challenged you to a %2$s!", join("§b", player.name, "§a"), FORMAT_TEXT[format]), " §7(", ruleText(level), ")"));
     try { target.playSound("random.orb"); } catch (e) { }
     // Cobblemon tells the receiver with a toast answered by its respond keybind; a pack can add neither, so the request
     // screen with Accept and Decline opens for them (the player wheel's Battle still reaches it while it is pending)
@@ -6893,9 +7021,9 @@ function sendChallenge(player, target, level, format = "singles") {
 }
 function acceptChallenge(c) {
     if (!c.from.isValid || !c.to.isValid) return;
-    if (pvpDistance(c.from, c.to) > PVP_RANGE) { c.to.sendMessage("§cTarget is too far away!"); return; }
-    c.from.sendMessage(`§b${c.to.name}§a accepted the challenge!`);
-    c.to.sendMessage(`§aYou accepted §b${c.from.name}§a's challenge!`);
+    if (pvpDistance(c.from, c.to) > PVP_RANGE) { c.to.sendMessage(join("§c", tr("cobblemon.ui.interact.too_far", "Target is too far away!"))); return; }
+    c.from.sendMessage(join("§a", tr("cobblemon.challenge.accept.sender", "%1$s accepted the challenge!", join("§b", c.to.name, "§a"))));
+    c.to.sendMessage(join("§a", tr("cobblemon.challenge.accept.receiver", "You accepted %1$s's challenge!", join("§b", c.from.name, "§a"))));
     if (c.test) return;   // cobblemon:challenge_test's stand-in has no Pokemon to battle
     if (c.format === "doubles" || c.format === "triples") startPvpDoubles(c.to, c.from, c.level, c.format === "triples" ? 3 : 2);   // BattleBuilder.pvp(receiver, sender) in GEN_9_DOUBLES
     else startPvp(c.to, c.from, c.level);   // BattleBuilder.pvp1v1(receiver, sender)
@@ -6905,8 +7033,9 @@ system.runInterval(() => {
         const c = challenges[i];
         if (system.currentTick - c.at < CHALLENGE_EXPIRY && c.from.isValid && c.to.isValid) continue;
         challenges.splice(i, 1);
-        if (c.from.isValid) c.from.sendMessage(`§7Your challenge to §b${c.to.isValid ? c.to.name : "them"}§7 has timed out!`);
-        if (c.to.isValid) c.to.sendMessage(`§7The challenge from §b${c.from.isValid ? c.from.name : "them"}§7 has timed out!`);
+        const them = (p) => join("§b", p.isValid ? p.name : tr("cbm.challenge.them", "them"), "§7");
+        if (c.from.isValid) c.from.sendMessage(join("§7", tr("cobblemon.challenge.expired.sender", "Your challenge to %1$s has timed out!", them(c.to))));
+        if (c.to.isValid) c.to.sendMessage(join("§7", tr("cobblemon.challenge.expired.receiver", "The challenge from %1$s has timed out!", them(c.from))));
         // the Battle Request still open on it goes with it, rather than answering "already expired" to a late press
         if (c.shown && c.to.isValid) try { uiManager.closeAllForms(c.to); } catch (e) { }
     }
@@ -7001,16 +7130,17 @@ system.runInterval(() => {
 function useHealingMachine(block, player) {
     const key = `${block.dimension.id}|${block.location.x},${block.location.y},${block.location.z}`;
     if (healingAt.has(key) || healingPlayers.has(player.id)) {
-        player.onScreenDisplay.setActionBar(healingAt.has(key) ? "§cThis healing machine is already in use!" : "§cYour Pokémon party is being healed!");
+        player.onScreenDisplay.setActionBar(join("§c", healingAt.has(key) ? keyed("cobblemon.healingmachine.alreadyinuse", "This healing machine is already in use!")
+                : keyed("cobblemon.healingmachine.healing", "Your Pokémon party is being healed!")));
         return;
     }
     const party = summaryParty(player);
-    if (!party.length) { player.onScreenDisplay.setActionBar("§cYou don't have any Pokémon in your party to heal!"); return; }
+    if (!party.length) { player.onScreenDisplay.setActionBar(join("§c", tr("cobblemon.healingmachine.nopokemon", "You don't have any Pokémon in your party to heal!"))); return; }
     const all = healerRecords(), rec = all[key], now = world.getAbsoluteTime();
     if (rec && !rec.inf) {
         const needed = party.reduce((t, m) => t + missingShare(m), 0), charge = healerCharge(rec, now);
         if (charge < needed) {
-            player.onScreenDisplay.setActionBar(`§cThis machine needs ${Math.floor(((needed - charge) / party.length) * 100)}% more charge to heal your party!`);
+            player.onScreenDisplay.setActionBar(join("§c", tr("cobblemon.healingmachine.notenoughcharge", "This machine needs %s more charge to heal your party!", `${Math.floor(((needed - charge) / party.length) * 100)}%`)));
             return;
         }
         all[key] = { ...rec, c: charge >= HEALER_MAX ? charge : Math.max(0, charge - needed), t: now };
@@ -7046,7 +7176,7 @@ function useHealingMachine(block, player) {
         if (!player.isValid) return;
         healAround(dim, { x: x + 0.5, y: y + 0.5, z: z + 0.5 }, player);
         if (ruleOn("healersHealPC")) healPcBoxes(player, { pcBoxes, box, saveBox });   // the healersHealPC game rule
-        player.onScreenDisplay.setActionBar("§aYour Pokémon party has been healed!");
+        player.onScreenDisplay.setActionBar(join("§a", tr("cobblemon.healingmachine.healed", "Your Pokémon party has been healed!")));
     }, HEAL_TICKS);
 }
 
@@ -7356,7 +7486,7 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         setProp(target, OWNER, player.id);
         const level = Number(event.message);
         if (level >= 1 && level <= 100) { setProp(target, LEVEL, level); setProp(target, EXP, expFor(POKEMON[target.typeId].expGroup, level)); }
-        player.sendMessage(`§a${POKEMON[target.typeId]?.name} is now yours.`);
+        player.sendMessage(join("§a", tr("cbm.claim.now_yours", "%1$s is now yours!", speciesText(target.typeId))));
     } else if (event.id === "cobblemon:power") {
         // testing: "/scriptevent cobblemon:power x y z" logs the redstone power the script reads at a block and round it
         const [x, y, z] = event.message.split(/\s+/).map(Number), dim = (source ?? world.getPlayers()[0]).dimension;
@@ -7631,7 +7761,7 @@ world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
             if (player) register(player, entity.typeId, 2, variantOf(entity));
             // EVOLUTION_COMPLETE (Research Tasks)
             apiEmit("pokemon.evolved", { owner, pid: kept?.[PID] ?? null, entity: entity.id, from, to: entity.typeId, ...apiLook(entity.typeId, variantOf(entity)) });
-            player?.sendMessage(`§a${kept?.[NICK] || POKEMON[from]?.name} evolved into ${POKEMON[entity.typeId].name}!`);
+            player?.sendMessage(join("§a", tr("cobblemon.ui.evolve.into", "%1$s evolved into %2$s!", kept?.[NICK] || speciesText(from), speciesName(entity.typeId))));
         } catch (e) { }
     });
 });
@@ -7726,21 +7856,21 @@ function takeFromHand(player, count = 1) {
 
 function useMachine(block, player) {
     const m = findMachine(block);
-    if (!m) { player.sendMessage("§7A fossil machine is a Restoration Tank with a Fossil Analyzer beside it and a Monitor on the Analyzer."); return; }
+    if (!m) { player.sendMessage(join("§7", keyed("cbm.fossil.how_to_build", "A fossil machine is a Restoration Tank with a Fossil Analyzer beside it and a Monitor on the Analyzer."))); return; }
     const st = stateFor(m.key);
     const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
     const item = inv?.getItem(player.selectedSlotIndex);
     const id = item?.typeId;
     if (st.done) {
-        if (!id || !BALLS[id]) { player.sendMessage("§eThe Pokemon is ready. Use a Poke Ball on the machine to take it."); return; }
-        if (st.protect > 0 && st.owner && st.owner !== player.id) { player.sendMessage("§cThis Pokemon belongs to whoever revived it for a few more minutes."); return; }
+        if (!id || !BALLS[id]) { player.sendMessage(join("§e", keyed("cbm.fossil.ready", "The Pokemon is ready. Use a Poke Ball on the machine to take it."))); return; }
+        if (st.protect > 0 && st.owner && st.owner !== player.id) { player.sendMessage(join("§c", keyed("cbm.fossil.protected", "This Pokemon belongs to whoever revived it for a few more minutes."))); return; }
         takeFromHand(player);
         const out = { x: m.tank.location.x + 0.5, y: m.tank.location.y, z: m.tank.location.z + 0.5 };
         for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1]]) {
             try { if (m.tank.dimension.getBlock({ x: out.x + dx - 0.5, y: out.y, z: out.z + dz - 0.5 })?.isAir) { out.x += dx; out.z += dz; break; } } catch (e) { }
         }
         let pokemon;
-        try { pokemon = m.tank.dimension.spawnEntity(st.result, out); } catch (e) { player.sendMessage("§cThe Pokemon could not come out here."); return; }
+        try { pokemon = m.tank.dimension.spawnEntity(st.result, out); } catch (e) { player.sendMessage(join("§c", keyed("cbm.fossil.could_not_come_out", "The Pokemon could not come out here."))); return; }
         // the fossil's result (PokemonProperties.create) sets no level, so it is a new Pokemon's 1 (block_logic.js's REVIVED_LEVEL)
         setProp(pokemon, LEVEL, REVIVED_LEVEL); setProp(pokemon, EXP, expFor(POKEMON[st.result]?.expGroup, REVIVED_LEVEL));
         system.run(() => {
@@ -7766,35 +7896,36 @@ function useMachine(block, player) {
                 setProp(pokemon, POTENTIAL_MARKS, JSON.stringify(revivalPotentialMarks())); applyPotentialMarks(pokemon);
             } catch (e) { }
         });
-        player.sendMessage(`§a${POKEMON[st.result]?.name ?? "The Pokemon"} was revived! It is yours.`);
+        player.sendMessage(join("§a", tr("cbm.fossil.revived", "%1$s was revived! It is yours.", speciesText(st.result, "The Pokemon"))));
         try { player.dimension.playSound("cobblemon.block.fossil_machine.retrieve_pokemon", player.location); } catch (e) { }
         machines.set(m.key, { fossils: [], material: 0, left: -1, done: false, owner: null, result: null, protect: 0 });
         saveMachines(); show(m, machines.get(m.key));
         return;
     }
-    if (st.left > 0) { player.sendMessage(`§7Reviving... ${Math.ceil(st.left / 60)} minute(s) left.`); return; }
+    if (st.left > 0) { player.sendMessage(join("§7", tr("cbm.fossil.reviving", "Reviving... %1$s minute(s) left.", Math.ceil(st.left / 60)))); return; }
     if (id && FOSSILS.fossilItems.includes(id)) {
-        if (st.fossils.length >= FOSSILS.maxFossils) { player.sendMessage("§7The analyzer is full."); return; }
+        if (st.fossils.length >= FOSSILS.maxFossils) { player.sendMessage(join("§7", keyed("cbm.fossil.analyzer_full", "The analyzer is full."))); return; }
         st.fossils.push(id); st.owner = player.id; takeFromHand(player);
         machineSound(m.analyzer, "cobblemon.block.fossil_machine.insert_fossil");
         const r = resultFor(st.fossils);
-        player.sendMessage(r ? `§bThe analyzer reads the fossils: ${POKEMON[r.entity]?.name}.` : "§7The analyzer does not recognise these fossils together.");
+        player.sendMessage(r ? join("§b", tr("cbm.fossil.analyzer_reads", "The analyzer reads the fossils: %1$s.", speciesText(r.entity)))
+            : join("§7", keyed("cbm.fossil.not_recognised", "The analyzer does not recognise these fossils together.")));
         if (!r) machineSound(m.monitor, "cobblemon.block.monitor.glitching");
     } else if (id && FOSSILS.materials[id]) {
-        if (st.material >= FOSSILS.materialToStart) { player.sendMessage("§7The tank is full."); return; }
+        if (st.material >= FOSSILS.materialToStart) { player.sendMessage(join("§7", keyed("cbm.fossil.tank_full", "The tank is full."))); return; }
         const [worth, back] = FOSSILS.materials[id];
         st.material = Math.min(FOSSILS.materialToStart, st.material + worth); takeFromHand(player);
         machineSound(m.tank, st.material >= FOSSILS.materialToStart ? "cobblemon.block.fossil_machine.dna_full" : worth > 1 ? "cobblemon.block.fossil_machine.insert_dna" : "cobblemon.block.fossil_machine.insert_dna_small");
         machineSound(m.monitor, "cobblemon.block.monitor.insert");
         if (back) { try { inv.addItem(new ItemStack(back, 1)); } catch (e) { } }
-        player.sendMessage(`§7Natural material ${st.material}/${FOSSILS.materialToStart}`);
+        player.sendMessage(join("§7", tr("cbm.fossil.material", "Natural material %1$s/%2$s", st.material, FOSSILS.materialToStart)));
     } else if (!id) {
-        if (!st.fossils.length) { player.sendMessage("§7Put fossils in the analyzer and natural materials (berries, crops, seeds) in the tank."); return; }
+        if (!st.fossils.length) { player.sendMessage(join("§7", keyed("cbm.fossil.put_fossils_in", "Put fossils in the analyzer and natural materials (berries, crops, seeds) in the tank."))); return; }
         const last = st.fossils.pop();
         machineSound(m.analyzer, "cobblemon.block.fossil_machine.retrieve_fossil");
         try { inv.setItem(player.selectedSlotIndex, new ItemStack(last, 1)); } catch (e) { }
     } else {
-        player.sendMessage("§7That is neither a fossil nor a natural material.");
+        player.sendMessage(join("§7", keyed("cbm.fossil.neither", "That is neither a fossil nor a natural material.")));
         return;
     }
     // start once there is a result and a full tank
@@ -7802,7 +7933,7 @@ function useMachine(block, player) {
     if (r && st.material >= FOSSILS.materialToStart) {
         st.result = r.entity; st.left = FOSSILS.reviveSeconds; st.fossils = [];
         machineSound(m.tank, "cobblemon.block.fossil_machine.activate"); machineSound(m.monitor, "cobblemon.block.monitor.loading");
-        player.sendMessage(`§aThe machine starts reviving ${POKEMON[r.entity]?.name}. Come back in ${FOSSILS.reviveSeconds / 60} minutes.`);
+        player.sendMessage(join("§a", tr("cbm.fossil.starts_reviving", "The machine starts reviving %1$s. Come back in %2$s minutes.", speciesText(r.entity), FOSSILS.reviveSeconds / 60)));
     }
     saveMachines(); show(m, st);
 }
@@ -8272,6 +8403,8 @@ system.runInterval(() => {
 const PC_BOXES = 40, PER_BOX = 30, PARTY_SIZE = 6;   // CobblemonConfig.defaultBoxCount, PCBox.POKEMON_PER_BOX
 // a player's PC has defaultBoxCount boxes until the boxcount command changes it (PCStore.resize)
 const PC_BOX_COUNT = "cobblemon:pc_box_count";
+// a box's default name: a key per box up to port.py's PC_BOX_TITLES, which the box field shows in the player's language
+function boxTitle(box) { return box < 40 ? keyed(`cbm.pc.box.${box + 1}`, `Box ${box + 1}`) : `Box ${box + 1}`; }
 function pcBoxes(player) { return Math.max(1, Number(player?.getDynamicProperty?.(PC_BOX_COUNT) ?? PC_BOXES) || PC_BOXES); }
 
 // PCStore.resize and removeListOfBoxes: more boxes are empty ones at the end; fewer removes empty boxes, the last
@@ -8424,16 +8557,16 @@ function pcInfo(v, rec, entity) {
     const ball = Object.keys(BALLS).indexOf(kept("cobblemon:caught_ball") ?? "cobblemon:poke_ball");
     const tag = rec ? rec.n : (nicknameOf(entity));
     Object.assign(v, {
-        level: num(level), name: tag || form.name, portrait: iconOf(typeId, variant),
+        level: num(level), name: tag || speciesName(typeId), portrait: iconOf(typeId, variant),
         // PCGUI's shiny icon and status bar for the chosen Pokemon
         shiny: (SHINY_VARIANTS[typeId] ?? []).includes(variant) ? "y" : "n",
         status: kept(FAINTED) ? "fnt" : (() => { try { const st = JSON.parse(kept(STATUS) ?? "null"); return st && st.left > 0 ? st.s : "non"; } catch (e) { return "non"; } })(),
         gender: { male: "m", female: "f" }[kept("cobblemon:gender")] ?? "o", ball: `b${String(Math.max(0, ball)).padStart(2, "0")}`,
         type1: typeCode(form.types[0]), type2: typeCode(form.types[1]),
-        nature: natureName(kept("cobblemon:mint") ?? kept("cobblemon:nature")), ability: abilityName(kept("cobblemon:ability") ?? form.ability),
+        nature: natureText(kept("cobblemon:mint") ?? kept("cobblemon:nature")), ability: abilityText(kept("cobblemon:ability") ?? form.ability),
         tera: teraCode(kept(TERA_TYPE) ?? form.types[0]),   // Mega Showdown's PCGUIMixin draws it; one never seen yet shows its first type
     });
-    moves.slice(0, 4).forEach((id, n) => { v[`move${n}`] = MOVES[id]?.name ?? ""; });
+    moves.slice(0, 4).forEach((id, n) => { v[`move${n}`] = MOVES[id] ? moveText(id) : ""; });
     v.held = kept(HELD) ?? null; v.cosmetic = kept(COSMETIC) ?? null;   // the item slot's, set by itemSlot
 }
 
@@ -8543,7 +8676,7 @@ function alphaBoost(battle, f) {
     // applies the 1.5 to 4 table (alphaStat here), so they reach speed order and the stat comparisons, and never the
     // damage formula's Attack and Defense, which calculateStat reads without them. In effect Cobblemon boosts only Speed
     f.alphaBoosts = boosts;
-    say(battle, `§c${f.info.name} is an alpha! Its stats are boosted!`);
+    say(battle, join("§c", tr("cbm.battle.x_is_an_alpha_its_stats_are", "%1$s is an alpha! Its stats are boosted!", battlerName(f))));
 }
 // callbacks/battle_fainted/pokemon_alpha_drops: a wild alpha's rewards, tier by its level
 function alphaDrops(f) {
@@ -8610,7 +8743,7 @@ function applyMulch(block, player, itemId) {
     const kind = itemId.replace("cobblemon:", "");
     if (!(kind in MULCHES)) return false;
     const care = careOf(block);
-    if (care.mulch) { player.onScreenDisplay.setActionBar("§7This tree already has mulch on it."); return true; }
+    if (care.mulch) { player.onScreenDisplay.setActionBar(join("§7", keyed("cbm.tree.already_mulched", "This tree already has mulch on it."))); return true; }
     // canHaveMulchApplied: only a bush short of flowering (AGE below FLOWER_AGE) takes mulch; on one in flower or in
     // fruit the mulch passes (MulchItem.useOn), and the use falls through to the bush as a hand's would
     let stage = 0;
@@ -8622,7 +8755,7 @@ function applyMulch(block, player, itemId) {
     setCare(block, { ...care, mulch: kind, uses: MULCHES[kind], due, left });
     consumeHand(player);
     try { block.dimension.playSound("cobblemon.block.mulch.place", block.location); block.dimension.spawnParticle("minecraft:crop_growth_emitter", block.center()); } catch (e) { }
-    player.onScreenDisplay.setActionBar(`§aThe tree has ${itemName(itemId)} on it.`);
+    player.onScreenDisplay.setActionBar(join("§a", tr("cbm.tree.has_mulch", "The tree has %1$s on it.", itemText(itemId))));
     return true;
 }
 // when the bush comes into flower (determineMutation, at growHelper's age 3 to 4 step): a mutation from a partner beside it
@@ -8919,14 +9052,15 @@ world.afterEvents.playerInteractWithBlock.subscribe(({ player, block }) => {
 function editHabitat(player, block) {
     const key = habitatKey(block), all = habitats(), now = all[key];
     const ids = Object.keys(HABITAT_POOLS).sort((a, b) => HABITAT_POOLS[a].name.localeCompare(HABITAT_POOLS[b].name));
-    const form = new ActionFormData().title("Habitat Block").body(now ? `Spawning from ${HABITAT_POOLS[now.pool]?.name ?? now.pool}.` : "Choose a habitat pool to spawn from.");
-    if (now) form.button("Settings").button("Turn off");
+    const form = new ActionFormData().title(keyed("block.cobblemon.habitat_block", "Habitat Block"))
+        .body(now ? tr("cbm.habitat.spawning_from", "Spawning from %1$s.", HABITAT_POOLS[now.pool]?.name ?? now.pool) : keyed("cbm.habitat.choose_pool", "Choose a habitat pool to spawn from."));
+    if (now) form.button(keyed("cbm.habitat.settings", "Settings")).button(keyed("cbm.habitat.turn_off", "Turn off"));
     for (const id of ids) form.button(HABITAT_POOLS[id].name);
     form.show(player).then((r) => {
         if (r.canceled) return;
         let pick = r.selection;
         if (now && pick === 0) { habitatSettings(player, block, now.pool); return; }
-        if (now && pick === 1) { delete all[key]; saveHabitats(all); player.sendMessage("§7The Habitat Block is off."); return; }
+        if (now && pick === 1) { delete all[key]; saveHabitats(all); player.sendMessage(join("§7", keyed("cbm.habitat.off", "The Habitat Block is off."))); return; }
         if (now) pick -= 2;
         habitatSettings(player, block, ids[pick]);
     }).catch(() => { });
@@ -8934,20 +9068,21 @@ function editHabitat(player, block) {
 function habitatSettings(player, block, pool) {
     const key = habitatKey(block), all = habitats(), was = all[key] ?? { trigger: "redstone", chance: 1, range: 16, max: -1, per: 1, min: 1, maxLevel: 100 };
     new ModalFormData().title(HABITAT_POOLS[pool]?.name ?? "Habitat")
-        .dropdown("Trigger", ["A redstone signal", "Every second", "Now and then (random ticks)"], { defaultValueIndex: Math.max(0, HABITAT_TRIGGERS.indexOf(was.trigger)) })
-        .slider("Chance per activation (%)", 1, 100, { valueStep: 1, defaultValue: Math.round(was.chance * 100) })
-        .slider("Spawn range (blocks)", 2, 32, { valueStep: 1, defaultValue: was.range })
-        .slider("Most alive at once (0 is no limit)", 0, 32, { valueStep: 1, defaultValue: Math.max(0, was.max) })
-        .slider("Most per activation", 1, 8, { valueStep: 1, defaultValue: was.per })
-        .slider("Lowest level", 1, 100, { valueStep: 1, defaultValue: was.min })
-        .slider("Highest level", 1, 100, { valueStep: 1, defaultValue: was.maxLevel })
+        .dropdown(keyed("cbm.habitat.trigger", "Trigger"), [keyed("cbm.habitat.trigger.redstone", "A redstone signal"), keyed("cbm.habitat.trigger.tick", "Every second"),
+            keyed("cbm.habitat.trigger.random_tick", "Now and then (random ticks)")], { defaultValueIndex: Math.max(0, HABITAT_TRIGGERS.indexOf(was.trigger)) })
+        .slider(keyed("cbm.habitat.chance", "Chance per activation (%)"), 1, 100, { valueStep: 1, defaultValue: Math.round(was.chance * 100) })
+        .slider(keyed("cbm.habitat.range", "Spawn range (blocks)"), 2, 32, { valueStep: 1, defaultValue: was.range })
+        .slider(keyed("cbm.habitat.most_alive", "Most alive at once (0 is no limit)"), 0, 32, { valueStep: 1, defaultValue: Math.max(0, was.max) })
+        .slider(keyed("cbm.habitat.most_per", "Most per activation"), 1, 8, { valueStep: 1, defaultValue: was.per })
+        .slider(keyed("cbm.habitat.lowest_level", "Lowest level"), 1, 100, { valueStep: 1, defaultValue: was.min })
+        .slider(keyed("cbm.habitat.highest_level", "Highest level"), 1, 100, { valueStep: 1, defaultValue: was.maxLevel })
         .show(player).then((r) => {
             if (r.canceled || !r.formValues) return;
             const [t, chance, range, max, per, min, maxLevel] = r.formValues;
             const fresh = habitats();
             fresh[key] = { pool, trigger: HABITAT_TRIGGERS[t], chance: chance / 100, range, max: max || -1, per, min: Math.min(min, maxLevel), maxLevel: Math.max(min, maxLevel), power: 0 };
             saveHabitats(fresh);
-            player.sendMessage(`§aThe Habitat Block spawns from ${HABITAT_POOLS[pool]?.name ?? pool}.`);
+            player.sendMessage(join("§a", tr("cbm.habitat.spawns_from", "The Habitat Block spawns from %1$s.", HABITAT_POOLS[pool]?.name ?? pool)));
         }).catch(() => { });
 }
 // the pool's spawns for the day's phase and the time of day, a bucket by weight, then a spawn by weight
@@ -9022,7 +9157,12 @@ system.runInterval(() => {
 // basic one; the six Cobblemon unlocks come from wallpaper_unlocks.molang (standing in a cave, forest or ocean biome,
 // in the Nether or the End; catching an alpha, which the port has none of) and show "new" until the list is opened
 const WALLS = "cobblemon:pc_walls", WALLS_UNLOCKED = "cobblemon:walls_unlocked", WALLS_UNSEEN = "cobblemon:walls_unseen";
-const WALL_NAMES = { biome_cave: "Caves", biome_forest: "Forest", biome_nether: "The Nether", biome_ocean: "Ocean", biome_the_end: "The End", pokemon_alpha: "Alpha" };
+// the unlockable wallpapers' names in the player's language (every key written out whole, for port.py to read)
+const WALL_TEXT = {
+    biome_cave: keyed("cbm.wallpaper.biome_cave", "Caves"), biome_forest: keyed("cbm.wallpaper.biome_forest", "Forest"),
+    biome_nether: keyed("cbm.wallpaper.biome_nether", "The Nether"), biome_ocean: keyed("cbm.wallpaper.biome_ocean", "Ocean"),
+    biome_the_end: keyed("cbm.wallpaper.biome_the_end", "The End"), pokemon_alpha: keyed("cbm.wallpaper.pokemon_alpha", "Alpha"),
+};
 function jsonProp(player, key, fallback) { try { return JSON.parse(player.getDynamicProperty(key) ?? "null") ?? fallback; } catch (e) { return fallback; } }
 function wallpapersOf(player) {
     const unlocked = jsonProp(player, WALLS_UNLOCKED, []);
@@ -9033,8 +9173,9 @@ function unlockWallpaper(player, unlock, playSound = true) {
     if (unlocked.includes(unlock)) return;
     unlocked.push(unlock); player.setDynamicProperty(WALLS_UNLOCKED, JSON.stringify(unlocked));
     const unseen = jsonProp(player, WALLS_UNSEEN, []); unseen.push(unlock); player.setDynamicProperty(WALLS_UNSEEN, JSON.stringify(unseen));
-    player.sendMessage(`§eWallpaper Unlocked §7"${WALL_NAMES[unlock] ?? unlock}"`);
-    hudToast(player, "textures/blocks/cobblemon/block/functional/pc", "Wallpaper Unlocked", `"${WALL_NAMES[unlock] ?? unlock}"`, 100);   // PCStore's toast, 5 seconds
+    const wall = join('"', WALL_TEXT[unlock] ?? unlock, '"');
+    player.sendMessage(join("§e", keyed("cobblemon.wallpaper_unlocked", "Wallpaper Unlocked"), " §7", wall));
+    hudToast(player, "textures/blocks/cobblemon/block/functional/pc", keyed("cobblemon.wallpaper_unlocked", "Wallpaper Unlocked"), wall, 100);   // PCStore's toast, 5 seconds
     if (playSound) try { player.playSound("cobblemon.pc.wallpaper.unlock"); } catch (e) { }
 }
 system.runInterval(() => {
@@ -9122,7 +9263,7 @@ function pcSlotText(player, rec, entity, page) {
     const v = { page };
     pcInfo(v, rec, entity);
     itemSlot(v, v.held, v.cosmetic, player, `${PC_UI}/summary/blank`);
-    return PC_SLOT_LAYOUT.map(([key, width]) => (width ? padBytes(v[key] ?? "", width) : v[key] ?? "")).join("");
+    return layoutBody(PC_SLOT_LAYOUT, PC_SLOT_KEYS, v);
 }
 // every Cobblemon Pokemon has IVs: one stored before it rolled them rolls them now and keeps them (true if any did),
 // as choosing it did before the preview showed it
@@ -9137,14 +9278,14 @@ function rollMissingIvs(contents) {
     return rolled;
 }
 function openPc(block, player, state) {
-    if (battles.has(player.id)) { player.sendMessage("§cYou cannot use a PC while in battle!"); return; }
+    if (battles.has(player.id)) { player.sendMessage(join("§c", tr("cobblemon.pc.inbattle", "You cannot use a PC while in battle!"))); return; }
     if (!state) { tidyPastured(player); setPcScreen(block, true); state = { box: 0, sel: null }; showCosmetic.delete(player.id); try { player.playSound("cobblemon.pc.on"); } catch (e) { } }
     const done = () => { try { setPcScreen(block, false); player.playSound("cobblemon.pc.off"); } catch (e) { } };
     const party = summaryParty(player), contents = box(player, state.box);
     const walls = jsonProp(player, WALLS, {}), available = wallpapersOf(player), unseen = jsonProp(player, WALLS_UNSEEN, []);
     const names = jsonProp(player, PC_NAMES, {});
-    const v = { box: names[state.box] ?? `Box ${state.box + 1}`, item: `${PC_UI}/summary/blank`, wall: walls[state.box] ?? "w05", wmode: state.wmode ? "y" : "n", opts: state.opts ? "y" : "n",
-                page: state.page ?? "i", filter: state.filter ? `§f${state.filter}` : "§7Filter", rel: state.sel ? "y" : "n",
+    const v = { box: names[state.box] ?? boxTitle(state.box), item: `${PC_UI}/summary/blank`, wall: walls[state.box] ?? "w05", wmode: state.wmode ? "y" : "n", opts: state.opts ? "y" : "n",
+                page: state.page ?? "i", filter: state.filter ?? "", rel: state.sel ? "y" : "n",
                 // the slot or box arrow last pressed, which the reopened form puts the focus back on (PC_FOCUS_RETURN)
                 focus: state.focus === undefined ? "--" : String(state.focus).padStart(2, "0") };
     const sel = state.sel;
@@ -9173,7 +9314,7 @@ function openPc(block, player, state) {
         v[`q${n}`] = contents[n]?.p && shown ? "y" : "n";
     }
     for (let n = 0; n < 6; n++) { v[`p${n}`] = iconOf(party[n]?.typeId, variantOf(party[n])); v[`s${30 + n}`] = sel?.kind === "party" && sel.slot === n ? "y" : "n"; }
-    const body = PC_LAYOUT.map(([key, width]) => (width ? padBytes(v[key] ?? "", width) : v[key] ?? "")).join("");
+    const body = layoutBody(PC_LAYOUT, PC_KEYS, v);
     const form = new ActionFormData().title("cbm:pc").body(body);
     // StorageWidget's preview (issue 70): while nothing is chosen, each slot's text is its Pokemon, which the slot's
     // hover state draws over the info panel, so a controller's focus or the mouse shows each Pokemon as it passes;
@@ -9185,7 +9326,7 @@ function openPc(block, player, state) {
         for (let n = 0; n < 6; n++) if (party[n]) previews[30 + n] = pcSlotText(player, null, party[n], v.page);
     }
     for (let n = 0; n < 36; n++) form.button(previews[n], `${PC_UI}/pc/slot${v[`s${n}`] === "y" ? "_on" : ""}`);
-    form.button("prev", `${PC_UI}/pc/prev`).button("next", `${PC_UI}/pc/next`).button(state.sel ? "§lRelease" : "", `${PC_UI}/pc/${state.sel ? "release" : "none"}`).button("exit", `${PC_UI}/summary/exit`);
+    form.button("prev", `${PC_UI}/pc/prev`).button("next", `${PC_UI}/pc/next`).button(state.sel ? join("§l", tr("cobblemon.ui.pc.release", "Release")) : "", `${PC_UI}/pc/${state.sel ? "release" : "none"}`).button("exit", `${PC_UI}/summary/exit`);
     form.button("options", `${PC_UI}/pc/options${state.opts ? "_on" : ""}`);
     form.button("wallpaper", `${PC_UI}/pc/${state.opts ? `set_wallpaper${state.wmode ? "_on" : ""}` : "none"}`);
     for (let n = 0; n < PC_WALLPAPERS.length; n++) {
@@ -9278,7 +9419,7 @@ function pcMove(player, from, to) {
     const slots = partyOf(player.id);
     const here = (pos) => (pos.kind === "box" ? box(player, pos.box)[pos.slot] : slots[pos.slot]);
     const a = here(from), b = here(to);
-    if ((from.kind === "box" && a?.p) || (to.kind === "box" && b?.p)) { player.sendMessage("§7That Pokemon is out in a pasture. Bring it back there first."); return; }
+    if ((from.kind === "box" && a?.p) || (to.kind === "box" && b?.p)) { player.sendMessage(join("§7", keyed("cbm.pc.out_in_pasture", "That Pokemon is out in a pasture. Bring it back there first."))); return; }
     if (from.kind === "box" && to.kind === "box") {
         const src = box(player, from.box), dst = from.box === to.box ? src : box(player, to.box);
         const moving = src[from.slot]; src[from.slot] = dst[to.slot]; dst[to.slot] = moving;
@@ -9307,15 +9448,15 @@ function pcRelease(player, state, party, then) {
     if (!sel) { then(); return; }
     const rec = sel.kind === "box" ? box(player, sel.box)[sel.slot] : null, slot = sel.kind === "party" ? partyOf(player.id)[sel.slot] : null;
     if (!rec && !slot) { state.sel = null; then(); return; }
-    if (rec?.p) { player.sendMessage("§7That Pokemon is out in a pasture. Bring it back there first."); then(); return; }
+    if (rec?.p) { player.sendMessage(join("§7", keyed("cbm.pc.out_in_pasture", "That Pokemon is out in a pasture. Bring it back there first."))); then(); return; }
     // preventCompletePartyDeposit is false in Cobblemon's config: the last party Pokemon can be released too
-    const label = describe(rec ?? slot.rec);
-    new MessageFormData().title("Release").body(`Release ${label}? It will be gone for good.`).button1("Keep").button2("Release")
+    const label = describeText(rec ?? slot.rec);
+    new MessageFormData().title(tr("cobblemon.ui.pc.release", "Release")).body(tr("cbm.pc.release_question", "Release %1$s? It will be gone for good.", label)).button1(tr("cbm.pc.keep", "Keep")).button2(tr("cobblemon.ui.pc.release", "Release"))
         .show(player).then((r) => {
             if (r.selection === 1) {
                 if (rec) { const contents = box(player, sel.box); contents[sel.slot] = null; saveBox(player, sel.box, contents); }
                 else removeMember(player, slot);
-                player.sendMessage(`§7${label} was released. Bye-bye!`);
+                player.sendMessage(join("§7", tr("cbm.pc.released", "%1$s was released. Bye-bye!", recText(rec ?? slot.rec))));
                 state.sel = null;
             }
             then();
@@ -9324,7 +9465,7 @@ function pcRelease(player, state, party, then) {
 
 function deposit(player, done) {
     const party = mine(player, 32);
-    if (!party.length) { player.sendMessage("§7None of your Pokemon are nearby."); done(); return; }
+    if (!party.length) { player.sendMessage(join("§7", keyed("cbm.pc.none_nearby", "None of your Pokemon are nearby."))); done(); return; }
     const form = new ActionFormData().title("Deposit which Pokemon?");
     for (const e of party) form.button(describe(snapshot(e)));
     form.show(player).then((r) => {
@@ -9335,19 +9476,19 @@ function deposit(player, done) {
             if (slot < 0) continue;
             contents[slot] = snapshot(entity);
             saveBox(player, n, contents);
-            player.sendMessage(`§a${describe(contents[slot])} went to Box ${n + 1}.`);
+            player.sendMessage(join("§a", tr("cbm.pc.went_to_box", "%1$s went to Box %2$s.", recText(contents[slot]), n + 1)));
             recallEffect(player, entity, () => { try { entity.remove(); } catch (e) { } });
             done();
             return;
         }
-        player.sendMessage("§cYour PC is full."); done();
+        player.sendMessage(join("§c", keyed("cbm.pc.full", "Your PC is full."))); done();
     }).catch(done);
 }
 
 function pickStored(player, action, then, done) {
     const boxes = [];
     for (let n = 0; n < pcBoxes(player); n++) { const c = box(player, n).filter(Boolean).length; if (c) boxes.push([n, c]); }
-    if (!boxes.length) { player.sendMessage("§7Your PC is empty."); done(); return; }
+    if (!boxes.length) { player.sendMessage(join("§7", keyed("cbm.pc.empty", "Your PC is empty."))); done(); return; }
     const form = new ActionFormData().title(`${action}: which box?`);
     for (const [n, c] of boxes) form.button(`Box ${n + 1}\n§7${c}/${PER_BOX}`);
     form.show(player).then((r) => {
@@ -9361,24 +9502,24 @@ function pickStored(player, action, then, done) {
 }
 
 function withdraw(player, n, slot, done) {
-    if (partyOf(player.id).length >= PARTY_SIZE) { player.sendMessage(`§cYou already have ${PARTY_SIZE} Pokemon with you.`); done(); return; }
+    if (partyOf(player.id).length >= PARTY_SIZE) { player.sendMessage(join("§c", tr("cbm.pc.party_full", "You already have %1$s Pokemon with you.", PARTY_SIZE))); done(); return; }
     const contents = box(player, n), rec = contents[slot];
     if (!rec) { done(); return; }
-    if (rec.p) { player.sendMessage("§7That Pokemon is out in a pasture. Bring it back there first."); done(); return; }
+    if (rec.p) { player.sendMessage(join("§7", keyed("cbm.pc.out_in_pasture", "That Pokemon is out in a pasture. Bring it back there first."))); done(); return; }
     const d = player.getViewDirection(), at = { x: player.location.x + d.x * 2, y: player.location.y, z: player.location.z + d.z * 2 };
-    try { spawnStored(player, rec, at); } catch (e) { player.sendMessage("§cThat Pokemon could not come out here."); done(); return; }
+    try { spawnStored(player, rec, at); } catch (e) { player.sendMessage(join("§c", keyed("cbm.pc.could_not_come_out", "That Pokemon could not come out here."))); done(); return; }
     contents[slot] = null; saveBox(player, n, contents);
-    player.sendMessage(`§aGo, ${describe(rec)}!`);
+    player.sendMessage(join("§a", tr("cbm.pc.go", "Go, %1$s!", recText(rec))));
     done();
 }
 
 function release(player, n, slot, done) {
     const contents = box(player, n), rec = contents[slot];
     if (!rec) { done(); return; }
-    if (rec.p) { player.sendMessage("§7That Pokemon is out in a pasture. Bring it back there first."); done(); return; }
-    new MessageFormData().title("Release").body(`Release ${describe(rec)}? It will be gone for good.`).button1("Keep").button2("Release")
+    if (rec.p) { player.sendMessage(join("§7", keyed("cbm.pc.out_in_pasture", "That Pokemon is out in a pasture. Bring it back there first."))); done(); return; }
+    new MessageFormData().title(tr("cobblemon.ui.pc.release", "Release")).body(`Release ${describe(rec)}? It will be gone for good.`).button1(tr("cbm.pc.keep", "Keep")).button2(tr("cobblemon.ui.pc.release", "Release"))
         .show(player).then((r) => {
-            if (r.selection === 1) { contents[slot] = null; saveBox(player, n, contents); player.sendMessage(`§7${describe(rec)} was released. Bye-bye!`); try { player.playSound("cobblemon.pc.release"); } catch (e) { } }
+            if (r.selection === 1) { contents[slot] = null; saveBox(player, n, contents); player.sendMessage(join("§7", tr("cbm.pc.released", "%1$s was released. Bye-bye!", recText(rec)))); try { player.playSound("cobblemon.pc.release"); } catch (e) { } }
             done();
         }).catch(done);
 }
@@ -9483,12 +9624,12 @@ world.afterEvents.entityDie.subscribe(({ deadEntity, damageSource }) => {
     if (slot) {
         delete rec.k[FAINTED];
         slot.rec = rec; slot.out = null; saveParty(kept.owner);
-        owner?.sendMessage(`§c${name} fainted!`);
+        owner?.sendMessage(faintedText(recText(rec)));
         return;
     }
     system.run(() => {
         try {
-            if (owner) { spawnStored(owner, rec, owner.location); owner.sendMessage(`§c${name} fainted!`); }
+            if (owner) { spawnStored(owner, rec, owner.location); owner.sendMessage(faintedText(recText(rec))); }
             // a trainer who is not here: it stays where it fell, theirs and staying, until they come back
             else spawnForParticipant({ id: kept.owner, name: rec.k?.[OWNER_NAME] ?? kept.owner, bot: { dimension: kept.dim } }, rec, kept.at);
         } catch (e) { console.warn(`[cobblemon] could not bring back a fainted ${rec.t}: ${e}`); }
@@ -9622,7 +9763,7 @@ function openPasture(block, player, state) {
     askFirst("pasture.buttons", { player: player.id, pasture: pastureRef(pastureKey(block)) }).then((slot) => openPastureNow(block, player, state, slot));
 }
 function openPastureNow(block, player, state, slot) {
-    if (battles.has(player.id)) { player.sendMessage("§cYou cannot use a pasture while in battle!"); return; }
+    if (battles.has(player.id)) { player.sendMessage(join("§c", keyed("cbm.pasture.in_battle", "You cannot use a pasture while in battle!"))); return; }
     if (!state) { tidyPastured(player); state = { box: 0, sel: null, page: 0 }; }
     const key = pastureKey(block), here = pasturedHere(block.dimension, key, block.location).filter((e) => e.isValid && !recalling.has(e.id));
     // a slot marked out in this pasture whose Pokemon is gone (it fainted or left) comes back to the box
@@ -9637,7 +9778,7 @@ function openPastureNow(block, player, state, slot) {
         }
     }
     const contents = box(player, state.box), sel = state.sel;
-    const v = { box: `Box ${state.box + 1}`, item: `${PC_UI}/summary/blank`, count: num(`${here.length}/${PASTURE_LIMIT}`),
+    const v = { box: boxTitle(state.box), item: `${PC_UI}/summary/blank`, count: num(`${here.length}/${PASTURE_LIMIT}`),
                 wall: jsonProp(player, WALLS, {})[state.box] ?? "w05", wmode: "n", opts: "n", page: "i" };
     if (sel) pcInfo(v, box(player, sel.box)[sel.slot], null); else pcInfo(v, null, null);
     for (let n = 0; n < 30; n++) {
@@ -9645,7 +9786,7 @@ function openPastureNow(block, player, state, slot) {
         v[`q${n}`] = contents[n]?.p ? "y" : "n";
     }
     const shown = here.slice(0, PASTURE_LIMIT);
-    const body = PC_LAYOUT.map(([k, width]) => (width ? padBytes(v[k] ?? "", width) : v[k] ?? "")).join("");
+    const body = layoutBody(PC_LAYOUT, PC_KEYS, v);
     const form = new ActionFormData().title("cbm:pasture").body(body);
     // the lamp is lit while a player within 5 blocks has the screen open (the TICKER's getInRangeViewerCount), as the PC's is;
     // storage_npc.js follows the viewers' distance, and the paths below that close the screen put it out
@@ -9659,11 +9800,13 @@ function openPastureNow(block, player, state, slot) {
         const e = shown[n];
         if (!e) { form.button("", `${PC_UI}/pc/none`); continue; }
         const own = prop(e, OWNER) === player.id, info = POKEMON[e.typeId];
-        const name = (nicknameOf(e) || info.name).normalize("NFD").replace(/[^ -~]/g, "");
-        const owner = own ? name : `§o${world.getAllPlayers().find((p) => p.id === prop(e, OWNER))?.name ?? prop(e, OWNER_NAME) ?? ""}`.normalize("NFD").replace(/[^ -~§]/g, "");
-        form.button(iconOf(e.typeId, variantOf(e)) + ({ male: "m", female: "f" }[genderOf(e)] ?? "o") + (own ? "y" : "n") + padBytes(`Lv. ${prop(e, LEVEL) ?? info.level}`, 7)
-                    + padBytes(owner, 18) + name,
-                    `${PC_UI}/pc/row_${own ? "o" : "n"}`);
+        // the name goes last as a message, the species' in the player's language; the owner's field, which a hovered row
+        // shows for another player's Pokemon, is left empty on the player's own rows
+        const nick = nicknameOf(e)?.normalize("NFD").replace(/[^ -~]/g, ""), name = nick || speciesName(e.typeId);
+        const owner = own ? "" : `§o${world.getAllPlayers().find((p) => p.id === prop(e, OWNER))?.name ?? prop(e, OWNER_NAME) ?? ""}`.normalize("NFD").replace(/[^ -~§]/g, "");
+        const head = iconOf(e.typeId, variantOf(e)) + ({ male: "m", female: "f" }[genderOf(e)] ?? "o") + (own ? "y" : "n") + padBytes(`Lv. ${prop(e, LEVEL) ?? info.level}`, 7)
+                   + padBytes(owner, 18);
+        form.button(nick ? head + nick : join(head, name), `${PC_UI}/pc/row_${own ? "o" : "n"}`);
     }
     // the defend toggle (PastureSlotIconConflictButton) on the player's own rows of species that defend
     for (let n = 0; n < PASTURE_LIMIT; n++) {
@@ -9671,7 +9814,7 @@ function openPastureNow(block, player, state, slot) {
         form.button(e ? "defend" : "", can ? `${PC_UI}/pc/def_${prop(e, CONFLICT) ? "y" : "n"}` : `${PC_UI}/pc/none`);   // empty text: no row
     }
     // an add-on's button (pasture.buttons), or none
-    form.button(slot ? String(slot.label ?? "") : "", slot?.icon ? String(slot.icon) : `${PC_UI}/pc/none`);
+    form.button(slot ? words(slot.label) : "", slot?.icon ? String(slot.icon) : `${PC_UI}/pc/none`);
     form.show(player).then((r) => {
         if (r.canceled || r.selection === 32) { pastureViewers.delete(player.id); setPastureLamp(block, false); return; }
         const pick = r.selection, again = (delay = 0) => system.runTimeout(() => openPasture(block, player, state), delay);
@@ -9701,26 +9844,26 @@ function openPastureNow(block, player, state, slot) {
         if (pick < 30) {
             const rec = contents[pick];
             if (!rec) { again(); return; }
-            if (rec.p) { player.sendMessage("§7That Pokemon is already out in a pasture."); again(); return; }
-            if (rec.f) { player.sendMessage("§7A fainted Pokemon cannot go out to pasture."); again(); return; }
+            if (rec.p) { player.sendMessage(join("§7", keyed("cbm.pasture.already_out", "That Pokemon is already out in a pasture."))); again(); return; }
+            if (rec.f) { player.sendMessage(join("§7", keyed("cbm.pasture.fainted", "A fainted Pokemon cannot go out to pasture."))); again(); return; }
             send = { box: state.box, slot: pick };
         } else {
             const row = pick >= 34 && pick < 34 + PASTURE_LIMIT ? shown[pick - 34] : undefined;
             if (row) {
                 if (prop(row, OWNER) === player.id) { recall(player, row, block); again(14); }
-                else { player.sendMessage("§7That Pokemon isn't yours."); again(); }
+                else { player.sendMessage(join("§7", keyed("cbm.pasture.not_yours", "That Pokemon isn't yours."))); again(); }
                 return;
             }
         }
         if (!send) { again(); return; }
-        if (here.length >= PASTURE_LIMIT) { player.sendMessage(`§cThis pasture already has ${PASTURE_LIMIT} Pokemon.`); again(); return; }
-        if (pastureCrowded(block)) { player.onScreenDisplay.setActionBar("§cThere are too many Pokémon nearby."); pastureViewers.delete(player.id); setPastureLamp(block, false); return; }
+        if (here.length >= PASTURE_LIMIT) { player.sendMessage(join("§c", tr("cbm.pasture.full", "This pasture already has %1$s Pokemon.", PASTURE_LIMIT))); again(); return; }
+        if (pastureCrowded(block)) { player.onScreenDisplay.setActionBar(join("§c", tr("cobblemon.pasture.too_many_nearby", "There are too many Pokémon nearby."))); pastureViewers.delete(player.id); setPastureLamp(block, false); return; }
         const pcBox = box(player, send.box), rec = pcBox[send.slot];
         state.sel = null;
         if (!rec || rec.p) { again(); return; }
         const at = { x: block.location.x + 0.5 + (Math.random() * 4 - 2), y: block.location.y, z: block.location.z + 0.5 + (Math.random() * 4 - 2) };
         let entity;
-        try { entity = spawnStored(player, rec, at); } catch (e) { player.sendMessage("§cThat Pokemon could not come out here."); again(); return; }
+        try { entity = spawnStored(player, rec, at); } catch (e) { player.sendMessage(join("§c", keyed("cbm.pc.could_not_come_out", "That Pokemon could not come out here."))); again(); return; }
         system.run(() => {
             try { entity.triggerEvent("cobblemon:pasture"); setProp(entity, PASTURE_SLOT, `${send.box}:${send.slot}`); setProp(entity, PASTURE_AT, key); } catch (e) { }
             setProp(entity, OWNER_NAME, player.name);   // PokemonPastureBlockEntity's playerName, for the list while they are away
@@ -9738,7 +9881,7 @@ function recall(player, entity, block) {
     const contents = box(player, n);
     contents[slot] = { ...snapshot(entity) };
     saveBox(player, n, contents);
-    player.sendMessage(`§a${describe(contents[slot])} is back in Box ${n + 1}.`);
+    player.sendMessage(join("§a", tr("cbm.pasture.back_in_box", "%1$s is back in Box %2$s.", recText(contents[slot]), n + 1)));
     recallEffect(player, entity, () => {
         try { entity.remove(); } catch (e) { }
     });
@@ -9790,8 +9933,10 @@ function rodBait(item) {
 }
 function setRodBait(item, bait) {
     item.setDynamicProperty(ROD_BAIT, bait && bait.n > 0 ? JSON.stringify(bait) : undefined);
-    item.setLore(bait && bait.n > 0 ? [`§7Bait: §f${baitName(bait)} §7x${bait.n}`] : []);
+    // PokeRodItem's tooltip line, "Bait: %1$s ×%2$s" in the player's language
+    item.setLore(bait && bait.n > 0 ? [join("§7", tr("cobblemon.pokerod.bait", "Bait: %1$s ×%2$s", join("§f", baitText(bait), "§7"), bait.n))] : []);
 }
+function baitText(bait) { return bait.s?.length ? join(itemText(bait.id), " (", ...bait.s.flatMap((id, i) => (i ? [", ", itemText(id)] : [itemText(id)])), ")") : itemText(bait.id); }
 function baitName(bait) { return itemName(bait.id) + (bait.s?.length ? ` (${bait.s.map(itemName).join(", ")})` : ""); }
 // a bait stack in the inventory as the rod keeps it: its id and, for a seasoned Poke Bait, the seasonings in its lore
 function baitOfStack(stack) { return { id: stack.typeId, n: stack.amount, s: stackSlot(stack)?.[2]?.bait ?? [] }; }
@@ -9815,9 +9960,10 @@ function openBaitScreen(player) {
     if (!item || RODS[item.typeId] === undefined) return;
     const on = rodBait(item), stacks = [];
     for (let i = 0; i < inv.size; i++) { const it = inv.getItem(i); if (i !== slot && isBait(it)) stacks.push(i); }
-    const form = new ActionFormData().title("Poke Rod Bait").body(on ? `§7On the rod: §f${baitName(on)} §7x${on.n}` : "§7No bait on the rod.");
-    for (const i of stacks) { const it = inv.getItem(i), b = baitOfStack(it); form.button(`${baitName(b)} x${b.n}`, potIcon(it.typeId)); }
-    if (on) form.button("Take Off Bait", potIcon(on.id));
+    const form = new ActionFormData().title(keyed("cbm.bait.title", "Poke Rod Bait"))
+        .body(on ? join("§7", keyed("cbm.bait.on_the_rod", "On the rod:"), " §f", baitText(on), ` §7x${on.n}`) : join("§7", keyed("cbm.bait.none", "No bait on the rod.")));
+    for (const i of stacks) { const it = inv.getItem(i), b = baitOfStack(it); form.button(join(baitText(b), ` x${b.n}`), potIcon(it.typeId)); }
+    if (on) form.button(keyed("cbm.bait.take_off", "Take Off Bait"), potIcon(on.id));
     form.show(player).then((r) => {
         if (r.canceled || r.selection === undefined) return;
         const rod = inv.getItem(slot);
@@ -10923,7 +11069,7 @@ function reel(cast) {
     const at = { ...bobber.location }, dim = bobber.dimension;
     endCast(cast);
     // the roll said Pokemon and none could bite here: fishing.no_bite, and the rod is not worn (retrieve returns 0)
-    if (cast.noBite) { player.sendMessage(`§c${NO_BITE_TEXT}`); return; }
+    if (cast.noBite) { player.sendMessage(join("§c", keyed("cobblemon.fishing.no_bite", "Not even a nibble."))); return; }
     damageRod(player);
     // POKEROD_REEL with a catch, to the add-ons (Cobbleloots: now and then a Loot Ball comes up with it)
     apiEmit("fishing.reeled", { player: player.id, rod: cast.rod ?? null, luck: cast.luck ?? 0, dimension: dim.id, at,
@@ -10945,7 +11091,7 @@ function reel(cast) {
                 }
             } catch (e) { }
         });
-        player.sendMessage(`§bYou fished up a wild ${POKEMON[spawn.entity]?.name ?? "Pokemon"}! §7(Lv ${level})`);
+        player.sendMessage(join("§b", tr("cbm.fishing.fished_up", "You fished up a wild %1$s!", speciesText(spawn.entity)), " §7(", lvText(level), ")"));
         consumeRodBait(player);
         register(player, spawn.entity, 1);
         try { dim.spawnEntity("minecraft:xp_orb", player.location); } catch (e) { }   // retrieve: an ExperienceOrb for a Pokemon as for an item
@@ -11098,8 +11244,7 @@ function register(player, typeId, status, variant) {
     const s = dexString(player);
     if (Number(s[n]) >= status) return;
     writeDex(player, s.slice(0, n) + status + s.slice(n + 1));
-    const name = POKEMON[typeId]?.name ?? typeId;
-    if (status === 2) player.sendMessage(`§b${name}'s data was added to the Pokedex.`);
+    if (status === 2) player.sendMessage(join("§b", tr("cbm.dex.data_added", "%1$s's data was added to the Pokedex.", speciesText(typeId, typeId))));
 }
 
 // the owner of a Pokemon that just became theirs; used wherever ownership is set
@@ -11126,6 +11271,21 @@ system.runInterval(() => {
 // PokedexCategoryFilterType in its order: All, Owned, Seen, Unregistered, then Undiscovered TM Move (a registered
 // species with a level-up move whose TM the player has not learned, at a level none of their own of that species has
 // reached; the port keeps no record of the highest level met, so their Pokemon's levels stand in) and Rideable
+// the filters' and stats' Java keys, and a species' Pokedex text by its key (DEX_INFO's k)
+const DEX_FILTER_KEYS = ["all", "owned", "seen", "unregistered", "undiscovered_tm_move", "rideable"];
+const DEX_STAT_KEYS = { hp: "cobblemon.ui.stats.hp", atk: "cobblemon.ui.stats.atk", def: "cobblemon.ui.stats.def", spa: "cobblemon.ui.stats.sp_atk", spd: "cobblemon.ui.stats.sp_def", spe: "cobblemon.ui.stats.speed" };
+// DropsScrollingWidget's line: the item's name and its amount (drops_display, with drops_amount or drops_range), then its
+// chance (drops_percentage); the name by the item's own key (a vanilla item's by Bedrock's, ItemStack.localizationKey)
+function dropLine([id, amount, chance, english]) {
+    let name = english;
+    if (id?.startsWith("minecraft:")) { try { const key = new ItemStack(id, 1).localizationKey; if (key) name = keyed(key, english); } catch (e) { } }
+    else if (id) { const text = itemText(id); if (typeof text === "object") name = keyed(text.translate, english); }
+    const [lo, hi] = String(amount).split("-");
+    const count = hi ? tr("cobblemon.ui.pokedex.info.drops_range", "%1$s-%2$s\u00d7", lo, hi) : tr("cobblemon.ui.pokedex.info.drops_amount", "%1$s\u00d7", lo);
+    const line = tr("cobblemon.ui.pokedex.info.drops_display", "%1$s %2$s", name, count);
+    return chance === null || chance === undefined ? line : join(line, " ", tr("cobblemon.ui.pokedex.info.drops_percentage", "%1$s%%", chance));
+}
+function dexText(id) { const info = DEX_INFO[id]; return info?.k && info.d ? keyed(info.k, info.d) : info?.d ?? ""; }
 const DEX_FILTERS = [["All", () => true], ["Owned", (st) => st === "2"], ["Seen", (st) => st !== "0"], ["Unregistered", (st) => st === "0"],
     ["Undiscovered TM Move", (st, n, ctx) => st !== "0" && undiscoveredTm(n, ctx)], ["Rideable", (st, n) => st !== "0" && !!RIDES[NATIONAL[n]]]];
 function undiscoveredTm(n, ctx) {
@@ -11139,6 +11299,8 @@ function undiscoveredTm(n, ctx) {
 // or move, only once caught, one of its abilities or level-up moves does. Cobblemon's fourth kind, drops, is left out:
 // the port keeps no drop lists in the script's data
 const DEX_SEARCH = [["species", "Species Name"], ["abilities", "Ability"], ["moves", "Move Name"], ["drops", "Drops"]];
+const DEX_SEARCH_TEXT = [keyed("cobblemon.ui.pokedex.search.type.species", "Species Name"), keyed("cobblemon.ui.pokedex.search.type.abilities", "Ability"),
+    keyed("cobblemon.ui.pokedex.search.type.moves", "Move Name"), keyed("cobblemon.ui.pokedex.search.type.drops", "Drops")];
 function dexMatches(n, known, search, by) {
     if (!search) return true;
     const info = POKEMON[NATIONAL[n]], q = search.trim().toLowerCase();
@@ -11250,23 +11412,31 @@ function dexMoves(v, state, species, id, unlocked, top) {
     const pages = Math.max(1, Math.ceil(filtered.length / DEX_MOVE_PAGE));
     state.movePage %= pages;
     const page = filtered.slice(state.movePage * DEX_MOVE_PAGE, (state.movePage + 1) * DEX_MOVE_PAGE);
-    v.mcat = `§l${DEX_MOVE_FILTERS[state.mfilter]}`;
+    // the bold words as the port's bold keys (port.py bold_text), whose text starts "§l"
+    const bold = (word) => keyed(`cbm.bold.${word.toLowerCase()}`, `§l${word}`);
+    v.mcat = bold(DEX_MOVE_FILTERS[state.mfilter]);
     page.forEach((e, r) => Object.assign(v, {
-        [`r${r}name`]: `§l${e.discovered ? MOVES[e.id].name : "???"}`, [`r${r}cat`]: `§l${e.source === "Level" ? `Lv. ${e.level}` : e.source}`,
+        [`r${r}name`]: e.discovered ? keyed(`cbm.bold.move.${e.id}`, `§l${MOVES[e.id].name}`) : "§l???", [`r${r}cat`]: e.source === "Level" ? `§lLv. ${e.level}` : bold(e.source),
         [`r${r}type`]: typeCode(MOVES[e.id].type), [`r${r}tm`]: e.tm === undefined ? "n" : e.tmUnlocked ? "d" : "u", [`r${r}sel`]: state.msel === e.id ? "y" : "n",
     }));
     const chosen = all.find((e) => e.id === state.msel), mv = chosen?.discovered ? MOVES[chosen.id] : null;
     Object.assign(v, {
-        mname: mv ? mv.name : "-", mpp: mv ? num(`${mv.pp} PP`) : "", mcatc: mv ? categoryCode(mv) : "c--",
+        mname: mv ? moveText(chosen.id) : "-", mpp: mv ? num(`${mv.pp} PP`) : "", mcatc: mv ? categoryCode(mv) : "c--",
         mpow: mv && mv.power > 0 ? num(mv.power) : "-", macc: mv ? (mv.accuracy === true || !mv.accuracy ? "-" : num(`${mv.accuracy}%%`)) : "-",
-        meff: mv ? (mv.secondary?.chance ? num(`${mv.secondary.chance}%%`) : "-") : "-", mdesc: mv ? MOVE_DESC[chosen.id] ?? "" : "",
+        meff: mv ? (mv.secondary?.chance ? num(`${mv.secondary.chance}%%`) : "-") : "-", mdesc: mv && MOVE_DESC[chosen.id] ? keyed(`cobblemon.move.${chosen.id}.desc`, MOVE_DESC[chosen.id]) : "",
     });
     return { pages, page };
 }
 // the Moves, Stats and Size tabs' fields at rest: nothing in the rows, the viewport and ball shown, the titles blank
+// a Pokedex title with a number in it ("Weight: %1$skg"): the bold text before the number and after it by their keys
+// (port.py's dex_split, from Java's key in the player's language), the number between them
+function dexTitle(v, side, short, before, value, after) {
+    Object.assign(v, { [`${side}title`]: keyed(`cbm.dex.${short}.pre`, `§r§l${before}§r`), [`${side}val`]: num(`§l${value}`),
+        [`${side}post`]: keyed(`cbm.dex.${short}.post`, `§r§l${after}§r`) });
+}
 function dexExtrasDefault(v) {
     for (let r = 0; r < DEX_MOVE_PAGE; r++) Object.assign(v, { [`r${r}name`]: "", [`r${r}cat`]: "", [`r${r}type`]: "t--", [`r${r}tm`]: "n", [`r${r}sel`]: "n" });
-    Object.assign(v, { vp: "y", mcat: "", mname: "", mpp: "", mcatc: "c--", mpow: "", macc: "", meff: "", mdesc: "", ltitle: "", rtitle: "", sstyle: "", hsz: "z" });
+    Object.assign(v, { vp: "y", mcat: "", mname: "", mpp: "", mcatc: "c--", mpow: "", macc: "", meff: "", mdesc: "", ltitle: "", lval: "", lpost: "", rtitle: "", rval: "", rpost: "", sname: "", sbar: "", skind: "", hsz: "z" });
 }
 // SizeWidget's portrait step on the height grid: the player silhouette is 16 pixels for 1.8 blocks, the Pokemon drawn at
 // its height on that scale (and the portrait's framing round it), in twelve steps of 4 pixels from 8
@@ -11291,8 +11461,9 @@ function openDex(player, colour = "red", state = { region: 0, page: 0, filter: 0
     state.page = Math.min(state.page, pages - 1);
     const shown = entries.slice(state.page * 25, state.page * 25 + 25);
     const v = {
-        colour: { red: "r", blue: "b", green: "g", pink: "p", yellow: "y", black: "k", white: "w" }[colour] ?? "r", region: region.name, filter: DEX_FILTERS[state.filter][0],
-        search: state.search ? `§f${state.search}` : "§8Search",
+        colour: { red: "r", blue: "b", green: "g", pink: "p", yellow: "y", black: "k", white: "w" }[colour] ?? "r", region: keyed(region.key, region.name),
+        filter: keyed(`cobblemon.ui.pokedex.filter.${DEX_FILTER_KEYS[state.filter]}`, DEX_FILTERS[state.filter][0]),
+        search: state.search ? `§f${state.search}` : "",
         seen: num(region.entries.filter((n) => s[n] !== "0").length), caught: num(region.entries.filter((n) => s[n] === "2").length),
     };
     for (let i = 0; i < 25; i++) {
@@ -11316,17 +11487,20 @@ function openDex(player, colour = "red", state = { region: 0, page: 0, filter: 0
         const forms = met.length ? met : [0];
         state.form = (state.form ?? 0) % forms.length;
         const variant = forms[state.form], look = { ...species, ...(species.variants?.[variant] ?? {}) };
-        v.name = st === "0" ? "???" : look.name;
+        // a variant that only changes the look (a female, a shiny) keeps the species' translated name
+        v.name = st === "0" ? "???" : variant && look.name !== species.name ? look.name : speciesName(id);
         v.caughtmark = st === "2" ? "y" : "n";
         v.type1 = st === "0" ? "t--" : typeCode(look.types[0]); v.type2 = st === "0" ? "t--" : typeCode(look.types[1]);
         v.portrait = st === "0" ? "i----" : iconOf(id, variant);
         state.forms = st === "0" ? 1 : forms.length;
         v.platform = st === "0" ? "p--" : `p${typeCode(species.types[0]).slice(1)}`;
         v.tab = state.tab;
-        if (st === "2" && state.tab === "i") v.desc = info.d ?? "";
+        if (st === "2" && state.tab === "i") v.desc = dexText(id);
+        // the abilities as messages in the last field, the names in the player's language
         if (st === "2" && state.tab === "a") {
-            v.line1 = `Abilities: ${(species.abilities ?? [species.ability]).map(abilityName).join(", ")}`;
-            v.line2 = species.hidden?.length ? `Hidden: ${species.hidden.map(abilityName).join(", ")}` : "";
+            const names = (list) => join(...list.flatMap((a, i) => (i ? [", ", abilityText(a)] : [abilityText(a)])));
+            const abilities = tr("cbm.dex.abilities", "Abilities: %1$s", names(species.abilities ?? [species.ability]));
+            v.desc = species.hidden?.length ? join(abilities, "\n", tr("cbm.dex.hidden", "Hidden: %1$s", names(species.hidden))) : join(abilities);
         }
         if (st === "2" && state.tab === "s") {
             // StatsWidget: the base stats, or with its arrows the Ride Stats page of a rideable species (RidingProperties:
@@ -11336,27 +11510,34 @@ function openDex(player, colour = "red", state = { region: 0, page: 0, filter: 0
             state.ride = (state.ride ?? 0) % Math.max(1, rides.length);
             if (state.spage === "r") {
                 const [style, icon, ranges, extra] = rides[state.ride], seats = extra?.seats;
-                v.ltitle = "§lRide Stats"; v.rtitle = seats ? `§lSeats: ${seats}` : "";
-                v.sstyle = `${RIDE_STYLE_NAMES[`i${icon}`] ?? cap(style)} | ${cap(style)}`;
+                v.ltitle = keyed("cbm.bold.ride_stats", "§lRide Stats"); if (seats) dexTitle(v, "r", "seats", "Seats: ", seats, "");
+                // RidingBehaviour's name and its kind (cobblemon.ui.ride_style.air.bird, cobblemon.ui.ride_style.air)
+                const sub = RIDE_STYLE_KEYS[`i${icon}`];
+                Object.assign(v, { sname: sub ? keyed(`cobblemon.ui.ride_style.${style}.${sub}`, RIDE_STYLE_NAMES[`i${icon}`]) : cap(style), sbar: " | ",
+                    skind: keyed(`cobblemon.ui.ride_style.${style}`, cap(style)) });
                 [["acceleration", "Accel."], ["skill", "Skill"], ["speed", "Speed"], ["stamina", "Stamina"], ["jump", "Jump"], [null, ""]].forEach(([key, label], i) => {
                     const range = key && ranges?.[key];
-                    v[`stat${STAT_KEYS[i]}`] = range ? `${label} ${range[0]}-${range[1]}` : "";
+                    v[`stat${STAT_KEYS[i]}`] = range ? keyed(`cobblemon.ui.stats.ride.${key}`, label) : "";
+                    v[`sval${STAT_KEYS[i]}`] = range ? num(` ${range[0]}-${range[1]}`) : "";
                 });
-            } else { v.ltitle = "§lStats"; for (const k of STAT_KEYS) v[`stat${k}`] = `${STAT_NAMES[k]} ${species.stats[k]}`; }
+            } else {
+                v.ltitle = keyed("cbm.bold.stats", "§lStats");
+                for (const k of STAT_KEYS) { v[`stat${k}`] = keyed(DEX_STAT_KEYS[k], STAT_NAMES[k]); v[`sval${k}`] = num(` ${species.stats[k]}`); }
+            }
         }
         // SizeWidget: the weight as its title (decimetres and hectograms in the species files), the height at the right
         // (dropped on Java, where the grid shows it) and the portrait beside the player silhouette on the height grid
-        if (st === "2" && state.tab === "z") { v.ltitle = `§lWeight: ${(info.w ?? 0) / 10}kg`; v.rtitle = `§lHeight: ${(info.h ?? 0) / 10}m`; v.hsz = dexHeightStep(info.h); }
-        if (st === "2" && state.tab === "d") v.desc = info.dr?.length ? num(info.dr.join("\n").replace(/%/g, "%%")) : "No drops available.";   // a leading digit reads as a number
+        if (st === "2" && state.tab === "z") { dexTitle(v, "l", "weight", "Weight: ", (info.w ?? 0) / 10, "kg"); dexTitle(v, "r", "height", "Height: ", (info.h ?? 0) / 10, "m"); v.hsz = dexHeightStep(info.h); }
+        if (st === "2" && state.tab === "d") v.desc = info.dr?.length ? join("\u00a7r", ...info.dr.flatMap((d, i) => (i ? ["\n", dropLine(d)] : [dropLine(d)]))) : keyed("cobblemon.ui.pokedex.info.drops_empty", "No drops available.");
         // MovesLearnsetWidget over the info widget (dexMoves): the Moves tab, pressed again, turns the page as the arrows do
         if (st === "2" && state.tab === "m") {
             moves = dexMoves(v, state, species, id, ctx.learned, ctx.levels.get(id) ?? 0);
             Object.assign(v, { vp: "n", portrait: "i----", platform: "p--" });
         }
         if (st === "2" && state.tab === "e") evo = dexEvolution(v, s, id, VARIANT_FORMS[id]?.[variant] ?? "", state);
-        if (st !== "2") v.line1 = st === "0" ? "Not yet seen." : "Seen, not yet caught.";
+        if (st !== "2") v.line1 = st === "0" ? keyed("cbm.dex.not_seen", "Not yet seen.") : keyed("cbm.dex.not_caught", "Seen, not yet caught.");
     } else { Object.assign(v, { caughtmark: "n", type1: "t--", type2: "t--", portrait: "i----", platform: "p--", tab: "x" }); }
-    const body = DEX_LAYOUT.map(([key, width]) => (width ? padBytes(v[key] ?? "", width) : v[key] ?? "")).join("");
+    const body = layoutBody(DEX_LAYOUT, DEX_KEYS, v);
     const form = new ActionFormData().title("cbm:pokedex").body(body);
     for (let i = 0; i < 25; i++) form.button("entry", `${PC_UI}/pokedex/slot${v[`e${i}sel`] === "y" ? "_on" : ""}`);
     form.button("up", `${PC_UI}/pokedex/arrow_up`).button("down", `${PC_UI}/pokedex/arrow_down`);
@@ -11419,7 +11600,8 @@ function openDex(player, colour = "red", state = { region: 0, page: 0, filter: 0
         else if (pick === 35) { state.by = (state.by + 1) % DEX_SEARCH.length; state.page = 0; }   // the button's tooltip names the new one
         else if (pick === 34) {
             // the search box: forms cannot type into a layout, so it asks, up to SearchWidget's 23 characters
-            new ModalFormData().title(`Search by ${DEX_SEARCH[state.by][1]}`).textField("Search", "", { defaultValue: state.search ?? "" })
+            new ModalFormData().title(tr("cobblemon.ui.pokedex.search.search_by", "Search by %1$s", DEX_SEARCH_TEXT[state.by]))
+                .textField(keyed("cobblemon.ui.pokedex.search", "Search"), "", { defaultValue: state.search ?? "" })
                 .show(player).then((q) => {
                     if (!q.canceled) { state.search = String(q.formValues?.[0] ?? "").replace(/[%§]/g, "").slice(0, 23); state.page = 0; }
                     again();
@@ -12351,18 +12533,18 @@ function giveOrDrop(player, id) {
 // medicine on a Pokemon in the world: returns a message, or undefined when it would do nothing
 function applyMedicine(entity, effect) {
     const health = entity.getComponent(EntityComponentTypes.Health);
-    const fainted = !!prop(entity, FAINTED), name = POKEMON[entity.typeId]?.name ?? "The Pokemon";
+    const fainted = !!prop(entity, FAINTED), name = speciesText(entity.typeId, "The Pokemon");
     if (effect.revive) {
         if (!fainted) return undefined;
         setProp(entity, FAINTED, undefined);
         health?.setCurrentValue(Math.max(1, Math.round(health.effectiveMax * effect.revive)));
-        return `${name} was revived!`;
+        return tr("cbm.item.was_revived", "%1$s was revived!", name);
     }
     if (fainted) return undefined;
     // a cure outside battle takes the status it kept (Full Restore cures and heals)
     const st = statusOf(entity), cures = effect.cure && st && (effect.cure === true || effect.cure.includes(st));
     if (cures) setProp(entity, STATUS, undefined);
-    if (cures && !(effect.heal && health && health.currentValue < health.effectiveMax)) return `${name} ${STATUS_CURED[st]}.`;
+    if (cures && !(effect.heal && health && health.currentValue < health.effectiveMax)) return cureText(st, name);
     if (effect.heal) {
         // StatusCureItem and PotionItem fail, and are not used, when they would change nothing
         if (!health || health.currentValue >= health.effectiveMax) return undefined;
@@ -12370,7 +12552,7 @@ function applyMedicine(entity, effect) {
         const f = fighter(entity), per = health.effectiveMax / Math.max(1, f.stats.hp);
         const amount = effect.heal === "max" ? health.effectiveMax : effect.heal === "third" ? Math.floor(f.stats.hp * 0.33) * per : effect.heal * per;
         health.setCurrentValue(Math.min(health.effectiveMax, health.currentValue + Math.max(1, Math.round(amount))));
-        return `${name} regained health.`;
+        return tr("cbm.item.regained_health", "%1$s regained health.", name);
     }
     return undefined;
 }
@@ -12568,13 +12750,13 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
             const benchRevive = medicine?.revive && battle.minimised && battle.ally.entity?.id !== target.id && !!prop(target, FAINTED) && !battle.pvp;
             if (benchRevive) {
                 const message = applyMedicine(target, medicine);
-                if (!message) { player.sendMessage("§7It won't have any effect."); return; }
-                consumeHand(player); playItemUse(target, id); say(battle, `§a${message}`);
+                if (!message) { player.sendMessage(noEffect()); return; }
+                consumeHand(player); playItemUse(target, id); say(battle, join("§a", message));
                 restore(battle); foeTurn(battle);
                 return;
             }
-            if (!(medicine || battleItem) || !battle.minimised || battle.ally.entity?.id !== target.id) { player.sendMessage("§cYou cannot use items right now."); return; }
-            if (battle.pvp && realBattle(battle).choices[battle.side]) { player.sendMessage("§cYou cannot use items right now."); return; }
+            if (!(medicine || battleItem) || !battle.minimised || battle.ally.entity?.id !== target.id) { player.sendMessage(join("§c", tr("cobblemon.battle.bagitem.cannot", "You cannot use items right now."))); return; }
+            if (battle.pvp && realBattle(battle).choices[battle.side]) { player.sendMessage(join("§c", tr("cobblemon.battle.bagitem.cannot", "You cannot use items right now."))); return; }
             if (!useBagItem(battle, id)) return;
             playItemUse(target, id);
             restore(battle);
@@ -12588,15 +12770,15 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
 // (Pokemon.addRideBoosts), it is fed one and the juice is used up; nothing happens when no stat can move. Used on the
 // Pokemon in the world, or picked for a party member when the juice is used in the air (item_behaviours.js)
 function useAprijuiceOn(player, target, itemStack) {
-    if (!target?.isValid || !RIDES[target.typeId]) { player.sendMessage("§7It won't have any effect."); return false; }
+    if (!target?.isValid || !RIDES[target.typeId]) { player.sendMessage(noEffect()); return false; }
     // PokemonSelectingItem.canUseOnPokemon: an Aprijuice is Poke food, which a full Pokemon refuses, nothing consumed
     if (fullnessOf(target) >= maxFullness(target.typeId)) return false;
     const boosts = stackSlot(itemStack)?.[2]?.boosts ?? {};
     const now = rideBoostsOf(target), most = (k) => Math.max(0, ...RIDES[target.typeId].map(([, , r]) => (r[k.toLowerCase()] ? r[k.toLowerCase()][1] - r[k.toLowerCase()][0] : 0)));
-    if (!Object.entries(boosts).some(([k, v]) => (v < 0 ? (now[k] ?? 0) > 0 : (now[k] ?? 0) < most(k)))) { player.sendMessage("§7It won't have any effect."); return false; }
+    if (!Object.entries(boosts).some(([k, v]) => (v < 0 ? (now[k] ?? 0) > 0 : (now[k] ?? 0) < most(k)))) { player.sendMessage(noEffect()); return false; }
     for (const [k, v] of Object.entries(boosts)) now[k] = Math.max(0, Math.min(most(k), (now[k] ?? 0) + v));
     setProp(target, RIDE_BOOSTS, JSON.stringify(now)); feedPokemon(target, 1); consumeHand(player);
-    player.sendMessage(`§a${nicknameOf(target) || POKEMON[target.typeId].name} drank the ${itemStack.nameTag?.replace(/§./g, "") ?? "Aprijuice"}.`);
+    player.sendMessage(join("§a", tr("cbm.item.drank", "%1$s drank the %2$s.", memberText(target), itemStack.nameTag?.replace(/§./g, "") ?? itemText(itemStack.typeId))));
     return true;
 }
 // What an item does to one of the player's Pokemon out of battle, in the world or in its ball (ballProxy):
@@ -12612,53 +12794,55 @@ function useItemOn(player, target, id, itemStack) {
     const medicine = MEDICINE[id], candy = CANDIES[id], held = HELD_SET.has(id);
     const changer = id === "cobblemon:ability_capsule" || id === "cobblemon:ability_patch";
     const evItem = EV_ITEMS[id], mint = MINTS[id], evBerry = EV_BERRIES[id], mochi = MOCHIS[id], hyper = HYPER_CANDIES[id];
-    const name = nicknameOf(target) || POKEMON[target.typeId].name;
-    if (POKE_FOOD.includes(id) && fullnessOf(target) >= maxFullness(target.typeId)) { player.sendMessage("§7It won't have any effect."); return; }
+    const name = memberText(target);
+    if (POKE_FOOD.includes(id) && fullnessOf(target) >= maxFullness(target.typeId)) { player.sendMessage(noEffect()); return; }
     // the foods' feedPokemon: five for the portion berries, one for the other berries and Berry Juice
     const feeds = id === "cobblemon:berry_juice" || id.endsWith("_berry") ? (PORTION_BERRIES.has(id) ? 5 : 1) : 0;
     const fed = () => { if (feeds) feedPokemon(target, feeds); };
     if (mochi) {
         // MochiItem: 4 EVs in its stat, and it is a meal
-        if (!addEvs(target, mochi, 4)) { player.sendMessage("§7It won't have any effect."); return; }
+        if (!addEvs(target, mochi, 4)) { player.sendMessage(noEffect()); return; }
         feedPokemon(target, 1); consumeHand(player); playItemUse(target, id);
-        player.sendMessage(`§a${name}'s ${STAT_NAMES[mochi]} base points rose.`);
+        player.sendMessage(join("§a", tr("cbm.item.base_points_rose", "%1$s's %2$s base points rose.", name, statText(mochi))));
         refreshHealth(target);
     } else if (id === FRESH_START) {
         // FreshStartMochiItem: every EV back to 0
         const evs = evsOf(target);
-        if (!Object.values(evs).some((v) => v > 0)) { player.sendMessage("§7It won't have any effect."); return; }
+        if (!Object.values(evs).some((v) => v > 0)) { player.sendMessage(noEffect()); return; }
         setProp(target, "cobblemon:evs", JSON.stringify(Object.fromEntries(Object.keys(evs).map((k) => [k, 0]))));
         feedPokemon(target, 1); consumeHand(player); playItemUse(target, id);
-        player.sendMessage(`§a${name}'s base points were all reset.`);
+        player.sendMessage(join("§a", tr("cbm.item.base_points_reset", "%1$s's base points were all reset.", name)));
         refreshHealth(target);
     } else if (hyper) {
         // HyperTrainingItem: one IV up or down by one, within 0 to 31
         const [stat, change] = hyper, ivs = ivsOf(target), next = (ivs[stat] ?? 0) + change;
-        if (next < 0 || next > 31) { player.sendMessage("§7It won't have any effect."); return; }
+        if (next < 0 || next > 31) { player.sendMessage(noEffect()); return; }
         ivs[stat] = next; setProp(target, "cobblemon:ivs", JSON.stringify(ivs));
         consumeHand(player); playItemUse(target, id);
-        player.sendMessage(`§a${name}'s ${STAT_NAMES[stat]} ${change > 0 ? "rose" : "fell"}.`);
+        player.sendMessage(join("§a", change > 0 ? tr("cbm.item.stat_rose", "%1$s's %2$s rose.", name, statText(stat)) : tr("cbm.item.stat_fell", "%1$s's %2$s fell.", name, statText(stat))));
         refreshHealth(target);
     } else if (evItem) {
         // a vitamin gives 10 EVs and hands back its bottle, a feather 1 (VitaminItem, FeatherItem)
         const [stat, amount, back] = evItem;
-        if (!addEvs(target, stat, amount)) { player.sendMessage("§7It won't have any effect."); return; }
+        if (!addEvs(target, stat, amount)) { player.sendMessage(noEffect()); return; }
         consumeHand(player); playItemUse(target, id); if (back && player.getGameMode?.() !== "Creative") giveOrDrop(player, back);
-        player.sendMessage(`§a${name}'s ${STAT_NAMES[stat]} base points rose.`);
+        player.sendMessage(join("§a", tr("cbm.item.base_points_rose", "%1$s's %2$s base points rose.", name, statText(stat))));
         refreshHealth(target);
     } else if (mint) {
         // MintItem: the stats follow the mint's nature from now on; the Pokemon keeps its own
-        if (effectiveNature(target) === mint) { player.sendMessage(`§7${name} already has the ${natureName(mint)} nature's effect.`); return; }
+        if (effectiveNature(target) === mint) { player.sendMessage(join("§7", tr("cbm.item.already_has_nature", "%1$s already has the %2$s nature's effect.", name, natureText(mint)))); return; }
         setProp(target, "cobblemon:mint", mint); consumeHand(player); playItemUse(target, id);
-        player.sendMessage(`§a${name}'s stats may have changed due to the effects of the ${itemName(id)}!`);
+        player.sendMessage(join("§a", tr("cbm.item.mint_used", "%1$s's stats may have changed due to the effects of the %2$s!", name, itemText(id))));
         refreshHealth(target);
     } else if (evBerry) {
         // FriendshipRaisingBerryItem: 10 EVs off, friendship up by 10, 5 or 1 as it is lower or higher
         const lowered = addEvs(target, evBerry, -10);
         const before = friendshipOf(target), raised = Math.min(255, before + (before < 100 ? 10 : before < 200 ? 5 : 1)) - before;
-        if (!lowered && !raised) { player.sendMessage("§7It won't have any effect."); return; }
+        if (!lowered && !raised) { player.sendMessage(noEffect()); return; }
         setProp(target, "cobblemon:friendship", before + raised); consumeHand(player); fed();
-        player.sendMessage(`§a${name} ${raised ? "became more friendly" : "ate the berry"}${lowered ? `, and its ${STAT_NAMES[evBerry]} base points fell` : ""}.`);
+        player.sendMessage(join("§a", !lowered ? tr("cbm.item.more_friendly", "%1$s became more friendly.", name)
+            : raised ? tr("cbm.item.more_friendly_points_fell", "%1$s became more friendly, and its %2$s base points fell.", name, statText(evBerry))
+            : tr("cbm.item.ate_berry_points_fell", "%1$s ate the berry, and its %2$s base points fell.", name, statText(evBerry))));
         refreshHealth(target);
     } else if (changer) {
         // Ability Capsule swaps between the two normal abilities and hands its bottle back; Ability Patch gives the hidden
@@ -12667,23 +12851,23 @@ function useItemOn(player, target, id, itemStack) {
         const info = POKEMON[target.typeId], current = fighter(target).ability;
         const hidden = (info.hidden ?? []).includes(current), common = (info.abilities ?? []).filter((a) => a !== current);
         const choices = id === "cobblemon:ability_patch" ? (hidden ? common : info.hidden ?? []) : (hidden ? [] : common);
-        if (!choices.length) { player.sendMessage("§7It won't have any effect."); return; }
+        if (!choices.length) { player.sendMessage(noEffect()); return; }
         setProp(target, "cobblemon:ability", choices[0]); consumeHand(player); handBack(player, id);
-        player.sendMessage(`§a${info.name}'s ability became ${abilityName(choices[0])}!`);
+        player.sendMessage(join("§a", tr("cobblemon.battle.ability.replace", "%1$s's ability became %2$s!", speciesName(target.typeId), abText(choices[0]))));
     } else if (medicine?.pp || PP_RAISE[id]) {
         usePpItem(player, target, id, medicine);
     } else if (medicine) {
         const message = applyMedicine(target, medicine);
-        if (!message) { player.sendMessage("§7It won't have any effect."); return; }
+        if (!message) { player.sendMessage(noEffect()); return; }
         if (medicine.friendship < 0) loseFriendship(target, -medicine.friendship);
-        consumeHand(player); handBack(player, id); playItemUse(target, id); fed(); player.sendMessage(`§a${message}`);
+        consumeHand(player); handBack(player, id); playItemUse(target, id); fed(); player.sendMessage(join("§a", message));
     } else if (candy !== undefined) {
-        if (applyCandy(player, target, candy)) { consumeHand(player); playItemUse(target, id); } else player.sendMessage("§7It won't have any effect.");
+        if (applyCandy(player, target, candy)) { consumeHand(player); playItemUse(target, id); } else player.sendMessage(noEffect());
     } else {
         const old = heldItem(target);
         setProp(target, HELD, id); consumeHand(player);
         if (old) giveOrDrop(player, old);
-        player.sendMessage(`§a${POKEMON[target.typeId].name} is now holding the ${itemName(id)}.`);
+        player.sendMessage(join("§a", tr("cbm.item.now_holding", "%1$s is now holding the %2$s.", speciesName(target.typeId), itemText(id))));
     }
 }
 
@@ -12692,8 +12876,8 @@ function useItemOn(player, target, id, itemStack) {
 // hands back the bottle. None is used up when it would change nothing
 const PP_RAISE = { "cobblemon:pp_up": 1, "cobblemon:pp_max": 3 };
 function usePpItem(player, target, id, medicine) {
-    const f = fighter(target), name = nicknameOf(target) || POKEMON[target.typeId].name;
-    if (!f || prop(target, FAINTED) && !PP_RAISE[id]) { player.sendMessage("§7It won't have any effect."); return; }
+    const f = fighter(target), name = memberText(target);
+    if (!f || prop(target, FAINTED) && !PP_RAISE[id]) { player.sendMessage(noEffect()); return; }
     const ups = storedObject(target, PP_UPS, () => ({}));
     const fits = (m) => (PP_RAISE[id] ? (ups[m.id] ?? 0) < 3 : m.left < m.pp);
     const apply = (moves) => {
@@ -12711,13 +12895,13 @@ function usePpItem(player, target, id, medicine) {
         if (PP_RAISE[id] && player.getGameMode?.() !== "Creative") giveOrDrop(player, "minecraft:glass_bottle");
         else handBack(player, id);   // an Ether's or Elixir's bottle
         if (id.endsWith("_berry")) feedPokemon(target, 1);
-        player.sendMessage(`§a${PP_RAISE[id] ? `${name}'s ${moves[0].name} PP rose.` : `${name}'s PP was restored.`}`);
+        player.sendMessage(join("§a", PP_RAISE[id] ? tr("cbm.item.pp_rose", "%1$s's %2$s PP rose.", name, mvName(moves[0])) : tr("cbm.item.pp_restored", "%1$s's PP was restored.", name)));
     };
     const candidates = f.moves.filter(fits);
-    if (!candidates.length) { player.sendMessage("§7It won't have any effect."); return; }
+    if (!candidates.length) { player.sendMessage(noEffect()); return; }
     if (medicine?.all) { apply(candidates); return; }
-    const form = new ActionFormData().title(itemName(id)).body(`§7Use it on which of ${name}'s moves?`);
-    for (const m of candidates) form.button(`${m.name}\n§7PP ${m.left}/${m.pp}`);
+    const form = new ActionFormData().title(itemText(id)).body(join("§7", tr("cbm.item.which_move", "Use it on which of %1$s's moves?", name)));
+    for (const m of candidates) form.button(join(mvName(m), `\n§7PP ${m.left}/${m.pp}`));
     form.show(player).then((r) => {
         if (r.canceled || r.selection === undefined || !player.isValid || !target.isValid) return;
         const hand = player.getComponent(EntityComponentTypes.Inventory)?.container?.getItem(player.selectedSlotIndex);
@@ -12734,12 +12918,12 @@ world.afterEvents.itemUse.subscribe(({ source: player, itemStack }) => {
     const id = itemStack?.typeId;
     if (player?.typeId !== "minecraft:player" || !id || !PARTY_ITEMS_USABLE(id) || battles.has(player.id)) return;
     const slots = partyOf(player.id);
-    if (!slots.length) { player.sendMessage("§7You have no Pokemon to use it on."); return; }
-    const form = new ActionFormData().title(itemName(id)).body("§7Use it on which Pokemon?");
+    if (!slots.length) { player.sendMessage(join("§7", keyed("cbm.item.no_pokemon", "You have no Pokemon to use it on."))); return; }
+    const form = new ActionFormData().title(itemText(id)).body(join("§7", keyed("cbm.item.which_pokemon", "Use it on which Pokemon?")));
     for (const slot of slots) {
         const rec = slot.rec;
-        form.button(`${rec.n || POKEMON[rec.t]?.name || "Pokemon"} §8Lv ${rec.lv}
-${rec.f ? "§cFainted" : `§7HP ${Math.round((rec.hp ?? 1) * 100)}%`}`);
+        form.button(join(recText(rec), " §8", lvText(rec.lv), "\n", rec.f ? join("§c", keyed("cbm.pc.fainted", "Fainted"))
+            : join("§7", keyed("cobblemon.stat.hp.name", "HP"), ` ${Math.round((rec.hp ?? 1) * 100)}%`)));
     }
     form.show(player).then((r) => {
         if (r.canceled || r.selection === undefined || !player.isValid) return;
@@ -13053,11 +13237,11 @@ function evolutionEffects(entity, evolution) {
         if (!MOVES[id] || ids.includes(id)) continue;
         if (ids.length < 4) { ids.push(id); const n = benched.indexOf(id); if (n >= 0) benched.splice(n, 1); }
         else if (!benched.includes(id)) benched.push(id);
-        if (!before.includes(id)) learned.push(MOVES[id].name);
+        if (!before.includes(id)) learned.push(id);
     }
     setProp(entity, MOVESET, JSON.stringify(ids)); setProp(entity, BENCHED, benched.length ? JSON.stringify(benched) : undefined);
-    const owner = world.getPlayers().find((p) => p.id === prop(entity, OWNER)), name = nicknameOf(entity) || POKEMON[entity.typeId]?.name;
-    for (const move of learned) owner?.sendMessage(`§b${name} learned ${move}!`);
+    const owner = world.getPlayers().find((p) => p.id === prop(entity, OWNER)), name = memberText(entity);
+    for (const move of learned) owner?.sendMessage(join("§b", tr("cobblemon.experience.learned_move", "%1$s has learned %2$s.", name, moveText(move))));
     for (const [item, chance] of ruleOn("doPokemonLoot") ? evolution.drops ?? [] : []) {   // Evolution.evolutionMethod drops under doPokemonLoot
         if (Math.random() * 100 >= chance) continue;
         try { (owner ?? entity).dimension.spawnItem(new ItemStack(item, 1), (owner ?? entity).location); } catch (e) { }
@@ -13071,7 +13255,7 @@ function evolutionEffects(entity, evolution) {
             rec.t = evolution.shed; rec.v = 0; rec.n = null; if (rec.k) delete rec.k["cobblemon:held"];
             if (ball >= 0 && owner.getGameMode?.() !== "Creative") { const st = inv.getItem(ball); if (st.amount > 1) { st.amount--; inv.setItem(ball, st); } else inv.setItem(ball, undefined); }
             addRecord(owner, rec); register(owner, evolution.shed, 2, 0);
-            owner.sendMessage(`§a${POKEMON[evolution.shed]?.name ?? "A Pokemon"} appeared in your party!`);
+            owner.sendMessage(join("§a", tr("cbm.evolve.shed_appeared", "%1$s appeared in your party!", speciesText(evolution.shed, "A Pokemon"))));
         }
     }
 }
@@ -13120,14 +13304,14 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
     // Cracked Pot) are held back from the entity's own interaction; one it can hold goes to its hand as ever
     if (formEvolutions(target)?.block?.includes(itemStack.typeId) && !HELD_SET.has(itemStack.typeId)) {
         event.cancel = true;
-        system.run(() => player.onScreenDisplay.setActionBar("§7It won't have any effect."));
+        system.run(() => player.onScreenDisplay.setActionBar(noEffect()));
         return;
     }
     if (!evolutionsOf(target, "item").some((e) => e.item === itemStack.typeId)) return;
     event.cancel = true;
     system.run(() => {
         const evolution = itemEvolution(target, player, itemStack.typeId);
-        if (!evolution) { player.onScreenDisplay.setActionBar("§7It won't have any effect."); return; }
+        if (!evolution) { player.onScreenDisplay.setActionBar(noEffect()); return; }
         consumeHand(player);
         evolve(target, evolution);
     });
@@ -13234,18 +13418,27 @@ function rideBar(player, share, shown) {
 // displayControlSeconds, 0 by default; the port shows it for RIDE_HINT_TICKS
 const RIDE_HINT_TICKS = 160;
 const [K_UP, K_DOWN, K_LEFT, K_RIGHT, K_JUMP, K_SNEAK, K_MOUSE] = Array.from({ length: 7 }, (_, n) => String.fromCharCode(0xE800 + n));
+// the ride hints' words, each in the player's language beside its key glyph
+const RIDE_WORDS = {
+    steer: keyed("cbm.ride.steer", "steer"), off: keyed("cbm.ride.get_off", "get off"), move: keyed("cbm.ride.move", "move"), climb: keyed("cbm.ride.climb", "climb"),
+    low: keyed("cbm.ride.stay_low", "stay low to keep stamina"), fly: keyed("cbm.ride.fly", "fly"), boost: keyed("cbm.ride.boost", "boost"),
+    dive: keyed("cbm.ride.look_down_to_dive", "look down to dive"), lift: keyed("cbm.ride.hold_to_lift", "hold to lift"), go: keyed("cbm.ride.go", "go"),
+    sprint: keyed("cbm.ride.sprint", "sprint"), turn: keyed("cbm.ride.turn", "turn"), jump: keyed("cbm.ride.jump", "jump"), swim: keyed("cbm.ride.swim", "swim"),
+    up: keyed("cbm.ride.up", "up"), holdJump: keyed("cbm.ride.hold_to_jump", "hold to jump"), takeOff: keyed("cbm.ride.take_off", "take off"), walk: keyed("cbm.ride.walk", "walk"),
+};
+// a hint line from [glyph, word] pairs, three spaces apart
+function rideHintLine(pairs) { return join(...pairs.flatMap(([glyph, word], i) => [i ? "   " : "", glyph ? `${glyph} §7` : "§7", RIDE_WORDS[word]])); }
 function rideHintText(style, kind, settings, flier) {
-    const steer = `${K_MOUSE} §7steer`, off = `${K_SNEAK} §7get off`;
-    if (style === "air" && kind === "hover") return `${steer}   ${K_UP} §7move   ${K_JUMP} §7climb   §7stay low to keep stamina   ${off}`;
-    if (style === "air" && kind === "jet") return `${steer}   ${K_UP} §7fly   ${K_UP}${K_UP} §7boost   ${K_MOUSE} §7look down to dive   ${off}`;
-    if (style === "air" && kind === "rocket") return `${steer}   ${K_UP} §7fly   ${K_UP}${K_UP} §7boost   ${K_JUMP} §7hold to lift   ${off}`;
-    if (style === "air") return `${K_MOUSE} §7steer   ${K_UP} §7fly   ${K_JUMP} §7climb   ${K_MOUSE} §7look down to dive   ${off}`;
-    if (kind === "boat") return `${K_UP} §7go   ${K_UP}${K_UP} §7sprint   ${K_LEFT}${K_RIGHT} §7turn   ${K_JUMP} §7jump   ${off}`;
-    if (kind === "dolphin") return `${steer}   ${K_UP} §7swim   ${K_UP}${K_UP} §7boost   ${K_JUMP} §7up   ${off}`;
-    if (kind === "submarine") return `${steer}   ${K_UP} §7swim   ${K_JUMP} §7up   ${off}`;
-    const sprint = settings.sprint === false ? "" : `   ${K_UP}${K_UP} §7sprint`, jump = settings.jump === false ? "" : `   ${K_JUMP} §7hold to jump`;
-    const takeOff = flier ? `   ${K_JUMP}${K_JUMP} §7take off` : "";
-    return `${steer}   ${K_UP} §7walk${sprint}${jump}${takeOff}   ${off}`;
+    const steer = [K_MOUSE, "steer"], off = [K_SNEAK, "off"];
+    if (style === "air" && kind === "hover") return rideHintLine([steer, [K_UP, "move"], [K_JUMP, "climb"], ["", "low"], off]);
+    if (style === "air" && kind === "jet") return rideHintLine([steer, [K_UP, "fly"], [K_UP + K_UP, "boost"], [K_MOUSE, "dive"], off]);
+    if (style === "air" && kind === "rocket") return rideHintLine([steer, [K_UP, "fly"], [K_UP + K_UP, "boost"], [K_JUMP, "lift"], off]);
+    if (style === "air") return rideHintLine([steer, [K_UP, "fly"], [K_JUMP, "climb"], [K_MOUSE, "dive"], off]);
+    if (kind === "boat") return rideHintLine([[K_UP, "go"], [K_UP + K_UP, "sprint"], [K_LEFT + K_RIGHT, "turn"], [K_JUMP, "jump"], off]);
+    if (kind === "dolphin") return rideHintLine([steer, [K_UP, "swim"], [K_UP + K_UP, "boost"], [K_JUMP, "up"], off]);
+    if (kind === "submarine") return rideHintLine([steer, [K_UP, "swim"], [K_JUMP, "up"], off]);
+    return rideHintLine([steer, [K_UP, "walk"], ...(settings.sprint === false ? [] : [[K_UP + K_UP, "sprint"]]), ...(settings.jump === false ? [] : [[K_JUMP, "holdJump"]]),
+        ...(flier ? [[K_JUMP + K_JUMP, "takeOff"]] : []), off]);
 }
 function rideHint(player, st, style, kind, settings, flier) {
     const key = `${style}|${kind}`, now = system.currentTick;
@@ -13478,10 +13671,27 @@ const TYPE_ORDER = ["normal", "fire", "water", "grass", "electric", "ice", "figh
     "rock", "ghost", "dragon", "dark", "steel", "fairy"];
 const SUMMARY_UI = "textures/ui/cobblemon/summary";
 function utf8Length(ch) { const c = ch.codePointAt(0); return c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4; }
-function padBytes(value, width) {
+function padBytes(value, width, fill = " ") {
     let out = "", used = 0;
     for (const ch of String(value ?? "")) { const n = utf8Length(ch); if (used + n > width) break; out += ch; used += n; }
-    return out + " ".repeat(width - used);
+    return out + fill.repeat(width - used);
+}
+// a form's body from its layout (port.py's SUMMARY_LAYOUT, PC_LAYOUT): each field padded to its width in bytes, the last
+// (width 0) as it is. A field named in keys may hold a lang key: a name or text given as keyed() or speciesName() goes as
+// its bare key, padded with "`", which the screen takes off so its label shows the key in the player's language
+const KEYS_OF = new Map();
+function layoutBody(layout, keys, v) {
+    if (!KEYS_OF.has(keys)) KEYS_OF.set(keys, new Set(keys));
+    const keyed = KEYS_OF.get(keys), [lastKey, lastWidth] = layout.at(-1), last = v[lastKey];
+    // a message in the last, unpadded field (a Pokedex text by its key) makes the body a message: the fields as text, then it
+    if (!lastWidth && last && typeof last === "object") return join(layoutBody(layout.slice(0, -1), keys, v), last);
+    return layout.map(([key, width]) => {
+        const value = v[key] ?? "";
+        if (!width) return String(value);
+        if (!keyed.has(key)) return padBytes(value, width);
+        const text = value?.translate && !value.with && value.translate.length <= width ? value.translate : String(value).replace(/`/g, "");
+        return padBytes(text, width, "`");
+    }).join("");
 }
 const num = (n) => `\u00a7r${n}`;   // a colour code first, so the layout never reads the field as a number
 // MoveCategoryIcon's texture in the Summary's folder (cph, csp, cst; c-- for none), for the Summary, its swap list and
@@ -13659,7 +13869,7 @@ function ballProxy(player, slot, store) {
             if (ability) (slot.rec.k ??= {})["cobblemon:ability"] = ability;
             store.save();
             apiEmit("pokemon.evolved", { owner: player.id, pid: slot.pid ?? null, entity: null, from, to, ...apiLook(to, slot.rec.v) });   // EVOLUTION_COMPLETE (Research Tasks)
-            try { register(player, to, 2, slot.rec.v); player.sendMessage(`§a${slot.rec.n || POKEMON[from]?.name} evolved into ${POKEMON[to].name}!`); } catch (e) { }
+            try { register(player, to, 2, slot.rec.v); player.sendMessage(join("§a", tr("cobblemon.ui.evolve.into", "%1$s evolved into %2$s!", slot.rec.n || speciesText(from), speciesName(to)))); } catch (e) { }
         },
         getProperty: none, setProperty: none, teleport: none, addEffect: none, removeEffect: none, playAnimation: none, applyImpulse: none,
         addTag: none, removeTag: none, hasTag: () => false, getTags: () => [], remove: none, runCommand: none,
@@ -13766,6 +13976,27 @@ function sendOutSpot(player) {
     return { x: player.location.x + (d.x / len) * 2, y: player.location.y, z: player.location.z + (d.z / len) * 2 };
 }
 function memberName(e) { return nicknameOf(e) || POKEMON[e.typeId]?.name || "Your Pokemon"; }
+// memberName in each player's own language: a nickname as it is, a species by its entity's key; recText the same of a stored record
+function memberText(e) { return nicknameOf(e) || (POKEMON[e.typeId] ? speciesName(e.typeId) : "Your Pokemon"); }
+function recText(rec) { return rec?.n || (POKEMON[rec?.t] ? speciesName(rec.t) : "Your Pokemon"); }
+function faintedText(name) { return join("§c", tr("cobblemon.battle.fainted", "%1$s fainted!", name)); }
+// "It won't have any effect.", the item lines' refusal
+function noEffect() { return join("§7", keyed("cbm.item.no_effect", "It won't have any effect.")); }
+function lvText(level) { return tr("cobblemon.ui.lv.number", "Lv.%1$s", level); }
+// a stored Pokemon in a list: its name, level and whether it is fainted or out in a pasture (describe, in the player's words)
+function describeText(rec) {
+    return join(recText(rec), "  ", lvText(rec.lv), rec.f ? join("  §c(", keyed("cbm.pc.fainted", "Fainted"), ")") : "", rec.p ? join("  §2(", keyed("cbm.pc.pastured", "Pastured"), ")") : "");
+}
+// emeralds, counted
+function emeraldsText(n) { return n === 1 ? keyed("cbm.mart.one_emerald", "1 emerald") : tr("cbm.mart.emeralds", "%1$s emeralds", n); }
+// several things joined by " + "
+function plusText(parts) { return join(...parts.flatMap((p, i) => (i ? [" + ", p] : [p]))); }
+function speciesText(id, fallback = "Pokemon") { return POKEMON[id] ? speciesName(id) : fallback; }
+// a status cured outside battle, in Java's words
+const CURE_TEXT = { psn: (n) => tr("cobblemon.status.poison.cure", "%1$s was cured of its poisoning!", n), tox: (n) => tr("cobblemon.status.poison.cure", "%1$s was cured of its poisoning!", n),
+    par: (n) => tr("cobblemon.status.paralysis.cure", "%1$s was cured of its paralysis!", n), brn: (n) => tr("cobblemon.status.burn.cure", "%1$s was cured of its burn!", n),
+    frz: (n) => tr("cobblemon.status.frozen.cure", "%1$s thawed out!", n), slp: (n) => tr("cobblemon.status.sleep.cure", "%1$s woke up!", n) };
+function cureText(st, name) { return CURE_TEXT[st]?.(name) ?? tr("cbm.status.recovered", "%1$s recovered!", name); }
 // the party item: send out or recall, battle what is looked at, or the next slot when sneaking
 const partyUsed = new Map();   // player id -> the tick it was last used: the use and the entity interaction both fire, and a held button repeats
 function usePartyItem(player, target) {
@@ -13774,7 +14005,7 @@ function usePartyItem(player, target) {
     const slots = partyOf(player.id);
     // CobblemonPartyLockedKeyBinding: the Summary key with an empty party and no starter chosen opens the starter screen
     if (!slots.length && !player.getDynamicProperty(STARTER_CHOSEN)) { openStarter(player); return; }
-    if (!slots.length) { player.onScreenDisplay.setActionBar("§7You have no Pokemon with you."); return; }
+    if (!slots.length) { player.onScreenDisplay.setActionBar(join("§7", keyed("cbm.party.none_with_you", "You have no Pokemon with you."))); return; }
     // SummaryBinding (Cobblemon's M key): sneaking and looking straight up opens the selected Pokemon's Summary, in its
     // ball or out, where it can be renamed, evolved, relearn moves and hold items
     if (player.isSneaking && player.getRotation().x < -60 && !battles.has(player.id)) {
@@ -13787,7 +14018,7 @@ function usePartyItem(player, target) {
         const next = (selIndex(player) + 1) % slots.length;
         player.setDynamicProperty(PARTY_SEL, next);
         try { player.playSound("cobblemon.gui.click"); } catch (e) { }
-        player.onScreenDisplay.setActionBar(`§f${memberName(partyMember(player, slots[next]))}`);
+        player.onScreenDisplay.setActionBar(join("§f", memberText(partyMember(player, slots[next]))));
         return;
     }
     if (battles.has(player.id)) return;
@@ -13804,7 +14035,7 @@ function usePartyItem(player, target) {
     if (own) { player.setDynamicProperty(PARTY_SEL, slots.indexOf(own)); recallMember(player, own); return; }
     const slot = slots[selIndex(player)], e = partyMember(player, slot);
     if (!e.isProxy) { recallMember(player, slot); return; }
-    if (slot.rec.f) { player.onScreenDisplay.setActionBar(`§c${memberName(e)} has fainted and cannot be sent out.`); return; }
+    if (slot.rec.f) { player.onScreenDisplay.setActionBar(join("§c", tr("cbm.party.fainted_cannot_send_out", "%1$s has fainted and cannot be sent out.", memberText(e)))); return; }
     sendOutMember(player, slot, sendOutSpot(player));
 }
 world.afterEvents.itemUse.subscribe(({ source, itemStack }) => {
@@ -13819,9 +14050,22 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
 });
 // the party item, given on first join and kept on death, since it stands in for Cobblemon's party keys and nothing
 // crafts another: a player found without one when they spawn (it was dropped before it was kept) is given it again
+// the party item's lore, a key a line so each player reads it in their language
+const PARTY_LORE = [keyed("cbm.party_item.use", "Use: send out or call back"), keyed("cbm.party_item.selected", "the selected Pokemon"),
+    keyed("cbm.party_item.battle", "Use on a wild Pokemon: battle"), keyed("cbm.party_item.next", "Sneak and use: next Pokemon"),
+    keyed("cbm.party_item.summary", "Sneak, look up and use: Summary")];
+// a party item kept across death, and one given before its lore was keyed (it still reads English) gets the keyed lore
+// again; true when it changed and goes back in its slot (Bedrock hands lore back as text: a keyed line is rawtext JSON)
+function freshPartyItem(held) {
+    const stale = !String(held.getLore()[0] ?? "").startsWith("{");
+    if (stale) held.setLore(PARTY_LORE.map((line) => join("§7", line)));
+    if (held.keepOnDeath && !stale) return false;
+    held.keepOnDeath = true;
+    return true;
+}
 function partyItem() {
     const item = new ItemStack(PARTY_ITEM, 1);
-    item.setLore(["§7Use: send out or call back", "§7the selected Pokemon", "§7Use on a wild Pokemon: battle", "§7Sneak and use: next Pokemon", "§7Sneak, look up and use: Summary"]);
+    item.setLore(PARTY_LORE.map((line) => join("§7", line)));
     item.keepOnDeath = true;
     return item;
 }
@@ -13834,7 +14078,7 @@ world.afterEvents.playerSpawn.subscribe(({ player }) => {
             for (let n = 0; n < inv.size; n++) {
                 const held = inv.getItem(n);
                 if (held?.typeId !== PARTY_ITEM) continue;
-                if (!held.keepOnDeath) { held.keepOnDeath = true; inv.setItem(n, held); }
+                if (freshPartyItem(held)) inv.setItem(n, held);
                 return;
             }
             if (!inv.getItem(2)) inv.setItem(2, partyItem()); else inv.addItem(partyItem());
@@ -13879,7 +14123,7 @@ function tidyOwned(e) {
     const placed = addRecord(player, partySnapshot(e));
     if (!placed) return;   // the party and the PC full: it stays out, theirs
     if (placed.slot) { setProp(e, PID, placed.slot.pid); placed.slot.out = e.id; saveParty(owner); return; }
-    player.sendMessage(`§a${memberName(e)} was sent to Box ${placed.box + 1}.`);
+    player.sendMessage(join("§a", tr("cbm.party.sent_to_box", "%1$s was sent to Box %2$s.", memberText(e), placed.box + 1)));
     recallEffect(player, e, () => removeEntityQuietly(e));
 }
 system.runInterval(() => {
@@ -13923,6 +14167,7 @@ function swapPartySlots(player, a, b) {
 }
 // lang ui.ride_style.<style>.<kind>, by the Ride page's icon code (RIDE_ICONS in port.py)
 const RIDE_STYLE_NAMES = { i0: "Bird", i1: "Hover", i2: "Jet", i3: "Rocket", i4: "Standard", i5: "Cart", i6: "Boat", i7: "Dolphin", i8: "Submarine" };
+const RIDE_STYLE_KEYS = { i0: "bird", i1: "hover", i2: "jet", i3: "rocket", i4: "horse", i5: "cart", i6: "boat", i7: "dolphin", i8: "submarine" };   // Java's keys
 // StatWidget's pages (Stat, IVs, EVs, Other), by player; the polygon's vertices in drawStatPolygon's order
 const summaryRideStyle = new Map();   // player id -> the riding behaviour the Ride page shows
 const summaryStatTab = new Map(), HEX_ORDER = ["hp", "atk", "def", "spe", "spd", "spa"], HEX_LABELS = ["HP", "Atk", "Def", "Speed", "Sp.Def", "Sp.Atk"];   // player id -> the move slot being swapped
@@ -13954,14 +14199,15 @@ function showSummaryNow(source, tab = "i", viewer, selected = 0, side = "p", slo
     const v = { tab };
     const tagged = nicknameOf(source);
     Object.assign(v, {
-        level: num(f.level), name: tagged || info.name, gender: { male: "m", female: "f" }[genderOf(source)] ?? "o",
+        level: num(f.level), name: tagged || speciesName(source.typeId), gender: { male: "m", female: "f" }[genderOf(source)] ?? "o",
         ball: `b${String(Math.max(0, Object.keys(BALLS).indexOf(prop(source, "cobblemon:caught_ball") ?? "cobblemon:poke_ball"))).padStart(2, "0")}`,
         type1: typeCode(info.types[0]), type2: typeCode(info.types[1]), status: prop(source, FAINTED) ? "fnt" : statusOf(source) ?? "non",
-        dex: num(String(info.dex ?? DEX_NUMBERS[DEX_INDEX.get(source.typeId)] ?? 0).padStart(4, "0")), species: info.name,
-        types: info.types.map(cap).join(" / "),
+        dex: num(String(info.dex ?? DEX_NUMBERS[DEX_INDEX.get(source.typeId)] ?? 0).padStart(4, "0")), species: speciesName(source.typeId),
+        types: typeText(info.types[0]), types2: info.types[1] ? typeText(info.types[1]) : "", tsep: info.types[1] ? " / " : "",
         // the original trainer, kept through trades, else the one who has it
         ot: prop(source, "cobblemon:ot") ?? (mine ? player.name : (world.getPlayers().find((p) => p.id === prop(source, OWNER))?.name ?? prop(source, OWNER_NAME) ?? "-")),
-        nature: mine ? natureName(effectiveNature(source)) : "-", ability: abilityName(f.ability), desc: ABILITY_DESC[f.ability] ?? "",
+        nature: mine ? natureText(effectiveNature(source)) : "-", ability: abilityText(f.ability),
+        desc: ABILITY_DESC[f.ability] ? keyed(`cobblemon.ability.${f.ability}.desc`, ABILITY_DESC[f.ability]) : "",
         friendship: num(friendshipOf(source)),
         tera: teraCode(teraTypeOf(source, info.types)),   // Mega Showdown's SummaryMixin draws it
     });
@@ -13983,7 +14229,7 @@ function showSummaryNow(source, tab = "i", viewer, selected = 0, side = "p", slo
     v.exp = num(exp); v.tonext = num(f.level >= 100 ? 0 : expFor(group, f.level + 1) - exp);
     v.expbar = `x${String(Math.round(Math.min(1, (exp - expFor(group, f.level)) / span) * 55)).padStart(2, "0")}`;
     f.moves.slice(0, 4).forEach((mv, n) => {
-        v[`m${n}name`] = mv.name; v[`m${n}type`] = typeCode(mv.type); v[`m${n}pp`] = num(`${mv.left}/${mv.pp}`);
+        v[`m${n}name`] = MOVES[mv.id] ? moveText(mv.id) : mv.name; v[`m${n}type`] = typeCode(mv.type); v[`m${n}pp`] = num(`${mv.left}/${mv.pp}`);
         v[`m${n}cat`] = categoryCode(mv);
     });
     for (let n = f.moves.length; n < 4; n++) { v[`m${n}type`] = "t--"; v[`m${n}cat`] = "c--"; }
@@ -13994,7 +14240,7 @@ function showSummaryNow(source, tab = "i", viewer, selected = 0, side = "p", slo
         v.mpower = num(chosen.power > 0 ? chosen.power : "-");
         v.macc = num(chosen.accuracy === true || !chosen.accuracy ? "-" : `${chosen.accuracy}%%`);
         v.meff = num(chosen.secondary?.chance ? `${chosen.secondary.chance}%%` : "-");
-        v.mdesc = MOVE_DESC[chosen.id] ?? "";
+        v.mdesc = MOVE_DESC[chosen.id] ? keyed(`cobblemon.move.${chosen.id}.desc`, MOVE_DESC[chosen.id]) : "";
     }
     const ivs = ivsOf(source), evs = evsOf(source), [up, down] = NATURES[effectiveNature(source)] ?? [];
     for (const k of STAT_KEYS) {
@@ -14004,11 +14250,14 @@ function showSummaryNow(source, tab = "i", viewer, selected = 0, side = "p", slo
     // MarksWidget: the marks in their index order, 30 slots; the chosen (active) mark's icon, description and title
     const markIds = marksOf(source).filter((id) => MARKS[id]).sort((a, b) => MARKS[a][7] - MARKS[b][7] || (a < b ? -1 : 1));
     for (let i = 0; i < 30; i++) v[`k${i}`] = markIds[i] ? MARKS[markIds[i]][0] : "kzz";
-    const active = MARKS[prop(source, ACTIVE_MARK)];
+    const activeId = prop(source, ACTIVE_MARK), active = MARKS[activeId], short = String(activeId ?? "").split(":")[1];
     v.ksel = active ? active[0] : "kzz";
-    v.kdesc = active ? active[4] : "";
-    const shownName = tagged || info.name;
-    v.ktitle = active?.[2] ? active[2].replace("{}", shownName) : shownName;
+    v.kdesc = active?.[8] ? keyed(active[8], active[4]) : active ? active[4] : "";
+    // the title in the player's language: the text before the name, the name, the text after it (port.py mark_text)
+    const [before, after] = active?.[2] ? active[2].split("{}") : ["", ""];
+    v.kpre = active?.[2] ? keyed(`cbm.mark.${short}.pre`, before) : "";
+    v.ktitle = tagged || speciesName(source.typeId);
+    v.kpost = active?.[2] ? keyed(`cbm.mark.${short}.post`, after ?? "") : "";
     // the polygon: each vertex's share of 400 (a stat), 31 (an IV) or 252 (an EV), in 12 steps as letters
     const rides = RIDES[source.typeId];
     let rideHover = "";
@@ -14040,7 +14289,7 @@ function showSummaryNow(source, tab = "i", viewer, selected = 0, side = "p", slo
     HEX_ORDER.forEach((k, i) => {
         // the nature's raised stat red and lowered one blue, on the Stat page (getModifiedStatColour)
         const tint = stab === "s" && up !== down ? (k === up ? "§c" : k === down ? "§9" : "§f") : "§f";
-        v[`ln${i}`] = tint + HEX_LABELS[i];
+        v[`ln${i}`] = keyed(`cbm.hex.${k}.${tint[1]}`, tint + HEX_LABELS[i]);   // port.py HEX_WORDS: a key for each stat and tint
         v[`lv${i}`] = num(stab === "v" ? ivs[k] ?? 0 : stab === "e" ? evs[k] ?? 0 : k === "hp" ? `${hp} / ${f.stats.hp}` : f.stats[k]);
         v[`hm${i}`] = stab === "s" && up !== down ? (k === up ? "u" : k === down ? "d" : "n") : "n";
     });
@@ -14059,7 +14308,7 @@ function showSummaryNow(source, tab = "i", viewer, selected = 0, side = "p", slo
         // species' name as EvolutionSelectScreen writes it
         const look = e ? evolutionLook(source, e) : -1, into = e && { ...POKEMON[e.to], ...(POKEMON[e.to]?.variants?.[look] ?? {}) };
         v[`e${n}slot`] = into ? "y" : "n";
-        v[`e${n}name`] = e ? POKEMON[e.to].name : "";
+        v[`e${n}name`] = e ? speciesName(e.to) : "";
         v[`e${n}type1`] = into ? typeCode(into.types[0]) : "x--";
         v[`e${n}type2`] = into?.types[1] ? typeCode(into.types[1]) : "x--";
         v[`e${n}icon`] = into ? iconOf(e.to, Math.max(0, look)) : "i----";
@@ -14072,7 +14321,7 @@ function showSummaryNow(source, tab = "i", viewer, selected = 0, side = "p", slo
         const pi = POKEMON[e.typeId];
         let share = 1;
         try { const h = e.getComponent(EntityComponentTypes.Health); share = Math.max(0, h.currentValue) / h.effectiveMax; } catch (err) { }
-        v[`p${n}name`] = nicknameOf(e) || pi.name;
+        v[`p${n}name`] = nicknameOf(e) || speciesName(e.typeId);
         v[`p${n}level`] = `Lv. ${prop(e, LEVEL) ?? pi.level}`;
         v[`p${n}hp`] = `q${String(prop(e, FAINTED) ? 0 : Math.round(share * 37)).padStart(2, "0")}`;
         v[`p${n}gender`] = { male: "m", female: "f" }[genderOf(e)] ?? "o";
@@ -14083,8 +14332,8 @@ function showSummaryNow(source, tab = "i", viewer, selected = 0, side = "p", slo
     v.size = "abcde"[["XS", "S", "M", "L", "XL"].indexOf(sizeCategory(source))] ?? "c";
     v.portrait = iconOf(source.typeId, variantOf(source));
     v.shiny = (SHINY_VARIANTS[source.typeId] ?? []).includes(variantOf(source)) ? "y" : "n";   // Summary's shiny icon
-    v.evolve = evolutions.length ? "Evolve" : "";
-    const body = SUMMARY_LAYOUT.map(([key, width]) => (width ? padBytes(v[key] ?? "", width) : v[key] ?? "")).join("");
+    v.evolve = evolutions.length ? keyed("cobblemon.ui.evolve", "Evolve") : "";
+    const body = layoutBody(SUMMARY_LAYOUT, SUMMARY_KEYS, v);
 
     const form = new ActionFormData().title("cbm:summary").body(body);
     for (const [key, name] of [["i", "info"], ["m", "moves"], ["s", "stats"]]) form.button(name, `${SUMMARY_UI}/tab_${name}${tab === key ? "_on" : ""}`);
@@ -14150,7 +14399,7 @@ function showSummaryNow(source, tab = "i", viewer, selected = 0, side = "p", slo
     form.button("item visibility", `${SUMMARY_UI}/${hideable ? `itv_${prop(source, ITEM_HIDDEN) ? "h" : "v"}` : "none"}`);
     form.button("portrait", `${SUMMARY_UI}/none`);
     // an add-on's button (summary.buttons), or none
-    form.button(slot ? String(slot.label ?? "") : "", slot?.icon ? String(slot.icon) : `${SUMMARY_UI}/none`);
+    form.button(slot ? words(slot.label) : "", slot?.icon ? String(slot.icon) : `${SUMMARY_UI}/none`);
     form.show(player).then((r) => {
         if (r.canceled || r.selection === 10) return;
         const pick = r.selection;
@@ -14243,7 +14492,7 @@ function showSummaryNow(source, tab = "i", viewer, selected = 0, side = "p", slo
         }
         if (pick === 24 && mine) {
             // NicknameEntryWidget: a nickname up to 12 characters, an empty one clears it
-            new ModalFormData().title("Nickname").textField("Nickname", info.name, { defaultValue: tagged })
+            new ModalFormData().title(keyed("cbm.summary.nickname", "Nickname")).textField(keyed("cbm.summary.nickname", "Nickname"), speciesText(source.typeId, info.name), { defaultValue: tagged })
                 .show(player).then((q) => {
                     if (!q.canceled && source.isValid) {
                         const name = String(q.formValues?.[0] ?? "").trim().slice(0, 12);
@@ -14296,7 +14545,7 @@ function giveHeld(player, target) {
     if (old) giveOrDrop(player, old);
     apiEmit("pokemon.held_item_changed", { player: player.id, entity: target.isProxy ? null : target.id, owner: prop(target, OWNER) ?? null, pid: prop(target, PID) ?? null, old: old ?? null, new: id });
     showHeld(target);
-    player.sendMessage(`§a${POKEMON[target.typeId].name} is now holding the ${itemName(id)}.`);
+    player.sendMessage(join("§a", tr("cbm.item.now_holding", "%1$s is now holding the %2$s.", speciesName(target.typeId), itemText(id))));
 }
 
 // the panel's Take Item button
@@ -14304,11 +14553,11 @@ function takeHeld(source) {
     const owner = world.getPlayers().find((p) => p.id === prop(source, OWNER));
     const player = owner ?? nearestPlayer(source), held = heldItem(source);
     if (!player) return;
-    if (!held) { player.sendMessage("§7It isn't holding anything."); return; }
-    if (owner?.id !== player.id) { player.sendMessage("§7That isn't your Pokemon."); return; }
+    if (!held) { player.sendMessage(join("§7", keyed("cbm.held.nothing", "It isn't holding anything."))); return; }
+    if (owner?.id !== player.id) { player.sendMessage(join("§7", keyed("cbm.held.not_yours", "That isn't your Pokemon."))); return; }
     setProp(source, HELD, undefined); giveOrDrop(player, held);
     apiEmit("pokemon.held_item_changed", { player: player.id, entity: source.isProxy ? null : source.id, owner: prop(source, OWNER) ?? null, pid: prop(source, PID) ?? null, old: held, new: null });
-    player.sendMessage(`§aYou took the ${itemName(held)} from ${POKEMON[source.typeId].name}.`);
+    player.sendMessage(join("§a", tr("cobblemon.held_item.take", "You retrieved %1$s from %2$s.", itemText(held), speciesName(source.typeId))));
 }
 
 // medicine used in battle on the Pokemon fighting, from the hand
@@ -14342,27 +14591,27 @@ function useBagItem(battle, id) {
         boost(battle, f, { atk: 1, def: 1, spa: 1, spd: 1, spe: 1 }, f); gainFriendship(f.entity, 1); used = true;
     }
     // DireHitItem and GuardSpecItem add a point of friendship too (incrementFriendship(1))
-    if (item?.focus && !f.focusEnergy) { f.focusEnergy = true; gainFriendship(f.entity, 1); say(battle, `§a${f.info.name} is getting pumped!`); used = true; }
-    if (item?.mist && !(sideOf(battle, f).mist > 0)) { sideOf(battle, f).mist = 5; gainFriendship(f.entity, 1); say(battle, `§a${f.info.name}'s team became shrouded in mist!`); used = true; }
+    if (item?.focus && !f.focusEnergy) { f.focusEnergy = true; gainFriendship(f.entity, 1); say(battle, join("§a", tr("cobblemon.battle.start.focusenergy", "%1$s is getting pumped!", battlerName(f)))); used = true; }
+    if (item?.mist && !(sideOf(battle, f).mist > 0)) { sideOf(battle, f).mist = 5; gainFriendship(f.entity, 1); say(battle, join("§a", tr("cbm.battle.x_s_team_became_shrouded_in_mist", "%1$s's team became shrouded in mist!", battlerName(f)))); used = true; }
     // clear_boost: every stat stage back to 0
-    if (item?.clearBoost && f.hp > 0 && Object.values(f.stages).some((v) => v !== 0)) { for (const k of Object.keys(f.stages)) f.stages[k] = 0; say(battle, `§a${f.info.name}'s stat changes were removed!`); used = true; }
+    if (item?.clearBoost && f.hp > 0 && Object.values(f.stages).some((v) => v !== 0)) { for (const k of Object.keys(f.stages)) f.stages[k] = 0; say(battle, join("§a", tr("cobblemon.battle.clearboost", "%1$s's stat changes were removed!", battlerName(f)))); used = true; }
     // cure_status on the volatiles: Persim, Lum and a Full Restore (full_restore.js) take confusion, Eggant infatuation
-    if ((item?.confusion || (effect.cure === true && (id === "cobblemon:lum_berry" || id === "cobblemon:full_restore"))) && f.confused > 0) { f.confused = 0; say(battle, `§a${f.info.name} snapped out of its confusion!`); used = true; }
-    if (item?.attract && f.attracted) { f.attracted = null; say(battle, `§a${f.info.name} got over its infatuation!`); used = true; }
+    if ((item?.confusion || (effect.cure === true && (id === "cobblemon:lum_berry" || id === "cobblemon:full_restore"))) && f.confused > 0) { f.confused = 0; say(battle, join("§a", tr("cobblemon.battle.end.confusion", "%1$s snapped out of its confusion!", battlerName(f)))); used = true; }
+    if (item?.attract && f.attracted) { f.attracted = null; say(battle, join("§a", tr("cobblemon.battle.end.attract", "%1$s got over its infatuation!", battlerName(f)))); used = true; }
     if (effect.heal && f.hp < f.stats.hp) {
         const amount = effect.heal === "max" ? f.stats.hp : effect.heal === "third" ? Math.floor(f.stats.hp * 0.33) : effect.heal;
         const before = f.hp; f.hp = Math.min(f.stats.hp, f.hp + amount); syncHealth(f);
-        say(battle, `§a${f.info.name} regained ${f.hp - before} HP.`); used = true;
+        say(battle, join("§a", tr("cbm.battle.x_regained_x_hp", "%1$s regained %2$s HP.", battlerName(f), f.hp - before))); used = true;
         // potion_by_portion: a portion berry confuses a Pokemon whose nature dislikes its flavour (Berry.dislikedBy)
         if (PORTION_DISLIKE[id] && PORTION_DISLIKE[id] === NATURES[effectiveNature(f.entity)]?.[1]) confuse(battle, f);
     }
-    if (effect.cure && f.status && (effect.cure === true || effect.cure.includes(f.status))) { f.status = null; say(battle, `§a${f.info.name} was cured.`); used = true; }
+    if (effect.cure && f.status && (effect.cure === true || effect.cure.includes(f.status))) { f.status = null; say(battle, join("§a", tr("cbm.battle.x_was_cured_2", "%1$s was cured.", battlerName(f)))); used = true; }
     if (effect.pp) {
         const targets = effect.all ? f.moves : [f.moves.filter((m) => m.left < m.pp).sort((a, b) => a.left / a.pp - b.left / b.pp)[0]].filter(Boolean);
         for (const m of targets) { if (m.left < m.pp) { m.left = Math.min(m.pp, m.left + effect.pp); used = true; } }
-        if (used) say(battle, `§a${f.info.name}'s PP was restored.`);
+        if (used) say(battle, join("§a", tr("cbm.battle.x_s_pp_was_restored", "%1$s's PP was restored.", battlerName(f))));
     }
-    if (!used) { say(battle, "§7It won't have any effect."); return false; }
+    if (!used) { say(battle, join("§7", tr("cbm.battle.it_won_t_have_any_effect", "It won't have any effect."))); return false; }
     const inv = battle.player.getComponent(EntityComponentTypes.Inventory)?.container;
     for (let i = 0; i < inv.size; i++) {
         const it = inv.getItem(i);
@@ -14480,7 +14729,8 @@ function registerCommands(registry) {
         later(() => {
             for (let n = 0; n < Math.max(1, amount ?? 1); n++) {
                 const e = spawnFromPool(player);
-                player.sendMessage(e ? `§aA ${POKEMON[e.typeId]?.name ?? "Pokemon"} has spawned in the area.` : "§cUnable to spawn a Pokémon.");
+                player.sendMessage(e ? join("§a", tr("cobblemon.command.spawnpokemonfrompool", "A %1$s has spawned in the area.", speciesText(e.typeId)))
+            : join("§c", keyed("cobblemon.command.spawnpokemonfrompool.unable_to_spawn", "Unable to spawn a Pokémon.")));
             }
         });
         return ok();
@@ -14492,8 +14742,8 @@ function registerCommands(registry) {
         if (!player) return bad("Run this as a player.");
         later(() => {
             const list = checkSpawns(player, bucket);
-            if (!list) { player.sendMessage("§cNothing can spawn here right now."); return; }
-            player.sendMessage("§nSpawns§r"); player.sendMessage(list);
+            if (!list) { player.sendMessage(join("§c", tr("cobblemon.command.checkspawns.nothing", "Nothing can spawn here right now."))); return; }
+            player.sendMessage(join("§n", tr("cobblemon.command.checkspawns.spawns", "Spawns"), "§r")); player.sendMessage(list);
         });
         return ok();
     });
@@ -14507,9 +14757,10 @@ function registerCommands(registry) {
         if (!player || !typeId) return bad(`Unknown species ${props.species ?? ""}`);
         later(() => {
             const rec = recordFor(typeId, props), where = addRecord(player, rec);
-            if (!where) { player.sendMessage("§cThe party and the PC are full."); return; }
+            if (!where) { player.sendMessage(join("§c", keyed("cbm.party.party_and_pc_full", "The party and the PC are full."))); return; }
             register(player, typeId, 2, rec.v);
-            player.sendMessage(`§aYou received ${rec.n || POKEMON[typeId].name} (Lv ${rec.lv})${where.box !== undefined ? ` in Box ${where.box + 1}` : ""}.`);
+            player.sendMessage(join("§a", where.box !== undefined ? tr("cbm.give.received_in_box", "You received %1$s (Lv %2$s) in Box %3$s.", rec.n || speciesName(typeId), rec.lv, where.box + 1)
+                : tr("cbm.give.received", "You received %1$s (Lv %2$s).", rec.n || speciesName(typeId), rec.lv)));
         });
         return ok(`Gave ${POKEMON[typeId].name}`);
     };
@@ -14556,7 +14807,7 @@ function registerCommands(registry) {
             for (const m of summaryParty(player)) { setProp(m, FAINTED, undefined); setProp(m, STATUS, undefined); try { m.getComponent(EntityComponentTypes.Health)?.resetToMaxValue(); } catch (e) { } if (m.isProxy) { m.slot.rec.f = false; m.slot.rec.hp = 1; } }
             saveParty(player.id);
             apiEmit("party.healed", { player: player.id });
-            player.sendMessage("§aYour Pokemon were healed.");
+            player.sendMessage(join("§a", keyed("cbm.party.healed", "Your Pokemon were healed.")));
         });
         return ok("Healed");
     });
@@ -14642,7 +14893,7 @@ function registerCommands(registry) {
         later(() => {
             const m = partyMember(player, s), rec = m?.isProxy || !m ? s.rec : snapshot(m);
             removeMember(player, s); saveParty(player.id);
-            if (taker && !addRecord(taker, rec)) taker.sendMessage("§cThe party and the PC are full.");
+            if (taker && !addRecord(taker, rec)) taker.sendMessage(join("§c", keyed("cbm.party.party_and_pc_full", "The party and the PC are full.")));
         });
         return ok(taker ? `You took ${describe(s.rec)}` : `${describe(s.rec)} was removed.`);
     });
@@ -14706,7 +14957,7 @@ function registerCommands(registry) {
             if (ids.length < 4) setProp(m, MOVESET, JSON.stringify([...ids, id]));
             else setProp(m, BENCHED, JSON.stringify([...benchedOf(m), id]));
             saveParty(player.id);
-            player.sendMessage(`§a${name} learned ${MOVES[id].name}!`);
+            player.sendMessage(join("§a", tr("cobblemon.tms.teach_move", "%1$s learned %2$s!", name, moveText(id))));
         });
         return ok("Taught");
     });
@@ -14796,7 +15047,7 @@ function registerCommands(registry) {
     add("stopbattle", "Ends a player's battle", [], [{ type: P.PlayerSelector, name: "player" }], (origin, players) => {
         const player = commandPlayer(origin, players), battle = player && battles.get(player.id);
         if (!battle) return bad("Not in a battle");
-        later(() => endBattle(battle, "§7The battle was stopped."));
+        later(() => endBattle(battle, join("§7", tr("cbm.battle.the_battle_was_stopped", "The battle was stopped."))));
         return ok("Stopped");
     });
     add("spectatebattle", "Watches another player's battle", [{ type: P.PlayerSelector, name: "player" }], [], (origin, players) => {
@@ -15600,9 +15851,9 @@ function startCapture(player, projectileId, pokemon, hit, velocity, battle) {
     let inBattle = false;
     try { inBattle = !battle && !!pokemon.getProperty("cobblemon:battle"); } catch (e) { }
     // EmptyPokeBallEntity.onHitEntity: a ball that may not try drops, and the thrower is told why (battle_rules.captureRefusal)
-    const refusal = battleRules.captureRefusal({ name: POKEMON[pokemon.typeId]?.name ?? "Pokemon", wild: !!wild, inBattle, capturing: capturing.has(pokemon.id), asked: !!battle,
+    const refusal = battleRules.captureRefusal({ name: speciesText(pokemon.typeId), wild: !!wild, inBattle, capturing: capturing.has(pokemon.id), asked: !!battle,
         mine: mine ? { foe: mine.foe?.entity?.id === pokemon.id, minimised: !!mine.minimised, trainer: !!mine.trainer, doubles: !!mine.doubles } : null });
-    if (refusal) { try { player.sendMessage(`§c${refusal}`); } catch (e) { } dropBall(dim, ballId, hit, player); if (battle) system.runTimeout(() => foeTurn(battle), 20); return; }
+    if (refusal) { try { player.sendMessage(join("§c", refusal)); } catch (e) { } dropBall(dim, ballId, hit, player); if (battle) system.runTimeout(() => foeTurn(battle), 20); return; }
     // an add-on's Pokemon tagged cobblemon:no_catch (a raid boss, whose reward is offered once it is beaten) is never caught
     if (noCatch(pokemon)) { dropBall(dim, ballId, hit, player); if (battle) system.runTimeout(() => foeTurn(battle), 20); return; }
     if (!battle && mine?.foe?.entity?.id === pokemon.id) { restore(mine); battle = mine; }
@@ -15703,7 +15954,7 @@ function caught(ball, pos, player, pokemon, ballId, gone) {
         const name = POKEMON[pokemon.typeId]?.name ?? "The Pokemon";
         if (pokemon.isValid) {
             try { pokemon.teleport(pos); } catch (e) { }
-            player.sendMessage(`§aGotcha! ${name} was caught!`);
+            player.sendMessage(join("§a", tr("cobblemon.capture.succeeded", "Gotcha! Caught the %1$s.", speciesText(pokemon.typeId, "Pokemon"))));
             if (isAlpha(pokemon)) unlockWallpaper(player, "pokemon_alpha");
             // callbacks/pokemon_captured/remove_aspects
             setProp(pokemon, "cobblemon:honey_drenched", undefined); setProp(pokemon, SNACK_CRUMBED, undefined);
@@ -15818,8 +16069,8 @@ function keepCaught(player, pokemon, ballId, f) {
     if (ballId === "cobblemon:heal_ball") { healFully(pokemon); setProp(pokemon, STATUS, undefined); setProp(pokemon, PP_LEFT, undefined); }
     freeze(pokemon, false);
     const rec = partySnapshot(pokemon), placed = addRecord(player, rec);
-    if (!placed) { setSize(pokemon, 1, 0); player.sendMessage("§cYour party and PC are full."); return; }   // it stays out, theirs
-    if (placed.box !== undefined) player.sendMessage(`§a${POKEMON[pokemon.typeId]?.name} was sent to Box ${placed.box + 1}.`);
+    if (!placed) { setSize(pokemon, 1, 0); player.sendMessage(join("§c", keyed("cbm.party.party_and_pc_full", "The party and the PC are full."))); return; }   // it stays out, theirs
+    if (placed.box !== undefined) player.sendMessage(join("§a", tr("cbm.party.sent_to_box", "%1$s was sent to Box %2$s.", speciesText(pokemon.typeId), placed.box + 1)));
     removeEntityQuietly(pokemon);
     return { ...placed, rec };
 }
@@ -15857,7 +16108,7 @@ system.runInterval(() => {
                 if (left > 0) { setProp(e, "cobblemon:faint_timer", left); continue; }
                 setProp(e, FAINTED, undefined); setProp(e, "cobblemon:faint_timer", undefined);
                 health.setCurrentValue(Math.max(1, Math.ceil(health.effectiveMax * AWAKEN_SHARE)));
-                player.sendMessage(`${nicknameOf(e) || POKEMON[e.typeId].name} has recovered from fainting.`);
+                player.sendMessage(tr("cobblemon.party.faintRecover", "%1$s has recovered from fainting.", memberText(e)));
             } else if (health.currentValue < health.effectiveMax) {
                 const left = (prop(e, "cobblemon:heal_timer") ?? HEAL_SECONDS) - 1;
                 if (left > 0) { setProp(e, "cobblemon:heal_timer", left); continue; }
@@ -15865,7 +16116,7 @@ system.runInterval(() => {
                 health.setCurrentValue(Math.min(health.effectiveMax, health.currentValue + Math.max(1, Math.round(health.effectiveMax * HEAL_SHARE))));
             }
         }
-        if (wokeRested) player.sendMessage("§aYour Pokemon are rested.");
+        if (wokeRested) player.sendMessage(join("§a", keyed("cbm.party.rested", "Your Pokemon are rested.")));
     }
 }, 20);
 function breakFreeWakes(pokemon) { if (prop(pokemon, OWNER) === undefined && statusOf(pokemon) === "slp") setProp(pokemon, STATUS, undefined); }
@@ -15882,7 +16133,7 @@ function brokeFree(ball, pos, pokemon, ballId, gone, player) {
         captureBattles.delete(pokemon.id);
         // in battle the Pokemon breaks out and the battle goes on, its move costing the player's turn
         if (battle) {
-            if (pokemon.isValid) say(battle, `§7Oh no! ${battle.foe.info.name} broke free!`);
+            if (pokemon.isValid) say(battle, join("§7", tr("cbm.battle.oh_no_x_broke_free", "Oh no! %1$s broke free!", battlerName(battle.foe))));
             if (battles.has(battle.player.id)) system.runTimeout(() => foeTurn(battle), 20);
         } else {
             freeze(pokemon, false);
@@ -16015,23 +16266,23 @@ const STARTER_CHOSEN = "cobblemon:starter_chosen", STARTER_PROMPTED = "cobblemon
 // first time a world loads the pack, or in another screen) is cancelled as UserBusy and never seen, so the screen is
 // offered again every second until it shows: busy counts those tries, up to ten minutes' worth.
 function openStarter(player, state = { page: 0, cat: 0, pick: 0 }, busy = 0) {
-    if (player.getDynamicProperty(STARTER_CHOSEN)) { player.sendMessage("§7You already selected a starter!"); return; }
+    if (player.getDynamicProperty(STARTER_CHOSEN)) { player.sendMessage(join("§7", tr("cobblemon.ui.starter.alreadyselected", "You already selected a starter!"))); return; }
     const pages = Math.ceil(STARTERS.length / 3);
     // a category's slots are its starters and, with randomStarter, the Random slot after them
     const slots = (cat) => (cat ? [...cat.pokemon, ...(cat.random ? [{ random: true }] : [])] : []);
     const chosen = slots(STARTERS[state.cat])[state.pick], info = POKEMON[chosen.id];
     const v = chosen.random
-        ? { name: "Random", dex: "", portrait: "iunkn", type1: "t--", type2: "t--", platform: "p--",
-            desc: "A random starter Pokémon chosen from the selection pool. It's impossible to know what it will be unless it is chosen." }
-        : { name: info.name, dex: num(`No. ${String(DEX_INFO[chosen.id]?.n ?? 0).padStart(4, "0")}`), portrait: iconOf(chosen.id),
-            type1: typeCode(info.types[0]), type2: typeCode(info.types[1]), platform: `p${typeCode(info.types[0]).slice(1)}`, desc: DEX_INFO[chosen.id]?.d ?? "" };
+        ? { name: keyed("cobblemon.ui.starter.random", "Random"), dex: "", portrait: "iunkn", type1: "t--", type2: "t--", platform: "p--",
+            desc: keyed("cobblemon.ui.starter.random_description", "A random starter Pokémon chosen from the selection pool. It's impossible to know what it will be unless it is chosen.") }
+        : { name: speciesName(chosen.id), dex: num(`No. ${String(DEX_INFO[chosen.id]?.n ?? 0).padStart(4, "0")}`), portrait: iconOf(chosen.id),
+            type1: typeCode(info.types[0]), type2: typeCode(info.types[1]), platform: `p${typeCode(info.types[0]).slice(1)}`, desc: dexText(chosen.id) };
     const shown = STARTERS.slice(state.page * 3, state.page * 3 + 3);
     for (let k = 0; k < 3; k++) {
         const cat = shown[k];
-        v[`c${k}name`] = cat?.name ?? "";
+        v[`c${k}name`] = cat ? keyed(cat.key, cat.name) : "";
         for (let n = 0; n < 3; n++) { const here = slots(cat)[n]; v[`c${k}p${n}icon`] = here?.random ? "iunkn" : iconOf(here?.id); }
     }
-    const body = STARTER_LAYOUT.map(([key, width]) => (width ? padBytes(v[key] ?? "", width) : v[key] ?? "")).join("");
+    const body = layoutBody(STARTER_LAYOUT, STARTER_KEYS, v);
     const form = new ActionFormData().title("cbm:starter").body(body);
     for (let k = 0; k < 3; k++) for (let n = 0; n < 3; n++) {
         const here = slots(shown[k])[n], on = state.page * 3 + k === state.cat && n === state.pick;
@@ -16082,29 +16333,35 @@ function giveStarter(player, chosen) {
         apiEmit("pokemon.starter_chosen", { player: player.id, entity: entity.id, species: chosen.id, ...apiLook(chosen.id, variantOf(entity)) });
         register(player, chosen.id, 2);
         sendOutEffect(player, entity, chosen.ball);
-        player.sendMessage(`§aYou chose ${info.name}!`);
+        player.sendMessage(join("§a", tr("cbm.starter.chose", "You chose %1$s!", speciesName(chosen.id))));
         starterToast(player, false);
     });
 }
-// the toast's fields are fixed widths (port.py's create_toast_hud): the icon TOAST_ICON, the title 40; a longer one runs
+// the toast's fields are fixed widths (port.py's create_toast_hud): the icon TOAST_ICON, the title TOAST_TITLE; a longer one runs
 // into the next field (the PC's 45-character icon showed "al/pcWallpaper Unlocked" and the missing texture at 40)
-const TOAST_ICON = 64;
+const TOAST_ICON = 64, TOAST_TITLE = 48;
+// the toast as a title: the title field padded with "`", which the HUD takes off, so a keyed() title goes as its bare
+// key and the HUD's label shows it in the player's language; the description, the last field, may be any message, as
+// the client fills in a RawMessage title before the HUD cuts it into fields
+function toastTitle(shown, icon, title, description) {
+    const key = title?.translate && !title.with && title.translate.length <= TOAST_TITLE ? title.translate : String(title ?? "");
+    const head = `cbm:toast${shown}${icon + " ".repeat(Math.max(0, TOAST_ICON - icon.length))}${padTicks(key, TOAST_TITLE)}`;
+    return description !== null && typeof description === "object" ? join(head, description) : head + String(description ?? "");
+}
 
 // PartyOverlay's starter toast: while a player has no starter and no Pokemon, "Check out the starters!" with a Poke Ball
 // shows at the top right until they choose one. Cobblemon's description names the key that opens the starter screen
 // (the Summary key); a Bedrock player has none, so sneaking twice in quick succession opens it, and the toast says so.
 function starterToast(player, shown) {
-    const field = (text, width) => text + " ".repeat(Math.max(0, width - text.length));
     try {
-        player.onScreenDisplay.setTitle(`cbm:toast${shown ? "y" : "n"}${field("textures/items/poke_ball", TOAST_ICON)}${field("Check out the starters!", 40)}Sneak twice`,
-                                        { fadeInDuration: 0, stayDuration: 1, fadeOutDuration: 0 });
+        player.onScreenDisplay.setTitle(toastTitle(shown ? "y" : "n", "textures/items/poke_ball", keyed("cobblemon.ui.starter.choose_starter_title", "Check out the starters!"),
+                                                   keyed("cbm.toast.sneak_twice", "Sneak twice")), { fadeInDuration: 0, stayDuration: 1, fadeOutDuration: 0 });
     } catch (e) { }
 }
 // CobblemonToast's other toasts on the same frame (ToastPacket: an item's icon, a title and a description for a while,
 // Toast.expireAfter), then the starter toast back if it is still due, or the frame hidden
 function hudToast(player, icon, title, description, ticks) {
-    const field = (text, width) => text + " ".repeat(Math.max(0, width - text.length));
-    try { player.onScreenDisplay.setTitle(`cbm:toasty${field(icon, TOAST_ICON)}${field(title, 40)}${description}`, { fadeInDuration: 0, stayDuration: 1, fadeOutDuration: 0 }); } catch (e) { }
+    try { player.onScreenDisplay.setTitle(toastTitle("y", icon, title, description), { fadeInDuration: 0, stayDuration: 1, fadeOutDuration: 0 }); } catch (e) { }
     // the HUD under a battle's screens never sees a title sent while they are open, so a toast that ends in a battle is
     // taken down once the battle is over (a minute at most), or it would come back with the HUD and stay
     const hide = (late) => system.runTimeout(() => {
@@ -16197,17 +16454,17 @@ function emeraldsOf(player) { return countOf(player, "minecraft:emerald"); }
 function takeEmeralds(player, count) { takeOf(player, "minecraft:emerald", count); }
 function openMart(player, clerk) {
     const have = emeraldsOf(player);
-    const form = new ActionFormData().title("Poke Mart").body(`§7Welcome! You have §a${have} emerald${have === 1 ? "" : "s"}§7.`);
-    for (const [id, n, price] of POKE_MART) form.button(`${itemName(id)}${n > 1 ? ` x${n}` : ""}\n${have >= price ? "§2" : "§c"}${price} emerald${price === 1 ? "" : "s"}`, potIcon(id));
+    const form = new ActionFormData().title(keyed("cbm.mart.title", "Poke Mart")).body(join("§7", tr("cbm.mart.welcome", "Welcome! You have %1$s.", join("§a", emeraldsText(have), "§7"))));
+    for (const [id, n, price] of POKE_MART) form.button(join(itemText(id), n > 1 ? ` x${n}` : "", "\n", have >= price ? "§2" : "§c", emeraldsText(price)), potIcon(id));
     form.show(player).then((r) => {
         if (r.canceled || r.selection === undefined) return;
         const [id, n, price] = POKE_MART[r.selection];
-        if (emeraldsOf(player) < price) { player.sendMessage("§cYou don't have enough emeralds."); return openMart(player, clerk); }
+        if (emeraldsOf(player) < price) { player.sendMessage(join("§c", keyed("cbm.mart.not_enough_emeralds", "You don't have enough emeralds."))); return openMart(player, clerk); }
         takeEmeralds(player, price);
         giveOrDrop(player, id);
         for (let i = 1; i < n; i++) giveOrDrop(player, id);
         try { player.playSound("cobblemon.gui.click"); } catch (e) { }
-        player.sendMessage(`§aYou bought ${n > 1 ? `${n} ` : "a "}${itemName(id)}${n > 1 ? "s" : ""}.`);
+        player.sendMessage(join("§a", n > 1 ? tr("cbm.mart.bought_some", "You bought %1$s x %2$s.", n, itemText(id)) : tr("cbm.mart.bought", "You bought %1$s.", itemText(id))));
         openMart(player, clerk);
     }).catch(() => { });
 }
@@ -16233,7 +16490,7 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
     const args = { player: player.id, entity: target.id, item, sneaking };
     system.run(() => apiRequest(addon, "item.use", args).then((answer) => {
         if (!player.isValid) return;
-        if (answer?.message) try { player.onScreenDisplay.setActionBar(String(answer.message)); } catch (e) { }
+        if (isWords(answer?.message)) try { player.onScreenDisplay.setActionBar(typeof answer.message === "object" ? answer.message : String(answer.message)); } catch (e) { }
         if (answer?.consume) useUpHand(player, item);
     }).catch((e) => console.warn(`[cobblemon] item.use to ${addon}: ${e?.message ?? e}`)));
 });
@@ -16284,6 +16541,8 @@ const NURSE_LEVELS = [
      [[[EMERALD, 22], ["minecraft:bowl", 1]], ["cobblemon:vivichoke_dip", 1], 4, 30]]
 ];
 const NURSE_LEVEL_XP = [0, 10, 70, 150, 250], NURSE_LEVEL_NAMES = ["Novice", "Apprentice", "Journeyman", "Expert", "Master"];
+const NURSE_LEVEL_TEXT = [keyed("cbm.nurse.level.novice", "Novice"), keyed("cbm.nurse.level.apprentice", "Apprentice"), keyed("cbm.nurse.level.journeyman", "Journeyman"),
+    keyed("cbm.nurse.level.expert", "Expert"), keyed("cbm.nurse.level.master", "Master")];
 const NURSE_STATE = "cobblemon:nurse_trades";
 // her level, XP, the offers she has ([level, index] each) and the uses left of each; drawn afresh for a new Nurse
 function nurseState(nurse) {
@@ -16346,27 +16605,29 @@ function openNurse(player, nurse) {
     const state = nurseState(nurse);
     saveNurse(nurse, state);
     const next = NURSE_LEVEL_XP[state.level];
-    const form = new ActionFormData().title(`Nurse - ${NURSE_LEVEL_NAMES[state.level - 1]}`)
-        .body(`§7Welcome to the Pokemon Center! You have §a${emeraldsOf(player)} emerald${emeraldsOf(player) === 1 ? "" : "s"}§7.${next !== undefined ? ` §8(${state.xp}/${next} to ${NURSE_LEVEL_NAMES[state.level]})` : ""}`);
-    const label = ([id, n]) => id === EMERALD ? `${n} emerald${n === 1 ? "" : "s"}` : `${n > 1 ? `${n} ` : ""}${itemName(id)}`;
+    const form = new ActionFormData().title(join(keyed("entity.minecraft.villager.nurse", "Nurse"), " - ", NURSE_LEVEL_TEXT[state.level - 1]))
+        .body(join("§7", tr("cbm.nurse.welcome", "Welcome to the Pokemon Center! You have %1$s.", join("§a", emeraldsText(emeraldsOf(player)), "§7")),
+            next !== undefined ? join(" §8(", tr("cbm.nurse.xp_to_next", "%1$s/%2$s to %3$s", state.xp, next, NURSE_LEVEL_TEXT[state.level]), ")") : ""));
+    const label = ([id, n]) => id === EMERALD ? emeraldsText(n) : n > 1 ? join(`${n} `, itemText(id)) : itemText(id);
     state.offers.forEach(([lv, i], k) => {
         const [wants, gives] = NURSE_LEVELS[lv][i], can = wants.every(([id, n]) => countOf(player, id) >= n);
-        form.button(`${label(gives)}\n${state.uses[k] <= 0 ? "§cout of stock" : `${can ? "§2" : "§c"}for ${wants.map(label).join(" + ")}`}`, potIcon(gives[0] === EMERALD ? wants[0][0] : gives[0]));
+        form.button(join(label(gives), "\n", state.uses[k] <= 0 ? join("§c", keyed("cbm.nurse.sold_out", "out of stock"))
+            : join(can ? "§2" : "§c", tr("cbm.nurse.for", "for %1$s", plusText(wants.map(label))))), potIcon(gives[0] === EMERALD ? wants[0][0] : gives[0]));
     });
     form.show(player).then((r) => {
         if (r.canceled || r.selection === undefined || !nurse.isValid) return;
         const fresh = nurseState(nurse), k = r.selection, [lv, i] = fresh.offers[k] ?? [];
         if (lv === undefined) return;
         const [wants, gives] = NURSE_LEVELS[lv][i];
-        if (fresh.uses[k] <= 0) { player.sendMessage("§cShe is out of that until she restocks."); return openNurse(player, nurse); }
-        if (!wants.every(([id, n]) => countOf(player, id) >= n)) { player.sendMessage(`§cYou need ${wants.map(label).join(" + ")}.`); return openNurse(player, nurse); }
+        if (fresh.uses[k] <= 0) { player.sendMessage(join("§c", keyed("cbm.nurse.out_of_stock", "She is out of that until she restocks."))); return openNurse(player, nurse); }
+        if (!wants.every(([id, n]) => countOf(player, id) >= n)) { player.sendMessage(join("§c", tr("cbm.nurse.you_need", "You need %1$s.", plusText(wants.map(label))))); return openNurse(player, nurse); }
         for (const [id, n] of wants) takeOf(player, id, n);
         for (let j = 0; j < gives[1]; j++) giveOrDrop(player, gives[0]);
         const levelled = nurseTraded(fresh, k), after = fresh;
         saveNurse(nurse, after);
         try { player.addExperience(ri(3, 6) + (levelled ? 5 : 0)); } catch (e) { }
         try { player.playSound(levelled ? "random.levelup" : "cobblemon.gui.click"); } catch (e) { }
-        if (levelled) player.sendMessage(`§aThe Nurse is now ${NURSE_LEVEL_NAMES[after.level - 1]}.`);
+        if (levelled) player.sendMessage(join("§a", tr("cbm.nurse.now_level", "The Nurse is now %1$s.", NURSE_LEVEL_TEXT[after.level - 1])));
         openNurse(player, nurse);
     }).catch(() => { });
 }
@@ -16571,7 +16832,7 @@ function buildKit(block, player) {
     const volume = placeVillagePiece(dim, `cobblemon:village_${kind}_pokecenter`, size, site, POKECENTER_DOOR_Y[kind] - 1);
     if (!volume) {
         try { block.setPermutation(kit); noteKit(block); } catch (e) { }
-        player.sendMessage("§cThe Pokémon Center could not be built here.");
+        player.sendMessage(join("§c", keyed("cbm.kit.center_not_built", "The Pokémon Center could not be built here.")));
         return;
     }
     fillPokecenterChest(dim, volume);
@@ -16739,7 +17000,7 @@ function tradeDistance(a, b) {
 function spectatorCtx() { return { battleBody, battleTitle, UI, battles }; }
 function spectateBattle(player, target, battle) {
     if (!battle) return;
-    player.sendMessage(`§7Spectating ${target.name}'s battle.`);
+    player.sendMessage(join("§7", tr("cbm.battle.spectating", "Spectating %1$s's battle.", target.name)));
     battleRules.startSpectating(realBattle(battle), player, spectatorCtx());
 }
 // the player wheel (createPlayerInteractGui), on a player or the test trader
@@ -16771,21 +17032,21 @@ function openPlayerWheel(player, target) {
     }).catch(() => { });
 }
 function requestTrade(me, other) {
-    if (tradeDistance(me, other) > TRADE_RANGE) { tradeTell(me, "§cTarget is too far away!"); return; }
+    if (tradeDistance(me, other) > TRADE_RANGE) { tradeTell(me, join("§c", keyed("cobblemon.ui.interact.too_far", "Target is too far away!"))); return; }
     const theirs = tradeRequests.findIndex((r) => r.from.id === other.id && r.to.id === me.id);
     if (theirs >= 0) {
         const request = tradeRequests.splice(theirs, 1)[0];
-        tradeTell(me, `§aYou accepted §b${other.name}§a's trade request!`);
-        tradeTell(other, `§b${me.name}§a accepted your trade request!`);
+        tradeTell(me, join("§a", tr("cobblemon.trade.accept.receiver", "You accepted %1$s's trade request!", join("§b", other.name, "§a"))));
+        tradeTell(other, join("§a", tr("cobblemon.trade.accept.sender", "%1$s accepted your trade request!", join("§b", me.name, "§a"))));
         startTrade(request.to, request.from);
         return;
     }
-    if (tradeRequests.some((r) => r.from.id === me.id && r.to.id === other.id)) { tradeTell(me, `§cYou already sent a trade request to §b${other.name}§c!`); return; }
-    if (!tradeParty(me).length) { tradeTell(me, "§cYou don't have any Pokémon to trade!"); return; }
-    if (!tradeParty(other).length) { tradeTell(me, `§b${other.name}§c doesn't have any Pokémon to trade!`); return; }
+    if (tradeRequests.some((r) => r.from.id === me.id && r.to.id === other.id)) { tradeTell(me, join("§c", tr("cobblemon.trade.error.duplicate", "You already sent a trade request to %1$s!", join("§b", other.name, "§c")))); return; }
+    if (!tradeParty(me).length) { tradeTell(me, join("§c", keyed("cobblemon.trade.error.insufficient_pokemon.self", "You don't have any Pokémon to trade!"))); return; }
+    if (!tradeParty(other).length) { tradeTell(me, join("§c", tr("cobblemon.trade.error.insufficient_pokemon.other", "%1$s doesn't have any Pokémon to trade!", join("§b", other.name, "§c")))); return; }
     tradeRequests.push({ from: me, to: other, at: system.currentTick });
-    tradeTell(me, `§aRequested to trade with §b${other.name}§a.`);
-    tradeTell(other, `§b${me.name}§a requested to trade Pokémon with you!`);
+    tradeTell(me, join("§a", tr("cobblemon.trade.sent", "Requested to trade with %1$s.", join("§b", other.name, "§a"))));
+    tradeTell(other, join("§a", tr("cobblemon.trade.received", "%1$s requested to trade Pokémon with you!", join("§b", me.name, "§a"))));
     try { other.player?.playSound("random.orb"); } catch (e) { }
     // the scripted trader accepts after a second
     if (other.bot) system.runTimeout(() => { if (other.bot.isValid && me.player?.isValid) requestTrade(tradeParticipant(other.bot), me); }, 20);
@@ -16795,8 +17056,8 @@ system.runInterval(() => {
         const r = tradeRequests[i];
         if (system.currentTick - r.at < TRADE_EXPIRY && r.from.entity.isValid && r.to.entity.isValid) continue;
         tradeRequests.splice(i, 1);
-        tradeTell(r.from, `§7Your request to trade with §b${r.to.name}§7 has timed out!`);
-        tradeTell(r.to, `§7The trade request from §b${r.from.name}§7 has timed out!`);
+        tradeTell(r.from, join("§7", tr("cobblemon.trade.expired.sender", "Your request to trade with %1$s has timed out!", join("§b", r.to.name, "§7"))));
+        tradeTell(r.to, join("§7", tr("cobblemon.trade.expired.receiver", "The trade request from %1$s has timed out!", join("§b", r.from.name, "§7"))));
     }
 }, 20);
 function startTrade(a, b) {
@@ -16878,7 +17139,7 @@ function performTrade(trade) {
     const give = (part, rec, at) => {
         if (!part.player) return spawnForParticipant(part, rec, at);
         const placed = addRecord(part.player, rec);
-        if (placed?.box !== undefined) part.player.sendMessage(`§a${rec.n || POKEMON[rec.t]?.name} was sent to Box ${placed.box + 1}.`);
+        if (placed?.box !== undefined) part.player.sendMessage(join("§a", tr("cbm.party.sent_to_box", "%1$s was sent to Box %2$s.", recText(rec), placed.box + 1)));
         return placed?.slot ? ballProxy(part.player, placed.slot) : undefined;
     };
     const na = give(b, ra, placeA), nb = give(a, rb, placeB);
@@ -16976,9 +17237,9 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
     if (!trades.length && evolutionsOf(target, "item").some((e) => e.item === "cobblemon:link_cable")) return;
     event.cancel = true;
     system.run(() => {
-        if (!target.isValid || prop(target, HELD) === "cobblemon:everstone") { player.sendMessage("§7It didn't have any effect..."); return; }
+        if (!target.isValid || prop(target, HELD) === "cobblemon:everstone") { player.sendMessage(join("§7", keyed("cbm.item.did_not_have_effect", "It didn't have any effect..."))); return; }
         const evolution = trades.find((e) => !e.held || prop(target, HELD) === e.held);
-        if (!evolution) { player.sendMessage("§7It didn't have any effect..."); return; }
+        if (!evolution) { player.sendMessage(join("§7", keyed("cbm.item.did_not_have_effect", "It didn't have any effect..."))); return; }
         consumeHand(player);
         if (evolution.held && evolution.use) setProp(target, HELD, undefined);
         try { target.triggerEvent(evolution.event); } catch (e) { }
@@ -17082,7 +17343,7 @@ initStorageNpc({ prop, setProp, summaryParty, missingShare, healerRecords, heale
 system.runInterval(tickStorageNpc, 20);
 initGimmicks({ MOVES, stage, syncHealth, changeForm, say, opponentsOf, livingIn, setWeather, setTerrain, boost, sideOf, inflict, confuse, held, attract, setProp,
     itemName, HAZARDS, realBattle, trap, hurt, terrainOf, lookFormOf: (e) => VARIANT_LOOKS[e.typeId]?.[variantOf(e)]?.[0] ?? null,
-    clearTerrain: (battle) => { say(battle, `§7${TERRAIN_TEXT[terrainOf(battle)][1]}`); realBattle(battle).terrain = null; } });
+    clearTerrain: (battle) => { say(battle, join("§7", TERRAIN_TEXT[terrainOf(battle)][1])); realBattle(battle).terrain = null; } });
 // the Dynamax clouds, the Tera hat and the crystals, drawn by an entity standing on the Pokemon in battle that wears them
 initGimmickLooks(() => {
     const out = [];

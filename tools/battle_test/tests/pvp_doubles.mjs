@@ -1,11 +1,11 @@
 // Double Battles between players: the second player's view sees its own side first, a turn plays out for both, and
 // the side left with nothing loses
-import { M, mon, move, check, flush } from "../harness.mjs";
+import { M, mon, move, check, flush, textOf } from "../harness.mjs";
 
 function player(name) {
     const log = [];
     return { id: `${name}-${Math.random()}`, name, isValid: true, location: { x: 0, y: 0, z: 0 }, log, getDynamicProperty() { }, setDynamicProperty() { },
-             sendMessage: (t) => log.push(String(t).replace(/§./g, "")), playSound() { }, onScreenDisplay: { setActionBar() { } } };
+             sendMessage: (t) => log.push(textOf(t).replace(/§./g, "")), playSound() { }, onScreenDisplay: { setActionBar() { } } };
 }
 function pvpDoubles(mine, theirs) {
     const p1 = player("Ash"), p2 = player("Gary");
@@ -22,8 +22,9 @@ const lv = { level: 50 };
 {
     const { b, m } = pvpDoubles([mon("Pikachu", lv), mon("Eevee", lv)], [mon("Rattata", lv), mon("Pidgey", lv)]);
     const own = Buffer.from(M.battleBody(b)).toString(), theirs = Buffer.from(M.battleBody(m)).toString();
-    check("the first player's screen shows its own Pikachu first", own.slice(1, 8) === "Pikachu");
-    check("and the second player's its own Rattata first, Ash's Pikachu across", theirs.slice(1, 8) === "Rattata" && theirs.slice(34, 41) === "Pikachu", theirs.slice(0, 50));
+    const name = (text, at) => text.slice(at, at + 40).replace(/`/g, "");   // a species' key, padded with "`" (port.py's BATTLE_NAME)
+    check("the first player's screen shows its own Pikachu first", name(own, 1) === "entity.cobblemon:p0025_pikachu.name");
+    check("and the second player's its own Rattata first, Ash's Pikachu across", name(theirs, 1) === "entity.cobblemon:p0019_rattata.name" && name(theirs, 60) === "entity.cobblemon:p0025_pikachu.name", theirs.slice(0, 120));
     m.choosing = "1"; b.choosing = "0";
     check("each player's screen title marks its own Pokemon choosing", M.battleTitle(m, "menu") === "cbm:battle_menu|d1" && M.battleTitle(b, "menu") === "cbm:battle_menu|d0");
 }

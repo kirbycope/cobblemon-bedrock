@@ -13,6 +13,7 @@ import { ActionFormData } from "@minecraft/server-ui";
 import * as cc from "./cobblecuisine.js";
 import { MIXER_RECIPES } from "./mixer_recipes.js";
 import { MIXER_LAYOUT } from "./mixer_layout.js";
+import { keyed } from "./text.js";
 
 let api = null, SEASONINGS = {}, warn = () => () => { };
 let FILTERS = {}, POT_SEASONINGS = new Set(), FLAVOURED = {};   // Cobblemon's campfire pot's, with this add-on's (pot.seasonings)
@@ -284,7 +285,7 @@ async function show(block, player) {
     for (const n of UI_SLOTS) { const s = data.s[n]; form.button(slotText(s?.[0], s?.[1] ?? 0, s?.[2]?.name), iconOf(s?.[0])); }
     for (const it of invItems) form.button(slotText(it?.typeId, it?.amount ?? 0, it?.nameTag || undefined), iconOf(it?.typeId));
     const on = powered(block);
-    form.button(data.r ? (on ? "Stop" : "Needs redstone power") : "Start", `${UI}/mixer/${data.r ? (on ? "run_stop" : "run_nopower") : "run_start"}`);
+    form.button(data.r ? (on ? keyed("cbm.cc.stop", "Stop") : keyed("cbm.cc.needs_power", "Needs redstone power")) : keyed("cbm.cc.start", "Start"), `${UI}/mixer/${data.r ? (on ? "run_stop" : "run_nopower") : "run_start"}`);
     form.button("", preview ? iconOf(preview[0]) : `${UI}/pot/none`);
     const r = await form.show(player);
     if (r.canceled || !block.isValid || !colourOf(block.typeId)) { open.delete(player.id); return; }

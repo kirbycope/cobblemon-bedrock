@@ -10,12 +10,15 @@ writes the same keys again for each language in LOCALES, as Bedrock reads them b
 - a compound the port builds from such texts (Spawn Pikachu, Poke Ball (Pikachu), TM: Thunderbolt) is built again
   from the translated parts, by the patterns in COMPOUNDS;
 - the port's own words are in src/lang/port_text.json, English text to each language's;
+- the scripts' messages, forms and action bar text are tr("key", "English", ...) calls (src/scripts/text.js): each
+  pair is added to the pack's en_US.lang, and a key of a Java mod's takes that mod's text for the language;
 - anything else stays English, as Bedrock and Java show a key a language lacks.
 
 A language Java has fewer keys for borrows its neighbour's before English (Mexican Spanish from Spain's, Canadian
 French from France's), as SIBLINGS lists.
 """
 import collections
+import unicodedata
 import glob
 import json
 import os
@@ -75,10 +78,17 @@ class Java:
         return None
 
     def key_text(self, key, code):
-        """A Java key's text in one language, from whichever mod has it."""
-        for each in [code] + SIBLINGS.get(code, []):
+        """A Java key's text in one language, from whichever mod has it; a language file that only repeats the
+        English (Java's thinner languages do) has no text for it."""
+        if not hasattr(self, "_by_key"):
+            self._by_key = collections.defaultdict(dict)   # key: {java code: text}, the first mod's
             for (folder, c), texts in self.files.items():
-                if c == each and isinstance(texts.get(key), str): return texts[key]
+                for k, text in texts.items():
+                    if isinstance(text, str): self._by_key[k].setdefault(c, text)
+            self._english = {k: text for text, places in self.en.items() for _, k in places}
+        found, english = self._by_key.get(key, {}), self._english.get(key)
+        for each in [code] + SIBLINGS.get(code, []):
+            if found.get(each) and found[each] != english: return found[each]
         return None
 
 
@@ -100,6 +110,7 @@ COMPOUNDS = [
     (re.compile(r"^(.+) Plushie$"), "port:%s Plushie"),
     (re.compile(r"^(.+) Rod$"), "rod"),
     (re.compile(r"^Tier (\d+) to (\d+)$"), "tier"),
+    (re.compile(r"^Box (\d+)$"), "box"),
     (re.compile(r"^Poké Ball \((.+)\)$"), lambda t, part: f"{t('Poké Ball')} ({part})"),
     (re.compile(r"^(Plain|Tasty|Delicious) (.+ Aprijuice)$"), "aprijuice"),
     (re.compile(r"^((?:TM|TR|TM-\d+|TR-\d+|EGG-\d+|TUTOR-\d+|STAR-\d+|LEGACY-\d+)): (.+)$"), lambda t, label, move: f"{label}: {move}"),
@@ -167,6 +178,9 @@ class Translator:
             elif build == "tier":
                 template = self.own("Tier %1$s to %2$s", bedrock)
                 made = template.replace("%1$s", match.group(1)).replace("%2$s", match.group(2)) if template else None
+            elif build == "box":   # a PC box's default name, from Java's "Box %1$s"
+                template = self.java.key_text("cobblemon.ui.pc.box.title", code)
+                made = template.replace("%1$s", match.group(1)) if template else None
             elif build == "aprijuice":
                 made = _aprijuice(self.java, code, match.group(1), parts[1])
             elif isinstance(build, str):
@@ -178,23 +192,148 @@ class Translator:
         return None
 
 
+# tr("key", "English" in a script (src/scripts/text.js): the key and its English, a plain double-quoted string
+SCRIPT_TEXT = re.compile(r'\b(?:tr|keyed)\(\s*"([A-Za-z0-9_.:-]+)"\s*,\s*"((?:\\.|[^"\\])*)"')
+
+
+def script_text(scripts):
+    """Every tr() and keyed() call's key and English in the .js files under a pack's scripts folder, {key: English}; a key whose
+    calls give it different English is an error, as only one can be the en_US.lang line."""
+    found = {}
+    for path in sorted(glob.glob(f"{scripts}/**/*.js", recursive=True)):
+        with open(path, encoding="utf-8") as file:
+            for key, english in SCRIPT_TEXT.findall(file.read()):
+                english = json.loads(f'"{english}"')
+                if found.setdefault(key, english) != english:
+                    raise ValueError(f"{path}: tr(\"{key}\") has two English texts: {found[key]!r} and {english!r}")
+    return found
+
+
+def data_names(scripts):
+    """The names the scripts show from the port's battle data (scripts/data.js, which port.py writes), under Java
+    Cobblemon's keys for them, {key: English}: every move (cobblemon.move.<id>), ability (cobblemon.ability.<id>), nature
+    and type. text.js names them by these keys, so each has its line even where Java has no translation."""
+    path = f"{scripts}/data.js"
+    if not os.path.exists(path): return {}
+    with open(path, encoding="utf-8") as file: source = file.read()
+    def const(name):
+        found = re.search(rf"^export const {name} = (.*?);?\s*$", source, re.M)
+        return json.loads(found.group(1)) if found else {}
+    names = {f"cobblemon.move.{id}": move["name"] for id, move in const("MOVES").items() if move.get("name")}
+    names.update({f"cobblemon.ability.{id}": name for id, name in const("ABILITY_NAMES").items()})
+    # and the descriptions the Summary and PC show by key (cobblemon.move.<id>.desc), the port's text being Java's
+    names.update({f"cobblemon.move.{id}.desc": text for id, text in const("MOVE_DESC").items() if text})
+    names.update({f"cobblemon.ability.{id}.desc": text for id, text in const("ABILITY_DESC").items() if text})
+    names.update({f"cobblemon.nature.{id}": id.capitalize() for id in const("NATURES")})
+    names.update({f"cobblemon.type.{id}": id.capitalize() for id in const("TYPES") if re.fullmatch(r"[a-z]+", id)})
+    return names
+
+
+def add_script_text(english_path, keys):
+    """Puts the scripts' keys in a pack's en_US.lang, under a heading of their own at the end, replacing any line of
+    the same key; the lines as they now are."""
+    heading = "## Script text: tr() calls in the pack's scripts (tools/translate_texts.py)"
+    lines = read_lang(english_path) if os.path.exists(english_path) else []
+    if heading in lines: lines = lines[:lines.index(heading)]
+    lines = [l for l in lines if l.split("=", 1)[0] not in keys]
+    while lines and not lines[-1].strip(): lines.pop()
+    lines += ["", heading] + [f"{key}={english}" for key, english in sorted(keys.items())]
+    os.makedirs(os.path.dirname(english_path), exist_ok=True)
+    with open(english_path, "w", encoding="utf-8", newline="\n") as file:
+        file.write("".join(l + "\n" for l in lines))
+    return lines
+
+
 def read_lang(path):
     with open(path, encoding="utf-8-sig") as file:
         return [line for line in file.read().splitlines()]
 
 
-def write_languages(packs_root, java_roots, port_text_path, vanilla_texts=None, only=None, log=print):
+def split_text(template, side, style=""):
+    """One side of a template around its "%1$s" (0 before, 1 after), between "§r" codes so the line is never empty and
+    its spaces at either end stay; style is a formatting code put first (\u00a7l for bold)."""
+    parts = template.split("%1$s", 1)
+    return "\u00a7r" + style + (parts[side] if len(parts) == 2 else (template if side == 0 else "")) + "\u00a7r"
+
+
+LINEBREAK = "~LINEBREAK~"   # Bedrock's line break inside a .lang value
+
+
+def text_width(text):
+    """A text's width in Latin letters: a wide character (Hangul, kana, CJK, full-width forms) counts two, a formatting
+    code nothing."""
+    text = re.sub("\u00a7.", "", text)
+    return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
+
+
+def wrap_width(text, width):
+    """A text's lines, each at most width wide (text_width): broken at spaces, and inside a word only where the word
+    alone is wider than a line (Japanese and Chinese, which have no spaces)."""
+    lines, line = [], ""
+    for word in text.split(" "):
+        if not word: continue
+        if text_width(line) + (1 if line else 0) + text_width(word) <= width:
+            line = f"{line} {word}" if line else word
+        elif text_width(word) <= width:
+            lines.append(line); line = word
+        else:
+            if line and text_width(line) + 2 > width: lines.append(line); line = ""
+            elif line: line += " "
+            for c in word:
+                if line and text_width(line + c) > width: lines.append(line); line = ""
+                line += c
+    if line: lines.append(line)
+    return [l for l in lines if l]
+
+
+def joined_text(texts, width, prefix=""):
+    """Several texts as one .lang value, each wrapped to width (wrap_width), the lines joined by Bedrock's line break,
+    each line starting with prefix (a colour code)."""
+    return LINEBREAK.join(prefix + line for text in texts for line in wrap_width(text, width))
+
+
+def write_languages(packs_root, java_roots, port_text_path, vanilla_texts=None, only=None, log=print, scripts_root=None, ui_text=None,
+                    ui_split=None, ui_join=None):
     """Writes texts/<code>.lang for every language beside each pack's en_US.lang, and lists them in languages.json;
-    only names the pack folders to write, all by default."""
+    only names the pack folders to write, all by default. scripts_root is the behavior packs' folder: a pack whose
+    behavior pack of the same name has tr() calls in its scripts gets their keys in its en_US.lang first. ui_text is
+    {pack: {key: English}}, the keys a pack's screens name in their labels (port.py's UI_TEXT), written the same way.
+    ui_split is {pack: {key: (Java key, side, English template[, style])}}: the text before (side 0) or after (side 1) the
+    "%1$s" in each language's own text for that Java key, for a screen that shows a name between two keys.
+    ui_join is {pack: {key: ([(Java key, English text), ...], width, prefix)}}: the texts of those Java keys in each language,
+    each wrapped to width and joined by line breaks (joined_text), as an item's tooltip; a language without any of them
+    keeps the English, and one with only some has the English for the rest."""
     with open(port_text_path, encoding="utf-8") as file: port_text = json.load(file)
-    translator = Translator(Java(java_roots), port_text, Vanilla(vanilla_texts))
+    java = Java(java_roots)
+    translator = Translator(java, port_text, Vanilla(vanilla_texts))
     codes = ["en_US"] + list(LOCALES.values())
     done = collections.Counter()
-    total = 0
-    for english_path in sorted(glob.glob(f"{packs_root}/*/texts/en_US.lang")):
+    total = scripted = 0
+    english_paths = set(glob.glob(f"{packs_root}/*/texts/en_US.lang"))
+    script_keys, split_keys, join_keys = {}, {}, {}
+    for scripts in glob.glob(f"{scripts_root}/*/scripts") if scripts_root else []:
+        name = os.path.basename(os.path.dirname(scripts))
+        if only is not None and name not in only or not os.path.isdir(f"{packs_root}/{name}"): continue
+        splits = (ui_split or {}).get(name, {})
+        joins = (ui_join or {}).get(name, {})
+        keys = {**data_names(scripts), **(ui_text or {}).get(name, {}), **script_text(scripts),
+                **{k: split_text(s[2], s[1], *s[3:]) for k, s in splits.items()},
+                **{k: joined_text([t for _, t in parts], width, prefix) for k, (parts, width, prefix) in joins.items()}}
+        if not keys: continue
+        english_path = f"{packs_root}/{name}/texts/en_US.lang"
+        add_script_text(english_path, keys)
+        english_paths.add(english_path)
+        script_keys[os.path.normpath(english_path)] = keys
+        split_keys[os.path.normpath(english_path)] = splits
+        join_keys[os.path.normpath(english_path)] = joins
+        scripted += len(keys)
+    for english_path in sorted(english_paths):
         texts = os.path.dirname(english_path)
         if only is not None and os.path.basename(os.path.dirname(texts)) not in only: continue
         lines = read_lang(english_path)
+        keys = script_keys.get(os.path.normpath(english_path), {})
+        splits = split_keys.get(os.path.normpath(english_path), {})
+        joins = join_keys.get(os.path.normpath(english_path), {})
         for code, bedrock in LOCALES.items():
             out = []
             for line in lines:
@@ -202,7 +341,16 @@ def write_languages(packs_root, java_roots, port_text_path, vanilla_texts=None, 
                     out.append(line)
                     continue
                 key, english = line.split("=", 1)
-                made = translator.text(english, code)
+                if key in joins:
+                    parts, width, prefix = joins[key]
+                    found = [java.key_text(k, code) for k, _ in parts]
+                    made = joined_text([f or t for f, (_, t) in zip(found, parts)], width, prefix) if any(found) else None
+                elif key in splits:
+                    template = java.key_text(splits[key][0], code)
+                    made = split_text(template, splits[key][1], *splits[key][3:]) if template else None
+                else:
+                    made = (java.key_text(key, code) if key in keys else None) or translator.text(english, code)
+                if made == english: made = None
                 if made:
                     done[bedrock] += 1
                     out.append(f"{key}={' '.join(made.splitlines())}")
@@ -213,7 +361,7 @@ def write_languages(packs_root, java_roots, port_text_path, vanilla_texts=None, 
         total += sum(1 for l in lines if "=" in l and not l.lstrip().startswith("#"))
         with open(f"{texts}/languages.json", "w", encoding="utf-8", newline="\n") as file:
             file.write(json.dumps(codes) + "\n")
-    log(f"Languages: {len(LOCALES)} beside English, {total} lines each; translated: "
+    log(f"Languages: {len(LOCALES)} beside English, {total} lines each ({scripted} from scripts); translated: "
         + ", ".join(f"{c} {done[c]}" for c in LOCALES.values()))
     return done, total
 

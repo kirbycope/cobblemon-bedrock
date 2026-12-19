@@ -30,6 +30,7 @@ import { world, system, ItemStack, EntityComponentTypes } from "@minecraft/serve
 import { ActionFormData } from "@minecraft/server-ui";
 import { makeSettings } from "./settings.js";
 import { TC_MOVES, TC_SPECIES, TC_TABLES, TC_PROFESSIONS } from "./tmcraft_data.js";
+import { keyed, join } from "./text.js";
 
 let api = {};
 export function init(deps) { api = deps; }
@@ -144,7 +145,7 @@ function label(e) { return `${nameOf(e)} Lv ${e.level ?? 1}`; }
 function moveSelect(player, title, e, pick) {
     const moves = e.moves ?? [];
     if (!moves.length) return;
-    const form = new ActionFormData().title(title).body("§7Choose a move.");
+    const form = new ActionFormData().title(title).body(join("§7", keyed("cbm.tms.choose_move", "Choose a move.")));
     for (const m of moves) {
         const data = api.MOVES?.[m];
         form.button(`${moveName(m)}\n${cap(data?.type ?? "normal")}, ${data?.category ?? "Status"}${data?.pp ? `, ${data.pp} PP` : ""}`);
@@ -174,7 +175,7 @@ export async function useInAir(player, id) {
     if (!family || api.inBattle(player)) return;
     const members = await api.party(player);
     if (!members.length) return;
-    const form = new ActionFormData().title(TITLES[family]).body("§7Choose a Pokemon.");
+    const form = new ActionFormData().title(TITLES[family]).body(join("§7", keyed("cbm.tms.choose_pokemon", "Choose a Pokemon.")));
     members.forEach((e) => form.button(label(e)));
     form.show(player).then((r) => {
         if (r.canceled || r.selection === undefined || !player.isValid) return;

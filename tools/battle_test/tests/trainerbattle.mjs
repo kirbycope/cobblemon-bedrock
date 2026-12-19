@@ -3,7 +3,7 @@
 // Gen5 and random AI as battle.choose and battle.next answers (ai.js), the end of a battle (history, advancements, token,
 // commands), fleeing, the rental Pokemon, the status a trainer's hit gives through pokemon.edit, the seekers' lore and
 // what port.py writes for the entities
-import { D, check, mod, addonMod, startAddon, flush } from "../harness.mjs";
+import { D, check, mod, addonMod, startAddon, flush, textOf } from "../harness.mjs";
 import { world } from "../stub_server.mjs";
 import { readFileSync, existsSync } from "node:fs";
 
@@ -59,7 +59,7 @@ let players = [];
 world.getPlayers = () => players;
 world.getEntity = () => undefined;
 world.getDimension = () => ({ runCommand: (c) => commands.push(c) });
-world.sendMessage = (t) => said.push(String(t));
+world.sendMessage = (t) => said.push(textOf(t));
 const CHAR = "cobblemon:p0006_charizard", PIKA = "cobblemon:p0025_pikachu", MEW = "cobblemon:p0151_mew";
 let pids = 0;
 const member = (t, level, extra = {}) => ({ pid: `pid${++pids}`, species: t, level, fainted: false, status: null, moves: ["tackle"], ability: D.POKEMON[t].ability, ...extra });
@@ -68,7 +68,7 @@ function player(id = "p", party = []) {
     parties.set(id, party);
     const p = { id, name: id === "p" ? "Ash" : "Gary Oak", isValid: true, said: [], location: { x: 0, y: 64, z: 0 }, dimension: { id: "minecraft:overworld" },
         getViewDirection: () => ({ x: 0, y: 0, z: 1 }), getDynamicProperty: (k) => props.get(k), getDynamicPropertyIds: () => [...props.keys()],
-        setDynamicProperty: (k, v) => (v === undefined ? props.delete(k) : props.set(k, v)), sendMessage(t) { this.said.push(String(t)); } };
+        setDynamicProperty: (k, v) => (v === undefined ? props.delete(k) : props.set(k, v)), sendMessage(t) { this.said.push(textOf(t)); } };
     players = [...players.filter((x) => x.id !== id), p];
     return p;
 }

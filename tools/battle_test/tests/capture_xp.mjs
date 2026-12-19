@@ -1,7 +1,7 @@
 // Cobblemon Capture XP, an add-on in its own packs (development_*_packs/capture_xp): who is paid for a catch in and out of
 // battle, at what share (capture_xp.js), the mod's formula against Cobblemon's calculator, main.js paying it through the
 // cobblemon-api (pokemon.captured's level and by, party.get, pokemon.get, pokemon.experience), the settings and the packs
-import { M, D, check, mod, mon, battle, addonMod, startAddon } from "../harness.mjs";
+import { M, D, check, mod, mon, battle, addonMod, startAddon, textOf } from "../harness.mjs";
 import { world } from "@minecraft/server";
 import { readFileSync, existsSync } from "node:fs";
 
@@ -55,7 +55,7 @@ world.getPlayers = () => players;
 function player(id) {
     const log = [];
     const p = { id, name: "Tester", isValid: true, log, location: { x: 0, y: 64, z: 0 }, dimension: { id: "minecraft:overworld" },
-        getDynamicProperty() { }, setDynamicProperty() { }, getComponent: () => undefined, sendMessage: (t) => log.push(String(t).replace(/§./g, "")), playSound() { } };
+        getDynamicProperty() { }, setDynamicProperty() { }, getComponent: () => undefined, sendMessage: (t) => log.push(textOf(t).replace(/§./g, "")), playSound() { } };
     players.push(p);
     return p;
 }
