@@ -36,6 +36,7 @@
 import { world, system, EntityComponentTypes } from "@minecraft/server";
 import { ActionFormData, ModalFormData, FormCancelationReason } from "@minecraft/server-ui";
 import { makeSettings } from "./settings.js";
+import { tr, keyed, join } from "./text.js";
 
 // --- the items --------------------------------------------------------------------------------------------------------
 export const COLOURS = ["white", "light_gray", "gray", "black", "brown", "red", "orange", "yellow", "lime", "green", "cyan", "light_blue",
@@ -83,9 +84,25 @@ export const FILTERS = {
     uncaught: { label: "Uncaught Pokémon", icon: "pokefinder_uncaught" },
     size: { label: "Pokémon Size (e.g. >1.2, 0.5-0.8)", icon: "pokefinder_size" },
 };
+// a PokeFinder filter's name by the mod's key (ev's is ev_yield)
+export const filterLabel = (t) => (FILTERS[t] ? keyed(`gui.cobblenav.pokefinder.filter.${t === "ev" ? "ev_yield" : t}`, FILTERS[t].label) : t);
 export const EV_STATS = [["hp", "HP"], ["atk", "ATK"], ["def", "DEF"], ["spa", "SPA"], ["spd", "SPD"], ["spe", "SPE"]];
 export const ICONS = "textures/ui/cobblenav";
 const MOONS = ["Full Moon", "Waning Gibbous", "Third Quarter", "Waning Crescent", "New Moon", "Waxing Crescent", "First Quarter", "Waxing Gibbous"];
+// the mod's words in the player's language, by its own keys (gui.cobblenav.*), which the port's languages carry
+const G = "gui.cobblenav.";
+const say = {
+    nav: () => keyed("item.cobblenav.pokenav_item", TEXT.nav), finder: () => keyed("item.cobblenav.pokefinder_item", TEXT.finder),
+    fishing: () => keyed("item.cobblenav.fishingnav_item", TEXT.fishing), yes: () => keyed(`${G}true`, TEXT.yes), no: () => keyed(`${G}false`, TEXT.no),
+    yesNo: (b) => (b ? say.yes() : say.no()),
+    moon: (i) => (MOONS[i] ? keyed(`moon.cobblenav.${MOONS[i].toLowerCase().replace(/ /g, "_")}`, MOONS[i]) : String(i)),
+    weather: (w) => keyed(`weather.cobblenav.${w === "Raining" ? "rain" : w === "Thundering" ? "thunder" : "clear"}`, w),
+    bucket: (b) => keyed(`bucket.cobblenav.${b}`, b),
+    // a list of words or messages, ", " between
+    list: (items) => join(...items.flatMap((x, i) => (i ? [", ", x] : [x]))),
+};
+// a condition's line: the mod's label key ("Biomes: ") and its value
+const cond = (key, english, ...value) => join(tr(`${G}spawn_data.${key}`, english), ...value);
 
 // what main.js reads through the cobblemon-api (init):
 // - species(typeId): { name, types, labels, evYield } of a species, from species.list
@@ -234,39 +251,39 @@ function biomeWords(filter, out = { yes: [], no: [] }, negate = false) {
 function range(lo, hi) { return lo !== undefined && hi !== undefined ? `${lo}-${hi}` : lo !== undefined ? `>= ${lo}` : `<= ${hi}`; }
 export function conditionLines(sp, s = SETTINGS) {
     const own = [], anti = [], b = biomeWords(sp.biome);
-    if (b.yes.length) own.push(`Biomes: ${b.yes.join(", ")}`);
-    if (b.no.length) anti.push(`Biomes: ${b.no.join(", ")}`);
+    if (b.yes.length) own.push(cond("biomes", "Biomes: ", b.yes.join(", ")));
+    if (b.no.length) anti.push(cond("biomes", "Biomes: ", b.no.join(", ")));
     const nb = biomeWords(sp.notBiome);
-    if (nb.yes.length) anti.push(`Biomes: ${nb.yes.join(", ")}`);
+    if (nb.yes.length) anti.push(cond("biomes", "Biomes: ", nb.yes.join(", ")));
     const structures = [...(sp.village || sp.fishVillage ? ["Village"] : []), ...(sp.mansion ? ["Woodland Mansion"] : []),
         ...[...(sp.structures ?? []), ...(sp.fishStructures ?? []), ...(sp.vanilla ?? [])].map((x) => words(String(x).split("/").pop()))];
-    if (structures.length) own.push(`Structures: ${structures.join(", ")}`);
-    if (sp.notVillage) anti.push("Structures: Village");
-    if (sp.pos && sp.pos !== "grounded") own.push(`Fluid: ${sp.pos === "lava" ? "Lava" : "Water"}`);
-    if (sp.minY !== undefined || sp.maxY !== undefined) own.push(`Height: ${range(sp.minY, sp.maxY)}`);
-    if (sp.minX !== undefined) own.push(`x: ${range(sp.minX, undefined)}`);
-    if (sp.maxX !== undefined) own.push(`x: ${range(undefined, sp.maxX)}`);
-    if (sp.minLight !== undefined || sp.maxLight !== undefined) own.push(`Light: ${range(sp.minLight ?? 0, sp.maxLight ?? 15)}`);
-    if (sp.minSkyLight !== undefined || sp.maxSkyLight !== undefined) own.push(`Sky Light: ${range(sp.minSkyLight ?? 0, sp.maxSkyLight ?? 15)}`);
-    if (sp.canSeeSky !== undefined) own.push(`Under Open Sky: ${sp.canSeeSky ? TEXT.yes : TEXT.no}`);
-    if (sp.timeRange) own.push(`Time Period: ${[].concat(sp.timeRange).map(words).join(", ")}`);
-    if (sp.isRaining !== undefined) own.push(`Weather: ${sp.isRaining ? "Raining" : "Clear"}`);
+    if (structures.length) own.push(cond("structures", "Structures: ", structures.join(", ")));
+    if (sp.notVillage) anti.push(cond("structures", "Structures: ", keyed("structure.cobblenav.village", "Village")));
+    if (sp.pos && sp.pos !== "grounded") own.push(cond("fluid_surface", "Fluid: ", sp.pos === "lava" ? keyed("block.minecraft.lava", "Lava") : keyed("block.minecraft.water", "Water")));
+    if (sp.minY !== undefined || sp.maxY !== undefined) own.push(cond("y_height", "Height: ", range(sp.minY, sp.maxY)));
+    if (sp.minX !== undefined) own.push(tr(`${G}spawn_data.coordinates.x`, "x: %s", range(sp.minX, undefined)));
+    if (sp.maxX !== undefined) own.push(tr(`${G}spawn_data.coordinates.x`, "x: %s", range(undefined, sp.maxX)));
+    if (sp.minLight !== undefined || sp.maxLight !== undefined) own.push(cond("light", "Light: ", range(sp.minLight ?? 0, sp.maxLight ?? 15)));
+    if (sp.minSkyLight !== undefined || sp.maxSkyLight !== undefined) own.push(cond("sky_light", "Sky Light: ", range(sp.minSkyLight ?? 0, sp.maxSkyLight ?? 15)));
+    if (sp.canSeeSky !== undefined) own.push(cond("under_open_sky", "Under Open Sky: ", say.yesNo(sp.canSeeSky)));
+    if (sp.timeRange) own.push(cond("time_range", "Time Period: ", [].concat(sp.timeRange).map(words).join(", ")));
+    if (sp.isRaining !== undefined) own.push(cond("weather", "Weather: ", say.weather(sp.isRaining ? "Raining" : "Clear")));
     if (sp.moonPhase !== undefined) {
         const phases = String(sp.moonPhase).split(",").flatMap((part) => { const [a, z] = part.split("-").map(Number); return z === undefined ? [a] : Array.from({ length: z - a + 1 }, (_, i) => a + i); });
-        own.push(`Moon Phase: ${phases.map((p) => MOONS[p] ?? p).join(", ")}`);
+        own.push(cond("moon_phase", "Moon Phase: ", say.list(phases.map(say.moon))));
     }
-    if (sp.isSlimeChunk !== undefined) own.push(`Slime Chunk: ${sp.isSlimeChunk ? TEXT.yes : TEXT.no}`);
-    if (sp.minLureLevel !== undefined || sp.maxLureLevel !== undefined) own.push(`Lure Level: ${range(sp.minLureLevel, sp.maxLureLevel)}`);
-    if (sp.bait) own.push(`Bait: ${words(sp.bait)}`);
-    if (sp.rodType) own.push(`Rod Type: ${[].concat(sp.rodType).map(words).join(", ")}`);
+    if (sp.isSlimeChunk !== undefined) own.push(cond("slime_chunk", "Slime Chunk: ", say.yesNo(sp.isSlimeChunk)));
+    if (sp.minLureLevel !== undefined || sp.maxLureLevel !== undefined) own.push(cond("lure_level", "Lure Level: ", range(sp.minLureLevel, sp.maxLureLevel)));
+    if (sp.bait) own.push(cond("bait", "Bait: ", words(sp.bait)));
+    if (sp.rodType) own.push(cond("rod_type", "Rod Type: ", [].concat(sp.rodType).map(words).join(", ")));
     const near = sp.near ?? sp.fishNear;
-    if (near?.length) own.push(`Nearby Blocks: ${near.slice(0, 6).map(words).join(", ")}${near.length > 6 ? ", ..." : ""}`);
+    if (near?.length) own.push(join(tr("cbm.nav.nearby_blocks", "Nearby Blocks: "), `${near.slice(0, 6).map(words).join(", ")}${near.length > 6 ? ", ..." : ""}`));
     // the natural preset's base blocks are what any ground is (hideNaturalBlockConditions); a spawn's own base blocks show
-    if (sp.base?.length && !(s.hideNaturalBlockConditions && sp.base.length > 12)) own.push(`Base Blocks: ${sp.base.slice(0, 6).map(words).join(", ")}${sp.base.length > 6 ? ", ..." : ""}`);
-    for (const [mult, cond] of sp.wm ?? []) {
-        const when = [cond.isThundering ? "Thundering" : null, cond.isPokeSnack ? "Poké Snack" : null, cond.timeRange ? words(cond.timeRange) : null,
-            cond.isRaining ? "Raining" : null, cond.minLureLevel !== undefined ? `Lure Level ${cond.minLureLevel}+` : null].filter(Boolean);
-        if (when.length) own.push(`Weight x${mult}: ${when.join(", ")}`);
+    if (sp.base?.length && !(s.hideNaturalBlockConditions && sp.base.length > 12)) own.push(join(tr("cbm.nav.base_blocks", "Base Blocks: "), `${sp.base.slice(0, 6).map(words).join(", ")}${sp.base.length > 6 ? ", ..." : ""}`));
+    for (const [mult, c] of sp.wm ?? []) {
+        const when = [c.isThundering ? say.weather("Thundering") : null, c.isPokeSnack ? "Poké Snack" : null, c.timeRange ? words(c.timeRange) : null,
+            c.isRaining ? say.weather("Raining") : null, c.minLureLevel !== undefined ? join(tr(`${G}spawn_data.lure_level`, "Lure Level: "), `${c.minLureLevel}+`) : null].filter(Boolean);
+        if (when.length) own.push(join(tr(`${G}spawn_data.weight`, "Weight: %s", `x${mult}`), " ", say.list(when)));
     }
     return { own, anti };
 }
@@ -320,8 +337,8 @@ export function trackLine(player) {
     if (!e) return null;
     if (!e.isValid || e.dimension.id !== player.dimension.id) { tracking.delete(player.id); return null; }
     const p = player.location, at = e.location, d = Math.hypot(at.x - p.x, at.y - p.y, at.z - p.z);
-    const dy = at.y - p.y, up = dy > 3 ? " (above)" : dy < -3 ? " (below)" : "";
-    return `${arrowTo(p, at, player.getRotation().y)} ${TEXT.distance.replace("%s", Math.floor(d))}${up}`;
+    const dy = at.y - p.y, up = dy > 3 ? keyed("cbm.nav.above", " (above)") : dy < -3 ? keyed("cbm.nav.below", " (below)") : "";
+    return join(`${arrowTo(p, at, player.getRotation().y)} `, tr(`${G}finder.distance`, TEXT.distance, Math.floor(d)), up);
 }
 
 // --- the PokeFinder (PokefinderSettings and its filters) ----------------------------------------------------------------
@@ -399,7 +416,7 @@ export function radarLines(player, found = io.radar(player) ?? []) {
     const before = seen.get(player.id) ?? new Set(), now = new Set(shown.map(({ e }) => e.id));
     if ([...now].some((id) => !before.has(id)) && before.size + now.size > 0 && seen.has(player.id)) { try { player.playSound("note.pling", { volume: 0.3, pitch: 2 }); } catch (e) { } }
     seen.set(player.id, now);
-    const head = `${TEXT.finder} ${heading(yaw)}  ${Math.floor(p.x)} ${Math.floor(p.y)} ${Math.floor(p.z)}`;
+    const head = join(say.finder(), ` ${heading(yaw)}  ${Math.floor(p.x)} ${Math.floor(p.y)} ${Math.floor(p.z)}`);
     return [head, ...shown.slice(0, RADAR_SHOWN).map(({ e, name, d }) => `${arrowTo(p, e.location, yaw)} ${name} ${Math.floor(d)}`)];
 }
 export function forgetRadar(player) { seen.delete(player.id); }
@@ -425,6 +442,11 @@ function prefs(player) {
 }
 function savePrefs(player, p) { player.setDynamicProperty(PREFS, JSON.stringify(p)); }
 const nameOf = (d, known) => (known ? (d.herd ? TEXT.herd.replace("%s", speciesName(d.sp.entity)) : speciesName(d.sp.entity)) : TEXT.unknown);
+// the same in the player's language: the species by its entity's key
+const speciesText = (typeId) => keyed(`entity.${typeId}.name`, speciesName(typeId));
+const nameText = (d, known) => (known ? (d.herd ? tr(`${G}spawn_data.herd`, TEXT.herd, speciesText(d.sp.entity)) : speciesText(d.sp.entity)) : TEXT.unknown);
+// lines as one message, "\n" between
+const lines_ = (lines) => join(...lines.flatMap((l, i) => (i ? ["\n", l] : [l])));
 const iconOf = (d, known) => (known ? `textures/ui/cobblemon/types/${io.species(d.sp.entity)?.types?.[0] ?? "normal"}` : undefined);
 // a screen's work, its failure told in the log
 const run = (what, promise) => promise?.catch?.((e) => console.warn(`[cobblenav] ${what}: ${e?.message ?? e}`));
@@ -450,17 +472,17 @@ export async function openLocation(player, snack) {
     const shown = (d) => (p.applyBucket ? d.chance * share : d.chance);
     const newly = Number(player.getDynamicProperty(NEWLY)) || 0;
     if (newly) player.setDynamicProperty(NEWLY, 0);
-    const lines = [`${at.biome ?? TEXT.unknownBiome}`];
-    if (snack) lines.push(TEXT.snack);
-    lines.push(`Bucket: ${p.bucket} (${fp(share * 100)})`);
-    if (newly) lines.push(TEXT.newly.replace("%s", newly));
-    if (!list.length) lines.push("", TEXT.empty);
-    const form = new ActionFormData().title(`${TEXT.nav}: ${TEXT.location}`).body(lines.join("\n"));
-    form.button(`Bucket: ${p.bucket}`, `${ICONS}/button_refresh_button`);
-    for (const d of list) form.button(`${nameOf(d, d.known)}\n${fp(shown(d))}`, iconOf(d, d.known));
-    form.button(`Sort: ${p.ascending ? "ascending" : "descending"}`, `${ICONS}/button_sort_button_${p.ascending ? "ascending" : "descending"}`);
-    form.button(`${TEXT.applyBucket}: ${p.applyBucket ? TEXT.yes : TEXT.no}`);
-    form.button("Refresh", `${ICONS}/button_refresh_button`);
+    const lines = [at.biome ?? keyed(`${G}unknown_biome`, TEXT.unknownBiome)];
+    if (snack) lines.push(keyed(`${G}notification.pokesnack`, TEXT.snack));
+    lines.push(join(tr(`${G}spawn_data.bucket`, "Bucket: "), say.bucket(p.bucket), ` (${fp(share * 100)})`));
+    if (newly) lines.push(tr(`${G}notification.newly_catalogued`, TEXT.newly, newly));
+    if (!list.length) lines.push("", keyed(`${G}empty_spawns_message`, TEXT.empty));
+    const form = new ActionFormData().title(join(say.nav(), ": ", keyed("cbm.nav.location", TEXT.location))).body(lines_(lines));
+    form.button(join(tr(`${G}spawn_data.bucket`, "Bucket: "), say.bucket(p.bucket)), `${ICONS}/button_refresh_button`);
+    for (const d of list) form.button(join(nameText(d, d.known), `\n${fp(shown(d))}`), iconOf(d, d.known));
+    form.button(p.ascending ? keyed("cbm.nav.sort_ascending", "Sort: ascending") : keyed("cbm.nav.sort_descending", "Sort: descending"), `${ICONS}/button_sort_button_${p.ascending ? "ascending" : "descending"}`);
+    form.button(join(keyed(`${G}apply_bucket`, TEXT.applyBucket), ": ", say.yesNo(p.applyBucket)));
+    form.button(keyed("cbm.nav.refresh", "Refresh"), `${ICONS}/button_refresh_button`);
     show(player, form, (r) => {
         if (r.canceled) return;
         const k = r.selection;
@@ -478,22 +500,25 @@ export async function openLocation(player, snack) {
 export function openSpawn(player, d, { chance, bucket }, back) {
     const sp = d.sp, known = d.known !== false, info = io.species(sp.entity);
     const caught = d.status ?? 0;
-    const lines = [`§l${TEXT.result}§r`, `Pokemon: ${nameOf(d, known)}`];
-    if (known && sp.level) lines.push(`Level: ${sp.level[0]}-${sp.level[1]}`);
-    lines.push(`Encountered: ${caught === 2 ? "Caught" : caught === 1 ? "Seen" : TEXT.no}`);
-    lines.push("", `§l${TEXT.rarity}§r`, `Bucket: ${bucket}`, `Chance: ${fp(chance)}`, `Weight: ${Number(d.weight.toFixed(2))}`);
-    if (known && d.id) lines.push(`ID: ${d.id}`);
-    lines.push(`Position Type: ${sp.pos ?? (d.fishing ? "fishing" : "grounded")}`);
+    const bold = (key, english) => join("§l", keyed(`${G}spawn_data.title.${key}`, english), "§r");
+    const lines = [bold("result", TEXT.result), join(tr(`${G}spawn_data.pokemon`, "Pokemon: "), nameText(d, known))];
+    if (known && sp.level) lines.push(tr(`${G}spawn_data.level`, "Level: %s", `${sp.level[0]}-${sp.level[1]}`));
+    lines.push(join(tr(`${G}spawn_data.encountered`, "Encountered: "), caught === 2 ? keyed("cbm.nav.caught", "Caught") : caught === 1 ? keyed("cbm.nav.seen", "Seen") : say.no()));
+    lines.push("", bold("rarity", TEXT.rarity), join(tr(`${G}spawn_data.bucket`, "Bucket: "), say.bucket(bucket)), tr(`${G}spawn_data.spawn_chance`, "Chance: %s%%", fp(chance).replace(/%+$/, "")),
+        tr(`${G}spawn_data.weight`, "Weight: %s", Number(d.weight.toFixed(2))));
+    if (known && d.id) lines.push(tr(`${G}spawn_data.id`, "ID: %s", d.id));
+    lines.push(tr(`${G}spawn_data.position_type`, "Position Type: %s", sp.pos ?? (d.fishing ? "fishing" : "grounded")));
     const knows = !SETTINGS.hideConditionsOfUnknownSpawns || (d.id && readCatalogue(player).has(d.id));
-    const { own, anti } = knows ? conditionLines(sp) : { own: [TEXT.notEnough], anti: [TEXT.notEnough] };
-    lines.push("", `§l${TEXT.conditions}§r`, ...(own.length ? own : ["-"]), "", `§l${TEXT.anticonditions}§r`, ...(anti.length ? anti : ["-"]));
-    const form = new ActionFormData().title(TEXT.nav).body(lines.join("\n"));
+    const unknown = keyed(`${G}spawn_data.unknown`, TEXT.notEnough);
+    const { own, anti } = knows ? conditionLines(sp) : { own: [unknown], anti: [unknown] };
+    lines.push("", bold("conditions", TEXT.conditions), ...(own.length ? own : ["-"]), "", bold("anticonditions", TEXT.anticonditions), ...(anti.length ? anti : ["-"]));
+    const form = new ActionFormData().title(say.nav()).body(lines_(lines));
     const acts = [];
     if (known && info) {
-        form.button("Find", `${ICONS}/button_find_button`); acts.push(() => run("Finder", openFinder(player, sp, back)));
-        form.button(`Add to ${TEXT.finder}`, `${ICONS}/button_pokefinder_button`); acts.push(() => { addToFinder(player, info.name); back(); });
+        form.button(keyed("cbm.nav.find", "Find"), `${ICONS}/button_find_button`); acts.push(() => run("Finder", openFinder(player, sp, back)));
+        form.button(tr("cbm.nav.add_to", "Add to %s", say.finder()), `${ICONS}/button_pokefinder_button`); acts.push(() => { addToFinder(player, info.name); back(); });
     }
-    form.button("Back", `${ICONS}/button_back`); acts.push(back);
+    form.button(keyed("gui.back", "Back"), `${ICONS}/button_back`); acts.push(back);
     show(player, form, (r) => { if (!r.canceled) acts[r.selection]?.(); });
 }
 // the Finder screen: the best of the species about the player
@@ -501,19 +526,22 @@ export async function openFinder(player, sp, back) {
     const aspect = sp.event ? sp.event.slice("cobblemon:spawn_form_".length) : null;
     const best = await io.findBest(player, sp.entity, aspect), name = speciesName(sp.entity);
     if (!player.isValid) return;
-    const form = new ActionFormData().title(TEXT.nav);
-    const acts = [];
+    const form = new ActionFormData().title(say.nav());
+    const acts = [], shownName = speciesText(sp.entity);
     if (!best) {
-        form.body(`${name}\n\n${TEXT.notFound}`);
+        form.body(join(shownName, "\n\n", keyed(`${G}finder.pokemon_not_found`, TEXT.notFound)));
     } else {
-        const lines = [`${name}  Lv ${best.level}${best.shiny ? "  (Shiny)" : ""}`, `Perfect stats: ${best.stars}`, `Type: ${best.types.join(" / ")}`,
-            `Ability: ${best.ability}${best.hidden ? " (!)" : ""}`, `Egg Move: ${best.eggMove ? `${best.eggMoveName} (!)` : TEXT.noEggMove}`,
-            TEXT.distance.replace("%s", Math.floor(best.distance))];
-        form.body(lines.join("\n"));
-        form.button(TEXT.find, `${ICONS}/button_find_button`); acts.push(() => { track(player, best.entity); });
+        const head = (key, english) => tr(`${G}info_button.header.${key}`, english);
+        const lines = [join(shownName, `  `, tr(`${G}level`, "%s lvl", best.level), best.shiny ? join("  (", keyed("cbm.nav.shiny", "Shiny"), ")") : ""),
+            join(keyed("cbm.nav.perfect_stats", "Perfect stats"), `: ${best.stars}`), join(head("type", "Type"), `: ${best.types.join(" / ")}`),
+            join(head("ability", "Ability"), `: ${best.ability}${best.hidden ? " (!)" : ""}`),
+            join(head("egg_move", "Egg Move"), ": ", best.eggMove ? `${best.eggMoveName} (!)` : keyed(`${G}finder.no_egg_move`, TEXT.noEggMove)),
+            tr(`${G}finder.distance`, TEXT.distance, Math.floor(best.distance))];
+        form.body(lines_(lines));
+        form.button(keyed(`${G}finder.find_button`, TEXT.find), `${ICONS}/button_find_button`); acts.push(() => { track(player, best.entity); });
     }
-    form.button(`Add to ${TEXT.finder}`, `${ICONS}/button_pokefinder_button`); acts.push(() => { addToFinder(player, name); back?.(); });
-    form.button("Back", `${ICONS}/button_back`); acts.push(() => back?.());
+    form.button(tr("cbm.nav.add_to", "Add to %s", say.finder()), `${ICONS}/button_pokefinder_button`); acts.push(() => { addToFinder(player, name); back?.(); });
+    form.button(keyed("gui.back", "Back"), `${ICONS}/button_back`); acts.push(() => back?.());
     show(player, form, (r) => { if (!r.canceled) acts[r.selection]?.(); });
 }
 // the Finder's PokeFinder button: the species joins the PokeFinder's name filter
@@ -525,16 +553,16 @@ export function addToFinder(player, name) {
     if (!names.some((n) => n.toLowerCase() === name.toLowerCase())) names.push(name);
     f.v = names.join(", ");
     saveFinderSettings(player, s);
-    try { player.sendMessage(`§a${TEXT.finderAdded}`); } catch (e) { }
+    try { player.sendMessage(join("§a", keyed(`${G}notification.pokefinder_updated`, TEXT.finderAdded))); } catch (e) { }
 }
 // the PokeFinder used (PokefinderScreen): its filters
 export function openPokefinder(player) {
     const s = finderSettings(player);
-    const form = new ActionFormData().title(TEXT.finder).body("A Pokémon shows on the radar when it passes any of the filters. With none, every Pokémon shows.");
-    for (const f of s.filters) form.button(`${FILTERS[f.t]?.label ?? f.t}${filterSummary(f) ? `\n${filterSummary(f)}` : ""}`, `${ICONS}/${FILTERS[f.t]?.icon}`);
-    form.button("Add Filter", `${ICONS}/pokefinder_add`);
-    form.button(`${TEXT.ignoreOwned}: ${s.ignoreOwned ? TEXT.yes : TEXT.no}`);
-    form.button("Clear", `${ICONS}/pokefinder_clear`);
+    const form = new ActionFormData().title(say.finder()).body(keyed("cbm.nav.finder_help", "A Pokémon shows on the radar when it passes any of the filters. With none, every Pokémon shows."));
+    for (const f of s.filters) form.button(join(filterLabel(f.t), filterSummary(f) ? `\n${filterSummary(f)}` : ""), `${ICONS}/${FILTERS[f.t]?.icon}`);
+    form.button(keyed("cbm.nav.add_filter", "Add Filter"), `${ICONS}/pokefinder_add`);
+    form.button(join(keyed(`${G}pokefinder.ignore_owned`, TEXT.ignoreOwned), ": ", say.yesNo(s.ignoreOwned)));
+    form.button(keyed("cbm.nav.clear", "Clear"), `${ICONS}/pokefinder_clear`);
     show(player, form, (r) => {
         if (r.canceled) return;
         const k = r.selection, n = s.filters.length;
@@ -545,8 +573,8 @@ export function openPokefinder(player) {
     });
 }
 function addFilter(player) {
-    const types = Object.keys(FILTERS), form = new ActionFormData().title(TEXT.finder).body("Add Filter");
-    for (const t of types) form.button(FILTERS[t].label, `${ICONS}/${FILTERS[t].icon}`);
+    const types = Object.keys(FILTERS), form = new ActionFormData().title(say.finder()).body(keyed("cbm.nav.add_filter", "Add Filter"));
+    for (const t of types) form.button(filterLabel(t), `${ICONS}/${FILTERS[t].icon}`);
     show(player, form, (r) => {
         if (r.canceled) { openPokefinder(player); return; }
         const s = finderSettings(player), t = types[r.selection];
@@ -558,10 +586,10 @@ function addFilter(player) {
 function editFilter(player, index) {
     const s = finderSettings(player), f = s.filters[index];
     if (!f) { openPokefinder(player); return; }
-    const form = new ModalFormData().title(FILTERS[f.t]?.label ?? f.t);
-    if (f.t === "ev") for (const [k, label] of EV_STATS) form.toggle(label, { defaultValue: (f.v ?? []).includes(k) });
-    else if (f.t !== "uncaught") form.textField(FILTERS[f.t].label, f.t === "properties" ? "shiny=yes level=10" : f.t === "size" ? ">1.2, 0.5-0.8" : "pikachu, eevee", { defaultValue: String(f.v ?? "") });
-    form.toggle("Remove this filter", { defaultValue: false });
+    const form = new ModalFormData().title(filterLabel(f.t));
+    if (f.t === "ev") for (const [k, label] of EV_STATS) form.toggle(keyed(`${G}pokefidner.ev_yield.${k}`, label), { defaultValue: (f.v ?? []).includes(k) });
+    else if (f.t !== "uncaught") form.textField(filterLabel(f.t), f.t === "properties" ? "shiny=yes level=10" : f.t === "size" ? ">1.2, 0.5-0.8" : "pikachu, eevee", { defaultValue: String(f.v ?? "") });
+    form.toggle(keyed("cbm.nav.remove_filter", "Remove this filter"), { defaultValue: false });
     show(player, form, (r) => {
         if (r.canceled) { openPokefinder(player); return; }
         const v = r.formValues ?? [];
@@ -576,18 +604,19 @@ function editFilter(player, index) {
 export async function openFishingnav(player) {
     const ctx = await io.fishing(player);
     if (!ctx || !player.isValid) return;
-    const lines = [ctx.rod ? `Rod: ${ctx.rodName}` : "No Poké Rod", ctx.bait ? `Bait: ${ctx.baitName}` : null, ctx.bobber ? "At the bobber" : "Where you stand"].filter(Boolean);
-    const form = new ActionFormData().title(TEXT.fishing).body(lines.join("\n"));
+    const lines = [ctx.rod ? join(tr(`${G}spawn_data.rod`, "Rod: "), ctx.rodName) : keyed("cbm.nav.no_rod", "No Poké Rod"), ctx.bait ? join(tr(`${G}spawn_data.bait`, "Bait: "), ctx.baitName) : null,
+        ctx.bobber ? keyed("cbm.nav.at_bobber", "At the bobber") : keyed("cbm.nav.where_you_stand", "Where you stand")].filter(Boolean);
+    const form = new ActionFormData().title(say.fishing()).body(lines_(lines));
     const shares = bucketShares(Object.fromEntries(Object.entries(ctx.buckets).map(([b, w]) => [b, Math.pow(w, 1 / ctx.factor)])));
     const weighed = Object.keys(ctx.buckets).map((bucket) => [bucket, weighSpawns([ctx.sample], bucket, ctx.weightOf)]);
     const statusOf = await io.statuses(player, speciesOf(weighed.flatMap(([, l]) => l))), entries = [];
     for (const [bucket, found] of weighed) {
         const list = sortSpawns(found.map((d) => ({ ...d, fishing: true, known: !SETTINGS.hideUnknownPokemon || isKnown(d, statusOf), status: statusOf(d.sp.entity) })), false);
-        form.header(`${bucket} (${fp(shares[bucket] * 100)})`);
+        form.header(join(say.bucket(bucket), ` (${fp(shares[bucket] * 100)})`));
         if (!list.length) form.label("-");
         for (const d of list) {
             const chance = d.chance * ctx.pokemonChance * shares[bucket];
-            form.button(`${nameOf(d, d.known)}\n${fp(chance)}`, iconOf(d, d.known));
+            form.button(join(nameText(d, d.known), `\n${fp(chance)}`), iconOf(d, d.known));
             entries.push([d, chance, bucket]);
         }
     }
@@ -609,7 +638,7 @@ export function tickOverlays() {
             const hands = [equip?.getEquipment("Mainhand")?.typeId, equip?.getEquipment("Offhand")?.typeId];
             if (hands.some(isPokefinder)) lines.push(...radarLines(player));
             else forgetRadar(player);
-            if (lines.length) player.onScreenDisplay.setActionBar(lines.join("\n"));
+            if (lines.length) player.onScreenDisplay.setActionBar(lines_(lines));
         } catch (e) { }
     }
 }

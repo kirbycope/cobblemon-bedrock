@@ -10,6 +10,7 @@
 import { world, system, ItemStack, EntityComponentTypes } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
 import { RCT_BADGES } from "./rct_badges_data.js";
+import { tr, keyed, join } from "./text.js";
 
 export const api = createAddon({ id: "rct_badges", name: "RCT Badges", version: "2.0.0" });
 
@@ -33,7 +34,7 @@ export function giveBadge(player, badge) {
     stack.keepOnDeath = true;
     const left = player.getComponent(EntityComponentTypes.Inventory)?.container?.addItem(stack);
     if (left) player.dimension.spawnItem(left, player.location);
-    player.sendMessage(`§6${player.name} received the ${badgeName(badge)}!`);
+    player.sendMessage(join("§6", tr("cbm.badge.received", "%1$s received the %2$s!", player.name, badge.name ? badgeName(badge) : keyed(`item.${badge.item}.name`, badgeName(badge)))));
 }
 
 // a won RCT battle: the RCT add-on has counted the win when its battle.ended handler ran, which is before this one's

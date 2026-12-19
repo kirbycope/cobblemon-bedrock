@@ -2,7 +2,7 @@
 // Radical Cobblemon Trainers ones, a gym building's display cases follow the building however it was turned
 // (scripts/gym_world.js and gyms.js), the cases are filled through Cobblemon's display_case.set and the gym sites told
 // to RCT as trainer.sites, and the packs port.py writes
-import { check, mod, addonMod, startAddon } from "../harness.mjs";
+import { check, mod, addonMod, startAddon, textOf } from "../harness.mjs";
 import { world } from "@minecraft/server";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 
@@ -104,7 +104,7 @@ check("and the rematch gems are named by marker index", Object.keys(GYM_GEMS).le
     beaten = { leader_brock_019e: 1 };
     const won = await G.callFromDoor(entrance, player);
     check("a player who has beaten the trainer calls nobody, and is told the rematch button takes a Rock Gem", won === "beaten" && spawns().length === 0
-        && told.length === 1 && told[0].includes("Rock Gem") && told[0].includes("Leader Brock"), JSON.stringify(told));
+        && told.length === 1 && textOf(told[0]).includes("Rock Gem") && textOf(told[0]).includes("Leader Brock"), JSON.stringify(told));
     await G.callFromDoor(entrance, player);
     check("and is not told again at once", told.length === 1);
     // the plate put back three blocks over the marker, on its floor

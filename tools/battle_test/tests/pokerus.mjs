@@ -2,7 +2,7 @@
 // party members either side, the strain's days ticking down to the cure (pokerus.js), its marks and EV boost registered
 // with Cobblemon, main.js working through the cobblemon-api (battle.ended, party.get, pokemon.get, pokemon.data,
 // pokemon.edit's marks), the settings and the packs
-import { M, D, check, mod, addonMod, startAddon, flush } from "../harness.mjs";
+import { M, D, check, mod, addonMod, startAddon, flush, textOf } from "../harness.mjs";
 import { world } from "@minecraft/server";
 import { readFileSync, existsSync } from "node:fs";
 
@@ -27,6 +27,9 @@ const io = {
 const rolls = (...values) => { let n = 0; return () => values[n++ % values.length]; };
 
 // --- the marks ---------------------------------------------------------------------------------------------------------
+// each mark's description by the mod's own key, so the marks page shows it in the player's language
+check("both marks carry the mod's description key", PD.POKERUS_MARKS[P.INFECTED]?.[8] === "pokerus.mark.pokerus.desc" && PD.POKERUS_MARKS[P.CURED]?.[8] === "pokerus.mark.pokerus_cured.desc",
+    JSON.stringify(PD.POKERUS_MARKS));
 check("both marks have the mod's names and titles", PD.POKERUS_MARKS[P.INFECTED]?.[1] === "Infected with Pokérus" && PD.POKERUS_MARKS[P.INFECTED][2] === "{} §7the Infected§r"
     && PD.POKERUS_MARKS[P.CURED]?.[1] === "Recovered from Pokérus" && PD.POKERUS_MARKS[P.CURED][2] === "{} §7the Cured§r", JSON.stringify(PD.POKERUS_MARKS));
 check("their codes are their own, clear of Cobblemon's", PD.POKERUS_MARKS[P.INFECTED][0] === "kp0" && PD.POKERUS_MARKS[P.CURED][0] === "kp1"
@@ -42,7 +45,7 @@ if (!EX) check("their pictures are in the add-on's resource pack, and no longer 
     P.infectWithPokerus(io, e, null, rolls(6 / 15));   // nextInt(1, 16) = 1 + floor(0.4 * 15) = 7
     check("a new infection: the mark, made active, the strain x 1 to 15 and y (x & 3) + 1", e.marks.join() === "cobblemon:mark_jumbo,pokerus:pokerus" && e.active === P.INFECTED
         && e.props[P.X] === 7 && e.props[P.Y] === (7 & 3) + 1, JSON.stringify(e));
-    check("the owner is told", e.told[0] === "Pikachu has been infected with Pokérus!");
+    check("the owner is told", textOf(e.told[0]) === "Pikachu has been infected with Pokérus!");
     const spread = member("Eevee");
     P.infectWithPokerus(io, spread, [12, 3]);
     check("a spread copies the source's strain", spread.props[P.X] === 12 && spread.props[P.Y] === 3);
@@ -88,7 +91,7 @@ if (!EX) check("their pictures are in the add-on's resource pack, and no longer 
     check("a later day takes a day off", e.props[P.Y] === 0 && e.props[P.LAST_CHECKED_DAY] === 2);
     P.tickDay(io, [e], DAY * 5);
     check("at 0 days left it is cured: the cured mark replaces the infected one and is made active",
-        e.marks.join() === P.CURED && e.active === P.CURED && e.told.at(-1) === "Zubat's Pokérus has been cured.", JSON.stringify(e));
+        e.marks.join() === P.CURED && e.active === P.CURED && textOf(e.told.at(-1)) === "Zubat's Pokérus has been cured.", JSON.stringify(e));
     P.tickDay(io, [e], DAY * 9);
     check("a cured one is not told again", e.told.length === 1 && e.marks.join() === P.CURED);
 }
@@ -100,7 +103,7 @@ function player(id) {
     const log = [], props = {};
     const p = { id, name: "Tester", isValid: true, log, location: { x: 0, y: 64, z: 0 }, dimension: { id: "minecraft:overworld" },
         getDynamicProperty: (k) => props[k], setDynamicProperty: (k, v) => { props[k] = v; }, getComponent: () => undefined,
-        sendMessage: (t) => log.push(String(t).replace(/§./g, "")), playSound() { } };
+        sendMessage: (t) => log.push(textOf(t).replace(/§./g, "")), playSound() { } };
     players.push(p);
     return p;
 }

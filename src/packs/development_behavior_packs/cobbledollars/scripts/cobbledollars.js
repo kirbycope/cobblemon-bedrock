@@ -8,12 +8,20 @@ import { world, system, BlockVolume, CommandPermissionLevel, CustomCommandParamT
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { DEFAULT_SHOP, DEFAULT_BANK, POKE_MART_SHOP, LEAGUE_SHOP, ITEM_ICONS } from "./cobbledollars_data.js";
 import { SHOP_LAYOUT, SHOP_ROWS, ROUTE_TITLE_WIDTH } from "./shop_layout.js";
+import { tr, keyed, join } from "./text.js";
 
 // CommonConfig's defaults: money from beating NPC trainers and wild Pokemon, and the multiplier on both
 export const EARN_FROM_NPC = true, EARN_FROM_WILD = true, INCOME_MULTIPLIER = "1.0";
 export const MERCHANT = "cobbledollars:cobble_merchant";
 const BALANCE = "cobbledollars:balance", ACCOUNTS = "cobbledollars:accounts";
 const SHOP_PROP = "cobbledollars:shop", BANK_PROP = "cobbledollars:bank", JOB_PROP = "cobbledollars:job";
+// an item's name in the player's language: Bedrock's own key for a vanilla item, the pack's for the rest
+function itemText(id, english = api.itemName(id)) {
+    if (!id) return english;
+    if (!id.startsWith("minecraft:")) return keyed(`item.${id}.name`, english);
+    try { const key = new ItemStack(id, 1).localizationKey; if (key) return keyed(key, english); } catch (e) { }
+    return english;
+}
 const MAX_AMOUNT = 9999;   // ShopScreen: the amount box's ceiling, and getMaxAmountPurchasable's
 // CobbleDollarsStructures: the merchant joins each village's villagers pool at weight 1, beside the nitwit (1), the baby
 // (1) and the unemployed villager (10), so one villager spot in 13 holds a merchant
@@ -252,7 +260,7 @@ export function shopView(shop, st, balance, inventory, hasBank = true) {
         buttons.push(o ? [(i === st.offer ? "s" : "n") + padBytes(shopMoney(o.price, BigInt(o.price) <= balance), 12), iconOf(o.item)] : ["x", NONE]);
     }
     buttons.push(["", `${UI}/shop/up`], ["", `${UI}/shop/down`], ["", `${UI}/hit`],
-                 ["Buy", offer && total <= balance ? `${UI}/shop/buy` : `${UI}/shop/buy_off`], hasBank ? ["Bank", `${UI}/shop/bank`] : ["", NONE],
+                 [keyed("gui.cobbledollars.buy", "Buy"), offer && total <= balance ? `${UI}/shop/buy` : `${UI}/shop/buy_off`], hasBank ? [keyed("gui.cobbledollars.bank", "Bank"), `${UI}/shop/bank`] : ["", NONE],
                  [offer ? names.get(offer.item) ?? api.itemName(offer.item) : "", offer ? iconOf(offer.item) : NONE]);
     for (const it of inventory) buttons.push(it ? [padBytes(it.amount > 1 ? `§r${it.amount}` : "", 5), iconOf(it.typeId)] : ["", NONE]);
     return { body, buttons, offers, offer };
@@ -285,7 +293,7 @@ async function showShop(player, holder) {
     else if (pick === SHOP_FIRST + 1) st.amount = Math.max(1, st.amount - 1);
     else if (pick === SHOP_FIRST + 2 && view.offer) {   // the amount box, typed into
         const name = names.get(view.offer.item) ?? api.itemName(view.offer.item);
-        const m = await new ModalFormData().title(name).textField(`${name}, ${formatMoney(view.offer.price)} each.\nHow many? (1 to ${max})`, String(st.amount), { defaultValue: String(st.amount) }).show(player);
+        const m = await new ModalFormData().title(name).textField(join(tr("cbm.cd.each", "%1$s, %2$s each.", itemText(view.offer.item, name), formatMoney(view.offer.price)), "\n", tr("cbm.cd.how_many", "How many? (1 to %1$s)", max)), String(st.amount), { defaultValue: String(st.amount) }).show(player);
         if (!m.canceled && m.formValues) st.amount = Math.min(Math.max(1, Math.floor(Number(m.formValues[0]) || 0)), max);
     } else if (pick === SHOP_FIRST + 3 && view.offer) buy(player, view.offer, st.amount);
     else if (pick === SHOP_FIRST + 4) { open.delete(player.id); return openBank(player, holder); }
@@ -295,9 +303,9 @@ async function showShop(player, holder) {
 // given, and the pickup sound
 export function buy(player, offer, amount) {
     amount = Math.min(amount, roomFor(player, offer.item));
-    if (amount <= 0) { player.sendMessage("§cThere is no room in your inventory."); return false; }
+    if (amount <= 0) { player.sendMessage(join("§c", keyed("cbm.cd.no_room", "There is no room in your inventory."))); return false; }
     const total = BigInt(offer.price) * BigInt(amount);
-    if (balanceOf(player) < total) { player.sendMessage("§cNot enough CobbleDollars"); return false; }
+    if (balanceOf(player) < total) { player.sendMessage(join("§c", keyed("command.cobbledollars.pay.fail", "Not enough CobbleDollars"))); return false; }
     setBalance(player, balanceOf(player) - total);
     const inv = inventoryOf(player), max = maxStack(offer.item);
     for (let left = amount; left > 0; left -= max) {
@@ -349,17 +357,18 @@ export function sell(player, bank, id, count) {
 // Sell All sells every one
 export function openBank(player, holder) {
     const bank = bankOf(holder), items = bankable(player, bank);
-    const wants = bank.map((o) => `§7${o.item ? api.itemName(o.item) : o.name ?? "Items"}: §2${formatMoney(o.price)}`).join("\n");
+    const wants = bank.flatMap((o) => ["\n§7", o.item ? itemText(o.item) : o.name ?? keyed("cbm.cd.items", "Items"), `: §2${formatMoney(o.price)}`]);
     const total = items.reduce((a, b) => a + b.value, 0n);
-    const form = new ActionFormData().title("Bank").body(`§7You have §a${formatMoney(balanceOf(player))}§7.\n\n§7The merchant buys:\n${wants}`);
-    for (const b of items) form.button(`${api.itemName(b.id)} x${b.count}\n§2+${formatMoney(b.value)}`, api.itemIcon(b.id));
-    if (items.length > 1) form.button(`Sell All\n§2+${formatMoney(total)}`);
+    const form = new ActionFormData().title(keyed("gui.cobbledollars.bank", "Bank"))
+        .body(join("§7", tr("cbm.cd.you_have", "You have %1$s.", `§a${formatMoney(balanceOf(player))}§7`), "\n\n§7", keyed("cbm.cd.merchant_buys", "The merchant buys:"), ...wants));
+    for (const b of items) form.button(join(itemText(b.id), ` x${b.count}\n§2+${formatMoney(b.value)}`), api.itemIcon(b.id));
+    if (items.length > 1) form.button(join(keyed("cbm.cd.sell_all", "Sell All"), `\n§2+${formatMoney(total)}`));
     form.show(player).then((r) => {
         if (r.canceled || r.selection === undefined) return;
         if (r.selection >= items.length) { for (const b of items) sell(player, bank, b.id, b.count); return openBank(player, holder); }
         const b = items[r.selection];
         if (b.count === 1) { sell(player, bank, b.id, 1); return openBank(player, holder); }
-        new ModalFormData().title(api.itemName(b.id)).slider(`Sell how many? (${formatMoney(bankPrice(bank, b.id))} each)`, 1, b.count, { defaultValue: b.count, valueStep: 1 })
+        new ModalFormData().title(itemText(b.id)).slider(tr("cbm.cd.sell_how_many", "Sell how many? (%1$s each)", formatMoney(bankPrice(bank, b.id))), 1, b.count, { defaultValue: b.count, valueStep: 1 })
             .show(player).then((s) => {
                 if (!s.canceled && s.formValues) sell(player, bank, b.id, Math.round(Number(s.formValues[0])));
                 openBank(player, holder);
@@ -497,7 +506,7 @@ export function registerCommands(registry, ns = "cobblemon") {
             const to = list[0];
             later(() => {
                 setBalance(self, balanceOf(self) - value); setBalance(to, balanceOf(to) + value);
-                to.sendMessage(`${self.name} sent you ${formatMoney(value)}`);
+                to.sendMessage(tr("command.cobbledollars.pay.receive", "%1$s sent you %2$s", self.name, formatMoney(value)));
             });
             return ok(`Sent ${formatMoney(value)} to ${to.name}`);
         }

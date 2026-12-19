@@ -3,7 +3,7 @@
 // Cobblemon's events (pokemon.spawned, battle.started) and asking for the spawns, the Pokedex and the species; Cobblemon's
 // side of it (spawn.nearby, spawn.fishing, spawn.ids, pokedex.get, species.list's types, labels and EV yields, the ability
 // pokemon.get rolls, announceSpawn) and what port.py writes for it
-import { M, D, F, check, mod, addonMod, startAddon } from "../harness.mjs";
+import { M, D, F, check, mod, addonMod, startAddon, textOf } from "../harness.mjs";
 import { world } from "@minecraft/server";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 
@@ -25,7 +25,7 @@ function player(id = "pn") {
         id, name: id, typeId: "minecraft:player", isValid: true, log, location: { x: 0, y: 64, z: 0 }, dimension: { id: "minecraft:overworld" },
         getDynamicProperty: (k) => props.get(k), getDynamicPropertyIds: () => [...props.keys()],
         setDynamicProperty: (k, v) => { if (v === undefined) props.delete(k); else { if (typeof v === "string" && v.length > 32767) throw new Error("too long"); props.set(k, v); } },
-        sendMessage: (t) => log.push(String(t)), playSound() { }, props,
+        sendMessage: (t) => log.push(textOf(t)), playSound() { }, props,
     };
 }
 
@@ -62,10 +62,11 @@ check("chances shown to a sensible number of places", N.percent(50) === "50.0%" 
     const sp = { biome: { any_of: [{ test: "has_biome_tag", operator: "==", value: "forest" }, { test: "has_biome_tag", operator: "!=", value: "taiga" }] },
         notBiome: { test: "has_biome_tag", operator: "==", value: "beach" }, minSkyLight: 8, maxSkyLight: 15, timeRange: "night", isRaining: true, moonPhase: "0-1", canSeeSky: true,
         wm: [[5, { isThundering: true }]] };
-    const { own: mine, anti } = N.conditionLines(sp);
+    const { own: ownLines, anti: antiLines } = N.conditionLines(sp);
+    const mine = ownLines.map(String), anti = antiLines.map(String);   // messages, read in English
     check("a spawn's conditions: its biomes, sky light, time, weather, moon and weight multipliers",
         mine.includes("Biomes: Forest") && mine.includes("Sky Light: 8-15") && mine.includes("Time Period: Night") && mine.includes("Weather: Raining")
-        && mine.includes("Moon Phase: Full Moon, Waning Gibbous") && mine.includes("Under Open Sky: Yes") && mine.includes("Weight x5: Thundering"), mine.join(" | "));
+        && mine.includes("Moon Phase: Full Moon, Waning Gibbous") && mine.includes("Under Open Sky: Yes") && mine.includes("Weight: x5 Thundering"), mine.join(" | "));
     check("and its anti-conditions: the biomes it is kept out of", anti.join().includes("Taiga") && anti.join().includes("Beach"), anti.join(" | "));
 }
 
@@ -214,7 +215,7 @@ check("chances shown to a sensible number of places", N.percent(50) === "50.0%" 
     const me = { ...player("pr"), getRotation: () => ({ y: 0 }), dimension: { id: "minecraft:overworld" } };
     const mon = (id, x, z, name) => ({ e: { id, isValid: true, location: { x, y: 64, z }, dimension: me.dimension }, name });
     const lines = N.radarLines(me, [mon("1", 0, 30, "Zubat"), mon("2", 0, 5, "Pikachu"), mon("3", 1000, 0, "Gone")]);
-    check("the radar: the heading and place, then the Pokemon found, nearest first, with the way to each", lines[0].startsWith(`${N.TEXT.finder} S  0 64 0`)
+    check("the radar: the heading and place, then the Pokemon found, nearest first, with the way to each", String(lines[0]).startsWith(`${N.TEXT.finder} S  0 64 0`)
         && lines[1] === "↑ Pikachu 5" && lines[2] === "↑ Zubat 30" && lines.length === 4, lines.join(" | "));
 }
 

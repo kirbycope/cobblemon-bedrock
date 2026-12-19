@@ -2,7 +2,7 @@
 // docs/pasture_breeding.md writes them down (who can breed, what the egg holds, the hatch), the pasture and egg ticks
 // through a stand-in Cobblemon, the words an egg hatches with read by Cobblemon's own property parser, and the packs'
 // generated files (breeding_data.js, the eggs, the nest, the switch)
-import { M, check, mod, addonMod, startAddon } from "../harness.mjs";
+import { M, check, mod, addonMod, startAddon, textOf } from "../harness.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { ItemStack, clock, world } from "@minecraft/server";
 
@@ -151,7 +151,7 @@ check("the egg item carries its contents and its time left", JSON.parse(given[0]
 check("and an empty nest gives nothing, so the screen opens", !B.takeEgg(player, pasture));
 const before = B.breedingButton(pasture);
 B.toggleBreeding(player, pasture);
-check("the screen's switch says and flips breeding", before.label === "Breeding: On" && B.breedingButton(pasture).label === "Breeding: Off"
+check("the screen's switch says and flips breeding", textOf(before.label) === "Breeding: On" && textOf(B.breedingButton(pasture).label) === "Breeding: Off"
     && B.breedingButton(pasture).icon === "textures/ui/pasture_breeding/breeding_off");
 
 // --- hatching -------------------------------------------------------------------------------------------------------
@@ -172,7 +172,7 @@ await B.tickEggs(hatchApi([]), h);
 check("an egg in the inventory counts down", h.slots[0]?.getDynamicProperty("pasture_breeding:left") === 50);
 await B.tickEggs(hatchApi([]), h);
 check("and hatches into the hatcher's party, told as a hatch", h.slots[0] === undefined && gives.length === 1 && gives[0].hatched === true
-    && gives[0].properties === egg.properties && h.messages.some((m) => m.includes("Bulbasaur")), JSON.stringify(gives));
+    && gives[0].properties === egg.properties && h.messages.some((m) => textOf(m).includes("Bulbasaur")), JSON.stringify(gives));
 h = holder([B.eggItem(egg, 1000)]);
 await B.tickEggs(hatchApi([{ ability: "flamebody", fainted: false }]), h);
 check("Flame Body in the party makes it count down twice as fast", h.slots[0].getDynamicProperty("pasture_breeding:left") === 800);

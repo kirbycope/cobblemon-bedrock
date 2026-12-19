@@ -3,6 +3,7 @@
 // and battle. main.js hands over the functions and constants these need (initStorageNpc) and ticks them every second
 // (tickStorageNpc); the dialogue hooks (sceneNext, sceneAction) are called from showScene.
 import { world, system, BlockVolume } from "@minecraft/server";
+import { keyed, join } from "./text.js";
 
 let D = null;   // main.js's functions and constants, given by initStorageNpc
 export function initStorageNpc(deps) { D = deps; }
@@ -104,7 +105,7 @@ const starterSkipTold = new Set();
 export function tellStarterSkipped(player) {
     if (starterSkipTold.has(player.id)) return;
     starterSkipTold.add(player.id);
-    try { player.sendMessage("§eYou have not yet selected a starter, but have already received a Pokémon. To select your starter, place all your Pokémon in a PC and then sneak twice."); } catch (e) { }
+    try { player.sendMessage(join("§e", keyed("cbm.starter.skipped_choosing", "You have not yet selected a starter, but have already received a Pokémon. To select your starter, place all your Pokémon in a PC and then sneak twice."))); } catch (e) { }
 }
 
 // The standard trainer (npcs/standard.json): named Red, Green, Blue or Yellow as it spawns (NPCEntity takes one of its

@@ -8,6 +8,7 @@ import { system, world, CommandPermissionLevel, CustomCommandParamType, CustomCo
 import { createAddon } from "./cobblemon-api.js";
 import * as B from "./breeding.js";
 import { CONTENT } from "./content.js";
+import { keyed, join } from "./text.js";
 
 export const api = createAddon({ id: "pasture_breeding", name: "Pasture Breeding", version: "2.0.0" });
 const ns = api.commandNamespace;
@@ -63,7 +64,7 @@ system.beforeEvents.startup.subscribe(({ customCommandRegistry: registry }) => {
                     for (const p of targets) {
                         const left = p.getComponent("minecraft:inventory")?.container?.addItem(egg.clone());
                         if (left) p.dimension.spawnItem(left, p.location);
-                        p.sendMessage("§aYou received an Egg.");
+                        p.sendMessage(join("§a", keyed("cbm.breed.received_egg", "You received an Egg.")));
                     }
                 }).catch((e) => { try { (origin.sourceEntity ?? targets[0])?.sendMessage?.(`§c${e?.message ?? e}`); } catch (err) { } });
             });

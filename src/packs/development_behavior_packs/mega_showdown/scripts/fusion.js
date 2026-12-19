@@ -22,6 +22,7 @@ import { system } from "@minecraft/server";
 import { FUSION_ITEMS, FUSION_EFFECTS, ULTRA, FUSION_TEXT, HELD_FORMS, PENDANT } from "./fusion_data.js";
 import { handOf, entityOf } from "./util.js";
 import { sizeOf } from "./looks.js";
+import { tr, keyed, join, pokemonText } from "./text.js";
 
 let api;   // the cobblemon-api add-on (main.js)
 export function initFusion(addon) { api = addon; }
@@ -68,7 +69,7 @@ function putBack(hand, stored, name) {
     hand.stack.nameTag = name;
     hand.inv.setItem(hand.slot, hand.stack);
 }
-function refuse(player, text) { try { player.onScreenDisplay.setActionBar(`§c${text}`); } catch (err) { } }
+function refuse(player, text) { try { player.onScreenDisplay.setActionBar(join("§c", text)); } catch (err) { } }
 // whether the item takes this use: the player's own Pokemon, out of battle, not changing form and not in a pasture (the
 // core refuses party.take in battle or a pasture, and a form change in battle)
 function usable(player, pokemon) { return pokemon && pokemon.owner === player.id && !pokemon.inBattle && !pokemon.pastured && !changing.has(pokemon.entity); }
@@ -80,7 +81,7 @@ export async function useOn(player, target, itemId, pokemon) {
     const stored = storedOf(hand.stack), form = pokemon.form ?? null;
     if (target.typeId === item.main && item.fusions.includes(form)) {
         // split: the partner back, the main one to its own form
-        if (stored) { refuse(player, FUSION_TEXT.already_fused); return; }
+        if (stored) { refuse(player, keyed("message.mega_showdown.already_fused", FUSION_TEXT.already_fused)); return; }
         const inside = await data(target.id, FUSED);
         if (!inside) return;
         try { await api.request("party.give", { player: player.id, record: inside }); } catch (e) { refuse(player, "Your party and PC are full"); return; }
@@ -113,7 +114,7 @@ export async function useInAir(player, itemId) {
     const item = FUSION_ITEMS[itemId], hand = handOf(player), stored = storedOf(hand.stack);
     if (!item || hand.stack?.typeId !== itemId || !stored) return;
     if (system.currentTick - (entityUse.get(player.id) ?? -Infinity) <= 10) return;
-    if (stored.rec?.k?.["cobblemon:tradeable"] === false && stored.owner !== player.id) { refuse(player, FUSION_TEXT.untradable); return; }
+    if (stored.rec?.k?.["cobblemon:tradeable"] === false && stored.owner !== player.id) { refuse(player, keyed("message.mega_showdown.untradable", FUSION_TEXT.untradable)); return; }
     try { await api.request("party.give", { player: player.id, record: stored.rec }); } catch (e) { refuse(player, "Your party and PC are full"); return; }
     putBack(handOf(player), null, item.inactive);
 }
@@ -145,7 +146,7 @@ export function canUltra(p, hasZRing) {
 // Showdown's runMegaEvo for Ultra Burst ("-burst"): the form for the battle with its ability, and Mega Showdown's line and effect
 export function ultraEffects(p) {
     playEffect(entityOf(p.entity), "ultra_burst", true, null);
-    return [{ form: { pokemon: p.entity, form: ULTRA.form, ability: true, keep: true, text: `§e${FUSION_TEXT.ultra.replace("%1$s", p.name)}` } }];
+    return [{ form: { pokemon: p.entity, form: ULTRA.form, ability: true, keep: true, text: join("§e", tr("cobblemon.battle.ultra", FUSION_TEXT.ultra, pokemonText(p))) } }];
 }
 
 // --- Ogerpon's masks (FormChangeHeldItem) -------------------------------------------------------------------------------
@@ -194,7 +195,7 @@ export function teraFormEffects(p) {
 export function teraShiftEffects(p) {
     if (p.ability !== "terashift" || p.species !== TERAPAGOS || p.transformed || p.form === "terastal-form" || p.form === "stellar-form") return [];
     playEffect(entityOf(p.entity), "terapagos_effect", true, null);
-    return [{ say: `§7${FUSION_TEXT.ability_generic.replace("%1$s", p.name).replace("%2$s", "Tera Shift")}` },
+    return [{ say: join("§7", tr("cobblemon.battle.ability.generic", FUSION_TEXT.ability_generic, pokemonText(p), keyed("cobblemon.ability.terashift", "Tera Shift"))) },
         { form: { pokemon: p.entity, form: "terastal-form", ability: true, keep: true } }];
 }
 

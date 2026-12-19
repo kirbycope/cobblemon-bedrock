@@ -11,6 +11,7 @@ import { world, system, ItemStack, EntityComponentTypes, EquipmentSlot, GameMode
 import { ModalFormData } from "@minecraft/server-ui";
 import { CL_BALLS, CL_TEXTURES, CL_CREATIVE, CL_VALUABLES, CL_LOOT_BALL_LORE, CL_CUSTOM_LORE } from "./cobbleloots_data.js";
 import { makeSettings } from "./settings.js";
+import { keyed, join } from "./text.js";
 
 // the core's display.icon: which of the Display Case holder's icons an item is (set by main.js once connected)
 let iconOf = async () => ({ index: 0, block: 0 });
@@ -569,7 +570,7 @@ function editForm(player, e) {
         else if (!String(itemId).trim()) setContents(e, undefined);
         else try { setContents(e, new ItemStack(String(itemId).trim(), Math.max(1, Math.trunc(num(qty, 1))))); } catch (err) { setContents(e, undefined); }
         refreshLook(e);
-        try { player.sendMessage("§aLoot ball data updated successfully!"); } catch (err) { }
+        try { player.sendMessage(join("§a", keyed("gui.cobbleloots.loot_ball.save.success", "Loot ball data updated successfully!"))); } catch (err) { }
     }).catch(() => { });
 }
 

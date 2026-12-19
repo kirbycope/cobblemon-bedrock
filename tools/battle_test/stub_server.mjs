@@ -63,7 +63,9 @@ export const world = new Proxy({
 // an item stack, its lore and dynamic properties (a non-stacking item's) kept for a test to read back
 export class ItemStack {
     constructor(typeId, amount = 1) { this.typeId = typeId; this.amount = amount; this.props = {}; this.lore = []; }
-    getLore() { return [...this.lore]; } setLore(lines) { this.lore = [...(lines ?? [])]; }
+    getLore() { return this.lore.map((l) => (typeof l === "string" ? l : JSON.stringify(l))); } setLore(lines) { this.lore = [...(lines ?? [])]; }
+    getRawLore() { return this.lore.map((l) => (typeof l === "string" ? { text: l } : l)); }
+    get localizationKey() { return `item.${this.typeId.replace(/^minecraft:/, "")}.name`; }
     getDynamicProperty(k) { return this.props[k]; } setDynamicProperty(k, v) { checkProperty(k, v); if (v === undefined) delete this.props[k]; else this.props[k] = v; }
 }
 // a permutation that remembers its block and states, for a test's stand-in blocks to read back
@@ -77,5 +79,7 @@ export const CommandPermissionLevel = anything(), CustomCommandParamType = anyth
 // BlockTypes.get: the block ids a test names, as a set it fills
 export const blockIds = new Set();
 export const BlockTypes = { get: (id) => (blockIds.has(id) ? { id } : undefined) };
+// ItemTypes.get: every item id is one
+export const ItemTypes = { get: (id) => ({ id }) };
 export const GameMode = { Adventure: "Adventure", Creative: "Creative", Spectator: "Spectator", Survival: "Survival" };
 export const Direction = { Up: "Up", Down: "Down", North: "North", South: "South", East: "East", West: "West" };

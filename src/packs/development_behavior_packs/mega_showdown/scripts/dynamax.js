@@ -9,6 +9,7 @@ import { DYNAMAX_BANDS, CANNOT_DYNAMAX, POWER_SPOT_RANGE, DYNAMAX_TEXT, MAX_DYNA
 import { OMNI_RINGS } from "./tera_data.js";
 import { carries, sound, entityOf } from "./util.js";
 import { hasLook } from "./looks.js";
+import { tr, keyed, join, pokemonText } from "./text.js";
 
 const BANDS = new Set([...DYNAMAX_BANDS, ...OMNI_RINGS]), BLOCKED = new Set(CANNOT_DYNAMAX);
 export const DYNAMAX_ITEMS = new Set(["mega_showdown:max_soup", "mega_showdown:dynamax_candy"]);
@@ -41,7 +42,7 @@ export function maxEffects(p) {
     if (gmax) out.push({ form: { pokemon: p.entity, form: "gmax" } });
     out.push({ state: { pokemon: p.entity, dynamax: { level: p.dmaxLevel ?? 0, gmax } } });
     sound(entityOf(p.entity), "mega_showdown.dynamaxing", { volume: 0.6, pitch: 0.8 });
-    out.push({ say: `§c${gmax ? `${p.name} Gigantamaxed!` : `${p.name} Dynamaxed!`}` });
+    out.push({ say: join("§c", gmax ? tr("cobblemon.battle.start.gmax", "%1$s Gigantamaxed!", pokemonText(p)) : tr("cobblemon.battle.start.dynamax", "%1$s Dynamaxed!", pokemonText(p))) });
     return out;
 }
 
@@ -53,13 +54,13 @@ export function dynamaxItem(id, pokemon, name) {
     if (id === "mega_showdown:max_soup") {
         if (!canGigantamax(pokemon.species)) return null;
         const on = !pokemon.gmaxFactor;
-        return { set: { gmaxFactor: on }, text: `§a${DYNAMAX_TEXT[on ? "gmax_possible" : "gmax_not_possible"]}`, bowl: true, drink: true };
+        return { set: { gmaxFactor: on }, text: join("§a", on ? keyed("message.mega_showdown.gmax_possible", DYNAMAX_TEXT.gmax_possible) : keyed("message.mega_showdown.gmax_not_possible", DYNAMAX_TEXT.gmax_not_possible)), bowl: true, drink: true };
     }
     if (id === "mega_showdown:dynamax_candy") {
         if (BLOCKED.has(pokemon.species)) return null;
         const level = pokemon.dmaxLevel ?? 0;
-        if (level >= MAX_DYNAMAX_LEVEL) return { text: `§c${DYNAMAX_TEXT.dmax_level_cap}`, keep: true };
-        return { set: { dmaxLevel: level + 1 }, text: `§a${DYNAMAX_TEXT.dmax_level_up.replace("%1$s", name).replace("%2$s", level + 1)}`, sparkle: true };
+        if (level >= MAX_DYNAMAX_LEVEL) return { text: join("§c", keyed("message.mega_showdown.dmax_level_cap", DYNAMAX_TEXT.dmax_level_cap)), keep: true };
+        return { set: { dmaxLevel: level + 1 }, text: join("§a", tr("message.mega_showdown.dmax_level_up", DYNAMAX_TEXT.dmax_level_up, name, level + 1)), sparkle: true };
     }
     return null;
 }

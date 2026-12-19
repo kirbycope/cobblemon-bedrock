@@ -2,7 +2,7 @@
 // (counter.js), the chat line, the Counter's lines and commands, where a player's records live (store.js), what
 // Cobblemon tells it (the form name on pokemon.captured, pokemon.fainted and pokemon.spawned), Cobblemon EX recording in
 // place, and what port.py writes for it
-import { M, check, mod, addonMod, flush } from "../harness.mjs";
+import { M, check, mod, addonMod, flush, textOf } from "../harness.mjs";
 import { readFileSync, existsSync } from "node:fs";
 
 const EX = !!process.env.COBBLEMON_EX;   // run.mjs --ex: the scripts are build/ex's, Counter's under scripts/addons
@@ -92,7 +92,7 @@ check("counter: noBroadcastFor and minimumStreakForBroadcast keep it quiet",
 const fakePlayer = (id = "p1") => {
     const props = new Map(), said = [];
     return { id, name: "Ash", isValid: true, said, props, getDynamicProperty: (k) => props.get(k), setDynamicProperty: (k, v) => (v === undefined ? props.delete(k) : props.set(k, v)),
-        sendMessage: (t) => said.push(String(t)), getComponent: () => undefined, onScreenDisplay: { setActionBar: (t) => said.push(`bar:${t}`) } };
+        sendMessage: (t) => said.push(textOf(t)), getComponent: () => undefined, onScreenDisplay: { setActionBar: (t) => said.push(`bar:${t}`) } };
 };
 const fakeMon = (typeId, variant = 0) => {
     const props = new Map();

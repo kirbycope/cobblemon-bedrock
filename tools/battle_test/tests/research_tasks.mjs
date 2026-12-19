@@ -139,20 +139,20 @@ const klangTask = (type) => R.tasksOf("klang").find((t) => t.type === type);
 {
     const d = fresh(), o = R.overall(d);
     check("no tasks done of 6041", o.total === 6041 && o.done === 0 && o.pct === 0);
-    check("a milestone out of reach is refused", R.claimTier(d, 1).message === "Not enough completion for tier 1" && !d.g.length);
+    check("a milestone out of reach is refused", String(R.claimTier(d, 1).message) === "Not enough completion for tier 1" && !d.g.length);
     R.completeSpecies(d, "klang");
     check("a species finished by the command is complete", R.isSpeciesComplete(d, "klang") && R.overall(d).done === R.tasksOf("klang").length);
     let r = R.claimSpecies(d, "cobblemon:p0600_klang");
-    check("its reward is the mod's, once", r.message === "Claimed species reward" && r.items[0].id === "cobblemon:relic_coin" && r.items[0].count === 16 && d.r.includes("klang"));
+    check("its reward is the mod's, once", String(r.message) === "Claimed species reward" && r.items[0].id === "cobblemon:relic_coin" && r.items[0].count === 16 && d.r.includes("klang"));
     check("claimed, it is not given again", R.claimSpecies(d, "klang").message === null);
-    check("an unfinished species' reward waits", R.claimSpecies(d, "duraludon").message === "Complete all tasks first");
+    check("an unfinished species' reward waits", String(R.claimSpecies(d, "duraludon").message) === "Complete all tasks first");
     R.completeAll(d);
     check("every task done is 100%", R.overall(d).pct === 100);
     r = R.claimTier(d, 3);
-    check("a reached milestone gives its tier's rewards and is claimed", r.message === "Completed Tier 3 of the Research Tasks" && r.items.length > 0 && d.g.includes(3));
+    check("a reached milestone gives its tier's rewards and is claimed", String(r.message) === "Completed Tier 3 of the Research Tasks" && r.items.length > 0 && d.g.includes(3));
     check("once", R.claimTier(d, 3).message === null && R.claimTier(d, 11).message === null);
     R.setChanges({ tiers: { 4: [] }, rewards: { duraludon: [] } });
-    check("a tier or species with no rewards says so", R.claimTier(d, 4).message === "No rewards configured for tier 4" && R.claimSpecies(d, "duraludon").message === "No rewards configured for this Pokémon");
+    check("a tier or species with no rewards says so", String(R.claimTier(d, 4).message) === "No rewards configured for tier 4" && String(R.claimSpecies(d, "duraludon").message) === "No rewards configured for this Pokémon");
     R.setChanges(R.emptyChanges());
     R.resetRewards(d);
     check("reset rewards clears the claims", !d.g.length && !d.r.length && R.overall(d).pct === 100);
@@ -204,7 +204,7 @@ const taskOf = (key, type) => R.tasksOf(key).find((x) => x.type === type);
 {
     XM.captured({ player: ash.id, species: typeOf("Duraludon") });
     check("pokemon.captured counts the capture, tells it in gold over the hotbar and saves the records in the add-on's own property",
-        R.isDone(XM.dataOf(ash), "duraludon", taskOf("duraludon", "CAPTURE_THIS")) && ash.bar.includes("§6Completed: Catch Duraludon")
+        R.isDone(XM.dataOf(ash), "duraludon", taskOf("duraludon", "CAPTURE_THIS")) && ash.bar.map(String).includes("§6Completed: Catch Duraludon")
         && /duraludon/.test(ash.props.get(R.DATA) ?? ""), ash.bar.join(" | "));
     XM.evolved({ owner: ash.id, from: typeOf("Klink"), to: typeOf("Klang") });
     check("pokemon.evolved counts for the species it became", R.isDone(XM.dataOf(ash), "klang", taskOf("klang", "EVOLVE_THIS")));

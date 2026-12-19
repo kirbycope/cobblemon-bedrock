@@ -225,7 +225,8 @@ const ctx = (kind, st, m, input = {}, over = {}) => ({ st, mount: m, player: {},
 // RideControlsOverlay's hints name the new controls
 {
     const jump = String.fromCharCode(0xE804);
-    check("the boat's hint carries the jump", M.rideHintText("liquid", "boat", {}).includes(`${jump} §7jump`));
-    check("a flier's land hint carries the take-off", M.rideHintText("land", "horse", {}, true).includes(`${jump}${jump} §7take off`) && !M.rideHintText("land", "horse", {}, false).includes("take off"));
-    check("the hover, jet and rocket have their own hints", M.rideHintText("air", "hover", {}).includes("stay low") && M.rideHintText("air", "jet", {}).includes("boost") && M.rideHintText("air", "rocket", {}).includes("lift"));
+    const rideHint = (...a) => String(M.rideHintText(...a));   // the hint is a message in the player's language; String() gives its English
+    check("the boat's hint carries the jump", rideHint("liquid", "boat", {}).includes(`${jump} §7jump`));
+    check("a flier's land hint carries the take-off", rideHint("land", "horse", {}, true).includes(`${jump}${jump} §7take off`) && !rideHint("land", "horse", {}, false).includes("take off"));
+    check("the hover, jet and rocket have their own hints", rideHint("air", "hover", {}).includes("stay low") && rideHint("air", "jet", {}).includes("boost") && rideHint("air", "rocket", {}).includes("lift"));
 }

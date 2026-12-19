@@ -7,6 +7,7 @@
 import { world, system, EntityComponentTypes, ItemStack } from "@minecraft/server";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { FURNI_SEATS, FURNI_RECIPES } from "./furniture_data.js";
+import { tr, keyed, join } from "./text.js";
 
 const SEAT = "cobblemon:seat";
 const CRAFTER = "cobblefurnies:furnicrafter";
@@ -157,7 +158,7 @@ function craftFurni(player, recipe) {
     const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
     if (!inv || !canCraftFurni(inv, recipe)) {
         const short = recipe[4].filter(([id, count]) => countOf(inv, id) < count).map(([id, count]) => `${count} ${itemLabel(id)}`);
-        try { player.sendMessage(`§cYou need ${short.join(", ")} to make ${recipe[2]}.`); } catch (e) { }
+        try { player.sendMessage(join("§c", tr("cbm.furni.need", "You need %1$s to make %2$s.", short.join(", "), recipe[2]))); } catch (e) { }
         return false;
     }
     for (const [id, count] of recipe[4]) takeFrom(inv, id, count);
@@ -174,8 +175,9 @@ function furniShown(search) {
 }
 function openFurniCrafter(block, player, search = "") {
     const inv = player.getComponent(EntityComponentTypes.Inventory)?.container, shown = furniShown(search);
-    const form = new ActionFormData().title("Furni Crafter").body(search.trim() ? `Showing "${search.trim()}": ${shown.length} of ${FURNI_RECIPES.length}` : "Pick a piece to make it from what you carry.");
-    form.button(search.trim() ? `Search: ${search.trim()}\n§7Tap to change` : "Search", "textures/ui/magnifyingGlass");
+    const form = new ActionFormData().title(keyed("container.cobblefurnies.furni_crafter", "Furni Crafter"))
+        .body(search.trim() ? tr("cbm.furni.showing", "Showing %1$s: %2$s of %3$s", search.trim(), shown.length, FURNI_RECIPES.length) : keyed("cbm.furni.pick", "Pick a piece to make it from what you carry."));
+    form.button(search.trim() ? join(tr("cbm.furni.search_for", "Search: %1$s", search.trim()), "\n§7", keyed("cbm.furni.tap_to_change", "Tap to change")) : keyed("cbm.furni.search", "Search"), "textures/ui/magnifyingGlass");
     for (const r of shown) {
         const materials = r[4].map(([id, count]) => `${count} ${itemLabel(id)}`).join(", ");
         form.button(`${canCraftFurni(inv, r) ? "" : "§8"}${r[2]}${r[1] > 1 ? ` x${r[1]}` : ""}\n§7${materials}`, r[3] || undefined);

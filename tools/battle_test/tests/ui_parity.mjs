@@ -1,7 +1,7 @@
 // The UI parity build: the Pokedex Moves tab's learnset, sorting, filter and move details (MovesLearnsetWidget), the Size
 // tab's height step (SizeWidget), the PC info panel's shiny icon and status (PCGUI), the scanner's name frame extras
 // (PokedexScannerRenderer), the HUD toast (CobblemonToast) and the request icon's fade (ClientPlayerIcon)
-import { M, D, check, flush, mon } from "../harness.mjs";
+import { M, D, check, flush, mon, mod } from "../harness.mjs";
 import { cpSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -44,16 +44,16 @@ check("sort by type groups the types", byType.every((t, i) => i === 0 || byType[
 // the Moves tab's fields
 const v = {}, state = { tab: "m" };
 const page = M.dexMoves(v, state, species, charmander, new Set(), 0);
-check("the Moves tab fills four rows a page under All", v.mcat === "§lAll" && page.pages >= 2 && page.page.length === 4 && v.r3name !== undefined);
+check("the Moves tab fills four rows a page under All", v.mcat?.translate === "cbm.bold.all" && String(v.mcat) === "§lAll" && page.pages >= 2 && page.page.length === 4 && v.r3name !== undefined);
 check("an undiscovered row reads ???", [0, 1, 2, 3].some((r) => v[`r${r}name`] === "§l???"));
 check("nothing chosen shows a dash, no category icon and no description", v.mname === "-" && v.mdesc === "" && v.mcatc === "c--");
 state.msel = "scratch";
 M.dexMoves(v, state, species, charmander, new Set(), 5);
 check("the chosen discovered move shows its PP, power, accuracy, category and description",
-      v.mname === "Scratch" && v.mpp.includes("35 PP") && v.mpow.includes("40") && v.macc.includes("100%%") && v.mcatc === "cph" && v.mdesc.length > 0, JSON.stringify([v.mname, v.mpp, v.mpow, v.macc, v.mcatc]));
+      v.mname?.translate === "cobblemon.move.scratch" && String(v.mname) === "Scratch" && v.mpp.includes("35 PP") && v.mpow.includes("40") && v.macc.includes("100%%") && v.mcatc === "cph" && v.mdesc?.translate === "cobblemon.move.scratch.desc", JSON.stringify([v.mname, v.mpp, v.mpow, v.macc, v.mcatc]));
 check("the chosen row is marked selected", [0, 1, 2, 3].some((r) => v[`r${r}sel`] === "y"));
 state.msel = null; state.mfilter = 2;
-check("the TM filter keeps the TM moves only", M.dexMoves(v, state, species, charmander, new Set(), 5).page.every((e) => e.source === "TM") && v.mcat === "§lTM");
+check("the TM filter keeps the TM moves only", M.dexMoves(v, state, species, charmander, new Set(), 5).page.every((e) => e.source === "TM") && v.mcat?.translate === "cbm.bold.tm");
 state.mfilter = 3;
 check("and the Egg filter the egg moves", M.dexMoves(v, state, species, charmander, new Set(), 5).page.every((e) => e.source === "Egg"));
 
@@ -93,7 +93,17 @@ M.hudToast(player, "textures/items/tms/blank_disc", "New TMs Learned!", "Check t
 check("a HUD toast sends the frame's record: shown, the icon, the title and the description",
       titles[0]?.startsWith("cbm:toasty") && titles[0].includes("New TMs Learned!") && titles[0].endsWith("Check the TM Machine"), titles[0]);
 flush();
-check("and takes it down again afterwards for a player with a starter", titles.length >= 2 && titles[titles.length - 1].startsWith("cbm:toastn"), titles[titles.length - 1]);
+const last = titles[titles.length - 1];
+check("and takes it down again afterwards for a player with a starter", titles.length >= 2 && String(last).startsWith("cbm:toastn"), String(last));
+check("the starter toast's title goes as its bare key padded with backticks, its description as a translated part",
+      last.rawtext?.[0]?.text?.endsWith("cobblemon.ui.starter.choose_starter_title".padEnd(48, "`")) && last.rawtext[1]?.translate === "cbm.toast.sneak_twice", JSON.stringify(last));
+titles.length = 0;
+const T = await mod("text.js");
+M.hudToast(player, "textures/items/tms/blank_disc", T.keyed("cobblemon.tms.new_tms_learned", "New TMs Learned!"), T.moveName("thunderbolt"), 80);
+check("a keyed title fills its 48 with the key and backticks, a message description follows as itself",
+      titles[0]?.rawtext?.[0]?.text === "cbm:toasty" + "textures/items/tms/blank_disc".padEnd(64) + "cobblemon.tms.new_tms_learned".padEnd(48, "`")
+      && titles[0].rawtext[1]?.translate === "cobblemon.move.thunderbolt", JSON.stringify(titles[0]));
+flush();
 
 // ClientPlayerIcon's fade
 check("the request icon is full until the request's last quarter", requestIconAlpha(0, 400) === 1 && requestIconAlpha(299, 400) === 1);

@@ -10,6 +10,7 @@ import { MEGA_STONES, MEGA_BRACELETS } from "./mega_data.js";
 import { OMNI_RINGS } from "./tera_data.js";
 import { carries, particle, entityOf } from "./util.js";
 import { hasLook, lookName } from "./looks.js";
+import { tr, keyed, join, pokemonText } from "./text.js";
 
 const BRACELETS = new Set([...MEGA_BRACELETS, ...OMNI_RINGS]);   // the Omni Ring counts for every gimmick (GimmickTurnCheck)
 export const MEGA_FORMS = new Set(["mega", "mega_x", "mega_y", "mega_z"]);
@@ -41,7 +42,8 @@ export function megaEffects(p, player, itemName) {
     const name = p.name, trainer = player?.name ?? "The trainer";
     particle(entityOf(p.entity), "minecraft:totem_particle", 1);
     try { player?.playSound("random.totem", { volume: 0.6 }); } catch (e) { }
-    const line = p.species === RAYQUAZA ? `§7${trainer}'s fervent wish has reached ${name}!` : `§7${name}'s ${itemName} is reacting to ${trainer}'s Mega Bracelet!`;
+    const line = p.species === RAYQUAZA ? join("§7", tr("cbm.msd.fervent_wish", "%1$s's fervent wish has reached %2$s!", trainer, pokemonText(p)))
+        : join("§7", tr("cbm.msd.mega_reacting", "%1$s's %2$s is reacting to %3$s's Mega Bracelet!", pokemonText(p), itemName, trainer));
     return [{ say: line },
-        { form: { pokemon: p.entity, form, ability: true, keep: true, text: `§d${name} has Mega Evolved into ${lookName(p.species, form) ?? `Mega ${name}`}!` } }];
+        { form: { pokemon: p.entity, form, ability: true, keep: true, text: join("§d", tr("cobblemon.battle.mega", "%1$s has Mega Evolved!", pokemonText(p))) } }];
 }

@@ -9,6 +9,7 @@
 import { world, system, CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
 import * as C from "./catch_rate_display.js";
+import { keyed } from "./text.js";
 
 export const api = createAddon({ id: "catchrate_display", name: "Catch Rate Display", version: "2.0.0" });
 const ns = api.commandNamespace;
@@ -105,7 +106,7 @@ system.beforeEvents.startup.subscribe(({ customCommandRegistry: registry }) => {
                 const on = C.hudOn(player.getDynamicProperty(C.HUD_PROPERTY));
                 if (action === "info") { C.infoLines(on).forEach(say); return; }
                 player.setDynamicProperty(C.HUD_PROPERTY, !on);
-                player.sendMessage(`Catch Rate: ${!on ? "§aEnabled" : "§cDisabled"}`);
+                player.sendMessage(!on ? keyed("catchrate.message.enabled", "Catch Rate: §aEnabled") : keyed("catchrate.message.disabled", "Catch Rate: §cDisabled"));
             });
             return ok("");
         });

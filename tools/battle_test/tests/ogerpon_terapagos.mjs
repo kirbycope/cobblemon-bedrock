@@ -22,7 +22,7 @@ const HEARTH = "mega_showdown:hearthflame_mask", WELL = "mega_showdown:wellsprin
 const ORB = "mega_showdown:tera_orb", TERA_TYPE = "cobblemon:tera_type", PLAYER = "player";
 const LOOKS = (await mod("variants.js")).VARIANT_LOOKS;
 const look = (typeId, form) => LOOKS[typeId]?.findIndex((l) => (l[0] ?? null) === form && !l[1] && !l[2]) ?? -1;
-const plain = (b) => b.log.map((l) => l.replace(/§./g, ""));
+const plain = (b) => b.log.map((l) => String(l).replace(/§./g, ""));   // a line may be a message (text.js), read as its English
 
 // the Pokemon out in the world, found by id as the add-on and the core find them
 const out = new Map();

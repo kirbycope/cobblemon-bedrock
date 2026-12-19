@@ -7,6 +7,7 @@
 import { world, system, BlockPermutation } from "@minecraft/server";
 import { ActionFormData } from "@minecraft/server-ui";
 import { POKEMON } from "./data.js";
+import { tr, keyed, join, speciesName } from "./text.js";
 import * as ITEMS from "./items.js";
 
 // item id -> chance of raising the composter a level (written by port.py; an add-on's through content.register)
@@ -15,6 +16,8 @@ let api = {};
 export function registerItemBehaviours(given) { api = given; }
 const creative = (player) => player.getGameMode?.() === "Creative";
 const itemName = (id) => id.slice(id.indexOf(":") + 1).split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+// an item's name in the player's language: a Cobblemon item's own name key, which every one of its items has
+const itemKey = (id) => (id.startsWith("cobblemon:") ? keyed(`item.${id}.name`, itemName(id)) : itemName(id));
 
 // What a medicine hands back when it is used, in battle or out: PotionItem, StatusCureItem, EtherItem and ElixirItem
 // their glass bottle, BerryJuiceItem its bowl, and the Ability Capsule (AbilityChangeItem) a glass bottle; the
@@ -56,19 +59,20 @@ export function regionalFoodInteract(event) {
     return true;
 }
 export function cureWithFood(player, target, id) {
-    if (!target?.isValid || !api.statusOf(target) || api.prop(target, api.FAINTED)) { player.sendMessage("§7It won't have any effect."); return false; }
+    if (!target?.isValid || !api.statusOf(target) || api.prop(target, api.FAINTED)) { player.sendMessage(join("§7", keyed("cbm.item.no_effect", "It won't have any effect."))); return false; }
     api.setProp(target, api.STATUS, undefined);
     try { target.dimension.playSound("random.eat", target.location); } catch (e) { }
     api.consumeHand(player);
-    player.sendMessage(`§a${api.nicknameOf(target) || POKEMON[target.typeId].name} ate the ${itemName(id)} and was cured of its status.`);
+    player.sendMessage(join("§a", tr("cbm.item.ate_and_was_cured", "%1$s ate the %2$s and was cured of its status.", api.nicknameOf(target) || speciesName(target.typeId), itemKey(id))));
     return true;
 }
 // a party member for an item used in the air, as main.js's PartySelectGUI form lists them
 export function partySelect(player, id, title, keep, apply) {
     const slots = api.partyOf(player.id).filter(keep);
-    if (!slots.length) { player.sendMessage("§7You have no Pokemon to use it on."); return; }
-    const form = new ActionFormData().title(title).body("§7Use it on which Pokemon?");
-    for (const slot of slots) form.button(`${slot.rec.n || POKEMON[slot.rec.t]?.name || "Pokemon"} §8Lv ${slot.rec.lv}\n${slot.rec.f ? "§cFainted" : `§7HP ${Math.round((slot.rec.hp ?? 1) * 100)}%`}`);
+    if (!slots.length) { player.sendMessage(join("§7", keyed("cbm.item.no_pokemon", "You have no Pokemon to use it on."))); return; }
+    const form = new ActionFormData().title(title).body(join("§7", keyed("cbm.item.which_pokemon", "Use it on which Pokemon?")));
+    for (const slot of slots) form.button(join(slot.rec.n || (POKEMON[slot.rec.t] ? speciesName(slot.rec.t) : "Pokemon"), " §8", tr("cobblemon.ui.lv.number", "Lv.%1$s", slot.rec.lv), "\n",
+        slot.rec.f ? join("§c", keyed("cbm.pc.fainted", "Fainted")) : join("§7", keyed("cobblemon.stat.hp.name", "HP"), ` ${Math.round((slot.rec.hp ?? 1) * 100)}%`)));
     form.show(player).then((r) => {
         if (r.canceled || r.selection === undefined || !player.isValid) return;
         const slot = slots[r.selection], held = player.getComponent("minecraft:inventory")?.container?.getItem(player.selectedSlotIndex);
@@ -81,7 +85,7 @@ world.beforeEvents.itemUse.subscribe((event) => {
     if (player?.typeId !== "minecraft:player" || !id || !REGIONAL_FOODS.has(id) || api.inBattle?.(player.id)) return;
     if (hungry(player) || creative(player)) return;   // the player eats it
     event.cancel = true;   // with no hunger to fill the food is not eaten; a party member takes it instead
-    system.run(() => partySelect(player, id, itemName(id), () => true, (member) => cureWithFood(player, member, id)));
+    system.run(() => partySelect(player, id, itemKey(id), () => true, (member) => cureWithFood(player, member, id)));
 });
 
 // Eating an apple, a Sweet, Tart or Syrupy Apple or a Candied Apple (held/leaves_leftovers) leaves a Leftovers one

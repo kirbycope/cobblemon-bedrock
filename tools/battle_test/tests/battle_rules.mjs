@@ -3,17 +3,18 @@
 // Smoke Ball, the bag items that clear stat stages, confusion and infatuation, the portion berries' confusion, the battle
 // items' friendship and the forced tie of a player who leaves
 import { readFileSync } from "node:fs";
-import { M, mon, battle, check, flush } from "../harness.mjs";
+import { M, mon, battle, check, flush, textOf } from "../harness.mjs";
 // the module as its own instance: the scripts folder is not a Node package, so its text is imported as a data URL, whose
-// bare imports the test loader still resolves to the stubs
-const source = readFileSync(new URL("../../../development_behavior_packs/cobblemon/scripts/battle_rules.js", import.meta.url), "utf-8");
+// bare imports the test loader still resolves to the stubs, and its relative one (text.js) points at the scripts folder
+const scriptsDir = new URL("../../../development_behavior_packs/cobblemon/scripts/", import.meta.url);
+const source = readFileSync(new URL("battle_rules.js", scriptsDir), "utf-8").replace('"./text.js"', JSON.stringify(new URL("text.js", scriptsDir).href));
 const rules = await import(`data:text/javascript;base64,${Buffer.from(source).toString("base64")}`);
 
 // a player the engine can pay experience to and take an item from
 function player(id = "player") {
     const props = new Map(), lines = [];
     return { id, name: "Tester", isValid: true, lines, location: { x: 0, y: 0, z: 0 },
-        sendMessage: (t) => lines.push(String(t).replace(/§./g, "")), playSound() { },
+        sendMessage: (t) => lines.push(textOf(t).replace(/§./g, "")), playSound() { },
         getDynamicProperty: (k) => props.get(k), setDynamicProperty: (k, v) => (v === undefined ? props.delete(k) : props.set(k, v)),
         getComponent: () => ({ container: { size: 0, addItem() { } } }), onScreenDisplay: { setActionBar() { } } };
 }
@@ -142,7 +143,7 @@ const evTotal = (f) => Object.values(M.evsOf(f.entity)).reduce((a, b) => a + b, 
 }
 {
     // EmptyPokeBallEntity.onHitEntity, in its order
-    const s = (o) => rules.captureRefusal({ name: "Pidgey", wild: true, inBattle: false, capturing: false, asked: false, mine: null, ...o });
+    const s = (o) => { const r = rules.captureRefusal({ name: "Pidgey", wild: true, inBattle: false, capturing: false, asked: false, mine: null, ...o }); return r && String(r); };
     check("an owned Pokemon is not wild", s({ wild: false }) === "That Pidgey is not a wild Pokémon.");
     check("a trainer's Pokemon in the thrower's battle is not wild", s({ inBattle: true, mine: { foe: true, trainer: true, minimised: false } }) === "That Pidgey is not a wild Pokémon.");
     check("the foe before its turn is over", s({ inBattle: true, mine: { foe: true, minimised: false } }) === "It's not your turn to act.");

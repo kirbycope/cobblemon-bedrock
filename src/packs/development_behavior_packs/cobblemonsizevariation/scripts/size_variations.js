@@ -21,6 +21,7 @@
 // The settings are the mod's config.json and its sizer files, as a world property of the changes:
 // "/scriptevent <namespace>:size_variations_config" lists them, "<setting> <value>" sets one, "reset" puts them back.
 import { makeSettings } from "./settings.js";
+import { tr } from "./text.js";
 
 const config = makeSettings("Size Variations", "cobblemon:size_variations_config", {
     sizeModificationChance: 0.5,
@@ -110,11 +111,11 @@ export const ESSENCES = ["tiny_essence", "normal_essence", "huge_essence", "shri
 export function essenceUse(typeId, current, name, s = SETTINGS) {
     const kind = typeId?.replace("cobblemonsizevariation:", "");
     if (!ESSENCES.includes(typeId)) return undefined;
-    if (kind === "growth_essence" && current >= s.maxSizeModifier) return { message: `${name} is at maximum size!` };
-    if (kind === "shrink_essence" && current <= s.minSizeModifier) return { message: `${name} is at minimum size!` };
+    if (kind === "growth_essence" && current >= s.maxSizeModifier) return { message: tr("cbm.size.at_max", "%1$s is at maximum size!", name) };
+    if (kind === "shrink_essence" && current <= s.minSizeModifier) return { message: tr("cbm.size.at_min", "%1$s is at minimum size!", name) };
     const set = { tiny_essence: s.minSizeModifier, normal_essence: 1.0, huge_essence: s.maxSizeModifier }[kind];
     const size = set !== undefined ? f32(set) : Math.max(f32(0.1), Math.min(10, f32(current + (kind === "growth_essence" ? f32(0.1) : f32(-0.1)))));
-    return { size, message: `${name} is now size ${size.toFixed(2)}` };
+    return { size, message: tr("cbm.size.now", "%1$s is now size %2$s", name, size.toFixed(2)) };
 }
 
 // rule.size_limits: the shoulder and ride limits, with the mod's messages

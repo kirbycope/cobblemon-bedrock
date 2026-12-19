@@ -101,6 +101,40 @@ if (exAddons) {
 queue.length = 0;   // what loading queued (world setup) is not the battle's
 
 // runs what system.run and runTimeout queued, the battle's delayed lines among them
+// a RawMessage the scripts send (src/scripts/text.js: tr, join, speciesName) as an English player reads it, from the
+// resource packs' en_US.lang files, where port.py put each tr() key's English (the core's last, so its lines win); a
+// string as it is, a key no file has as the key
+const english = new Map();
+const packsRoot = join(here, "..", "..", "development_resource_packs");
+let packNames = [];
+try { packNames = readdirSync(packsRoot).filter((n) => n !== "cobblemon").concat("cobblemon"); } catch (e) { }
+for (const name of packNames) {
+    try {
+        for (const line of readFileSync(join(packsRoot, name, "texts", "en_US.lang"), "utf-8").split(/\r?\n/)) {
+            const i = line.indexOf("=");
+            if (i > 0 && !line.startsWith("#")) english.set(line.slice(0, i), line.slice(i + 1));
+        }
+    } catch (e) { }
+}
+export function textOf(message) {
+    if (message === null || typeof message !== "object") return String(message ?? "");
+    if (message.rawtext) return message.rawtext.map(textOf).join("");
+    if (message.translate !== undefined) {
+        // a key the pack's en_US.lang lacks (species names are the client's): the message's own English (text.js)
+        if (!english.has(message.translate) && Object.hasOwn(message, "toString")) return String(message);
+        const args = (message.with?.rawtext ?? message.with ?? []).map(textOf);
+        let n = 0;
+        return (english.get(message.translate) ?? message.translate).replace(/%(?:(\d+)\$)?s/g, (m, i) => args[i ? Number(i) - 1 : n++] ?? "");
+    }
+    return message.text ?? "";
+}
+// a battle log as the tests read it: a line that is a RawMessage (tr()) goes in as its English text
+export function textLog(lines = []) {
+    const log = [];
+    log.push = (...lines) => Array.prototype.push.apply(log, lines.map((line) => (line !== null && typeof line === "object" ? textOf(line) : line)));
+    log.push(...lines);
+    return log;
+}
 export function flush(limit = 200) { for (let n = 0; n < limit && queue.length; n++) { try { queue.shift()(); } catch (e) { } } }
 
 // a stand-in entity: its dynamic properties in a map, everything else accepted
@@ -133,9 +167,11 @@ export function mon(species, opts = {}) {
 
 // a wild battle between them, the player's Pokemon first
 export function battle(ally, foe, extra = {}) {
-    const log = [];
-    const player = { id: "player", name: "Tester", isValid: true, sendMessage: (t) => log.push(String(t).replace(/§./g, "")), playSound() { } };
-    return { player, ally, foe, log, said: [], turn: 1, pvp: false, team: [ally], foeTeam: [foe], ...extra };
+    const log = textLog();
+    const player = { id: "player", name: "Tester", isValid: true, sendMessage: (t) => log.push(textOf(t).replace(/§./g, "")), playSound() { } };
+    const b = { player, ally, foe, log, said: [], turn: 1, pvp: false, team: [ally], foeTeam: [foe], ...extra };
+    if (b.log !== log) b.log = textLog(b.log);   // a test's own log reads as text too
+    return b;
 }
 
 export function move(id) { const m = D.MOVES[id]; if (!m) throw new Error(`no move ${id}`); return { id, ...m, pp: m.pp, left: m.pp }; }

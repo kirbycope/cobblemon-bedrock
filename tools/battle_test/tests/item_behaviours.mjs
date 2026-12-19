@@ -5,7 +5,7 @@ import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { M, mon, battle, check, flush } from "../harness.mjs";
+import { M, mon, battle, check, flush, textOf } from "../harness.mjs";
 
 // the module as main.js loaded it: the harness's copy of the scripts (the newest cobblemon-battle-* folder, whose
 // package.json makes the .js files modules), so its hooks into main.js's helpers are the registered ones
@@ -25,7 +25,7 @@ function player(hand) {
     const items = [hand ?? null], log = [];
     const container = { size: 9, getItem: (i) => items[i] ?? undefined, setItem: (i, it) => { items[i] = it ?? null; }, addItem: (it) => { items.push(it); return undefined; } };
     return { id: "tester", name: "Tester", isValid: true, selectedSlotIndex: 0, log, items, getGameMode: () => "Survival",
-        sendMessage: (t) => log.push(String(t).replace(/§./g, "")), playSound() { }, getComponent: () => ({ container }), dimension: { spawnItem() { } }, location: { x: 0, y: 0, z: 0 } };
+        sendMessage: (t) => log.push(textOf(t).replace(/§./g, "")), playSound() { }, getComponent: () => ({ container }), dimension: { spawnItem() { } }, location: { x: 0, y: 0, z: 0 } };
 }
 const has = (p, id) => p.items.some((it) => it?.typeId === id);
 

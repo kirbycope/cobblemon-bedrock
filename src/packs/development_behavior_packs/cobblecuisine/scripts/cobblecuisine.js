@@ -22,6 +22,7 @@
 import { world, system, ItemStack } from "@minecraft/server";
 import { CC_ITEMS, CC_BEAN_SEEDS_DROP_RATE, CC_POTENCY, CC_TEXT, CC_TAGS } from "./cobblecuisine_data.js";
 import { makeSettings } from "./settings.js";
+import { keyed, join } from "./text.js";
 
 export const ITEMS = CC_ITEMS;
 let D = {};   // main.js's helpers (init)
@@ -434,7 +435,7 @@ export function displayedPowers(loadout) {
 function clock(ticks) { const s = Math.max(0, Math.round(ticks / 20)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
 export function describeMeals(player) {
     const at = now(), meals = activeMeals(player, at);
-    if (!meals.length) return ["§7No meal is active."];
+    if (!meals.length) return [join("§7", keyed("cbm.cc.no_meal", "No meal is active."))];
     return meals.flatMap((m) => [`§eSatiated §7(${clock(m.x - at)})`, ...displayedPowers(loadoutOf(m)).map((name) => ` §9${name}`)]);
 }
 
@@ -454,7 +455,7 @@ export function eatMeal(player, id, seasoned) {
     const loadout = combine(m);
     const bonus = Math.round(scale("duration")[1] * m.seasonings.filter((e) => e.type === "duration").reduce((a, e) => a + e.count, 0));
     addMeal(player, loadout, m.primary?.type ?? null, durationOf(id) + bonus);
-    try { player.sendMessage(describeMeals(player).join("\n")); } catch (e) { }
+    try { player.sendMessage(join(...describeMeals(player).flatMap((l, i) => (i ? ["\n", l] : [l])))); } catch (e) { }
     return loadout;
 }
 
@@ -761,7 +762,7 @@ world.beforeEvents.itemUse.subscribe((event) => {
 // the party picker for a treat: every member is listed (keep), and only the one picked is fed (apply)
 export function pickAndFeed(player, id) {
     D.partySelect?.(player, id, plainText(CC_TEXT[`item.${id.replace(":", ".")}`] ?? id), async (member, held) => {
-        if (!(await feed(player, await D.feeding(member, player), id, held?.getLore?.() ?? []))) try { player.sendMessage("§7It won't have any effect."); } catch (e) { }
+        if (!(await feed(player, await D.feeding(member, player), id, held?.getLore?.() ?? []))) try { player.sendMessage(join("§7", keyed("cbm.no_effect", "It won't have any effect."))); } catch (e) { }
     });
 }
 

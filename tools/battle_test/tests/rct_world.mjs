@@ -2,7 +2,7 @@
 // against a player (rematches), the cooldown growth, RCT's dialogue by context, the spawner's weights and biome rules,
 // the loot's defeat count and the level cap as the score Cobblemon reads (the rctmod add-on's rct.js and rct_world.js)
 import { readFileSync } from "node:fs";
-import { M, mon, battle, check, addonMod } from "../harness.mjs";
+import { M, mon, battle, check, addonMod, textOf } from "../harness.mjs";
 import { system, world } from "../stub_server.mjs";
 
 // rct.js imports rct_world.js from the same copy, so both are the same instances here
@@ -211,7 +211,7 @@ W.initRctWorld({ level: () => 1, series: R.rctSeries, levelCap: R.rctLevelCap, u
 {
     // RCT's onExperienceGained: past the level cap the gain is cut to what reaches it, and the message says that much
     const a = mon("Raticate", { level: 14 }), p = player("radicalred"), lines = [];
-    p.sendMessage = (t) => lines.push(String(t).replace(/§./g, ""));
+    p.sendMessage = (t) => lines.push(textOf(t).replace(/§./g, ""));
     p.location = { x: 0, y: 0, z: 0 }; p.getComponent = () => ({ container: { size: 0, addItem() { } } }); p.onScreenDisplay = { setActionBar() { } };
     const b = battle(a, mon("Pidgey", { level: 5 }), { player: p });
     R.rctSyncCap(p);   // RCT keeps the cobblemon_api.level_cap score the core reads

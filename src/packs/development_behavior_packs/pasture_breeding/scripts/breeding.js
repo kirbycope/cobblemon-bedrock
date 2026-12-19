@@ -5,6 +5,7 @@
 // tools/battle_test/tests/pasture_breeding.mjs checks them without the game; the rest reads and writes the world.
 import { ItemStack, system, world } from "@minecraft/server";
 import { BREEDING } from "./breeding_data.js";
+import { tr, keyed, join } from "./text.js";
 
 // --- the numbers (docs/pasture_breeding.md) -------------------------------------------------------------------------
 export const CHECK_TICKS = 12000;      // a breeding pasture checks every 10 minutes
@@ -334,14 +335,14 @@ export function takeEgg(player, pasture) {
 // the pasture screen's breeding switch
 export function breedingButton(pasture) {
     const on = loadState(keyOf(pasture)).on;
-    return { id: "breeding", label: on ? "Breeding: On" : "Breeding: Off", icon: `textures/ui/pasture_breeding/breeding_${on ? "on" : "off"}` };
+    return { id: "breeding", label: on ? keyed("cbm.breed.label_on", "Breeding: On") : keyed("cbm.breed.label_off", "Breeding: Off"), icon: `textures/ui/pasture_breeding/breeding_${on ? "on" : "off"}` };
 }
 export function toggleBreeding(player, pasture) {
     const key = keyOf(pasture), s = loadState(key);
     s.on = !s.on;
     if (s.on) s.last = now();   // no catch-up for the time it was off
     saveState(key, s);
-    try { player.sendMessage(s.on ? "§aBreeding is on in this pasture." : "§eBreeding is off in this pasture."); } catch (e) { }
+    try { player.sendMessage(s.on ? join("§a", keyed("cbm.breed.on", "Breeding is on in this pasture.")) : join("§e", keyed("cbm.breed.off", "Breeding is off in this pasture."))); } catch (e) { }
 }
 // a broken pasture drops its eggs
 export function pastureBroken({ dimension, location }) {
@@ -387,11 +388,12 @@ async function hatch(api, player, egg, putBack) {
         const name = (() => { try { return egg.species.replace(/^cobblemon:p\d+_/, ""); } catch (e) { return "a Pokemon"; } })();
         let shown = name;
         try { shown = (await api.request("species.get", { species: egg.species })).name ?? name; } catch (e) { }
-        player.sendMessage(`§aYour Egg hatched into ${shown}!${where?.where === "pc" ? " It was sent to the PC." : ""}`);
+        const species = egg.species ? keyed(`entity.${egg.species}.name`, shown) : shown;
+        player.sendMessage(join("§a", tr("cbm.breed.hatched", "Your Egg hatched into %1$s!", species), ...(where?.where === "pc" ? [" ", keyed("cbm.breed.sent_to_pc", "It was sent to the PC.")] : [])));
         try { player.playSound("random.levelup"); } catch (e) { }
     } catch (e) {
         putBack();   // the party and the PC are full: the egg waits
-        try { player.sendMessage(`§eYour Egg is ready to hatch, but there is no room in your party or PC.`); } catch (err) { }
+        try { player.sendMessage(join("§e", keyed("cbm.breed.no_room", "Your Egg is ready to hatch, but there is no room in your party or PC."))); } catch (err) { }
     }
 }
 

@@ -1,7 +1,7 @@
 // SimpleTMs, an add-on in its own packs (development_*_packs/simpletms): who can learn a TM or TR, teaching and copying,
 // the drops, the cases' and the machine's storage and filters; the core's move.get, pokemon.edit and rule.item_use it
 // stands on; its main.js and what port.py writes for it, the loot as its slots of the chests
-import { D, M, mon, check, mod, addonMod } from "../harness.mjs";
+import { D, M, mon, check, mod, addonMod, textOf } from "../harness.mjs";
 import { world } from "@minecraft/server";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 
@@ -45,7 +45,7 @@ function player(id = "p", items = []) {
         location: { x: 0, y: 64, z: 0 }, dimension: { id: "minecraft:overworld", spawnItem() { } },
         getGameMode() { return this.mode; }, getComponent: (k) => (/inventory/i.test(k) ? { container } : undefined),
         getDynamicProperty: (k) => props.get(k), setDynamicProperty: (k, v) => { if (v === undefined) props.delete(k); else props.set(k, v); },
-        onScreenDisplay: { setActionBar: (t) => bar.push(String(t)) }, playSound: (s) => sounds.push(s),
+        onScreenDisplay: { setActionBar: (t) => bar.push(textOf(t)) }, playSound: (s) => sounds.push(s),
     };
 }
 
@@ -68,16 +68,16 @@ check("a TM move of the species is learnable", S.canLearn(v([]), "thunderbolt", 
 check("an egg move is learnable (eggMovesLearnable)", S.canLearn(v([]), "charge", true).ok);
 {
     const c = S.canLearn(v([]), "slam", false);
-    check("a level-up move alone is not, by default", !c.ok && c.message === "Pikachu can't learn Slam", c.message);
+    check("a level-up move alone is not, by default", !c.ok && textOf(c.message) === "Pikachu can't learn Slam", c.message);
     check("with levelMovesLearnable it is", S.canLearn(v([]), "slam", false, { ...S.settings, levelMovesLearnable: true }).ok);
 }
-check("one it knows, in its moveset or benched, is refused", S.canLearn(v(["thunderbolt"]), "thunderbolt", false).message === "Pikachu already knows Thunderbolt");
-check("a move with no battle data is not a valid move", S.canLearn(v([]), "notarealmove", false).message === "Not a valid move -- move does not exist!");
+check("one it knows, in its moveset or benched, is refused", textOf(S.canLearn(v(["thunderbolt"]), "thunderbolt", false).message) === "Pikachu already knows Thunderbolt");
+check("a move with no battle data is not a valid move", textOf(S.canLearn(v([]), "notarealmove", false).message) === "Not a valid move -- move does not exist!");
 check("anyMovesLearnableTRs lets a TR teach anything, a TM still checks", S.canLearn(v([]), "surf", true, { ...S.settings, anyMovesLearnableTRs: true }).ok
     && !S.canLearn(v([]), "flamethrower", false, { ...S.settings, anyMovesLearnableTRs: true }).ok);
 check("the type fallback: primaryTypeMovesLearnable teaches its own type's moves", S.canLearn(v([]), "zapcannon", false, { ...S.settings, primaryTypeMovesLearnable: true }).ok
     || S.canLearn(v([]), "zapcannon", false).ok);
-check("TMs switched off refuse with the mod's message", S.canLearn(v([]), "thunderbolt", false, { ...S.settings, tmsUsable: false }).message === "TM's have been disabled in this world");
+check("TMs switched off refuse with the mod's message", textOf(S.canLearn(v([]), "thunderbolt", false, { ...S.settings, tmsUsable: false }).message) === "TM's have been disabled in this world");
 {
     // every form of the species counts: an Alolan Raichu's own learnset joins the plain one's
     const R = ST_SPECIES["cobblemon:p0026_raichu"], nm = (n) => ST_MOVES[n][0];

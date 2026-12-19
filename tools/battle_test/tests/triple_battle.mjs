@@ -1,11 +1,11 @@
 // Triple Battles: three a side, moves reaching only the Pokemon beside and across (Showdown's isAdjacent), Ally Switch
 // trading the edges, Shift moving an edge Pokemon to the middle, and the last two moved to the center when out of reach
 import { readFileSync } from "node:fs";
-import { M, mon, move, check, flush } from "../harness.mjs";
+import { M, mon, move, check, flush, textOf } from "../harness.mjs";
 
 function triples(mine, theirs) {
     const log = [];
-    const player = { id: `player-${Math.random()}`, name: "Tester", isValid: true, location: { x: 0, y: 0, z: 0 }, getDynamicProperty() { }, setDynamicProperty() { }, sendMessage: (t) => log.push(String(t).replace(/§./g, "")), playSound() { } };
+    const player = { id: `player-${Math.random()}`, name: "Tester", isValid: true, location: { x: 0, y: 0, z: 0 }, getDynamicProperty() { }, setDynamicProperty() { }, sendMessage: (t) => log.push(textOf(t).replace(/§./g, "")), playSound() { } };
     const b = { player, doubles: true, triples: true, trainer: "Test", turn: 1, log, said: [], slots: { a: [null, null, null], b: [null, null, null] }, picks: [] };
     mine.forEach((f, i) => { if (f) M.setSlot(b, "a", i, f); });
     theirs.forEach((f, i) => { if (f) M.setSlot(b, "b", i, f); });
@@ -62,7 +62,8 @@ const lv = { level: 50 };
     b.choosing = "2"; b.log = [];
     const body = Buffer.from(M.battleBody(b));
     const at = (i, n) => body.subarray(i, i + n).toString();
-    check("the third slots' names in the triple battle's part", at(consts.BATTLE_SIDES3, 7) === "Machamp" && at(consts.BATTLE_SIDES3 + consts.BATTLE_SIDE, 5) === "Golem", `${at(consts.BATTLE_SIDES3, 7)}|${at(consts.BATTLE_SIDES3 + consts.BATTLE_SIDE, 5)}`);
+    const name = (i) => at(i, consts.BATTLE_NAME).replace(/`/g, "");   // a species' key, padded with "`"
+    check("the third slots' names in the triple battle's part", name(consts.BATTLE_SIDES3) === "entity.cobblemon:p0068_machamp.name" && name(consts.BATTLE_SIDES3 + consts.BATTLE_SIDE) === "entity.cobblemon:p0076_golem.name", `${name(consts.BATTLE_SIDES3)}|${name(consts.BATTLE_SIDES3 + consts.BATTLE_SIDE)}`);
     check("and the log starts where the layout reads it", body.length === consts.BATTLE_LOG, `${body.length} against ${consts.BATTLE_LOG}`);
     check("a triple battle's titles carry |t after the slot choosing", M.battleTitle(b, "moves") === "cbm:battle_moves|d2|t");
 }

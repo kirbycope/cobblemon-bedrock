@@ -133,7 +133,7 @@ check("Charizard has a Gigantamax look", (VARIANT_LOOKS["cobblemon:p0006_chariza
     // Max Soup and Gigantamax: G-Max Wildfire in place of Max Flare, four turns of fire on the foe's side
     const f = watch(mon("Charizard", { level: 50, moves: ["flamethrower", "airslash"] }));
     const soup = await useItem(f.entity, "mega_showdown:max_soup");
-    check("Max Soup on a species with a Gigantamax form turns the factor on", soup?.message?.includes("can gmax") && f.entity.getDynamicProperty(GMAX_FACTOR) === true, JSON.stringify(soup));
+    check("Max Soup on a species with a Gigantamax form turns the factor on", JSON.stringify(soup?.message ?? "").includes("message.mega_showdown.gmax_possible") && f.entity.getDynamicProperty(GMAX_FACTOR) === true, JSON.stringify(soup));
     const foe = mon("Snorlax", { level: 50 }), b = battle(f, foe, { player: trainer([BAND]) });
     await dynamax(b, f);
     check("with the factor it Gigantamaxes: the gmax look, cobblemon:dynamax 2", f.dmax?.gmax && f.form === "gmax" && f.entity.props["cobblemon:dynamax"] === 2 && b.log.some((l) => l.includes("Gigantamaxed")), `${f.form} ${b.log.join(" / ")}`);
@@ -146,7 +146,7 @@ check("Charizard has a Gigantamax look", (VARIANT_LOOKS["cobblemon:p0006_chariza
     for (let i = 0; i < 4; i++) G.dynamaxEndOfTurn(b, [f, foe]);
     check("Gigantamax ends with the Dynamax, back to the base look", !f.dmax && f.form === null);
     const again = await useItem(f.entity, "mega_showdown:max_soup");
-    check("Max Soup again turns the factor off", again?.message?.includes("no longer") && f.entity.getDynamicProperty(GMAX_FACTOR) === undefined, JSON.stringify(again));
+    check("Max Soup again turns the factor off", JSON.stringify(again?.message ?? "").includes("message.mega_showdown.gmax_not_possible") && f.entity.getDynamicProperty(GMAX_FACTOR) === undefined, JSON.stringify(again));
     const none = await useItem(mon("Snorlax").entity, "mega_showdown:max_soup");
     check("Max Soup does nothing for a species without a Gigantamax form", !none?.consume || (VARIANT_LOOKS["cobblemon:p0143_snorlax"] ?? []).some((l) => l[0] === "gmax"));
 }
@@ -161,7 +161,7 @@ check("Charizard has a Gigantamax look", (VARIANT_LOOKS["cobblemon:p0006_chariza
     // Dynamax Candy up to Level 10
     const e = mon("Pikachu").entity;
     const first = await useItem(e, "mega_showdown:dynamax_candy");
-    check("Dynamax Candy raises the Dynamax Level by one", e.getDynamicProperty(DMAX_LEVEL) === 1 && first?.message?.includes("Dynamax Level: 1") && first.consume, JSON.stringify(first));
+    check("Dynamax Candy raises the Dynamax Level by one", e.getDynamicProperty(DMAX_LEVEL) === 1 && String(first?.message).includes("Dynamax Level: 1") && first.consume, JSON.stringify(first));
     e.setDynamicProperty(DMAX_LEVEL, 10);
     const capped = await useItem(e, "mega_showdown:dynamax_candy");
     check("not past Level 10, the candy kept", !capped?.consume && e.getDynamicProperty(DMAX_LEVEL) === 10, JSON.stringify(capped));

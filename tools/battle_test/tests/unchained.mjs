@@ -3,7 +3,7 @@
 // the Pokemon and its species from Cobblemon, the player's scores from the Counter add-on, the whitelist and blacklist from
 // Tim Core's matchers, and the boost made with pokemon.edit (ability, IVs, shiny) on a wild Pokemon, a party member or one
 // in a PC box, Counter's streaks broken and a reservation through Tim Core; and what port.py writes for it
-import { M, check, mod, addonMod, startAddon } from "../harness.mjs";
+import { M, check, mod, addonMod, startAddon, textOf } from "../harness.mjs";
 import { world } from "@minecraft/server";
 import { readFileSync, existsSync } from "node:fs";
 
@@ -110,7 +110,7 @@ const fakePlayer = (id) => {
     const props = new Map(), said = [];
     return { id, name: "Ash", isValid: true, said, props, location: { x: 0, y: 64, z: 0 }, dimension: { id: "minecraft:overworld" },
         getDynamicProperty: (k) => props.get(k), setDynamicProperty: (k, v) => (v === undefined ? props.delete(k) : props.set(k, v)),
-        sendMessage: (t) => said.push(String(t)), getComponent: () => undefined, onScreenDisplay: { setActionBar: (t) => said.push(`bar:${t}`) } };
+        sendMessage: (t) => said.push(textOf(t)), getComponent: () => undefined, onScreenDisplay: { setActionBar: (t) => said.push(`bar:${t}`) } };
 };
 const fakeMon = (typeId, variant = 0) => {
     const props = new Map(), tags = new Set(), e = { typeId, id: `un-${Math.random()}`, isValid: true, isProxy: false, variant, props, tags,

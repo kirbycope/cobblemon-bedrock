@@ -11,6 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const copy = mkdtempSync(join(tmpdir(), "cobblemon-storage-npc-"));
 writeFileSync(join(copy, "package.json"), JSON.stringify({ type: "module" }));
 copyFileSync(fileURLToPath(new URL("../../../development_behavior_packs/cobblemon/scripts/storage_npc.js", import.meta.url)), join(copy, "storage_npc.js"));
+copyFileSync(fileURLToPath(new URL("../../../development_behavior_packs/cobblemon/scripts/text.js", import.meta.url)), join(copy, "text.js"));   // its messages' keys
 const S = await import(pathToFileURL(join(copy, "storage_npc.js")).href);
 
 // Nurse Joy: CobblemonVillagerProfessions.getNameTagOverride's names, matched on the end of the stripped name

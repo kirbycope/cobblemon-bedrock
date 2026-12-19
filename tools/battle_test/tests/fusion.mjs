@@ -4,7 +4,7 @@
 // (Effect, MinecraftParticle, SnowStormParticle); Ultra Burst in battle (battle.gimmicks, battle.before_moves) and out of
 // it (wheel.use, pokemon.held_item_changed); and what port.py built for them
 import { readFileSync, existsSync } from "node:fs";
-import { M, D, mon, battle, move, check, flush, mod, addonMod, startAddon } from "../harness.mjs";
+import { M, D, mon, battle, move, check, flush, mod, addonMod, startAddon, textOf } from "../harness.mjs";
 import { world } from "@minecraft/server";
 import { system } from "../stub_server.mjs";
 
@@ -49,7 +49,7 @@ function trainer(hand, ...rest) {
     const bar = [], own = new Map();
     const p = { id: PLAYER, name: "Tester", isValid: true, selectedSlotIndex: 0, sendMessage() { }, playSound() { }, getGameMode: () => "Survival",
                 getDynamicProperty: (k) => own.get(k), setDynamicProperty: (k, v) => (v === undefined ? own.delete(k) : own.set(k, v)),
-                onScreenDisplay: { setActionBar: (t) => bar.push(String(t).replace(/§./g, "")) }, bar,
+                onScreenDisplay: { setActionBar: (t) => bar.push(textOf(t).replace(/§./g, "")) }, bar,
                 getComponent: (c) => (c === "minecraft:inventory" ? { container } : undefined), stack: () => stacks[0] };
     world.getPlayers = () => [p]; world.getAllPlayers = () => [p];
     return p;
