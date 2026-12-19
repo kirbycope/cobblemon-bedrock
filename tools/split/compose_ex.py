@@ -142,9 +142,19 @@ def merge_json(a, b, where="", header=False):
     return a
 
 
-def merge_lang(a, b, where=""):
-    """Two .lang files: b's keys added to a's, the same key with another text an error; a's comments and order kept."""
+def lang_texts(text):
+    """{key: text} of a .lang file's lines, comments left out."""
+    return {line.split("=", 1)[0]: line.split("=", 1)[1] for line in text.splitlines() if "=" in line and not line.lstrip().startswith("#")}
+
+
+def merge_lang(a, b, where="", english=None):
+    """Two .lang files: b's keys added to a's, the same key with another text an error; a's comments and order kept.
+    english is the pack's en_US.lang ({key: text}) for another language's file: a key one pack has in English and the
+    other translated takes the translation (each run of port.py translates from the Java mods it fetched, so Cobblemon's
+    run has Mega Clefable's entry in English where Mega Showdown's has the mod's Portuguese)."""
     lines, known = a.splitlines(), {}
+    clean = lambda t: t.split("\t#", 1)[0].rstrip()
+    english = {k: clean(v) for k, v in (english or {}).items()}
     for line in lines:
         if "=" in line and not line.lstrip().startswith("#"):
             known[line.split("=", 1)[0]] = line.split("=", 1)[1]
@@ -153,7 +163,13 @@ def merge_lang(a, b, where=""):
             continue
         key, text = line.split("=", 1)
         if key in known:
-            if known[key].split("\t#", 1)[0].rstrip() != text.split("\t#", 1)[0].rstrip():
+            if clean(known[key]) != clean(text):
+                if english.get(key) == clean(known[key]):
+                    lines = [f"{key}={text}" if l.split("=", 1)[0] == key and "=" in l else l for l in lines]
+                    known[key] = text
+                    continue
+                if english.get(key) == clean(text):
+                    continue
                 raise Conflict(f"{where} {key}: {known[key][:60]!r} against {text[:60]!r}")
             continue
         known[key] = text
@@ -174,8 +190,13 @@ def lay(target, source_file, pack_relative, origin, owners):
         return
     if is_shared(pack_relative):
         if pack_relative.endswith(".lang"):
+            english = {}
+            if not pack_relative.endswith("en_US.lang"):
+                for folder in (os.path.dirname(source_file), os.path.dirname(target)):
+                    if os.path.exists(f"{folder}/en_US.lang"):
+                        with open(f"{folder}/en_US.lang", encoding="utf-8-sig") as file: english.update(lang_texts(file.read()))
             with open(target, encoding="utf-8-sig") as f1, open(source_file, encoding="utf-8-sig") as f2:
-                merged = merge_lang(f1.read(), f2.read(), pack_relative)
+                merged = merge_lang(f1.read(), f2.read(), pack_relative, english)
         else:
             a, b = refs.load(target), refs.load(source_file)
             if a is None or b is None:

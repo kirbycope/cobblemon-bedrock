@@ -60,6 +60,16 @@ class MergeLang(unittest.TestCase):
         with self.assertRaises(compose_ex.Conflict):
             compose_ex.merge_lang("item.a=A\n", "item.a=B\n")
 
+    # each run of port.py translates from the Java mods it fetched: one pack has a key in English, the other translated
+    def test_a_translation_stands_against_english(self):
+        english = {"item.a": "Moon"}
+        self.assertEqual(compose_ex.merge_lang("item.a=Moon\n", "item.a=Lua\n", "pt_PT.lang", english), "item.a=Lua\n")
+        self.assertEqual(compose_ex.merge_lang("item.a=Lua\n", "item.a=Moon\n", "pt_PT.lang", english), "item.a=Lua\n")
+
+    def test_two_translations_are_still_a_conflict(self):
+        with self.assertRaises(compose_ex.Conflict):
+            compose_ex.merge_lang("item.a=Lua\n", "item.a=Luar\n", "pt_PT.lang", {"item.a": "Moon"})
+
 
 class Lay(unittest.TestCase):
     def setUp(self):
