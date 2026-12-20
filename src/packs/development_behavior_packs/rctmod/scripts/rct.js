@@ -89,22 +89,26 @@ export function rctSeriesDone(player) {
     return graph.length > 0 && graph.every((id) => rctDoneIn(d, id));
 }
 // LevelUtils.levelCap: the lowest level among the trainers next in line, never under the initial cap (15), 100 once none
-// are left; no cap outside a series (RCT caps its empty series at 15, which the port leaves off: README)
+// are left; with no series yet (RCT's empty series, its initialSeries) the initial cap, and 100 in Freeroam
 export function rctLevelCap(player) {
     const sid = rctSeries(player);
-    if (!sid || sid === "freeroam") return 100;
+    if (!sid) return RCT_INITIAL_CAP;
+    if (sid === "freeroam") return 100;
     const next = rctNext(player);
     return next.length ? Math.max(RCT_INITIAL_CAP, Math.min(...next.map((id) => RCT_TRAINERS[id].level))) : 100;
 }
 // the cap as the cobblemon_api.level_cap score, which Cobblemon reads as it adds experience: set whenever the series or
-// its defeats change, as a player joins, and every few seconds in case another pack reset it
+// its defeats change, as a player joins, and every few seconds in case another pack reset it. getScore throws for a
+// player with no score yet (a new player, or one reset), which is read as no score so the cap is still set
 export const LEVEL_CAP_OBJECTIVE = "cobblemon_api.level_cap";
 export function rctSyncCap(player) {
     try {
         const board = world.scoreboard;
         const objective = board.getObjective(LEVEL_CAP_OBJECTIVE) ?? board.addObjective(LEVEL_CAP_OBJECTIVE, "Level cap");
         const cap = rctLevelCap(player);
-        if (objective.getScore(player) !== cap) objective.setScore(player, cap);
+        let score;
+        try { score = objective.getScore(player); } catch (e) { }
+        if (score !== cap) objective.setScore(player, cap);
     } catch (e) { }
 }
 
@@ -525,9 +529,9 @@ export function showTrainerCard(player) {
     const all = rctOrder(player), ids = all.filter((id) => view.filter === "all" || (RCT_TRAINERS[id].type ?? "normal") === view.filter);
     const pages = Math.max(1, Math.ceil(ids.length / CARD_PAGE)), page = Math.min(view.page, pages - 1), shown = ids.slice(page * CARD_PAGE, (page + 1) * CARD_PAGE);
     const total = Object.values(defeats).reduce((n, c) => n + c, 0);
-    // no cap outside a series (rctLevelCap's 100); RCT's initial cap starts with the series
+    // the initial cap (15) before a series, as RCT's PlayerInfoWidget shows it; none in Freeroam (rctLevelCap's 100)
     const series = RCT_SERIES_DATA[sid];
-    const levelCap = sid && sid !== "freeroam" ? `${rctLevelCap(player)}` : sid === "freeroam" ? keyed("cbm.rct.no_cap_freeroam", "none (Freeroam)") : keyed("cbm.rct.no_cap_yet", "none yet (choose a series at a Trainer Association)");
+    const levelCap = sid === "freeroam" ? keyed("cbm.rct.no_cap_freeroam", "none (Freeroam)") : `${rctLevelCap(player)}`;
     const form = new ActionFormData().title(CARD_TITLE)
         .body(join(`§f${player.name}\n§7`, keyed("cbm.rct.series", "Series"), ": §f", series?.title ?? keyed("cbm.rct.no_series_name", "No Series"), "\n§7", LEVEL_CAP, ": §f", levelCap,
             "\n§7", keyed("gui.rctmod.trainer_card.total", "Total"), `: §f${total}\n§7`, keyed("cbm.rct.hold_hint", "Hold the card to point at your next trainer.")));
@@ -591,7 +595,7 @@ function scriptEvent(id, source, message) {
     } else if (what === "gym_reset") {
         source.setDynamicProperty(RCT_DEFEATS, undefined); source.setDynamicProperty(RCT_SERIES, undefined); source.setDynamicProperty(RCT_PREVIOUS, undefined);
         rctSyncCap(source);
-        source.sendMessage("§7Your gym challenge is reset: no trainers beaten, no level cap.");
+        source.sendMessage(`§7Your gym challenge is reset: no trainers beaten, level cap back to ${RCT_INITIAL_CAP}.`);
     }
 }
 

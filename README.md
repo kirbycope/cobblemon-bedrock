@@ -19,7 +19,9 @@ release:
 1. Double-click each file. Minecraft imports its behavior pack and its resource pack.
 
 A world made before 2.0.0 needs Cobblemon EX: Cobblemon on its own has new pack IDs and sees none of the old world's
-Pokémon data. Do not add separate add-ons in an EX world: EX already holds them.
+Pokémon data. Cobblemon EX is used on its own. Do not add Cobblemon or any separate add-on to an EX world, since EX
+already holds them and the two copies conflict. An EX world lists Cobblemon EX under both Behavior Packs and Resource
+Packs; Pokémon without textures mean the resource pack is not active in that world.
 
 No experiments are needed. The scripts use the stable `@minecraft/server` 2.6.0 and `@minecraft/server-ui` 2.0.0.
 Every pack's description ends with its version ("Cobblemon for Bedrock 2.0.0"), so an older copy can be told apart in

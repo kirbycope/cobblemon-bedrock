@@ -34,15 +34,18 @@ export function checkProperty(k, v) {
 }
 const worldProps = new Map();   // the world's dynamic properties, kept for a test to read back
 export const clock = { ticks: 0 };   // world.getAbsoluteTime, which a test moves on
-// world.scoreboard: objectives and their scores, by a participant's id (or the name given), for a test to set and read
+// world.scoreboard: objectives and their scores, by a participant's id (or the name given), for a test to set and read.
+// getScore throws for a participant with no score on the board, as Bedrock does ("Failed to resolve identity", seen on BDS
+// 1.26 for a player who never had one or whose score was reset)
 const objectives = new Map(), participant = (p) => (typeof p === "string" ? p : p?.id);
+const scoreOf = (scores, p) => { if (!scores.has(participant(p))) throw new Error(`Failed to resolve identity for '${participant(p)}'.`); return scores.get(participant(p)); };
 export const scoreboard = {
     getObjective(id) { return objectives.get(id); },
     getObjectives() { return [...objectives.values()]; },
     addObjective(id, displayName = id) {
         if (objectives.has(id)) throw new Error(`objective ${id} exists`);
         const scores = new Map();
-        const objective = { id, displayName, getScore: (p) => scores.get(participant(p)), setScore: (p, n) => { scores.set(participant(p), n); }, removeParticipant: (p) => scores.delete(participant(p)) };
+        const objective = { id, displayName, getScore: (p) => scoreOf(scores, p), setScore: (p, n) => { scores.set(participant(p), n); }, removeParticipant: (p) => scores.delete(participant(p)) };
         objectives.set(id, objective);
         return objective;
     },

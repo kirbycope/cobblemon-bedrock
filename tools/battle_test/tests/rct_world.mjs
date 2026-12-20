@@ -44,7 +44,8 @@ W.initRctWorld({ level: () => 1, series: R.rctSeries, levelCap: R.rctLevelCap, u
     check("after Brock the next key trainer is not Misty yet (Archer and the rival come first)", !next1.includes("leader_misty_019f") && next1.length > 0, next1.join(","));
     check("so the cap rises in a step below Misty's level", cap1 >= cap0 && cap1 < RCT_TRAINERS.leader_misty_019f.level, `${cap1} < ${RCT_TRAINERS.leader_misty_019f.level}`);
     check("Misty is unlocked once one of Terry's three first teams is beaten", !R.rctUnlocked(afterBrock, "leader_misty_019f") && R.rctUnlocked(player("radicalred", { leader_brock_019e: 1, rival_terry_014d: 1 }), "leader_misty_019f"));
-    check("no cap outside a series or in Freeroam", R.rctLevelCap(player(undefined)) === 100 && R.rctLevelCap(player("freeroam")) === 100);
+    check("the initial cap of 15 before a series (RCT's empty series), none in Freeroam", R.rctLevelCap(player(undefined)) === 15 && R.rctLevelCap(player("freeroam")) === 100,
+        `${R.rctLevelCap(player(undefined))} ${R.rctLevelCap(player("freeroam"))}`);
     const graph = R.rctGraph("radicalred"), everyone = player("radicalred", Object.fromEntries(graph.map((id) => [id, 1])));
     check("the series is done once every key trainer is beaten, and the cap is 100", graph.length > 14 && !R.rctSeriesDone(fresh) && R.rctSeriesDone(everyone) && R.rctLevelCap(everyone) === 100, String(graph.length));
     check("bdsp and unbound have graphs of their own", R.rctGraph("bdsp").length > 5 && R.rctGraph("unbound").length > 5 && !R.rctGraph("bdsp").includes("leader_brock_019e"));
@@ -214,6 +215,12 @@ W.initRctWorld({ level: () => 1, series: R.rctSeries, levelCap: R.rctLevelCap, u
     p.sendMessage = (t) => lines.push(textOf(t).replace(/§./g, ""));
     p.location = { x: 0, y: 0, z: 0 }; p.getComponent = () => ({ container: { size: 0, addItem() { } } }); p.onScreenDisplay = { setActionBar() { } };
     const b = battle(a, mon("Pidgey", { level: 5 }), { player: p });
+    // a new player, with no score on the board yet (Bedrock's getScore throws for one) and no series: the sync still sets
+    // the cap, RCT's initial 15 (PMC report 10895665: experience went uncapped while trainers refused the party)
+    const newcomer = { ...player(undefined), id: "newcomer" };
+    R.rctSyncCap(newcomer);
+    let newScore; try { newScore = world.scoreboard.getObjective("cobblemon_api.level_cap")?.getScore(newcomer); } catch (e) { newScore = String(e.message); }
+    check("a new player with no score gets the cap set, 15 before a series", newScore === 15, String(newScore));
     R.rctSyncCap(p);   // RCT keeps the cobblemon_api.level_cap score the core reads
     check("RCT's level cap is in the score", world.scoreboard.getObjective("cobblemon_api.level_cap")?.getScore(p) === R.rctLevelCap(p), `${world.scoreboard.getObjective("cobblemon_api.level_cap")?.getScore(p)} for ${R.rctLevelCap(p)}`);
     M.gainExperience(b, a, null, 5000);

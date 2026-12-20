@@ -57,6 +57,10 @@ const lv = { level: 50 };
     M.gainExperience(b, top, foe);
     check("a level 100 Pokemon gains no experience and no message", !b.log.some((l) => /Exp\. Points/.test(l)), b.log.join(" | "));
     const low = mon("Venusaur", { level: 30 }), b2 = battle(low, mon("Rattata", { level: 50 }));
+    // Cobblemon's own rule, with no level cap: RCT, loaded in the same run, caps a player with no series at 15 and
+    // keeps that in the score after each battle
+    const { world } = await import("@minecraft/server");
+    world.scoreboard.getObjective("cobblemon_api.level_cap")?.removeParticipant(b2.player);
     M.gainExperience(b2, low, b2.foe);
     check("one below it still does", b2.log.some((l) => /gained \d+ Exp\. Points/.test(l)), b2.log.join(" | "));
 }
