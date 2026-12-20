@@ -214,6 +214,33 @@ def server_world(t):
     return f"worlds/{name}, server and bridge up, spawn on open ground at {spawn}"
 
 
+def server_level_name(t):
+    """The world the local server runs (server.properties' level-name), for a run resumed with --from."""
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "bedrock-server", "server.properties")
+    with open(path, encoding="utf-8") as f:
+        return next((l.split("=", 1)[1].strip() for l in f if l.startswith("level-name=")), "")
+
+
+def server_tile(lines, name):
+    """Where to click the server's LAN tile among OCR lines (x, y, w, h, text): the line reading the world's name,
+    exactly, with "Dedicated Server's world" just under it unless a focus outline hides that subtitle. None when no
+    such line shows, so a tile of another LAN game ("My World", "Friend's world") is never picked."""
+    key = name.lower().replace(" ", "")
+    for x, y, w, h, text in lines:
+        if not key or key not in text.lower().replace(" ", ""): continue
+        under = [s for sx, sy, sw, sh, s in lines if 0 < sy - y < 80 and abs(sx - x) < 120]
+        if under and not any(matches("dedicated server", s) for s in under): continue
+        return x + w // 2, y + h // 2
+    return None
+
+
+def leave_world(t):
+    """Pause and save and quit to the main menu."""
+    c = t.client
+    if not c.find("resume game", timeout=2): t.pad.press("start"); time.sleep(1.5)
+    c.select("save & quit", "save and quit", then=("marketplace",))
+
+
 @step("Join the server from the Play screen's LAN tile")
 def join_server(t):
     c, pad = t.client, t.connect_pad()
@@ -238,17 +265,54 @@ def join_server(t):
         spot = c.find("dedicated server", timeout=5)
         if not spot: c.nav("down")
     check(spot, "the server's LAN tile never showed on the Play screen")
-    # steered by the world's name, the line over "Dedicated Server's world": the tile's focus outline stops the OCR
-    # reading that subtitle, and the walk lost the tile the moment it reached it (a LAN tile first in the list)
-    over = [(abs(spot[1] - (ly + lh // 2)), (lx + lw // 2, ly + lh // 2, t)) for lx, ly, lw, lh, t in c.ocr()
-            if 10 < spot[1] - (ly + lh // 2) < 70 and abs(lx - (spot[0] - 210)) < 260 and not matches("dedicated server", t)]
-    if over: spot = min(over)[1]
-    c.select_at(*spot, then=("download", "joining", "loading", "locating server", "resource packs"))
-    if c.find("download resource packs", "would you like to download", timeout=8):   # packs this client has not cached
-        c.select("download everything", then=("joining", "loading", "downloading", "locating", "building terrain"))
-    bridge, end = t.connect_bridge(), time.time() + 300
-    while time.time() < end and not bridge.player():
-        time.sleep(3)
+    # Clicked on the server world's own name, read exactly. Other LAN games share the list (a family member's
+    # "Friend's world" sits beside ours), and steering the focus there by screen position once pressed A on theirs
+    # (19 December 2026): the list scrolls as the focus moves and the white outline hides the subtitle it sits on.
+    name = t.data.get("server_world") or server_level_name(t)
+    loading = ("connecting", "downloading", "joining", "loading", "locating server", "building terrain")
+    dropped = ("failed to load", "unable to connect", "disconnected", "back to menu")
+    t.note(f"used the mouse on the {name!r} tile, so no other LAN game can be picked")
+    bridge = t.connect_bridge()
+
+    def reads(lines, *texts): return [l for l in lines if any(matches(w, l[4]) for w in texts)]
+
+    for join in range(2):
+        for attempt in range(3):
+            tile = server_tile(c.ocr(), name)
+            check(tile, f"no tile named {name!r} with 'Dedicated Server's world' under it on the Play screen")
+            c.click(*tile)
+            if c.find(*loading, "download resource packs", timeout=8): break
+            t.note(f"clicked the {name!r} tile again: click {attempt + 1} did nothing")
+        else:
+            check(False, f"clicking the {name!r} tile three times never started a join")
+        # Packs this client has not cached bring a "Download Resource Packs?" prompt, sometimes 15 s after the click.
+        # It is clicked like the tile: after a mouse click the game shows no focus outline to steer by, and a prompt
+        # left unanswered for 5 minutes ends the join with "World failed to load" (19 December 2026, twice).
+        # Once nothing on screen says it is still loading, the bridge must see the player within 20 s; a join that
+        # lands anywhere else (another LAN game) is left at once rather than waited out.
+        end, settled, gone = time.time() + 420, None, False
+        while time.time() < end and not bridge.player():
+            lines = c.ocr()
+            if reads(lines, *dropped): gone = True; break
+            button = reads(lines, "download everything")
+            if button:
+                x, y, w, h, _ = button[0]
+                c.click(x + w // 2, y + h // 2); settled = None
+            elif reads(lines, *loading, "download resource packs"): settled = None
+            elif settled is None: settled = time.time()
+            elif time.time() - settled > 20:
+                leave_world(t)
+                check(False, "the join ended in a world the bridge does not see (not the server); left it")
+            time.sleep(3)
+        if not gone: break
+        # a join that drops is tried once more from the Play screen, as a player would
+        t.finding("A join of the server dropped with \"World failed to load\"; joining again was needed.")
+        c.select("back to menu", then=("create new world", "import world", "marketplace"))
+        if c.find("marketplace", timeout=2) and not c.find("create new world", "import world", timeout=1):
+            c.select("play", then=("create new world", "import world"))
+        until = time.time() + 120
+        while not server_tile(c.ocr(), name) and time.time() < until:
+            c.nav("down"); time.sleep(2)
     check(bridge.player(), "the bridge never saw the player join")
     t.data["player"] = bridge.player().get("name")
     return f"joined as {t.data['player']}"
