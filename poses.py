@@ -158,6 +158,10 @@ def json_animation(text):
     if text == "look": return ("look", "head", 1, 1, 70, -45, 45, -45)
     name, args = call(text)
     if name is None: return ("unknown", text)
+    # the legacy form, bare names: bedrock(klefki, ground_idle). Cobblemon reads it with BedrockAnimationReferenceFactory
+    # when the Molang fails (JsonPose), so MissingMons' and Mega Showdown's posers that write it pose in Java; read as
+    # unknown, Klefki, Heatran, the Tapus and 19 more stood in their bind pose (Planet Minecraft, 19 Dec 2026)
+    if name == "bedrock" and len(args) == 2 and all(re.fullmatch(r"[\w-]+", a) for a in args): return ("bedrock", args[0], args[1])
     name = name.split(".")[-1]
     s = lambda i, d=None: string(args[i]) if i < len(args) and string(args[i]) is not None else d
     n = lambda i, d: number(args[i], d) if i < len(args) else d
