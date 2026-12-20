@@ -267,6 +267,11 @@ flights ended in half the time. On BDS a Charizard flown level from full stamina
 `/execute as <player> run scriptevent cobblemon:ride_log [seconds]` logs a ride's style, flight group, stamina, speed and
 height twice a second.
 
+A ridden flier flies at one of 16 speed tiers, each a `flying_speed` component group. On BDS a free-camera flier
+flies 11.1 times its `flying_speed` in blocks a tick (a Charizard pinned at 0.0757 flew 0.84, at 0.218 flew 2.42),
+and `port.py` had divided by 5.5, so every flier flew twice its Java speed. With `FLY_K = 11.1` the same Charizard
+flies 0.416 blocks a tick, the speed its Speed stat asks for. `tools/test_fly_tiers.py` checks the tiers.
+
 A zip without zip64 holds at most 65,535 entries, and Minecraft will not import one that uses zip64. EX was at
 62,347 in 2.0.7 and the faces add 3,124 files, so `build_addon.py` writes no entry for a folder (unzipping makes the
 folders from the files' paths). EX with every face comes to 60,840 entries, and Minecraft on the Moto G and on Windows
