@@ -7894,8 +7894,10 @@ def ride_behaviours(species):
 
 
 # the flight speeds scripts/main.js chooses between for a ridden flier, in blocks a tick, and Bedrock's flying_speed for
-# each: a free-camera flier at flying_speed 0.05 flew 0.275 blocks a tick, so a speed is its flying_speed times 5.5
+# each: a ridden free-camera flier flies 11.1 times its flying_speed in blocks a tick (on BDS 1.26.52, a Charizard
+# pinned at flying_speed 0.0757 flew 0.84 blocks a tick, at 0.218 flew 2.42, at 0.0091 flew 0.10)
 FLY_TIERS = [round(0.05 * (1.2 / 0.05) ** (n / 15), 4) for n in range(16)]
+FLY_K = 11.1
 
 
 def air_riding_groups(groups, events):
@@ -7920,7 +7922,7 @@ def air_riding_groups(groups, events):
     others = lambda keep: [g for g in flight if g != keep]
     tiers = [f"cobblemon:fly_{n}" for n in range(len(FLY_TIERS))]
     for n, speed in enumerate(FLY_TIERS):
-        groups[tiers[n]] = {"minecraft:flying_speed": {"value": round(speed / 5.5, 5)}}
+        groups[tiers[n]] = {"minecraft:flying_speed": {"value": round(speed / FLY_K, 5)}}
         events[tiers[n]] = {"remove": {"component_groups": [t for t in tiers if t != tiers[n]]}, "add": {"component_groups": [tiers[n]]}}
     # riding starts in flight at the slowest tier (scripts/main.js puts a flier on the ground into the land group on its
     # first tick), and leaving takes every group and tier away
