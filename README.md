@@ -44,7 +44,11 @@ question, the PC's Release question, the search boxes) is written in the scripts
 `tr("cobblemon.challenge.accept.sender", "%1$s accepted the challenge!", name)` from
 [src/scripts/text.js](src/scripts/text.js), which sends the player a key their own client translates. port.py reads each
 `tr()` or `keyed()` call's key and English into the pack's `en_US.lang`, so every key is written out in full rather than
-built from parts; a Java Cobblemon key takes Java's translations, and a key of the port's own (`cbm.*`) takes its words
+built from parts. A key may also be a template of string constants (PokeNav's `` `${G}spawn_data.bucket` ``) and the
+English a constant object's string (`TEXT.nav`, or Mega Showdown's `DYNAMAX_TEXT.gmax_possible` from the data file port.py
+writes); v2.0.18 and earlier left those 56 keys out of the PokeNav, Fight or Flight, Raid Dens and Mega Showdown
+languages, so players saw the raw key. The Location screen's spawn buckets (`bucket.cobblenav.<bucket>`) are built at run
+time, so `create_pokenav` writes them into PokeNav's `en_US.lang` from the mod's own lang file. A Java Cobblemon key takes Java's translations, and a key of the port's own (`cbm.*`) takes its words
 from `src/lang/port_text.json`. Where one of Java's thinner lang files only repeats the English (Swedish, Dutch,
 Hungarian, Czech, Turkish and Greek have many such gaps), the port's own entry in `port_text.json` fills it. Pokemon,
 move, ability, nature, type and stat names in a message go out as Java's own keys, so they read in the player's language
