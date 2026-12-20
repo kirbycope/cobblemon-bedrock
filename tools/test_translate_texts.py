@@ -205,6 +205,20 @@ class ScriptText(unittest.TestCase):
                          {"item.nav.pokenav": "PokéNav", "gui.nav.true": "Yes", "gui.nav.spawn.bucket": "Bucket",
                           "cbm.cheer_heal": "Healed!", "cbm.max": "Max level reached"})
 
+    def test_a_family_built_at_run_time_gets_every_java_key_of_it(self):
+        """`moon.mod.${name}` names no key script_text can list: the pack gets each Java key of the family, translated."""
+        mod = f"{self.t}/java_mod/assets/mod/lang"
+        for code, words in (("en_us", ("Full Moon", "New Moon")), ("ko_kr", ("보름달", "삭"))):
+            with open(f"{mod}/{code}.json", encoding="utf-8") as file: data = json.load(file)
+            data.update({"moon.mod.full_moon": words[0], "moon.mod.new_moon": words[1], "item.mod.thing": "Thing"})
+            write(f"{mod}/{code}.json", json.dumps(data))
+        write(f"{self.t}/bp/core/scripts/moon.js", 'const G = "moon.mod.";\nsay(keyed(`${G}${name}`, name), keyed(`item.${id}.name`, id));\n')
+        self.assertEqual(tt.script_families(f"{self.t}/bp/core/scripts"), {"moon.mod."})   # item. is the game's own
+        self.write()
+        en, ko = lang(f"{self.t}/packs/core/texts/en_US.lang"), lang(f"{self.t}/packs/core/texts/ko_KR.lang")
+        self.assertEqual((en["moon.mod.full_moon"], ko["moon.mod.new_moon"]), ("Full Moon", "삭"))
+        self.assertNotIn("item.mod.thing", en)
+
     def test_one_key_with_two_english_texts_is_an_error(self):
         write(f"{self.t}/bp/core/scripts/bad.js", 'tr("cbm.chose", "You picked %1$s!")\n')
         with self.assertRaises(ValueError): tt.script_text(f"{self.t}/bp/core/scripts")

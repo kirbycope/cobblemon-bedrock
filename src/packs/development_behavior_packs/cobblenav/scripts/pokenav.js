@@ -37,6 +37,7 @@ import { world, system, EntityComponentTypes } from "@minecraft/server";
 import { ActionFormData, ModalFormData, FormCancelationReason } from "@minecraft/server-ui";
 import { makeSettings } from "./settings.js";
 import { tr, keyed, join } from "./text.js";
+import { PN_BUTTONS, PN_CELLS, ROUTE_TITLE_WIDTH } from "./pn_layout.js";
 
 // --- the items --------------------------------------------------------------------------------------------------------
 export const COLOURS = ["white", "light_gray", "gray", "black", "brown", "red", "orange", "yellow", "lime", "green", "cyan", "light_blue",
@@ -459,6 +460,42 @@ export function usePokenav(player) {
     try { const hit = player.getBlockFromViewDirection({ maxDistance: 5 }); if (hit?.block?.typeId === "cobblemon:poke_snack") snack = hit.block.location; } catch (e) { }
     run("Location", openLocation(player, snack));
 }
+// a string padded with spaces, or cut, to so many UTF-8 bytes (a routed form's title: Cobblemon's route_forms)
+function utf8Length(ch) { const c = ch.codePointAt(0); return c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4; }
+export function padBytes(value, width) {
+    let out = "", used = 0;
+    for (const ch of String(value ?? "")) { const n = utf8Length(ch); if (used + n > width) break; out += ch; used += n; }
+    return out + " ".repeat(width - used);
+}
+// the clock on the status bar (getTimeString): the world's time of day as "06:00 AM"
+export function clockText(dayTime) {
+    const t = (dayTime + 6000) % 24000, h24 = Math.floor(t / 1000), m = Math.floor(((t % 1000) * 60) / 1000);
+    const h12 = h24 === 0 ? 12 : h24 > 12 ? h24 - 12 : h24;
+    return `${String(h12).padStart(2, "0")}:${String(m).padStart(2, "0")} ${h24 < 12 ? "AM" : "PM"}`;
+}
+const PN_UI = "textures/ui/cobblenav/pn";
+// a spawn's portrait: the picture Cobblemon's screens draw of its species (portrait_code in port.py), "i", its National
+// number and variant 0 in two base-36 digits each
+const B36 = (n) => "0123456789abcdefghijklmnopqrstuvwxyz"[Math.floor(n / 36) % 36] + "0123456789abcdefghijklmnopqrstuvwxyz"[n % 36];
+export const portraitOf = (typeId) => `textures/ui/cobblemon/icons/i${B36(Number(String(typeId).slice("cobblemon:p".length, "cobblemon:p".length + 4)) || 0)}00`;
+// the Location screen's buttons (port.py's create_pokenav_ui draws them where LocationScreen does), in PN_BUTTONS' order,
+// then a cell for each spawn shown: [text, texture]. A cell's text is its chance after "\u00a7r", or "\u00a7f" where the
+// Pokemon is unknown (drawn black, as Java draws it; both codes draw white); the cells past the spawns are empty.
+export function locationView({ bucket, ascending, applyBucket, biome, day, clock, list, shown }) {
+    const b = {
+        prev: ["", `${PN_UI}/prev`], next: ["", `${PN_UI}/next`],
+        sort: [ascending ? keyed("cbm.nav.sort_ascending", "Sort: ascending") : keyed("cbm.nav.sort_descending", "Sort: descending"), `${PN_UI}/sort_${ascending ? "ascending" : "descending"}`],
+        refresh: [keyed("cbm.nav.refresh", "Refresh"), `${PN_UI}/refresh`], help: ["", `${PN_UI}/support`],
+        apply: [keyed(`${G}apply_bucket`, TEXT.applyBucket), `${PN_UI}/apply_${applyBucket ? "on" : "off"}`],
+        bucket: [say.bucket(bucket), `${PN_UI}/none`], biome: [biome, `${PN_UI}/${day ? "day" : "night"}`], clock: [clock, `${PN_UI}/none`],
+    };
+    const buttons = PN_BUTTONS.map((name) => b[name]);
+    for (let i = 0; i < PN_CELLS; i++) {
+        const d = list[i];
+        buttons.push(d ? [`${d.known ? "\u00a7r" : "\u00a7f"}${fp(shown(d))}`, portraitOf(d.sp.entity)] : ["", `${PN_UI}/none`]);
+    }
+    return buttons;
+}
 export async function openLocation(player, snack) {
     const at = await io.nearby(player, snack);
     if (!player.isValid) return;
@@ -468,33 +505,43 @@ export async function openLocation(player, snack) {
     const weighed = weighSpawns(at.samples, p.bucket, at.weightOf);
     const statusOf = await io.statuses(player, speciesOf(weighed));
     const list = sortSpawns(weighed.map((d) => ({ ...d, known: !SETTINGS.hideUnknownPokemon || isKnown(d, statusOf), status: statusOf(d.sp.entity) })),
-        p.ascending, (d) => nameOf(d, d.known));
+        p.ascending, (d) => nameOf(d, d.known)).slice(0, PN_CELLS);
     const shown = (d) => (p.applyBucket ? d.chance * share : d.chance);
     const newly = Number(player.getDynamicProperty(NEWLY)) || 0;
-    if (newly) player.setDynamicProperty(NEWLY, 0);
-    const lines = [at.biome ?? keyed(`${G}unknown_biome`, TEXT.unknownBiome)];
-    if (snack) lines.push(keyed(`${G}notification.pokesnack`, TEXT.snack));
-    lines.push(join(tr(`${G}spawn_data.bucket`, "Bucket: "), say.bucket(p.bucket), ` (${fp(share * 100)})`));
-    if (newly) lines.push(tr(`${G}notification.newly_catalogued`, TEXT.newly, newly));
-    if (!list.length) lines.push("", keyed(`${G}empty_spawns_message`, TEXT.empty));
-    const form = new ActionFormData().title(join(say.nav(), ": ", keyed("cbm.nav.location", TEXT.location))).body(lines_(lines));
-    form.button(join(tr(`${G}spawn_data.bucket`, "Bucket: "), say.bucket(p.bucket)), `${ICONS}/button_refresh_button`);
-    for (const d of list) form.button(join(nameText(d, d.known), `\n${fp(shown(d))}`), iconOf(d, d.known));
-    form.button(p.ascending ? keyed("cbm.nav.sort_ascending", "Sort: ascending") : keyed("cbm.nav.sort_descending", "Sort: descending"), `${ICONS}/button_sort_button_${p.ascending ? "ascending" : "descending"}`);
-    form.button(join(keyed(`${G}apply_bucket`, TEXT.applyBucket), ": ", say.yesNo(p.applyBucket)));
-    form.button(keyed("cbm.nav.refresh", "Refresh"), `${ICONS}/button_refresh_button`);
+    if (newly) {
+        player.setDynamicProperty(NEWLY, 0);
+        player.sendMessage(tr(`${G}notification.newly_catalogued`, TEXT.newly, newly));
+    }
+    if (snack) player.sendMessage(keyed(`${G}notification.pokesnack`, TEXT.snack));
+    let dayTime = 6000;
+    try { dayTime = world.getTimeOfDay(); } catch (e) { }
+    const biome = at.biome ?? keyed(`${G}unknown_biome`, TEXT.unknownBiome);
+    const form = new ActionFormData().title("cbm:pokenav");
+    for (const [text, texture] of locationView({ bucket: p.bucket, ascending: p.ascending, applyBucket: p.applyBucket, biome, day: dayTime % 24000 < 13000,
+        clock: clockText(dayTime), list, shown })) form.button(text, texture);
+    // the routed form's last element (Cobblemon's route_forms): the title padded, so the client builds the header route's screens alone
+    form.header(padBytes("cbm:pokenav", ROUTE_TITLE_WIDTH));
+    const B = Object.fromEntries(PN_BUTTONS.map((name, i) => [name, i]));
     show(player, form, (r) => {
-        if (r.canceled) return;
+        if (r.canceled || r.selection === undefined) return;
         const k = r.selection;
         const again = () => run("Location", openLocation(player, snack));
-        if (k === 0) { p.bucket = order[(order.indexOf(p.bucket) + 1) % order.length]; savePrefs(player, p); again(); return; }
-        if (k <= list.length) { openSpawn(player, list[k - 1], { chance: shown(list[k - 1]), bucket: p.bucket }, again); return; }
-        const c = k - list.length - 1;
-        if (c === 0) p.ascending = !p.ascending;
-        else if (c === 1) p.applyBucket = !p.applyBucket;
-        savePrefs(player, p);
-        again();
+        if (k === B.prev || k === B.next) {
+            p.bucket = order[(order.indexOf(p.bucket) + (k === B.next ? 1 : order.length - 1)) % order.length]; savePrefs(player, p); again(); return;
+        }
+        if (k === B.sort) { p.ascending = !p.ascending; savePrefs(player, p); again(); return; }
+        if (k === B.apply) { p.applyBucket = !p.applyBucket; savePrefs(player, p); again(); return; }
+        if (k === B.help) { openHelp(player, keyed("cbm.nav.location_help", TEXT.locationHelp), again); return; }
+        const cell = k - PN_BUTTONS.length;
+        if (cell >= 0 && list[cell]) { openSpawn(player, list[cell], { chance: shown(list[cell]), bucket: p.bucket }, again); return; }
+        again();   // Refresh, or anything else
     });
+}
+// the help button's text (ContextMenuWidget), then back to the screen
+function openHelp(player, text, back) {
+    const form = new ActionFormData().title(say.nav()).body(text);
+    form.button(keyed("gui.back", "Back"), `${ICONS}/button_back`);
+    show(player, form, () => back());
 }
 // a spawn's page (SpawnDataDetailWidget): its result, rarity, conditions and anti-conditions, and Find
 export function openSpawn(player, d, { chance, bucket }, back) {
