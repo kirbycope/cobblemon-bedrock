@@ -3338,7 +3338,15 @@ def _resolver_layer(layer, index):
     label = re.sub(r"[^a-z0-9]+", "_", str(layer.get("name") or f"layer{index}").lower()).strip("_") or f"layer{index}"
     fps = texture.get("fps", LAYER_FPS) if isinstance(texture, dict) else LAYER_FPS
     return {"name": label, "frames": paths, "fps": fps, "plain": not layer.get("emissive") and not layer.get("translucent"),
-            "emissive": bool(layer.get("emissive"))}
+            "emissive": bool(layer.get("emissive")), "blend": False}
+
+
+def _cut_is_empty(frame, cut):
+    """True when the alpha-tested copy of a translucent layer frame (_glow_texture, glow False) keeps none of the frame's
+    texels: a layer under half opaque everywhere, over a part the base leaves clear (Duosion's bubble, alpha 120)."""
+    top = numpy.asarray(Image.open(f"{resourcePack}/{frame}.png").convert("RGBA"))[..., 3]
+    out = numpy.asarray(Image.open(f"{resourcePack}/{cut}.png").convert("RGBA"))[..., 3]
+    return bool((top >= 26).any()) and not out.any()
 
 
 def _baked_texture(base, layers):
@@ -3530,12 +3538,24 @@ def resolver_variations(pokemon):
                 plain = [layer for layer in layers.values() if layer["plain"] and len(layer["frames"]) == 1]
                 if plain: texture = _baked_texture(texture, plain)
                 for layer in layers.values():
-                    if layer not in plain: layer["frames"] = [_glow_texture(texture, f, layer["emissive"]) for f in layer["frames"]]
+                    if layer in plain: continue
+                    cut = [_glow_texture(texture, f, layer["emissive"]) for f in layer["frames"]]
+                    # a faint layer the cut would leave clear (Solosis to Reuniclus' bubble, Dewpider's and Araquanid's
+                    # water) is drawn blended as it comes instead (entity_alphablend), so it is seen at all
+                    if not layer["emissive"] and all(_cut_is_empty(f, c) for f, c in zip(layer["frames"], cut)):
+                        layer["blend"], layer["cut"] = True, cut
+                    else: layer["frames"] = cut
                 full = want | {d for d in defaults if not any(feature_aspects.get(a, {}).get("default") == d for a in want)}
                 result.append({"aspects": full, "form": form, "female": female, "shiny": shiny,
                                "model": model or base_model, "texture": texture, "layers": [l for l in layers.values() if l not in plain]})
     if not result:
         result = [{"aspects": set(), "form": None, "female": False, "shiny": False, "model": base_model, "texture": base_texture, "layers": []}]
+    # one render controller draws a layer for every variant with one material: blended only when every variant's is
+    for name in {l["name"] for v in result for l in v["layers"]}:
+        same = [l for v in result for l in v["layers"] if l["name"] == name]
+        if not all(l["blend"] for l in same):
+            for l in same:
+                if l["blend"]: l["blend"], l["frames"] = False, l["cut"]
     _variation_cache[pokemon] = result
     return result
 
@@ -3661,7 +3681,8 @@ def create_render_controllers():
                 else: flat += [f"Texture.{name}_{n}_{i % len(layer['frames'])}" for i in range(stride)]
             frame = f" + math.mod(math.floor(q.life_time * {max(fps)}), {stride})" if stride > 1 else ""
             index = (f"query.variant * {stride}" if len(variations) > 1 else "0") + frame
-            material = "Material.emissive" if all(l["emissive"] for l in layers if l) else "Material.default"
+            material = ("Material.emissive" if all(l["emissive"] for l in layers if l)
+                        else "Material.translucent" if all(l["blend"] for l in layers if l) else "Material.default")
             controller = {"materials": [{"*": material}], "arrays": {"textures": {f"Array.{name}": flat}}, "textures": [f"Array.{name}[{index}]"], "overlay_color": RED_OVERLAY}
             if len(variations) == 1: controller["geometry"] = geometry_array[0]
             else: controller.update({"geometry": "Array.geo[query.variant]"}); controller["arrays"]["geometries"] = {"Array.geo": geometry_array}
