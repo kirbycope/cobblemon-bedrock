@@ -115,6 +115,9 @@ Mega Showdown and MissingMons add species to Cobblemon's own files, so their pac
 (`PORT_PARTS=mega_showdown`) against the plain run, as [docs/split_ex.md](docs/split_ex.md) describes.
 `release_local.py` makes those runs in copies of the tree under `build/runs`, then cuts the two packs, runs
 `port.after_cuts()` and builds every archive; `--skip-runs` cuts and builds again from the runs already there.
+`translate_texts.py` skips a mod's own `build/` folder only below each Java root: it used to skip any path with
+`/build/` in it, so the runs under `build/runs` lost every Java translation, and EX would not compose because the cut
+packs' Czech Fire type (vanilla's fire block, Oheň) disagreed with Cobblemon's (Ohnivý).
 
 ## Testing
 
@@ -233,6 +236,22 @@ count, heightmap or height range, the `environment_scan` as a snap to a cave flo
 `random_offset`s. Those offsets are constants, so the oak fossil trees sit exactly 19 blocks under the ground and
 only the top of the trunk shows. The port had read them as a range of 3 to 19, so a tree could stand 8 blocks over the
 ground. A scatter feature centres each template on its spot, as Cobblemon's `CobblemonFeature` does.
+
+Mega Showdown's Megaroid and Mega site are placed underground, between y -32 and 5, where Java puts them over whatever
+they meet. Their Bedrock features had allowed only plain stone, deepslate, tuff, granite, diorite, andesite, dirt,
+gravel and air, so one ore, aquifer, lava or sculk block among a meteorite's 1,100 blocks refused the spot, and a
+player found 2 in an hour against 23 trial chambers (issue 107). `MEGA_REPLACEABLE` in `port.py` lets them overwrite
+everything natural at those depths, and still keeps them off what other structures are built of.
+
+Some posers write their clips in the old form, `bedrock(klefki, ground_idle)`, with bare names. Cobblemon reads that
+form with `BedrockAnimationReferenceFactory` when the Molang fails. `poses.json_animation` used to read it as unknown,
+so the pose states of 20 MissingMons and Mega Showdown species had no clips at all, and each stood in its bind pose:
+Klefki's ring arms stuck straight out, and Heatran, Darkrai, the Tapus, Nihilego and Flapple did not move. Those clips
+now play as Java plays them.
+
+Vanilla's electric spark particle reads `variable.direction`, so Fight or Flight's Electric-type puffs and
+Cobbleloots' sparks over a hidden Loot Ball now spawn it with a `MolangVariableMap` that sets one; without it, every
+spark wrote a Molang error to the content log.
 
 A zip without zip64 holds at most 65,535 entries, and Minecraft will not import one that uses zip64. EX was at
 62,347 in 2.0.7 and the faces add 3,124 files, so `build_addon.py` writes no entry for a folder (unzipping makes the
