@@ -7,6 +7,22 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import poses  # noqa: E402
 
 
+class LegacyBedrockClips(unittest.TestCase):
+    def test_bare_names_read_as_a_clip(self):
+        # MissingMons' Klefki poser: "bedrock(klefki, ground_idle)", which Cobblemon's BedrockAnimationReferenceFactory
+        # reads; taken as unknown, its ring arms stood straight out (Planet Minecraft, 19 Dec 2026)
+        self.assertEqual(poses.json_animation("bedrock(klefki, ground_idle)"), ("bedrock", "klefki", "ground_idle"))
+        self.assertEqual(poses.json_animation("bedrock(tapu_koko,battle_idle)"), ("bedrock", "tapu_koko", "battle_idle"))
+        self.assertEqual(poses.json_animation("q.bedrock('klefki', 'ground_idle')"), ("bedrock", "klefki", "ground_idle"))
+
+    def test_the_pose_states_get_the_clips(self):
+        found = {"poses": [{"name": "standing", "types": {"STAND"}, "condition": "1", "parts": [], "blend": 0.5,
+                            "animations": [(poses.json_animation("bedrock(klefki, ground_idle)"), None)]}], "parts": []}
+        plan = poses.to_bedrock("0707_klefki", found, {"animation.klefki.ground_idle"}, {"head"}, "hover", True)
+        self.assertIn("ground_idle", plan["keys"])
+        self.assertTrue(plan["states"]["standing"].get("animations"))
+
+
 @unittest.skipUnless(os.path.isdir(poses.POSERS), "Cobblemon's sources are not cloned into java/")
 class PoserChoice(unittest.TestCase):
     def source(self, pokemon):

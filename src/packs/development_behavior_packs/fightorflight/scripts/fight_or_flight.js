@@ -44,7 +44,7 @@
 // pokemon.get_many), and the core leaves fighting outside battle to it (rule.combat).
 // Not ported: the taunt that turns a mob against a Pokemon (no script can choose a mob's target; the mod's own taunt
 // has no move data and is off for wild Pokemon), and scoreboard teams in the friendly fire rules (Bedrock has none).
-import { world, system, EntityDamageCause } from "@minecraft/server";
+import { world, system, EntityDamageCause, MolangVariableMap } from "@minecraft/server";
 import { FOF, FOF_MOVES, FOF_VISUAL, FOF_MOVE_EFFECTS, FOF_TYPE_DATA, FOF_ABILITY_TRIGGERS } from "./fight_or_flight_data.js";
 import { tr, keyed, join } from "./text.js";
 
@@ -583,9 +583,16 @@ function typeEffect(e, target, type) {
 
 // --- particles and sounds ----------------------------------------------------------------------------------------------
 function puff(dim, type, at, n = 6, spread = 0.5) { spray(dim, TYPE_PARTICLE[type] ?? TYPE_PARTICLE.normal, at, n, spread); }
+// vanilla's electric_spark_particle reads variable.direction, which only a MolangVariableMap can give it; spawned
+// without one every spark logs a Molang error (19 Dec 2026)
+function sparkVars() {
+    const vars = new MolangVariableMap();
+    vars.setVector3("variable.direction", { x: Math.random() - 0.5, y: Math.random() * 0.5, z: Math.random() - 0.5 });
+    return vars;
+}
 function spray(dim, id, at, n = 4, spread = 0.5) {
     for (let i = 0; i < n; i++) {
-        try { dim.spawnParticle(id, { x: at.x + (Math.random() - 0.5) * spread * 2, y: at.y + Math.random() * spread * 2, z: at.z + (Math.random() - 0.5) * spread * 2 }); } catch (err) { }
+        try { dim.spawnParticle(id, { x: at.x + (Math.random() - 0.5) * spread * 2, y: at.y + Math.random() * spread * 2, z: at.z + (Math.random() - 0.5) * spread * 2 }, sparkVars()); } catch (err) { }
     }
 }
 function bodyCentre(e) { const h = Math.min(3, Math.max(0.4, (D.POKEMON[e.typeId]?.height ?? 10) / 10)); return { x: e.location.x, y: e.location.y + (D.POKEMON[e.typeId] ? h * 0.5 : 1), z: e.location.z }; }

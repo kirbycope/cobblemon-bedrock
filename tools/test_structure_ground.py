@@ -139,3 +139,26 @@ class FossilPack(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MegaStructureGround(unittest.TestCase):
+    def test_ores_water_lava_and_sculk_do_not_refuse_a_spot(self):
+        # issue 107: with only plain stone, dirt and gravel allowed, one ore among the Mega site's 1,100 blocks refused
+        # it, and a player found 2 in an hour beside 23 trial chambers
+        for block in ("stone", "deepslate", "air", "water", "lava", "copper_ore", "deepslate_iron_ore", "deepslate_diamond_ore",
+                      "coal_ore", "raw_copper_block", "calcite", "smooth_basalt", "sculk", "glow_lichen", "pointed_dripstone"):
+            with self.subTest(block=block):
+                self.assertIn(f"minecraft:{block}", port.MEGA_REPLACEABLE)
+
+    def test_only_names_bedrock_knows(self):
+        # Bedrock calls rooted dirt dirt_with_roots: BDS logged "Unknown block ... minecraft:rooted_dirt" when it loaded
+        # the features. Without it, a fresh world had 5 Mega meteorite sites to 15 trial chambers in 99 areas of 128 by
+        # 128 blocks (captures/fixcheck/mega_count.py, 19 Dec 2026)
+        self.assertNotIn("minecraft:rooted_dirt", port.MEGA_REPLACEABLE)
+        self.assertIn("minecraft:dirt_with_roots", port.MEGA_REPLACEABLE)
+
+    def test_built_blocks_still_refuse_a_spot(self):
+        # what other structures are built of (an ancient city, a trial chamber, a mineshaft) stays out
+        for block in ("deepslate_bricks", "tuff_bricks", "oak_planks", "rail", "chest", "spawner"):
+            with self.subTest(block=block):
+                self.assertNotIn(f"minecraft:{block}", port.MEGA_REPLACEABLE)

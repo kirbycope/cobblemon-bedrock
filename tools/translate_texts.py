@@ -47,9 +47,12 @@ class Java:
         self.en = collections.defaultdict(list)   # English text: [(folder, key)], in the order the folders were found
         self.files = {}   # (folder, java code): {key: text}
         for root in roots:
+            base = root.replace("\\", "/").rstrip("/")
             for path in sorted(glob.glob(f"{root}/**/lang/en_us.json", recursive=True)):
                 path = path.replace("\\", "/")
-                if "/build/" in path: continue
+                # a mod's own Gradle output, below the root: a run of port.py under build/runs (release_local.py) has
+                # build/ above every root, and skipping on that dropped every Java translation from its packs
+                if "/build/" in path[len(base):]: continue
                 folder = os.path.dirname(path)
                 english = self._load(path)
                 if english is None: continue

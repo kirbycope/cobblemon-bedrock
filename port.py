@@ -2218,6 +2218,21 @@ def create_mega_items():
 # Where Mega Showdown's Mega items come from in a world: the Megaroid (a meteorite underground with a Key Stone ore in it)
 # and the Mega site (one with a Mega Crystal, which drops a raw Mega Stone, and elemental ores that drop Cobblemon's
 # evolution stones), each a single piece placed as its structure_set spreads it, and the blocks they are built of
+# What the Megaroid and the Mega site may overwrite: everything natural from y -32 to 5. Java places them whatever they
+# meet (beard_box); with only plain stone, dirt and gravel allowed, one ore, aquifer, lava or sculk block among their
+# 1,100 blocks refused the spot, and a player found 2 in an hour's search beside 23 trial chambers (issue 107)
+MEGA_REPLACEABLE = [f"minecraft:{n}" for n in (
+    "air", "stone", "granite", "diorite", "andesite", "deepslate", "tuff", "calcite", "dirt", "coarse_dirt",
+    "dirt_with_roots", "gravel", "clay", "sand", "sandstone", "mud", "water", "flowing_water", "lava", "flowing_lava",
+    "coal_ore", "iron_ore", "copper_ore", "gold_ore", "redstone_ore", "lit_redstone_ore", "lapis_ore", "diamond_ore",
+    "emerald_ore", "deepslate_coal_ore", "deepslate_iron_ore", "deepslate_copper_ore", "deepslate_gold_ore",
+    "deepslate_redstone_ore", "lit_deepslate_redstone_ore", "deepslate_lapis_ore", "deepslate_diamond_ore",
+    "deepslate_emerald_ore", "raw_iron_block", "raw_copper_block", "infested_stone", "infested_deepslate", "smooth_basalt",
+    "amethyst_block", "budding_amethyst", "small_amethyst_bud", "medium_amethyst_bud", "large_amethyst_bud",
+    "amethyst_cluster", "dripstone_block", "pointed_dripstone", "moss_block", "moss_carpet", "glow_lichen", "cave_vines",
+    "cave_vines_body_with_berries", "cave_vines_head_with_berries", "spore_blossom", "azalea", "flowering_azalea",
+    "big_dripleaf", "small_dripleaf_block", "hanging_roots", "sculk", "sculk_vein", "sculk_sensor", "sculk_catalyst",
+    "sculk_shrieker", "obsidian", "magma", "bubble_column")]
 MEGA_STRUCTURES = {"megaroid": {"y": [-32, -20], "spacing": 38, "frequency": 0.5},
                    "mega_site": {"y": [-19, 5], "spacing": 32, "frequency": 0.5}}
 MEGA_ORES = ("dawn", "dusk", "fire", "ice", "leaf", "moon", "shiny", "sun", "thunder", "water")
@@ -2302,8 +2317,7 @@ def create_mega_structures():
             file.write(json.dumps({"format_version": "1.13.0", "minecraft:structure_template_feature": {
                 "description": {"identifier": f"cobblemon:{piece}_piece"}, "structure_name": f"cobblemon:{piece}",
                 "adjustment_radius": 4, "facing_direction": "random",
-                "constraints": {"block_intersection": {"block_allowlist": ["minecraft:stone", "minecraft:deepslate", "minecraft:tuff", "minecraft:granite",
-                                                                           "minecraft:diorite", "minecraft:andesite", "minecraft:dirt", "minecraft:gravel", "minecraft:air"]}}}}, indent=4))
+                "constraints": {"block_intersection": {"block_allowlist": MEGA_REPLACEABLE}}}}, indent=4))
         with open(f"{featureRulesBedrock}/{piece}_rule.json", "w", encoding="utf-8") as file:
             file.write(json.dumps({"format_version": "1.13.0", "minecraft:feature_rules": {
                 "description": {"identifier": f"cobblemon:{piece}_rule", "places_feature": f"cobblemon:{piece}_piece"},

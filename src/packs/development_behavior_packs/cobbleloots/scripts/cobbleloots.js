@@ -7,7 +7,7 @@
 // hidden) doubles them. Uses, a per-player cooldown, despawning and what an emptied ball does (drop itself, break, stay)
 // are the entity's own, as are the creative editing (an item put in, visibility, sparks, the edit form) and the
 // /cobbleloots reset and debug commands. The ten valuables are plain items with their lore.
-import { world, system, ItemStack, EntityComponentTypes, EquipmentSlot, GameMode } from "@minecraft/server";
+import { world, system, ItemStack, EntityComponentTypes, EquipmentSlot, GameMode, MolangVariableMap } from "@minecraft/server";
 import { ModalFormData } from "@minecraft/server-ui";
 import { CL_BALLS, CL_TEXTURES, CL_CREATIVE, CL_VALUABLES, CL_LOOT_BALL_LORE, CL_CUSTOM_LORE } from "./cobbleloots_data.js";
 import { makeSettings } from "./settings.js";
@@ -285,7 +285,14 @@ function openingParticles(e) {
     for (let i = 0; i < 10; i++) spark(e, "minecraft:endrod", { x: at.x + gaussian() * 0.2, y: at.y + 0.5 + gaussian() * 0.2, z: at.z + gaussian() * 0.2 });
     for (let i = 0; i < 5; i++) spark(e, "minecraft:villager_happy", { x: at.x + gaussian() * 0.3, y: at.y + 0.5 + gaussian() * 0.3, z: at.z + gaussian() * 0.3 });
 }
-function spark(e, id, at) { try { e.dimension.spawnParticle(id, at); } catch (err) { } }
+// vanilla's electric_spark_particle reads variable.direction, which only a MolangVariableMap can give it; spawned
+// without one every spark logs a Molang error (19 Dec 2026)
+function sparkVars() {
+    const vars = new MolangVariableMap();
+    vars.setVector3("variable.direction", { x: Math.random() - 0.5, y: Math.random() * 0.5, z: Math.random() - 0.5 });
+    return vars;
+}
+function spark(e, id, at) { try { e.dimension.spawnParticle(id, at, sparkVars()); } catch (err) { } }
 
 // --- the loot ball item ----------------------------------------------------------------------------------------------
 const nameOf = (e) => kindOf(e)?.name ?? "";

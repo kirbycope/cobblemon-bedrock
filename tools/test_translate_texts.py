@@ -26,6 +26,20 @@ def lang(path):
         return dict(l.split("=", 1) for l in file.read().splitlines() if "=" in l)
 
 
+class RootUnderBuild(unittest.TestCase):
+    def test_a_root_under_a_build_folder_is_read(self):
+        # release_local.py runs port.py in build/runs/run-<part>: skipping any path with /build/ in it dropped every Java
+        # translation there, and the Mega Showdown pack's Czech Fire type came from vanilla's fire block (19 Dec 2026)
+        with tempfile.TemporaryDirectory() as t:
+            lang_dir = f"{t}/build/runs/run-x/java/assets/cobblemon/lang"
+            write(f"{lang_dir}/en_us.json", json.dumps({"cobblemon.type.fire": "Fire"}))
+            write(f"{lang_dir}/cs_cz.json", json.dumps({"cobblemon.type.fire": "Ohnivý"}))
+            write(f"{t}/build/runs/run-x/java/build/generated/lang/en_us.json", json.dumps({"x": "Fire"}))
+            java = tt.Java([f"{t}/build/runs/run-x/java"])
+            self.assertEqual(java.text("Fire", "cs_cz"), "Ohnivý")
+            self.assertEqual(len(java.en["Fire"]), 1)   # the mod's own build/ below the root still skipped
+
+
 class Fake(unittest.TestCase):
     """A Java mod, vanilla and a pack in a scratch folder."""
 

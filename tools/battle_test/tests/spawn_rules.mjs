@@ -40,8 +40,9 @@ const CAP = Math.round(0.2 * Math.max(...Object.values(VANILLA).flatMap((v) => [
     // Cobblemon's sky light is the SKY layer's raw value, which night does not dim; Bedrock's brightness is the light now
     const rattata = rules("0019_rattata").conditions;
     check("an untimed open-sky spawn asks no brightness (Rattata, minSkyLight 8)", rattata.filter((c) => !event(c)).every((c) => !c["minecraft:brightness_filter"]));
+    // field by field: EX's overlay (patches.json) stores its JSON with sorted keys
     const night = rules("0163_hoothoot").conditions;
-    check("a night spawn takes the dark, 0 to 7 (Hoothoot)", night.length > 0 && night.every((c) => JSON.stringify(c["minecraft:brightness_filter"]) === JSON.stringify({ min: 0, max: 7, adjust_for_weather: true })));
+    check("a night spawn takes the dark, 0 to 7 (Hoothoot)", night.length > 0 && night.every((c) => { const f = c["minecraft:brightness_filter"] || {}; return f.min === 0 && f.max === 7 && f.adjust_for_weather === true; }));
     const filters = ALL.flatMap((r) => r.conditions.map((c) => c["minecraft:brightness_filter"])).filter(Boolean);
     check("no spawn asks for a light no night spot has but a day one (minimum 8 only with the weather adjusted)", filters.every((f) => f.min < 8 || f.adjust_for_weather));
     // an untimed land spawn never under the open sky (maxSkyLight 7) spawns underground: Spinarak's 0 to 7 entry
