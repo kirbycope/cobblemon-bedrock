@@ -192,6 +192,19 @@ class ScriptText(unittest.TestCase):
         self.assertEqual((en["cbm.mark.alpha.pre"], en["cbm.mark.alpha.post"]), ("§r§r", "§r the Alpha§r"))
         self.assertEqual((ko["cbm.mark.alpha.pre"], ko["cbm.mark.alpha.post"]), ("§r알파 §r", "§r§r"))
 
+    def test_keys_and_english_given_by_name_are_read(self):
+        """PokeNav's `${G}true` with TEXT.yes, and Mega Showdown's DYNAMAX_TEXT from the data file port.py writes."""
+        write(f"{self.t}/bp/nav/scripts/nav.js", 'export const TEXT = {\n    nav: "PokéNav", yes: "Yes",\n};\n'
+              'const G = "gui.nav.";\nconst CHEER = { heal: "Healed!" };\n'
+              'say(keyed("item.nav.pokenav", TEXT.nav), keyed(`${G}true`, TEXT.yes), keyed(`${G}spawn.bucket`, "Bucket"));\n'
+              'say(keyed("cbm.cheer_heal", CHEER.heal), keyed("cbm.max", DYNAMAX_TEXT.dmax_level_cap));\n'
+              # a key or English the scanner cannot know is skipped, not guessed
+              'say(tr(`battle.cheer_${kind}`, "Cheer!"), keyed("cbm.dyn", label.text()), keyed(`${G}missing`, TEXT.none));\n')
+        write(f"{self.t}/bp/nav/scripts/dynamax_data.js", 'export const DYNAMAX_TEXT = {"dmax_level_cap": "Max level reached"};\n')
+        self.assertEqual(tt.script_text(f"{self.t}/bp/nav/scripts"),
+                         {"item.nav.pokenav": "PokéNav", "gui.nav.true": "Yes", "gui.nav.spawn.bucket": "Bucket",
+                          "cbm.cheer_heal": "Healed!", "cbm.max": "Max level reached"})
+
     def test_one_key_with_two_english_texts_is_an_error(self):
         write(f"{self.t}/bp/core/scripts/bad.js", 'tr("cbm.chose", "You picked %1$s!")\n')
         with self.assertRaises(ValueError): tt.script_text(f"{self.t}/bp/core/scripts")

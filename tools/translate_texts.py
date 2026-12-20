@@ -199,16 +199,61 @@ class Translator:
 SCRIPT_TEXT = re.compile(r'\b(?:tr|keyed)\(\s*"([A-Za-z0-9_.:-]+)"\s*,\s*"((?:\\.|[^"\\])*)"')
 
 
+STRING = r'"((?:\\.|[^"\\])*)"'
+# a call whose key is a template of string constants (`${G}spawn_data.bucket`) or whose English is a constant object's
+# string (TEXT.nav, DYNAMAX_TEXT.gmax_possible)
+SCRIPT_TEXT_NAMED = re.compile(r'\b(?:tr|keyed)\(\s*(?:"([A-Za-z0-9_.:-]+)"|`([A-Za-z0-9_.:${}-]+)`)\s*,\s*'
+                               r'(?:' + STRING + r'|([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)\b(?!\s*\())')
+CONST_STRING = re.compile(r'^\s*(export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*' + STRING + r'\s*;', re.M)
+CONST_OBJECT = re.compile(r'^\s*(export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*\{(.*?)\}\s*;', re.M | re.S)
+OBJECT_STRING = re.compile(r'(?:^|[,{\s])(?:([A-Za-z_$][\w$]*)|' + STRING + r')\s*:\s*' + STRING)
+
+
+def script_constants(source):
+    """A script's string constants and its constant objects' string properties ({name: text}, {name: {prop: text}}), each
+    split into the file's own and those it exports, for script_text to read keys and English given by name."""
+    own, exported = ({}, {}), ({}, {})
+    for export, name, text in CONST_STRING.findall(source):
+        for table in (own, exported) if export else (own,): table[0][name] = json.loads(f'"{text}"')
+    for export, name, body in CONST_OBJECT.findall(source):
+        props = {bare or json.loads(f'"{quoted}"'): json.loads(f'"{text}"') for bare, quoted, text in OBJECT_STRING.findall(body)}
+        if props:
+            for table in (own, exported) if export else (own,): table[1][name] = props
+    return own, exported
+
+
 def script_text(scripts):
     """Every tr() and keyed() call's key and English in the .js files under a pack's scripts folder, {key: English}; a key whose
-    calls give it different English is an error, as only one can be the en_US.lang line."""
+    calls give it different English is an error, as only one can be the en_US.lang line. A key may be a template of string
+    constants and the English a constant object's string, from the same file or exported by another in the folder (the
+    data files port.py writes, such as Mega Showdown's dynamax_data.js); a call naming anything else is skipped."""
+    paths = sorted(glob.glob(f"{scripts}/**/*.js", recursive=True))
+    sources = {}
+    for path in paths:
+        with open(path, encoding="utf-8") as file: sources[path] = file.read()
+    shared = ({}, {})
+    for source in sources.values():
+        _, exported = script_constants(source)
+        shared[0].update(exported[0]); shared[1].update(exported[1])
     found = {}
-    for path in sorted(glob.glob(f"{scripts}/**/*.js", recursive=True)):
-        with open(path, encoding="utf-8") as file:
-            for key, english in SCRIPT_TEXT.findall(file.read()):
-                english = json.loads(f'"{english}"')
-                if found.setdefault(key, english) != english:
-                    raise ValueError(f"{path}: tr(\"{key}\") has two English texts: {found[key]!r} and {english!r}")
+    def add(path, key, english):
+        if found.setdefault(key, english) != english:
+            raise ValueError(f"{path}: tr(\"{key}\") has two English texts: {found[key]!r} and {english!r}")
+    for path, source in sources.items():
+        for key, english in SCRIPT_TEXT.findall(source):
+            add(path, key, json.loads(f'"{english}"'))
+        own, _ = script_constants(source)
+        strings, objects = {**shared[0], **own[0]}, {**shared[1], **own[1]}
+        for literal, template, english, obj, prop in SCRIPT_TEXT_NAMED.findall(source):
+            if literal and english: continue   # SCRIPT_TEXT's
+            key = literal
+            if template:
+                parts = re.split(r"\$\{([A-Za-z_$][\w$]*)\}", template)
+                if any(i % 2 and part not in strings for i, part in enumerate(parts)) or "$" in "".join(parts[::2]): continue
+                key = "".join(strings[part] if i % 2 else part for i, part in enumerate(parts))
+                if not re.fullmatch(r"[A-Za-z0-9_.:-]+", key): continue
+            text = json.loads(f'"{english}"') if english else objects.get(obj, {}).get(prop)
+            if text is not None: add(path, key, text)
     return found
 
 

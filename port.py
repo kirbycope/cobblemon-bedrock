@@ -12232,6 +12232,9 @@ def create_pokenav():
         os.makedirs(textsBedrock, exist_ok=True)
         with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file:
             file.write("".join(f"item.cobblenav:{name}.name={display}\n" for name, (display, _) in items.items()))
+            # the spawn buckets' names, which the Location screen names by the mod's keys (bucket.cobblenav.<bucket>) built
+            # at run time, so translate_texts.py's scan of the scripts cannot find them
+            file.write("".join(f"{key}={text}\n" for key, text in sorted(lang.items()) if key.startswith("bucket.cobblenav.")))
         with open(f"{textsBedrock}/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(["en_US"]) + "\n")
         # the recipes; Bedrock matches a shaped recipe mirrored as well (assume_symmetry), so the mod's two mirrored ones
         # are the same recipes as their plain ones
