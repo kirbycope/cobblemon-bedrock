@@ -184,7 +184,7 @@ check("Black Kyurem's ability is Teravolt, Ultra Necrozma's Neuroforce, Shadow R
     check("before it, the Ultranecrozium Z gives Photon Geyser no Z-Move (Light That Burns the Sky is Ultra Necrozma's)", !M.offeredZ(offer, f.moves[0]), JSON.stringify(offer.zmove));
     await M.apiBeforeMoves(b, [{ f, gimmick: "ultra", move: f.moves[0] }]); flush();
     check("Ultra Burst: the form for the battle, Neuroforce, and Cobblemon's line", f.form === "ultra-fusion" && f.ability === "neuroforce"
-          && b.log.some((l) => l.replace(/§./g, "") === `${f.info.name} has regained its true power through Ultra Burst!`), `${f.form} ${f.ability} ${b.log.join(" | ")}`);
+          && b.log.some((l) => l.replace(/§./g, "") === `${f.info.name.replace(/ \(.*\)$/, "")} has regained its true power through Ultra Burst!`), `${f.form} ${f.ability} ${b.log.join(" | ")}`);
     b.turn++;
     const after = await M.apiGimmicks(b, f);
     check("then Photon Geyser becomes Light That Burns the Sky", M.offeredZ(after, f.moves[0])?.id === "lightthatburnsthesky", JSON.stringify(after.zmove));
