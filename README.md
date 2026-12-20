@@ -263,7 +263,7 @@ A ride that flies by BirdBehaviour, such as Charizard, spends its stamina at hal
 holds a key, and at a quarter of it, less in a dive, while it glides. Java's
 `tickStamina` spends the full rate only while the driver's own `deltaMovement` is over 0.1, and Minecraft zeroes a
 passenger's every tick, so a Java bird never reaches it. The port had spent the full rate whenever a key was held, and
-flights ended in half the time. On BDS a Charizard flown level now stays up 72 seconds, where it came down after 36.
+flights ended in half the time. On BDS a Charizard flown level from full stamina now stays up 72 seconds; the old rate spends the same stamina in half the time.
 `/execute as <player> run scriptevent cobblemon:ride_log [seconds]` logs a ride's style, flight group, stamina, speed and
 height twice a second.
 
