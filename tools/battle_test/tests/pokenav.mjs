@@ -34,6 +34,28 @@ check("the Location screen's buckets: the boss bucket last, the rest by weight",
 const shares = N.bucketShares(F.BUCKETS);
 check("each bucket's share of the weights (calculateWeightedBuckets)", Math.abs(Object.values(shares).reduce((a, b) => a + b, 0) - 1) < 1e-9 && Math.abs(shares.common - 0.94) < 1e-9);
 
+// --- the Location screen (cbm:pokenav, port.py's create_pokenav_ui) ----------------------------------------------------
+{
+    const L = await own("cobblenav", "pn_layout.js");
+    check("the Location screen's clock reads the world's time as Java's status bar does", N.clockText(0) === "06:00 AM" && N.clockText(6000) === "12:00 PM"
+        && N.clockText(18000) === "12:00 AM" && N.clockText(13500) === "07:30 PM", [0, 6000, 18000, 13500].map(N.clockText).join());
+    check("a spawn's portrait is the one Cobblemon's screens use", N.portraitOf("cobblemon:p0278_wingull") === "textures/ui/cobblemon/icons/i7q00", N.portraitOf("cobblemon:p0278_wingull"));
+    const list = [{ known: true, chance: 75, sp: { entity: "cobblemon:p0278_wingull" } }, { known: false, chance: 25, sp: { entity: "cobblemon:p0940_wattrel" } }];
+    const b = N.locationView({ bucket: "common", ascending: false, applyBucket: true, biome: "Deep Cold Ocean", day: false, clock: "07:00 AM", list, shown: (d) => d.chance });
+    const at = (name) => b[L.PN_BUTTONS.indexOf(name)];
+    check("the screen's buttons come in the order port.py draws them, then one cell for each of its cells",
+        b.length === L.PN_BUTTONS.length + L.PN_CELLS && at("biome")[0] === "Deep Cold Ocean" && at("biome")[1].endsWith("/night") && at("clock")[0] === "07:00 AM"
+        && at("apply")[1].endsWith("/apply_on") && at("sort")[1].endsWith("/sort_descending"), b.slice(0, L.PN_BUTTONS.length).map((x) => x[1]).join());
+    const cell = (i) => b[L.PN_BUTTONS.length + i];
+    check("a known spawn's cell is its chance after \u00a7r, an unknown one's after \u00a7f (drawn black), the rest empty",
+        cell(0)[0] === "\u00a7r75.0%%" && cell(0)[1].endsWith("i7q00") && cell(1)[0].startsWith("\u00a7f") && cell(2)[1].endsWith("/none"), `${cell(0)[0]} ${cell(1)[0]} ${cell(2)[1]}`);
+    const ui = json("development_resource_packs/cobblenav/ui/cobblemon_addon_screens_nav.json");
+    check("PokeNav's screen sits in the second add-on slot, gated on its title, with a cell for each", ui.namespace === "cobblemon_addon_screens_nav"
+        && JSON.stringify(ui).includes("cbm:pokenav") && (JSON.stringify(ui.cobblenav_location_cells).match(/"button_\d+"/g) ?? []).length === L.PN_CELLS);
+    const core = json("development_resource_packs/cobblemon/ui/_ui_defs.json");
+    check("Cobblemon lists both add-on screen slots", core.ui_defs.includes("ui/cobblemon_addon_screens.json") && core.ui_defs.includes("ui/cobblemon_addon_screens_nav.json"));
+}
+
 // --- the spawns weighed ------------------------------------------------------------------------------------------------
 {
     const a = { id: "a-1", entity: "x:a", bucket: "common", weight: 10 }, b = { id: "b-1", entity: "x:b", bucket: "common", weight: 30 };

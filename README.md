@@ -47,8 +47,10 @@ question, the PC's Release question, the search boxes) is written in the scripts
 built from parts. A key may also be a template of string constants (PokeNav's `` `${G}spawn_data.bucket` ``) and the
 English a constant object's string (`TEXT.nav`, or Mega Showdown's `DYNAMAX_TEXT.gmax_possible` from the data file port.py
 writes); v2.0.18 and earlier left those 56 keys out of the PokeNav, Fight or Flight, Raid Dens and Mega Showdown
-languages, so players saw the raw key. The Location screen's spawn buckets (`bucket.cobblenav.<bucket>`) are built at run
-time, so `create_pokenav` writes them into PokeNav's `en_US.lang` from the mod's own lang file. A Java Cobblemon key takes Java's translations, and a key of the port's own (`cbm.*`) takes its words
+languages, so players saw the raw key. A key built from a variable (`` `moon.cobblenav.${name}` ``, Raid Dens' raid
+types and cheers, PokeNav's spawn buckets and page titles) cannot be listed, so an add-on gets every Java key of that
+family instead: the literal text before the variable, when it has two dots or more and is not an item, entity or core
+`cobblemon.` key (`script_families`). A Java Cobblemon key takes Java's translations, and a key of the port's own (`cbm.*`) takes its words
 from `src/lang/port_text.json`. Where one of Java's thinner lang files only repeats the English (Swedish, Dutch,
 Hungarian, Czech, Turkish and Greek have many such gaps), the port's own entry in `port_text.json` fills it. Pokemon,
 move, ability, nature, type and stat names in a message go out as Java's own keys, so they read in the player's language
@@ -95,6 +97,20 @@ catch, a spawn, a battle's end), asks it for what it knows (a species, a Pokemon
 content with it. [api/REFERENCE.md](api/REFERENCE.md) lists every event, request and rule;
 [api/PROTOCOL.md](api/PROTOCOL.md) is the wire format; [api/examples/hello-cobblemon](api/examples/hello-cobblemon) is
 a working add-on to start from.
+
+## Add-on screens
+
+An add-on draws a screen of its own the way Cobblemon's are drawn: an action form whose title starts `cbm:`, ending with
+a header element that carries the title padded to 32 bytes, so the client builds only the screens on the header route.
+The screen lives in a slot file the add-on's resource pack replaces: `ui/cobblemon_addon_screens.json` holds
+CobbleDollars' shop, and `ui/cobblemon_addon_screens_nav.json` holds PokeNav's Location screen. Cobblemon ships both
+empty, so each add-on works alone or beside the other.
+
+PokeNav's Location screen (`cbm:pokenav`, `create_pokenav_ui`) is drawn from the mod's own GUI textures at Java's places:
+the PokeNav frame, the bucket selector with both arrows, Sort and Refresh, the biome with the day or night symbol, a
+scrolling table of the spawns (six to a row, each Pokemon's portrait with its chance under it, black where it is still
+unknown), the help button, the Apply Bucket Chance box and the in-game clock. Java draws each Pokemon's model; a form
+cannot, so each cell shows the portrait Cobblemon's own screens use. Clicking a Pokemon opens its spawn page as before.
 
 ## Building
 

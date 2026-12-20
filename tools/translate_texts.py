@@ -80,6 +80,14 @@ class Java:
                 if isinstance(text, str) and text.strip() and text != english: return text
         return None
 
+    def english_keys(self, prefixes):
+        """Every Java key starting with one of prefixes, and its English, {key: English}: the first mod's where two have it."""
+        found = {}
+        for text, places in self.en.items():
+            for _, key in places:
+                if key.startswith(tuple(prefixes)): found.setdefault(key, text)
+        return found
+
     def key_text(self, key, code):
         """A Java key's text in one language, from whichever mod has it; a language file that only repeats the
         English (Java's thinner languages do) has no text for it."""
@@ -257,6 +265,28 @@ def script_text(scripts):
     return found
 
 
+SCRIPT_TEMPLATE_KEY = re.compile(r'\b(?:tr|keyed)\(\s*`([^`]*)`')
+# a family a script names by a prefix the game itself already names (item and entity names) or the core pack carries
+# (Cobblemon's moves, types, abilities and screens): not repeated in an add-on's languages
+FAMILY_SKIP = ("item.", "entity.", "tile.", "cobblemon.")
+
+
+def script_families(scripts):
+    """The key prefixes an add-on's scripts build keys from at run time (`moon.cobblenav.${name}`): the literal text before
+    the first part that is not a string constant, where it names a family of its own (two dots or more, FAMILY_SKIP
+    left out). write_languages gives such a pack every Java key of each family, which script_text cannot list."""
+    prefixes = set()
+    for path in sorted(glob.glob(f"{scripts}/**/*.js", recursive=True)):
+        with open(path, encoding="utf-8") as file: source = file.read()
+        own, _ = script_constants(source)
+        for template in SCRIPT_TEMPLATE_KEY.findall(source):
+            template = re.sub(r"\$\{([A-Za-z_$][\w$]*)\}", lambda m: own[0].get(m.group(1), m.group(0)), template)
+            if "${" not in template: continue
+            prefix = template.split("${", 1)[0]
+            if prefix.count(".") >= 2 and re.fullmatch(r"[A-Za-z0-9_.:-]+", prefix) and not prefix.startswith(FAMILY_SKIP): prefixes.add(prefix)
+    return prefixes
+
+
 def data_names(scripts):
     """The names the scripts show from the port's battle data (scripts/data.js, which port.py writes), under Java
     Cobblemon's keys for them, {key: English}: every move (cobblemon.move.<id>), ability (cobblemon.ability.<id>), nature
@@ -364,7 +394,8 @@ def write_languages(packs_root, java_roots, port_text_path, vanilla_texts=None, 
         if only is not None and name not in only or not os.path.isdir(f"{packs_root}/{name}"): continue
         splits = (ui_split or {}).get(name, {})
         joins = (ui_join or {}).get(name, {})
-        keys = {**data_names(scripts), **(ui_text or {}).get(name, {}), **script_text(scripts),
+        families = java.english_keys(script_families(scripts)) if name != "cobblemon" else {}
+        keys = {**families, **data_names(scripts), **(ui_text or {}).get(name, {}), **script_text(scripts),
                 **{k: split_text(s[2], s[1], *s[3:]) for k, s in splits.items()},
                 **{k: joined_text([t for _, t in parts], width, prefix) for k, (parts, width, prefix) in joins.items()}}
         if not keys: continue

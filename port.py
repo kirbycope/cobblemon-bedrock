@@ -12232,9 +12232,6 @@ def create_pokenav():
         os.makedirs(textsBedrock, exist_ok=True)
         with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file:
             file.write("".join(f"item.cobblenav:{name}.name={display}\n" for name, (display, _) in items.items()))
-            # the spawn buckets' names, which the Location screen names by the mod's keys (bucket.cobblenav.<bucket>) built
-            # at run time, so translate_texts.py's scan of the scripts cannot find them
-            file.write("".join(f"{key}={text}\n" for key, text in sorted(lang.items()) if key.startswith("bucket.cobblenav.")))
         with open(f"{textsBedrock}/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(["en_US"]) + "\n")
         # the recipes; Bedrock matches a shaped recipe mirrored as well (assume_symmetry), so the mod's two mirrored ones
         # are the same recipes as their plain ones
@@ -12289,6 +12286,7 @@ def create_pokenav():
             icon = Image.open(f"{out}/pokefinder_{name}.png").convert("RGBA")
             icon.putdata([(1, 235, 95, a) if a else (0, 0, 0, 0) for _, _, _, a in icon.getdata()])
             icon.save(f"{out}/pokefinder_{name}.png")
+        create_pokenav_ui(assets)
         with open(f"{PN_FOLDER}/LICENSE", encoding="utf-8") as file: mpl = file.read()
         with open(f"{behaviorPack}/POKENAV_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
             file.write("scripts/pokenav.js and scripts/main.js in this behavior pack, the PokeNav, PokeFinder and FishingNav items, their\n"
@@ -12312,6 +12310,135 @@ ST_TYPES = ["normal", "fire", "water", "grass", "electric", "ice", "fighting", "
             "rock", "ghost", "dragon", "dark", "steel", "fairy"]
 # Bedrock's names for the vanilla chests the mod injects into, where they differ from Java's
 ST_CHESTS = {"shipwreck_treasure": "shipwrecktreasure"}
+
+
+PN_CELLS = 60   # the spawn cells the Location screen holds (10 rows of 6); spawns past them are not shown
+# the Location screen's buttons before the cells, in the form's order (scripts/pn_layout.js gives the script the same)
+PN_BUTTONS = ["prev", "next", "sort", "refresh", "help", "apply", "bucket", "biome", "clock"]
+
+
+def create_pokenav_ui(assets):
+    """LocationScreen as a form (cbm:pokenav), from PokeNav's own GUI (textures/gui) at its places: PokenavScreen's
+    350 by 250 frame (the screen filled in LocationScreen's colour, pokenav_borders, the glow tinted with that colour and
+    pokenav_details) drawn whole, the view (location/view_bg) at 26, 20, the bucket selector over it (BucketSelectorWidget,
+    80 by 16, its arrows at 2 and 68), Sort and Refresh 10 and 5 to its right, the biome right-aligned beside the day or
+    night symbol (LocationInfoWidget), the spawns in a table of six 45 by 45 cells 3 and 4 apart (SpawnDataWidget: the
+    Pokemon 35 high, its chance under it, black where it is unknown), scrolling, then the help button and Apply Bucket
+    Chance's check box under the view and the status bar's clock at the bottom right. Java draws each Pokemon's model; a
+    JSON UI screen cannot, so each cell shows the portrait Cobblemon's screens use (textures/ui/cobblemon/icons). The
+    screen goes on the header route on its own (route_forms) in PokeNav's copy of the second add-on screen slot
+    (ADDON_SCREENS_NAV), so neither the core's server_form.json nor CobbleDollars' shop slot changes."""
+    gui = lambda name: Image.open(f"{assets}/textures/gui/{name}.png").convert("RGBA")
+    S, T = f"{resourcePack}/textures/ui/cobblenav/pn", "textures/ui/cobblenav/pn"
+    os.makedirs(S, exist_ok=True)
+    W, H, VB, HB, VX, VY = 350, 250, 21, 16, 26, 36          # PokenavScreen's size and borders; the view at VB + 5, HB + 20
+    colour = (63, 126, 101, 255)                             # LocationScreen.color
+    base = Image.new("RGBA", (W, H))
+    base.alpha_composite(Image.new("RGBA", (W - 2 * VB, H - 2 * HB + 2), colour), (VB, HB - 1))
+    base.alpha_composite(gui("location/view_bg").resize((298, 198)), (VX, VY - 16))
+    glow = gui("pokenav_screen_glow")
+    glow.putdata([(min(255, r * colour[0] // 128), min(255, g * colour[1] // 128), min(255, b * colour[2] // 128), a) for r, g, b, a in glow.getdata()])
+    for layer in (glow, gui("pokenav_borders"), gui("pokenav_details")): base.alpha_composite(layer)
+    base.save(f"{S}/base.png")
+    wash = Image.new("RGBA", (1, 1), FOCUS_WASH)
+    def save(name, image):
+        # a face and its hover, the wash over its drawn pixels only
+        image.save(f"{S}/{name}.png")
+        hover = image.copy(); lit = Image.new("RGBA", image.size); lit.paste(wash.resize(image.size), mask=image.getchannel("A"))
+        hover.alpha_composite(lit); hover.save(f"{S}/{name}_hover.png")
+    save("prev", gui("button/prev_button")); save("next", gui("button/next_button"))
+    for name in ("sort_button_ascending", "sort_button_descending", "refresh_button", "support_button"): save(name.replace("_button", ""), gui(f"button/{name}"))
+    box, tick = gui("button/default_checkbox"), gui("button/checked")
+    for name, ticked in (("apply_off", False), ("apply_on", True)):
+        face = Image.new("RGBA", (10, 10)); face.alpha_composite(box.crop((0, 0, 8, 8)), (1, 1))
+        if ticked: face.alpha_composite(tick)
+        save(name, face)
+    cell = Image.new("RGBA", (45, 45))
+    cell.save(f"{S}/cell.png"); Image.new("RGBA", (45, 45), FOCUS_WASH).save(f"{S}/cell_hover.png")
+    for name in ("day_symbol", "night_symbol"): gui(f"location/{name}").save(f"{S}/{name.split('_')[0]}.png")
+    gui("status_bar").save(f"{S}/status.png")
+    blank = Image.new("RGBA", (1, 1))
+    for name in ("none", "none_hover"): blank.save(f"{S}/{name}.png")
+
+    def at_(offset, size): return {"offset": list(offset), "size": list(size), "anchor_from": "top_left", "anchor_to": "top_left"}
+    def image(name, texture, offset, size, layer=2):
+        return {name: {"type": "image", "texture": texture, "layer": layer, "keep_ratio": False, **at_(offset, size)}}
+    texture = {"binding_name": "#form_button_texture", "binding_type": "collection", "binding_collection_name": "form_buttons"}
+    text = {"binding_name": "#form_button_text", "binding_type": "collection", "binding_collection_name": "form_buttons"}
+    shown_texture = {"binding_type": "view", "source_property_name": "((#form_button_texture - 'none') = #form_button_texture)", "target_property_name": "#visible"}
+    def face(source, size=("100%", "100%"), offset=(0, 0), extra=()):
+        body = {"type": "image", "size": list(size), "offset": list(offset), "layer": 2, "keep_ratio": False, "anchor_from": "top_left", "anchor_to": "top_left",
+                "bindings": [texture, text, {"binding_type": "view", "source_property_name": source, "target_property_name": "#texture"}]}
+        return {"type": "panel", "size": ["100%", "100%"], "controls": [{"face": body}, *extra]}
+    def button(index, offset, size, faces):
+        return {f"button_{index}": {"type": "button", **at_(offset, size), "collection_index": index, "layer": 8, **FORM_BUTTON,
+                                    "bindings": [{"binding_type": "collection_details", "binding_collection_name": "form_buttons"}, *FOCUS_BINDINGS],
+                                    "controls": [{"default": faces(False)}, {"hover": faces(True)}, {"pressed": faces(True)}]}}
+    def own_face(hover): return face(f"(#form_button_texture + '{'_hover' if hover else ''}')")
+    def text_panel(index, name, offset, size, align="left", scale=1.0, source="#form_button_text"):
+        # a button's text drawn on its own, in a panel of its own outside the button (the shop's chosen_name)
+        return {name: {"type": "panel", **at_(offset, size), "layer": 6, "collection_index": index, "bindings": [text], "controls": [
+            {"text": {"type": "label", "text": "#value", "font_scale_factor": scale, "shadow": True, "layer": 1, "size": ["100%", "100%"], "text_alignment": align,
+                      "anchor_from": "top_left", "anchor_to": "top_left", "bindings": [text, {"binding_type": "view", "source_property_name": source, "target_property_name": "#value"}]}}]}}
+    def picture(index, name, offset, size):
+        # a button's texture drawn as a picture (the day or night symbol beside the biome)
+        return {name: {"type": "image", "layer": 4, "keep_ratio": False, "collection_index": index, **at_(offset, size),
+                       "bindings": [texture, {"binding_type": "view", "source_property_name": "#form_button_texture", "target_property_name": "#texture"}]}}
+    B = {name: n for n, name in enumerate(PN_BUTTONS)}
+    sel_x, sel_y = VX, VY - 16                               # BucketSelectorWidget at viewX, viewY - 16
+    tool_y = VY - 16                                         # Sort and Refresh: viewY - (16 + 16) / 2
+    controls = [image("base", f"{T}/base", (0, 0), (W, H), 1)]
+    buttons = [button(B["prev"], (sel_x + 2, sel_y + 3), (12, 10), own_face), button(B["next"], (sel_x + 80 - 12, sel_y + 3), (12, 10), own_face),
+               button(B["sort"], (sel_x + 90, tool_y), (15, 16), own_face), button(B["refresh"], (sel_x + 110, tool_y), (15, 16), own_face),
+               button(B["help"], (VX, VY + 182), (15, 16), own_face), button(B["apply"], (VX + 19, VY + 185), (10, 10), own_face),
+               text_panel(B["apply"], "apply_label", (VX + 31, VY + 186), (120, 9)),
+               text_panel(B["bucket"], "bucket_label", (sel_x + 14, sel_y + 4), (54, 9), align="center"),
+               text_panel(B["biome"], "biome_label", (VX + 298 - 158, VY - 12), (140, 9), align="right"),
+               picture(B["biome"], "daytime", (VX + 298 - 13, VY - 15), (13, 14)),
+               image("status", f"{T}/status", (W - VB - 52, H - HB - 7), (16, 6), 3),
+               text_panel(B["clock"], "clock", (W - VB - 32, H - HB - 7), (30, 6), scale=0.7)]
+    first = len(PN_BUTTONS)
+    # a cell: the portrait (black where its text starts with the colour code \u00a7f rather than \u00a7r, the Pokemon unknown:
+    # both draw white, so the text shows as it is) and its chance, the text
+    def cell_faces(hover):
+        known = lambda k: {"binding_type": "view", "source_property_name": "(('%.3s' * #form_button_text) = '" + ("\u00a7r" if k else "\u00a7f") + "')", "target_property_name": "#visible"}
+        def portrait(name, k):
+            return {name: {"type": "image", "size": [35, 35], "offset": [5, 0], "layer": 3, "keep_ratio": True, "anchor_from": "top_left", "anchor_to": "top_left",
+                           **({} if k else {"color": [0.0, 0.0, 0.0]}),
+                           "bindings": [texture, text, {"binding_type": "view", "source_property_name": "#form_button_texture", "target_property_name": "#texture"}, known(k)]}}
+        chance = {"chance": {"type": "label", "text": "#value", "shadow": True, "layer": 4, "size": [45, 9], "offset": [0, 36], "text_alignment": "center",
+                             "anchor_from": "top_left", "anchor_to": "top_left",
+                             "bindings": [text, {"binding_type": "view", "source_property_name": "#form_button_text", "target_property_name": "#value"}]}}
+        back = {"face": {"type": "image", "texture": f"{T}/cell{'_hover' if hover else ''}", "size": ["100%", "100%"], "layer": 2, "keep_ratio": False}}
+        return {"type": "panel", "size": ["100%", "100%"], "controls": [back, portrait("portrait", True), portrait("silhouette", False), chance]}
+    cells = [button(first + n, (5 + (n % 6) * 48, 1 + (n // 6) * 49), (45, 45), cell_faces) for n in range(PN_CELLS)]
+    rows = (PN_CELLS + 5) // 6
+    def scroll(name, content, offset, size):
+        return {name: {"type": "panel", **at_(offset, size), "layer": 6, "controls": [
+            {"scroll@common.scrolling_panel": {"size": ["100%", "100%"], "$show_background": False, "$scrolling_content": f"server_form.{content}",
+                                                 "$scroll_size": [3, "100% - 4px"], "$scrolling_pane_size": ["100%", "100%"], "$scrolling_pane_offset": [0, 0],
+                                                 "$scroll_bar_right_padding_size": [0, 0]}}]}}
+    screen = {"type": "panel", "size": [W, H], "anchor_from": "center", "anchor_to": "center",
+              "bindings": [{"binding_name": "#title_text"}, {"binding_type": "view", "source_property_name": "(not ((#title_text - 'cbm:pokenav') = #title_text))", "target_property_name": "#visible"}],
+              "controls": controls + [scroll("table", "cobblenav_location_cells", (VX + 1, VY + 1), (296, 180)),
+                                      {"buttons": {"type": "collection_panel", "size": [W, H], "collection_name": "form_buttons", "controls": buttons}}]}
+    ui = {"namespace": "server_form",
+          "cobblemon_forms": {"type": "panel", "size": ["100%", "100%"], "controls": [{"pokenav@server_form.cobblenav_location": {}}]},
+          "cobblenav_location": screen,
+          "cobblenav_location_cells": {"type": "panel", "size": [296, 2 + 49 * rows], "controls": [
+              {"slots": {"type": "collection_panel", "size": [296, 2 + 49 * rows], "collection_name": "form_buttons", "controls": cells}}]}}
+    add_focus_links(ui)
+    share_pressed_faces(ui)
+    route_forms(ui, {"header": ["pokenav"]})
+    defs = json.loads(json.dumps({k: v for k, v in ui.items() if k.startswith("cobblenav_location")}).replace("server_form.cobblenav_location", f"{ADDON_SCREENS_NAV}.cobblenav_location"))
+    write_addon_screens({"type": "panel", "size": ["100%", "100%"], "controls": [{f"pokenav@{ADDON_SCREENS_NAV}.cobblenav_location": {}}]}, defs,
+                        listed=False, namespace=ADDON_SCREENS_NAV)
+    with open(f"{scriptsBedrock}/pn_layout.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// generated by port.py (create_pokenav_ui): the Location screen's buttons before its cells, its cells, and the route title's width\n")
+        file.write("export const PN_BUTTONS = " + json.dumps(PN_BUTTONS) + ";\n")
+        file.write(f"export const PN_CELLS = {PN_CELLS};\n")
+        file.write(f"export const ROUTE_TITLE_WIDTH = {ROUTE_TITLE_WIDTH};\n")
+    print(f"  Location screen: {PN_CELLS} spawn cells")
 
 
 def st_source():
@@ -14673,17 +14800,23 @@ SHOP_LAYOUT = [["each", 20], ["amount", 12], ["total", 16], ["balance", 16]]
 # Cobblemon's as a pack above it does. A second file in the server_form namespace, or one modifying server_form's
 # controls from outside it, draws nothing (2.0.201 on the phone), so the screens live in a namespace of their own.
 ADDON_SCREENS = "cobblemon_addon_screens"
+# a second slot of the same kind, so two add-ons' screens stand together: CobbleDollars' shop holds ADDON_SCREENS, PokeNav's
+# Location screen this one (one file per slot, as a pack above replaces a file of the same path whole)
+ADDON_SCREENS_NAV = "cobblemon_addon_screens_nav"
+ADDON_SLOTS = (ADDON_SCREENS, ADDON_SCREENS_NAV)
 
 
-def write_addon_screens(header, definitions=None, listed=True):
-    """ui/cobblemon_addon_screens.json in the resource pack being written: header, and definitions beside it; Cobblemon's
-    own copy (listed) also names the file in ui/_ui_defs.json, which an add-on's copy does not need."""
+def write_addon_screens(header, definitions=None, listed=True, namespace=ADDON_SCREENS):
+    """ui/<namespace>.json (an add-on screen slot, ADDON_SLOTS) in the resource pack being written: header, and definitions
+    beside it; Cobblemon's own copy (listed) writes every slot empty and names them in ui/_ui_defs.json, which an add-on's
+    copy does not need."""
     os.makedirs(f"{resourcePack}/ui", exist_ok=True)
-    with open(f"{resourcePack}/ui/{ADDON_SCREENS}.json", "w", encoding="utf-8", newline="\n") as file:
-        file.write(json.dumps({"namespace": ADDON_SCREENS, "header": header, **(definitions or {})}, indent=2) + "\n")
+    for slot in ADDON_SLOTS if listed else (namespace,):
+        with open(f"{resourcePack}/ui/{slot}.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"namespace": slot, "header": header, **(definitions or {})}, indent=2) + "\n")
     if listed:
         with open(f"{resourcePack}/ui/_ui_defs.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"ui_defs": [f"ui/{ADDON_SCREENS}.json"]}, indent=2) + "\n")
+            file.write(json.dumps({"ui_defs": [f"ui/{slot}.json" for slot in ADDON_SLOTS]}, indent=2) + "\n")
 
 
 def create_shop_ui(rows):
@@ -24705,7 +24838,7 @@ def create_battle_ui():
         share_pressed_faces(form)
         route_forms(form)
         # an add-on's own screens on the header route (ADDON_SCREENS)
-        form["cobblemon_route_header"]["controls"].append({f"addons@{ADDON_SCREENS}.header": {}})
+        form["cobblemon_route_header"]["controls"] += [{f"addons{n or ''}@{slot}.header": {}} for n, slot in enumerate(ADDON_SLOTS)]
         os.makedirs(f"{folder}/ui", exist_ok=True)
         with open(f"{folder}/ui/server_form.json", "w", encoding="utf-8") as file: file.write(json.dumps(form, indent=2))
     write_addon_screens({"type": "panel", "size": ["100%", "100%"]})
