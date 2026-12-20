@@ -253,6 +253,12 @@ Vanilla's electric spark particle reads `variable.direction`, so Fight or Flight
 Cobbleloots' sparks over a hidden Loot Ball now spawn it with a `MolangVariableMap` that sets one; without it, every
 spark wrote a Molang error to the content log.
 
+A translucent layer that does not glow is drawn alpha-tested (`entity_alphatest_one_sided`), which keeps a layer's
+texels only where they are at least half opaque over a part the base leaves clear. Solosis, Duosion and Reuniclus'
+liquid and Dewpider's and Araquanid's water are alpha 120 everywhere, so that copy came out empty and their bubbles
+were not drawn at all. When every frame of such a layer would come out empty, `resolver_variations` keeps the layer as
+it is and its render controller draws it with `Material.translucent` (`entity_alphablend`).
+
 A zip without zip64 holds at most 65,535 entries, and Minecraft will not import one that uses zip64. EX was at
 62,347 in 2.0.7 and the faces add 3,124 files, so `build_addon.py` writes no entry for a folder (unzipping makes the
 folders from the files' paths). EX with every face comes to 60,840 entries, and Minecraft on the Moto G and on Windows
