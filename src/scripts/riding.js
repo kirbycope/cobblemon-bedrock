@@ -68,9 +68,11 @@ export function tickAir(ctx) {
     }
 }
 
-// BirdBehaviour: flying spends stamina over its Stamina's seconds, more the steeper the climb (stamDrainHorzMod, 1.5
-// straight up or still, by the climb angle), half hovering, and a quarter gliding (no input at speed, GLIDE_ENTRY_SPEED 0.19,
-// GLIDE_EXIT_SPEED 0.13), less the steeper the dive (stamDrainPerRateDive 0.25). Forward speeds it up to its Speed in
+// BirdBehaviour: flying spends stamina over twice its Stamina's seconds, more the steeper the climb (stamDrainHorzMod, 1.5
+// straight up or still, by the climb angle), and half that gliding (no input at speed, GLIDE_ENTRY_SPEED 0.19,
+// GLIDE_EXIT_SPEED 0.13), less the steeper the dive (stamDrainPerRateDive 0.25). Java's tickStamina drains the full rate
+// only while the driver's own deltaMovement is over 0.1, and a passenger's is zeroed each rideTick and never gets near
+// that, so on Java a bird drains the half rate under power: the port's full rate with input ended flights twice as soon. Forward speeds it up to its Speed in
 // its Acceleration's time, a dive adds 0.0332 a tick times the sine of the pitch up to the glide's top, its Speed
 // times its Jump multiple (glideSpeedExpr), a climb with no input bleeds speed the same way, and the air takes 0.0015 a
 // tick. With no stamina forward does nothing and the depletion force takes it down (the tired group) until it lands.
@@ -84,7 +86,7 @@ function tickBird(ctx, top, accel, forward, back, strafe) {
     st.gliding = !powered && st.speed >= (st.gliding ? 0.13 : 0.19);
     const diveMod = (1 - Math.max(0, Math.min(1, pitch))) * 0.75 + 0.25;
     const rate = ctx.drain * horzMod;
-    st.stamina = Math.max(0, st.stamina - (input ? rate : st.gliding ? rate * 0.25 * diveMod : rate * 0.5));
+    st.stamina = Math.max(0, st.stamina - (st.gliding ? rate * 0.25 * diveMod : rate * 0.5));
     const glideTop = top * ctx.expr("jump");
     if (forward && st.stamina > 0 && st.speed <= top) st.speed = Math.min(top, st.speed + accel);
     else if (back && st.stamina > 0) st.speed = Math.max(0, st.speed - accel);
