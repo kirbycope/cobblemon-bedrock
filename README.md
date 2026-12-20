@@ -259,6 +259,14 @@ liquid and Dewpider's and Araquanid's water are alpha 120 everywhere, so that co
 were not drawn at all. When every frame of such a layer would come out empty, `resolver_variations` keeps the layer as
 it is and its render controller draws it with `Material.translucent` (`entity_alphablend`).
 
+A ride that flies by BirdBehaviour, such as Charizard, spends its stamina at half its Stamina's rate while the rider
+holds a key, and at a quarter of it, less in a dive, while it glides. Java's
+`tickStamina` spends the full rate only while the driver's own `deltaMovement` is over 0.1, and Minecraft zeroes a
+passenger's every tick, so a Java bird never reaches it. The port had spent the full rate whenever a key was held, and
+flights ended in half the time. On BDS a Charizard flown level now stays up 72 seconds, where it came down after 36.
+`/execute as <player> run scriptevent cobblemon:ride_log [seconds]` logs a ride's style, flight group, stamina, speed and
+height twice a second.
+
 A zip without zip64 holds at most 65,535 entries, and Minecraft will not import one that uses zip64. EX was at
 62,347 in 2.0.7 and the faces add 3,124 files, so `build_addon.py` writes no entry for a folder (unzipping makes the
 folders from the files' paths). EX with every face comes to 60,840 entries, and Minecraft on the Moto G and on Windows

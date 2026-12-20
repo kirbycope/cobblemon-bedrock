@@ -7228,6 +7228,17 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
         // testing: "/execute as <player> run scriptevent cobblemon:ride_stamina <0 to 1>" sets the stamina of the ride
         const mount = source.getComponent?.("minecraft:riding")?.entityRidingOn, st = mount && rideStates.get(mount.id);
         if (st) st.stamina = Math.max(0, Math.min(1, Number(event.message) || 0));
+    } else if (event.id === "cobblemon:ride_log") {
+        // testing: "/execute as <player> run scriptevent cobblemon:ride_log [seconds]" logs the ride's flight group, style,
+        // stamina, speed and height twice a second, for that many seconds (10 by default)
+        const mount = source.getComponent?.("minecraft:riding")?.entityRidingOn;
+        if (!mount) return;
+        let n = 0; const ticks = (Number(event.message) || 10) * 20;
+        const id = system.runInterval(() => {
+            const st = rideStates.get(mount.id);
+            if (!mount.isValid || !st || (n += 10) > ticks) { system.clearRun(id); return; }
+            console.warn(`[ride] ${n / 20}s ${st.style}/${st.flight} stamina ${st.stamina.toFixed(3)} speed ${st.speed.toFixed(3)} y ${mount.location.y.toFixed(1)} ground ${mount.isOnGround}`);
+        }, 10);
     } else if (event.id === "cobblemon:ride_probe") {
         // testing: "/execute as <player> run scriptevent cobblemon:ride_probe <movement value>" sets the movement value of
         // the Pokemon the player rides and logs its speed in blocks a tick, its height and the riding, for five seconds

@@ -104,10 +104,11 @@ const ctx = (kind, st, m, input = {}, over = {}) => ({ st, mount: m, player: {},
 {
     const up = mount({ vel: { x: 0, y: 0.5, z: 0 } }), st = st0();
     R.tickAir(ctx("bird", st, up, { y: 1 }));
-    check("bird climbing straight up drains 1.5x", close(1 - st.stamina, 1.5 / 400), `${1 - st.stamina}`);
+    check("bird climbing straight up drains 1.5x the half rate", close(1 - st.stamina, 0.5 * 1.5 / 400), `${1 - st.stamina}`);
     const level = mount({ vel: { x: 0, y: 0, z: 0.5 } }), s2 = st0();
     R.tickAir(ctx("bird", s2, level, { y: 1 }));
-    check("bird flying level drains 1x", close(1 - s2.stamina, 1 / 400), `${1 - s2.stamina}`);
+    // Java drains the full rate only while the driver's deltaMovement is over 0.1, which a passenger's never is
+    check("bird flying level under power drains the half rate", close(1 - s2.stamina, 0.5 / 400), `${1 - s2.stamina}`);
     const hover = mount(), s3 = st0();
     R.tickAir(ctx("bird", s3, hover));
     check("bird hovering still drains half, at the straight-up rate (stamDrainHorzMod with no horizontal speed)", close(1 - s3.stamina, 0.5 * 1.5 / 400), `${1 - s3.stamina}`);
