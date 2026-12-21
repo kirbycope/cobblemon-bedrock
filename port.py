@@ -14803,20 +14803,20 @@ ADDON_SCREENS = "cobblemon_addon_screens"
 # a second slot of the same kind, so two add-ons' screens stand together: CobbleDollars' shop holds ADDON_SCREENS, PokeNav's
 # Location screen this one (one file per slot, as a pack above replaces a file of the same path whole)
 ADDON_SCREENS_NAV = "cobblemon_addon_screens_nav"
-ADDON_SLOTS = (ADDON_SCREENS, ADDON_SCREENS_NAV)
+ADDON_SCREEN_SLOTS = (ADDON_SCREENS, ADDON_SCREENS_NAV)
 
 
 def write_addon_screens(header, definitions=None, listed=True, namespace=ADDON_SCREENS):
-    """ui/<namespace>.json (an add-on screen slot, ADDON_SLOTS) in the resource pack being written: header, and definitions
+    """ui/<namespace>.json (an add-on screen slot, ADDON_SCREEN_SLOTS) in the resource pack being written: header, and definitions
     beside it; Cobblemon's own copy (listed) writes every slot empty and names them in ui/_ui_defs.json, which an add-on's
     copy does not need."""
     os.makedirs(f"{resourcePack}/ui", exist_ok=True)
-    for slot in ADDON_SLOTS if listed else (namespace,):
+    for slot in ADDON_SCREEN_SLOTS if listed else (namespace,):
         with open(f"{resourcePack}/ui/{slot}.json", "w", encoding="utf-8", newline="\n") as file:
             file.write(json.dumps({"namespace": slot, "header": header, **(definitions or {})}, indent=2) + "\n")
     if listed:
         with open(f"{resourcePack}/ui/_ui_defs.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"ui_defs": [f"ui/{slot}.json" for slot in ADDON_SLOTS]}, indent=2) + "\n")
+            file.write(json.dumps({"ui_defs": [f"ui/{slot}.json" for slot in ADDON_SCREEN_SLOTS]}, indent=2) + "\n")
 
 
 def create_shop_ui(rows):
@@ -24838,7 +24838,7 @@ def create_battle_ui():
         share_pressed_faces(form)
         route_forms(form)
         # an add-on's own screens on the header route (ADDON_SCREENS)
-        form["cobblemon_route_header"]["controls"] += [{f"addons{n or ''}@{slot}.header": {}} for n, slot in enumerate(ADDON_SLOTS)]
+        form["cobblemon_route_header"]["controls"] += [{f"addons{n or ''}@{slot}.header": {}} for n, slot in enumerate(ADDON_SCREEN_SLOTS)]
         os.makedirs(f"{folder}/ui", exist_ok=True)
         with open(f"{folder}/ui/server_form.json", "w", encoding="utf-8") as file: file.write(json.dumps(form, indent=2))
     write_addon_screens({"type": "panel", "size": ["100%", "100%"]})

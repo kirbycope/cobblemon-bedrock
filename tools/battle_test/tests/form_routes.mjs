@@ -24,7 +24,7 @@ check("each routed screen has one kind", Object.values(FORM_ROUTES).flat().lengt
 const ui = JSON.parse(readFileSync(new URL("../../../development_resource_packs/cobblemon/ui/server_form.json", import.meta.url), "utf-8"));
 const base = ui.cobblemon_forms.controls.map((c) => Object.keys(c)[0]);
 for (const [kind, screens] of Object.entries(FORM_ROUTES)) {
-    // the header group also holds the add-on screen slots' panels (port.py ADDON_SLOTS), last
+    // the header group also holds the add-on screen slots' panels (port.py ADDON_SCREEN_SLOTS), last
     const keys = ui[`cobblemon_route_${kind}`].controls.map((c) => Object.keys(c)[0]);
     const addons = kind === "header" ? keys.splice(-2).join() : undefined;
     const group = keys.map((k) => k.split("@server_form.cobblemon_")[1]);
