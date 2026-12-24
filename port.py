@@ -23519,8 +23519,7 @@ def create_mixer_ui():
     filling from the bottom as it mixes (its 48 pixels in steps of four, the lights under it while it runs), the selected
     slot's frame, the run button (18 by 18 at 61, 37: start, stop, or stop with no redstone power) and the result's 50
     percent preview. The recipe panel is not drawn."""
-    src = f"{CC_FOLDER}/src/main/resources/assets/cobblecuisine/textures/gui"
-    if not os.path.exists(src): return {}
+    src = f"{cc_source()}/assets/cobblecuisine/textures/gui"   # fetched here: this runs before create_cobblecuisine
     P = f"{uiTextures}/mixer"
     fresh(P)
     for colour in CC_MIXER_COLOURS:

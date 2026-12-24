@@ -139,6 +139,11 @@ Mega Showdown and MissingMons add species to Cobblemon's own files, so their pac
 Cobblemon EX keeps an add-on's own copy of one of Cobblemon's files. Its overlay (`src/ex_overlay/`) used to put
 Cobblemon's copy back over four of them, so EX had no CobbleDollars shop, no CobbleCuisine Mixer screen, no TMCraft
 villager jobs and no PokeNav at wandering traders, though the separate add-ons did.
+
+The released CobbleCuisine add-on had no Mixer screen either, up to v2.0.21: `create_mixer_ui()` runs
+before CobbleCuisine's source is cloned, and on an empty tree it skipped the screen without a word. It now fetches the
+source itself (`tools/test_mixer_ui.py`).
+
 `translate_texts.py` skips a mod's own `build/` folder only below each Java root: it used to skip any path with
 `/build/` in it, so the runs under `build/runs` lost every Java translation, and EX would not compose because the cut
 packs' Czech Fire type (vanilla's fire block, Oheň) disagreed with Cobblemon's (Ohnivý).
