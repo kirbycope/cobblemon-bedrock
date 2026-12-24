@@ -116,7 +116,7 @@ def main():
     compose_ex.staleness(os.path.abspath(args.run))
     # the run's add-on packs too: each was written there with every other part present (Legendary Encounters' spawn
     # rules for Mega Showdown's legendaries exist only so)
-    if not compose_ex.compose(os.path.abspath(args.run), full_run, root=os.path.abspath(args.run), run_wins=True):
+    if not compose_ex.compose(os.path.abspath(args.run), full_run, root=os.path.abspath(args.run)):
         return 1
     if not compose_ex.compose(None, parts_only, overlay=False, lenient=True):
         return 1
