@@ -17434,7 +17434,9 @@ VILLAGE_STRUCTURE = "#minecraft:village"
 MANSION_STRUCTURES = {"minecraft:mansion", "minecraft:woodland_mansion"}
 # Vanilla structures, told as a mansion is (the script API names a block's structure only under the Beta APIs): a spot
 # in one of the biomes the structure generates in (any of these Bedrock biome tags) with one of its own blocks within
-# 6 blocks across and 3 up or down, blocks that generate nowhere else in that biome
+# 6 blocks across and 3 up or down, blocks that generate nowhere else in that biome; a third entry True needs every one
+# of them (a pillager outpost: birch planks and dark oak logs together, since a player's own build has either alone, and
+# Java's outpost spawns weigh 540 for Poochyena and 900 for Maschiff)
 VANILLA_STRUCTURE_SIGNS = {
     "minecraft:swamp_hut": (["swamp"], ["minecraft:spruce_planks", "minecraft:spruce_stairs", "minecraft:spruce_fence"]),
     "#minecraft:cats_spawn_as_black": (["swamp"], ["minecraft:spruce_planks", "minecraft:spruce_stairs", "minecraft:spruce_fence"]),
@@ -17446,7 +17448,7 @@ VANILLA_STRUCTURE_SIGNS = {
                                           "minecraft:cut_sandstone", "minecraft:chiseled_sandstone", "minecraft:suspicious_gravel", "minecraft:suspicious_sand"]),
     "minecraft:fortress": (["nether"], ["minecraft:nether_brick", "minecraft:nether_brick_fence", "minecraft:nether_brick_stairs"]),
     "minecraft:bastion_remnant": (["nether"], ["minecraft:polished_blackstone_bricks", "minecraft:gilded_blackstone", "minecraft:cracked_polished_blackstone_bricks"]),
-    "minecraft:pillager_outpost": (None, ["minecraft:birch_planks", "minecraft:dark_oak_log"]),
+    "minecraft:pillager_outpost": (None, ["minecraft:birch_planks", "minecraft:dark_oak_log"], True),
     "minecraft:end_city": (["the_end"], ["minecraft:purpur_block", "minecraft:purpur_pillar", "minecraft:end_bricks"]),
     "minecraft:igloo": (["cold", "frozen"], ["minecraft:white_carpet", "minecraft:packed_ice"]),
 }

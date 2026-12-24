@@ -10668,13 +10668,14 @@ function placeTest(dim, spot, ground, tags) {
     // a spawn naming a village and Cobblemon structures comes in any of them
     const inside = new Map(), within = (ids) => { const k = ids.join(); if (!inside.has(k)) inside.set(k, overworld && inStructure(spot, ids)); return inside.get(k); };
     // a vanilla structure (port.py's VANILLA_STRUCTURE_SIGNS): one of its biomes, and one of its own blocks within 6
-    // across and 3 up or down
+    // across and 3 up or down, or every one of them where the sign says all (a pillager outpost's birch planks and dark
+    // oak logs, either of which a player's own build has)
     const signs = new BlockVolume({ x: ground.x - 6, y: ground.y - 3, z: ground.z - 6 }, { x: ground.x + 6, y: ground.y + 3, z: ground.z + 6 });
     const vanillaHere = (id) => {
-        const [biomes, blocks] = VANILLA_STRUCTURE_SIGNS?.[id] ?? [[], []];
+        const [biomes, blocks, all] = VANILLA_STRUCTURE_SIGNS?.[id] ?? [[], []];
         if (biomes && !biomes.some((t) => tags.includes(t))) return false;
         const key = `v:${id}`;
-        if (!found.has(key)) { let yes = false; try { yes = dim.containsBlock(signs, { includeTypes: blocks }, false); } catch (e) { } found.set(key, yes); }
+        if (!found.has(key)) { let yes = false; try { yes = all ? blocks.every((b) => dim.containsBlock(signs, { includeTypes: [b] }, false)) : dim.containsBlock(signs, { includeTypes: blocks }, false); } catch (e) { } found.set(key, yes); }
         return found.get(key);
     };
     const placed = (sp) => !(sp.village || sp.structures || sp.vanilla) || (sp.village && village) || (sp.structures && within(sp.structures))
