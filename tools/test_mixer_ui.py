@@ -29,7 +29,9 @@ class MixerScreen(unittest.TestCase):
                     Image.new("RGBA", (256, 256), (90, 90, 90, 255)).save(f"{gui}/mixer_{colour}.png")
                 return f"{clone}/src/main/resources"
 
-            with mock.patch.multiple(port, CC_FOLDER=clone, uiTextures=textures, scriptsBedrock=scripts, cc_source=fetch):
+            # every folder written is a temporary one, so a Bedrock server running beside the test holds none of them open
+            with mock.patch.multiple(port, CC_FOLDER=clone, uiTextures=textures, scriptsBedrock=scripts, cc_source=fetch,
+                                     refuse_while_server_runs=lambda: None):
                 ui = port.create_mixer_ui()
             self.assertIn("cobblemon_mixer", ui)
             self.assertIn("cbm:mixer", str(ui["cobblemon_mixer"]["bindings"]))
