@@ -111,6 +111,26 @@ class Lay(unittest.TestCase):
             self.assertEqual(json.load(file), {"from": "addon"})
         self.assertEqual(owners[target], "x")
 
+    def test_with_the_run_an_add_ons_own_copy_stands_and_a_cut_ones_gives_way(self):
+        # port.py writes CobbleDollars' shop and CobbleCuisine's Mixer into the add-on's pack alone; a cut add-on's
+        # other files are cut from a run, which merges them
+        compose_ex.CUT.add("cut")
+        try:
+            for path, origin, stands in (("ui/cobblemon_addon_screens.json", "shop", "addon"), ("entities/villager_v2.json", "jobs", "addon"),
+                                         ("ui/server_form.json", "cut", "addon"), ("entities/a.json", "cut", "run")):
+                target = self.write(f"out/{path}", '{"from": "run"}')
+                compose_ex.lay(target, self.write("b.json", '{"from": "addon"}'), path, origin, {target: "the legacy run"})
+                with open(target, encoding="utf-8") as file:
+                    self.assertEqual(json.load(file)["from"], stands, path)
+        finally:
+            compose_ex.CUT.clear()
+
+    def test_the_overlay_leaves_the_add_ons_own_copies_alone(self):
+        with open(os.path.join(compose_ex.OVERLAY, compose_ex.PATCHES), encoding="utf-8") as file:
+            patched = {path.split("/", 2)[2] for path in json.load(file)}
+        self.assertEqual([p for p in patched if p.startswith("ui/")], [])
+        self.assertFalse(patched & {"entities/villager_v2.json", "trading/economy_trades/wandering_trader_trades.json"})
+
     def test_two_add_ons_differing_is_a_conflict_unless_overlaid(self):
         target = self.write("out/development_behavior_packs/cobblemon/entities/a.json", '{"from": "x"}')
         owners = {target: "x"}

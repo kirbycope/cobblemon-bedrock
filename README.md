@@ -135,6 +135,10 @@ Mega Showdown and MissingMons add species to Cobblemon's own files, so their pac
 (`PORT_PARTS=mega_showdown`) against the plain run, as [docs/split_ex.md](docs/split_ex.md) describes.
 `release_local.py` makes those runs in copies of the tree under `build/runs`, then cuts the two packs, runs
 `port.after_cuts()` and builds every archive; `--skip-runs` cuts and builds again from the runs already there.
+
+Cobblemon EX keeps an add-on's own copy of one of Cobblemon's files. Its overlay (`src/ex_overlay/`) used to put
+Cobblemon's copy back over four of them, so EX had no CobbleDollars shop, no CobbleCuisine Mixer screen, no TMCraft
+villager jobs and no PokeNav at wandering traders, though the separate add-ons did.
 `translate_texts.py` skips a mod's own `build/` folder only below each Java root: it used to skip any path with
 `/build/` in it, so the runs under `build/runs` lost every Java translation, and EX would not compose because the cut
 packs' Czech Fire type (vanilla's fire block, Oheň) disagreed with Cobblemon's (Ohnivý).
