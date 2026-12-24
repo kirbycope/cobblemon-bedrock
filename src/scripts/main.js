@@ -10326,7 +10326,7 @@ function snackTick(block) {
     let tags = [];
     try { tags = BIOME_TAGS[dim.getBiome(spot).id] ?? []; } catch (e) { }
     const place = placeTest(dim, spot, where.ground, tags), atPos = SNACK_SPAWNS.filter((sp) => (sp.pos ?? "grounded") === pos);
-    const pool = place ? atPos.filter(place.fits) : atPos.filter((sp) => !(sp.near || sp.base || sp.village || sp.mansion || sp.structures || sp.vanilla));
+    const pool = place ? atPos.filter(place.fits) : atPos.filter((sp) => !(sp.near || sp.base || sp.village || sp.structures || sp.vanilla));
     const cast = { effects, luck: 0, lure: 0 }, plan = planSpawn(cast, { dimension: dim, location: spot, sky: where.sky }, pool, SNACK_BUCKETS, true, 1.2);
     if (!plan) return "nothing of the rolled bucket can spawn here";
     let pokemon;
@@ -10602,7 +10602,7 @@ function spawnEvent(entity, eventId) {
 // (maxNearbyBlocksHorizontalRange, maxNearbyBlocksVerticalRange). A natural draw is left to the spawn rules, which spawn those themselves; a draw of one of
 // these spawns it, and a herd's first member has its herd filled about it, unless the 3 by 3 chunks round the spot hold
 // nine Pokemon already. A village is the ground within 48 blocks of a village bell the Pokemon Centers have recorded, and a
-// Woodland Mansion (Ditto's uncommon spawn, and 95 more species') a dark forest spot on and by its blocks
+// Woodland Mansion (Ditto's uncommon spawn, and 95 more species') a dark forest spot by its birch and dark oak planks
 const SPECIAL_RANGE = [16, 64], NEAR_ACROSS = 4, NEAR_UP = 2, VILLAGE_RADIUS = 48;
 let specialLog = false;   // the cobblemon:special_spawns scriptevent logs each spawn this makes
 const isWater = (b) => !!b && (b.typeId === "minecraft:water" || b.typeId === "minecraft:flowing_water" || b.isWaterlogged);
@@ -10650,7 +10650,7 @@ function spawnerSpot(dim, c) {
     return { spot: { x: c.x + 0.5, y: pos === "seafloor" ? floor + 1 : y, z: c.z + 0.5 }, ground: { x: c.x, y, z: c.z }, pos, sky: true };
 }
 // what a spot offers a spawn that needs a place: the blocks within 4 across and 2 up or down of the block it stands on,
-// that block, a village, a mansion, one of Cobblemon's structures; fits(spawn) tests one, the blocks looked for once each
+// that block, a village, one of Cobblemon's structures, a vanilla one; fits(spawn) tests one, the blocks looked for once each
 function placeTest(dim, spot, ground, tags) {
     const around = new BlockVolume({ x: ground.x - NEAR_ACROSS, y: ground.y - NEAR_UP, z: ground.z - NEAR_ACROSS }, { x: ground.x + NEAR_ACROSS, y: ground.y + NEAR_UP, z: ground.z + NEAR_ACROSS });
     const found = new Map();
@@ -10664,12 +10664,11 @@ function placeTest(dim, spot, ground, tags) {
     // villages and Cobblemon's structures are recorded in the overworld only
     const overworld = dim.id === "minecraft:overworld";
     const village = overworld && pokecenterSites().some(([x, z]) => Math.hypot(x - spot.x, z - spot.z) < VILLAGE_RADIUS);
-    // a Woodland Mansion stands only in a dark forest; the mansion preset's floors and walls are the rest of the test;
-    // a spawn naming a village and Cobblemon structures comes in any of them
+    // a spawn naming a village, Cobblemon structures and vanilla ones comes in any of them
     const inside = new Map(), within = (ids) => { const k = ids.join(); if (!inside.has(k)) inside.set(k, overworld && inStructure(spot, ids)); return inside.get(k); };
     // a vanilla structure (port.py's VANILLA_STRUCTURE_SIGNS): one of its biomes, and one of its own blocks within 6
     // across and 3 up or down, or every one of them where the sign says all (a pillager outpost's birch planks and dark
-    // oak logs, either of which a player's own build has)
+    // oak logs, a Woodland Mansion's birch and dark oak planks, any of which a player's own build has alone)
     const signs = new BlockVolume({ x: ground.x - 6, y: ground.y - 3, z: ground.z - 6 }, { x: ground.x + 6, y: ground.y + 3, z: ground.z + 6 });
     const vanillaHere = (id) => {
         const [biomes, blocks, all] = VANILLA_STRUCTURE_SIGNS?.[id] ?? [[], []];
@@ -10681,7 +10680,7 @@ function placeTest(dim, spot, ground, tags) {
     const placed = (sp) => !(sp.village || sp.structures || sp.vanilla) || (sp.village && village) || (sp.structures && within(sp.structures))
         || (sp.vanilla && sp.vanilla.some(vanillaHere));
     const fits = (sp) => (!sp.base || sp.base.includes(base)) && placed(sp) && !(sp.notVillage && village)
-        && (!sp.mansion || tags.includes("roofed")) && (!sp.near || near(sp.near));
+        && (!sp.near || near(sp.near));
     return { fits, base };
 }
 // the spawns that may come at one spot: the natural ones (WORLD_SPAWNS) and the special ones whose blocks, base or village
@@ -18033,7 +18032,7 @@ function spawnSamples(player, snack) {
             if (!where) continue;
             const tags = biomeTagsAt(dim, where.spot), place = placeTest(dim, where.spot, where.ground, tags);
             const atPos = SNACK_SPAWNS.filter((sp) => (sp.pos ?? "grounded") === where.pos);
-            const pool = (place ? atPos.filter(place.fits) : atPos.filter((sp) => !(sp.near || sp.base || sp.village || sp.mansion || sp.structures || sp.vanilla)));
+            const pool = (place ? atPos.filter(place.fits) : atPos.filter((sp) => !(sp.near || sp.base || sp.village || sp.structures || sp.vanilla)));
             const rec = snackRecords()[snackKey(dim, snack.location)] ?? { s: [] };
             const cast = { ...spawnCast0(), effects: baitEffects({ id: null, s: rec.s }) }, at = { dimension: dim, location: where.spot, sky: where.sky };
             samples.push({ pool: pool.filter((sp) => spawnAllowed(sp, cast, at, tags)), here: { cast, at, tags, snack: true } });

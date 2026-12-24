@@ -256,8 +256,8 @@ export function conditionLines(sp, s = SETTINGS) {
     if (b.no.length) anti.push(cond("biomes", "Biomes: ", b.no.join(", ")));
     const nb = biomeWords(sp.notBiome);
     if (nb.yes.length) anti.push(cond("biomes", "Biomes: ", nb.yes.join(", ")));
-    const structures = [...(sp.village || sp.fishVillage ? ["Village"] : []), ...(sp.mansion ? ["Woodland Mansion"] : []),
-        ...[...(sp.structures ?? []), ...(sp.fishStructures ?? []), ...(sp.vanilla ?? [])].map((x) => words(String(x).split("/").pop()))];
+    const structures = [...(sp.village || sp.fishVillage ? ["Village"] : []),
+        ...[...(sp.structures ?? []), ...(sp.fishStructures ?? []), ...(sp.vanilla ?? [])].map((x) => (x === "minecraft:mansion" ? "Woodland Mansion" : words(String(x).split("/").pop())))];
     if (structures.length) own.push(cond("structures", "Structures: ", structures.join(", ")));
     if (sp.notVillage) anti.push(cond("structures", "Structures: ", keyed("structure.cobblenav.village", "Village")));
     if (sp.pos && sp.pos !== "grounded") own.push(cond("fluid_surface", "Fluid: ", sp.pos === "lava" ? keyed("block.minecraft.lava", "Lava") : keyed("block.minecraft.water", "Water")));

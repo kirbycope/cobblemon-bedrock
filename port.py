@@ -6758,7 +6758,7 @@ def natural_multipliers(spawn):
                 elif k == "minLight": test["minLight"] = value
                 elif k == "structures":
                     leaves = structure_leaves(value or [])
-                    own = structure_ids(leaves - {VILLAGE_STRUCTURE} - MANSION_STRUCTURES)
+                    own = structure_ids(leaves - {VILLAGE_STRUCTURE})
                     if VILLAGE_STRUCTURE in leaves: test["village"] = True
                     if own: test["structures"] = sorted(own)
                     if not test.get("village") and not own: test = None; break
@@ -6803,7 +6803,7 @@ def natural_anticonditions(spawn):
                 test["near" if key == "neededNearbyBlocks" else "base"] = blocks
             elif key == "structures":
                 leaves = structure_leaves(value or [])
-                own = structure_ids(leaves - {VILLAGE_STRUCTURE} - MANSION_STRUCTURES)
+                own = structure_ids(leaves - {VILLAGE_STRUCTURE})
                 if VILLAGE_STRUCTURE in leaves: test["village"] = True
                 if own: test["structures"] = sorted(own)
                 if not test.get("village") and not own: test = None; break
@@ -17364,7 +17364,7 @@ def snack_spawns():
     """What a Poke Snack can draw (PokeSnackSpawnerFactory: the world spawn pool, non-herd Pokemon): Cobblemon's grounded
     spawns, those only a snack draws (isPokeSnack) among them and those it never does left out, in fishing_spawns' form
     with the sky light range and the herd event that spawns a form ("rattata alolan"). One that needs a place carries it
-    as special_spawns' do ("near", "base", "village", "notVillage", "mansion", "structures"), with its presets' conditions,
+    as special_spawns' do ("near", "base", "village", "notVillage", "vanilla", "structures"), with its presets' conditions,
     for the script to test at the snack's spot."""
     presets = {}
     for path in glob.glob(f"{cobblemonData}/spawn_detail_presets/*.json"):
@@ -17383,9 +17383,9 @@ def snack_spawns():
             if condition.get("isPokeSnack") is False or condition.get("isSlimeChunk"): continue
             structures = structure_leaves(condition.get("structures") or [])
             if condition.get("structures") and not structures: continue   # only other mods' structures
-            own = structure_ids(structures - {VILLAGE_STRUCTURE} - MANSION_STRUCTURES)
+            own = structure_ids(structures - {VILLAGE_STRUCTURE})
             vanilla = sorted(structures & set(VANILLA_STRUCTURE_SIGNS))
-            if structures - {VILLAGE_STRUCTURE} - MANSION_STRUCTURES and not (own or vanilla): continue
+            if structures - {VILLAGE_STRUCTURE} and not (own or vanilla): continue
             near = bedrock_blocks(condition["neededNearbyBlocks"]) if condition.get("neededNearbyBlocks") else None
             base = bedrock_blocks(condition["neededBaseBlocks"]) if condition.get("neededBaseBlocks") else None
             if (condition.get("neededNearbyBlocks") and not near) or (condition.get("neededBaseBlocks") and not base): continue
@@ -17411,7 +17411,6 @@ def snack_spawns():
             if near: entry["near"] = near
             if base: entry["base"] = base
             if VILLAGE_STRUCTURE in structures: entry["village"] = True
-            if structures & MANSION_STRUCTURES: entry["mansion"] = True
             if own: entry["structures"] = sorted(own)
             if vanilla: entry["vanilla"] = vanilla
             if VILLAGE_STRUCTURE in structure_leaves(anti.get("structures") or []): entry["notVillage"] = True
@@ -17429,14 +17428,13 @@ def snack_spawns():
 NEARBY_BLOCK_EXTRAS = {"kelp_plant": ["kelp"], "redstone_ore": ["redstone_ore", "lit_redstone_ore"],
                        "deepslate_redstone_ore": ["deepslate_redstone_ore", "lit_deepslate_redstone_ore"]}
 VILLAGE_STRUCTURE = "#minecraft:village"
-# a Woodland Mansion (the mansion preset: Ditto and 95 others indoors), which the spawner takes to be a dark forest spot
-# with no sky, on the mansion's floors and by its walls (the preset's own base and nearby blocks)
-MANSION_STRUCTURES = {"minecraft:mansion", "minecraft:woodland_mansion"}
-# Vanilla structures, told as a mansion is (the script API names a block's structure only under the Beta APIs): a spot
+# Vanilla structures, told by their blocks (the script API names a block's structure only under the Beta APIs): a spot
 # in one of the biomes the structure generates in (any of these Bedrock biome tags) with one of its own blocks within
 # 6 blocks across and 3 up or down, blocks that generate nowhere else in that biome; a third entry True needs every one
 # of them (a pillager outpost: birch planks and dark oak logs together, since a player's own build has either alone, and
-# Java's outpost spawns weigh 540 for Poochyena and 900 for Maschiff)
+# Java's outpost spawns weigh 540 for Poochyena and 900 for Maschiff; a Woodland Mansion: birch and dark oak planks
+# together, which 74 in 100 of the spots on a generated mansion's own blocks have within reach, and a house of dark oak
+# in the forest does not)
 VANILLA_STRUCTURE_SIGNS = {
     "minecraft:swamp_hut": (["swamp"], ["minecraft:spruce_planks", "minecraft:spruce_stairs", "minecraft:spruce_fence"]),
     "#minecraft:cats_spawn_as_black": (["swamp"], ["minecraft:spruce_planks", "minecraft:spruce_stairs", "minecraft:spruce_fence"]),
@@ -17449,6 +17447,7 @@ VANILLA_STRUCTURE_SIGNS = {
     "minecraft:fortress": (["nether"], ["minecraft:nether_brick", "minecraft:nether_brick_fence", "minecraft:nether_brick_stairs"]),
     "minecraft:bastion_remnant": (["nether"], ["minecraft:polished_blackstone_bricks", "minecraft:gilded_blackstone", "minecraft:cracked_polished_blackstone_bricks"]),
     "minecraft:pillager_outpost": (None, ["minecraft:birch_planks", "minecraft:dark_oak_log"], True),
+    "minecraft:mansion": (["roofed"], ["minecraft:birch_planks", "minecraft:dark_oak_planks"], True),
     "minecraft:end_city": (["the_end"], ["minecraft:purpur_block", "minecraft:purpur_pillar", "minecraft:end_bricks"]),
     "minecraft:igloo": (["cold", "frozen"], ["minecraft:white_carpet", "minecraft:packed_ice"]),
 }
@@ -17575,10 +17574,10 @@ def special_spawns():
         structures = structure_leaves(cond.get("structures") or [])
         if cond.get("structures") and not structures: return   # only other mods' structures
         # Cobblemon's own ruins and coves are found by their markers (create_structures); a spawn that names only
-        # vanilla structures other than a village or mansion cannot be tested
-        own = structure_ids(structures - {VILLAGE_STRUCTURE} - MANSION_STRUCTURES)
+        # vanilla structures other than a village or those of VANILLA_STRUCTURE_SIGNS cannot be tested
+        own = structure_ids(structures - {VILLAGE_STRUCTURE})
         vanilla = sorted(structures & set(VANILLA_STRUCTURE_SIGNS))
-        if structures - {VILLAGE_STRUCTURE} - MANSION_STRUCTURES and not (own or vanilla): return
+        if structures - {VILLAGE_STRUCTURE} and not (own or vanilla): return
         needs = cond.get("neededNearbyBlocks") or cond.get("neededBaseBlocks") or structures
         if not needs:
             # the natural pool, as spawn_condition carries it: a surface preset, or none
@@ -17603,7 +17602,6 @@ def special_spawns():
             if near: e["near"] = near
             if base: e["base"] = base
             if VILLAGE_STRUCTURE in structures: e["village"] = True
-            if structures & MANSION_STRUCTURES: e["mansion"] = True
             if own: e["structures"] = sorted(own)
             if vanilla: e["vanilla"] = vanilla
             if VILLAGE_STRUCTURE in structure_leaves(anti.get("structures") or []): e["notVillage"] = True
