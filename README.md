@@ -263,6 +263,11 @@ gravel and air, so one ore, aquifer, lava or sculk block among a meteorite's 1,1
 player found 2 in an hour against 23 trial chambers (issue 107). `MEGA_REPLACEABLE` in `port.py` lets them overwrite
 everything natural at those depths, and still keeps them off what other structures are built of.
 
+The script API names a block's structure only under the Beta APIs, so the spawner tells a vanilla structure by its
+biome and blocks (`VANILLA_STRUCTURE_SIGNS` in `port.py`). A pillager outpost needs birch planks and dark oak logs
+together near the spot. Either one used to be enough, in any biome, so a player's birch plank floor drew the outpost's
+heavily weighted Poochyena, Mightyena, Maschiff and Mabosstiff. A build that uses both blocks still counts as an outpost.
+
 Some posers write their clips in the old form, `bedrock(klefki, ground_idle)`, with bare names. Cobblemon reads that
 form with `BedrockAnimationReferenceFactory` when the Molang fails. `poses.json_animation` used to read it as unknown,
 so the pose states of 20 MissingMons and Mega Showdown species had no clips at all, and each stood in its bind pose:
