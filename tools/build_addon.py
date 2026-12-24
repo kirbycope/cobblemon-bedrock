@@ -36,6 +36,11 @@ entity naming it pointed at the one kept (duplicate_textures); and an animation 
 attachable, a controller or a script) is dropped from its file (played_animations). Neither touches what another
 download names, since that download's entities expect it.
 
+Cobblemon EX carries its larger entity textures a second time at half size, for a phone with little memory (4 GB, where
+Android ended the game while an EX world loaded): two subpacks, of which the game takes the one the device has the
+memory for (SUBPACKS, small_textures). Everything else about the pack is the same in both, and the pack's settings
+let a player with the memory for the full textures pick the small ones.
+
     python tools/build_addon.py --from build/vanilla --output build/cobblemon-vanilla.mcaddon
 
 --from packs every file under another root's two pack folders instead of what git tracks here: Cobblemon alone,
@@ -50,6 +55,8 @@ import os
 import sys
 import re
 import zipfile
+
+import numpy
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "split"))
 import compose_ex  # noqa: E402
@@ -69,6 +76,10 @@ OUTPUT = os.path.join(ROOT, "cobblemon-bedrock.mcaddon")
 SOURCE = ROOT   # where the packs are read from: the repository, or --from's root
 STAMP = (2026, 1, 1, 0, 0, 0)   # a fixed timestamp keeps the archive byte-for-byte reproducible, so --check can compare it
 STORED = {".png", ".jpg", ".jpeg", ".ogg", ".fsb"}
+# the game takes the subpack with the highest memory_tier the device meets, a tier being 250 MB of RAM: 5 GB and up keeps
+# the full textures, which are the pack's own files (its folder holds a note, since the game wants the folder there)
+SUBPACKS = [{"folder_name": "small", "name": "Small textures", "memory_tier": 0}, {"folder_name": "full", "name": "Full textures", "memory_tier": 20}]
+SMALL_FROM = 256 * 128   # an entity texture of this many pixels or more is halved in the small subpack
 LIMIT = 100 * 1024 * 1024   # GitHub refuses a file over 100 MB
 
 
@@ -251,12 +262,35 @@ def smaller_png(data: bytes) -> bytes:
         return data
 
 
+def half_size(data: bytes) -> bytes | None:
+    """An entity texture at half its width and height, or None for one too small to be worth it. A model reads its texture
+    by proportion, so the smaller file fits the same model. Each four texels become the average of those that are not
+    empty, or an empty one when three or four are: an empty texel (all zero) is one the glow materials leave out, and an
+    average with it would tint the edges."""
+    if Image is None: return None
+    with Image.open(io.BytesIO(data)) as image:
+        if image.width * image.height < SMALL_FROM or image.width % 2 or image.height % 2: return None
+        texels = numpy.asarray(image.convert("RGBA"), dtype=numpy.float32)
+    fours = numpy.stack([texels[y::2, x::2] for y in (0, 1) for x in (0, 1)])
+    drawn = fours.any(axis=3, keepdims=True)
+    count = drawn.sum(axis=0)
+    small = numpy.where(count >= 2, (fours * drawn).sum(axis=0) / numpy.maximum(count, 1), 0)
+    out = io.BytesIO()
+    Image.fromarray(numpy.round(small).astype(numpy.uint8), "RGBA").save(out, "PNG", optimize=True)
+    return out.getvalue()
+
+
 def build(packs: dict[str, str] = PACKS, names_from: dict[str, list[str]] | None = None,
-          elsewhere: dict[str, list[str]] | None = None) -> bytes:
+          elsewhere: dict[str, list[str]] | None = None, small_textures: bool = False) -> bytes:
     """The archive of packs (folder in the archive to pack folder). A texture is kept when the packs, or names_from (the
     packs an add-on's textures may be named by: Vanilla's, whose entities name a model's texture an add-on replaces),
     name it. A texture names_from or elsewhere (every other download's packs) names is never folded into a copy, since
-    an entity in another download names it by its path."""
+    an entity in another download names it by its path. With small_textures the resource pack gets SUBPACKS."""
+    def add(path: str, data: bytes) -> None:
+        info = zipfile.ZipInfo(path, STAMP)
+        info.external_attr = 0o666 << 16
+        info.compress_type = zipfile.ZIP_STORED if os.path.splitext(path)[1].lower() in STORED else zipfile.ZIP_DEFLATED
+        archive.writestr(info, data, compresslevel=9)
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED, allowZip64=False) as archive:
         listed = {pack: tracked(pack) for pack in packs.values()}
@@ -280,11 +314,13 @@ def build(packs: dict[str, str] = PACKS, names_from: dict[str, list[str]] | None
                 if relative == "sounds/sound_definitions.json": data = present_sounds(pack, files, data)
                 if relative.endswith(".json"): data = compact_json(fold_names(data, folds, pattern))
                 elif relative.lower().endswith(".png"): data = smaller_png(data)
-                path = f"{folder}/{relative}"
-                info = zipfile.ZipInfo(path, STAMP)
-                info.external_attr = 0o666 << 16
-                info.compress_type = zipfile.ZIP_STORED if os.path.splitext(relative)[1].lower() in STORED else zipfile.ZIP_DEFLATED
-                archive.writestr(info, data, compresslevel=9)
+                if small_textures and resource and relative == "manifest.json":
+                    data = compact_json(json.dumps({**json.loads(data), "subpacks": SUBPACKS}).encode())
+                add(f"{folder}/{relative}", data)
+                if small_textures and relative.startswith(ENTITY_TEXTURES) and relative.endswith(".png"):
+                    small = half_size(data)
+                    if small: add(f"{folder}/subpacks/small/{relative}", small)
+            if small_textures and resource: add(f"{folder}/subpacks/full/readme.txt", b"The full textures are the pack's own files.")
     return buffer.getvalue()
 
 
@@ -320,7 +356,7 @@ def build_part(key: str, output_dir: str, check: bool) -> bool:
             vanilla = {pack: tracked(pack) for pack in PACKS.values()}
         # EX is one composed pack; every other download sits beside the others, whose entities may name its textures
         others = None if key == "ex" else {pack: tracked(pack) for k, (_, _, ps) in archives().items() if k not in ("ex", key) for pack in ps.values()}
-        return write(build(packs, vanilla, others), os.path.join(output_dir, name), packs, check)
+        return write(build(packs, vanilla, others, small_textures=key == "ex"), os.path.join(output_dir, name), packs, check)
     finally:
         SOURCE = ROOT
 

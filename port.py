@@ -26205,6 +26205,15 @@ def check_block_permutations():
     if total > cbp.BUDGET: sys.exit(f"Block permutations {total:,} are over the budget of {cbp.BUDGET:,}: see tools/check_block_permutations.py.")
 
 
+def shorten_block_rules():
+    """Every block's permutation rules, each pack's, as the fewest that draw the same block (tools/block_rules.py): each
+    rule is held in memory by the server and the game, and a phone hosting its own world is both."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools"))
+    import block_rules
+    before, after, changed = block_rules.rewrite()
+    print(f"Block rules: {before:,} -> {after:,} in {changed} blocks.")
+
+
 fix_only = False   # python port.py --fix: the fixes and the generated files only, nothing copied or downloaded afresh
 
 
@@ -26469,6 +26478,7 @@ def main():
     check_pokemon_complete()
     check_spawn_balance()
     check_structure_blocks()
+    shorten_block_rules()   # after every block is written, the add-ons' among them
     check_block_permutations()
     write_flipbooks()   # after every block's textures
     lay_sources(missing_only=True)

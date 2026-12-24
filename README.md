@@ -184,6 +184,27 @@ face or head (Bedrock gives a mob no attachable for an item that can be worn). O
 from 2.77 GB to 2.19 GB, and Cobblemon with the lean Mega Showdown settled at 2.59 GB with 670 MB of graphics, less
 than Cobblemon alone used before (15-minute runs, the median of the last five minutes).
 
+A phone hosting its own world runs the game and the server in one process, which joining the PC's server never tested.
+On the Moto G, Cobblemon 2.0.22 hosted that way entered, left and entered again (2.75 GB), while Cobblemon EX 2.0.22 was
+ended by Android before its world had loaded, at about 3.2 GB. Two changes are for that:
+
+- [tools/block_rules.py](tools/block_rules.py) rewrites each block's permutation rules into the fewest that draw the same
+  block, and refuses a rewrite that changes any state. A campfire pot had a rule for every lid, broth and side together,
+  656 of them on each of 14 pots; all blocks went from 13,584 rules to 4,801, and a server with EX from 1,161 MB to 1,072 MB
+  (`captures/memory/server_ablation.csv`). `port.py` runs it over every pack before it counts the block states. The states
+  themselves are unchanged, so placed blocks keep theirs.
+- `build_addon.py` gives EX's resource pack two subpacks. The game takes the one the device has the memory for: "Full
+  textures" from 5 GB up, or "Small textures", which halves the width and height of entity textures of 256 x 128 and more
+  (1,194 of them, 5 MB in the archive). The game builds every texture an entity names when the world loads, so EX's 492 MB
+  of them are held whether or not the Pokemon is ever met. The pack's settings let a player choose the small ones.
+
+With both, and the small textures picked by the game itself, the same phone entered an EX world from a cold start, left it
+and entered it again, at 3.06 and 3.10 GB (`captures/memory/phone_local_tier.csv`). A build with the small textures forced
+did the same three times out of three. One entry failed: Android ended the game at 3.1 GB when another world had been open
+earlier in the session (`captures/memory/phone_local_host.csv`). EX is still at the edge of what a 4 GB phone can host, so
+Cobblemon on its own is the safer one there. The largest cost left is the models, about 730 MB of EX's resource pack on the phone,
+then the textures and the animations (160 MB).
+
 Menus were slow to reopen on the same phone. Every box arrow, Pokedex entry and battle choice closes the form and opens
 a new one, and the game built all twelve Cobblemon screens (about 10,000 controls) for each form, then slid and faded
 it in. Now a form ends with one label or header after its buttons, and the game builds only the screens listed for that
