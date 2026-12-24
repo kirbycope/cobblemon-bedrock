@@ -3,7 +3,7 @@
 // shared HP pool across raiders' battles by battle.turn_start, battle.after_move and battle.apply, the boss's shared
 // state, support moves, the win on battle.faint, lives on battle.ended, Cheers), the reward Pokemon, the pouch's loot,
 // the shard's charge, and what the cut wrote for its packs
-import { M, D, check, mod, addonMod, startAddon, flush, mon } from "../harness.mjs";
+import { M, D, blockLook, check, mod, addonMod, startAddon, flush, mon } from "../harness.mjs";
 import { world } from "../stub_server.mjs";
 import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -191,9 +191,11 @@ check("rd: the add-on answers battle.starting and the claimed hooks, and hears b
 
 // --- what the cut wrote for its packs ---------------------------------------------------------------------------------
 const crystal = json(`${BP}/blocks/raid_crystal.json`)["minecraft:block"];
+const crystalLooks = new Set([false, true].flatMap((high) => crystal.description.states["cobblemonraiddens:look"].map((look) =>
+    blockLook(crystal, { "cobblemonraiddens:look": look, "cobblemonraiddens:look_high": high })["minecraft:material_instances"]["*"].texture)));
 check("rd: the crystal: its two look states, 20 looks, its ticking component, 15 high", crystal.description.states["cobblemonraiddens:look"].length === 16
-    && crystal.permutations.length === 20 && crystal.components["minecraft:tick"] && "cobblemonraiddens:crystal" in crystal.components
-    && crystal.components["minecraft:collision_box"].size[1] === 15);
+    && crystalLooks.size === 20 && crystal.components["minecraft:tick"] && "cobblemonraiddens:crystal" in crystal.components
+    && crystal.components["minecraft:collision_box"].size[1] === 15, `${crystalLooks.size} looks`);
 const rule = json(`${BP}/feature_rules/raid_den_rule.json`)["minecraft:feature_rules"];
 check("rd: dens generate on the overworld's surface, one chunk in 256", rule.distribution.scatter_chance.denominator === 256 && rule.conditions.placement_pass === "surface_pass"
     && /heightmap/.test(rule.distribution.y));
