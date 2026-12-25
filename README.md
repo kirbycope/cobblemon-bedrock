@@ -103,8 +103,9 @@ a working add-on to start from.
 An add-on draws a screen of its own the way Cobblemon's are drawn: an action form whose title starts `cbm:`, ending with
 a header element that carries the title padded to 32 bytes, so the client builds only the screens on the header route.
 The screen lives in a slot file the add-on's resource pack replaces: `ui/cobblemon_addon_screens.json` holds
-CobbleDollars' shop, and `ui/cobblemon_addon_screens_nav.json` holds PokeNav's Location screen. Cobblemon ships both
-empty, so each add-on works alone or beside the other.
+CobbleDollars' shop, `ui/cobblemon_addon_screens_nav.json` holds PokeNav's Location screen, and
+`ui/cobblemon_addon_screens_card.json` holds Radical Cobblemon Trainers' Trainer Card. Cobblemon ships all three empty,
+so each add-on works alone or beside the others.
 
 PokeNav's Location screen (`cbm:pokenav`, `create_pokenav_ui`) is drawn from the mod's own GUI textures at Java's places:
 the PokeNav frame, the bucket selector with both arrows, Sort and Refresh, the biome with the day or night symbol, a
@@ -232,6 +233,16 @@ five minutes (12-minute runs, `captures/memory/phone_faces_*.csv`), the client p
 graphics with their faces, 2,888 MB and 779 MB with the same build and no faces, and 2,882 MB and 779 MB with release
 2.0.7. With a face for every Pokemon the same run peaked at 2,910 MB and 781 MB, and the client was never killed.
 That is one run each, so a gap of 28 MB is not shown to be real.
+
+The Trainer Card (`cbm:trainer_card`, `create_trainer_card_ui`) is Radical Cobblemon Trainers' own card with everything at
+Java's places, drawn half as large again so its list can be read and tapped on a phone: the player's own face, the level
+cap, the total wins and the trainers of the series in order of level. The button at the top goes through the trainer
+types, the box beside it leaves out the trainers not beaten yet (the total then counts trainers instead of wins, as Java's does), and the arrows turn the list's pages, 60 trainers each.
+A beaten trainer shows its name and how often it was beaten, one that is up next shows in gold as "Next: Leader" (Java
+scrambles its name), and the rest show "???". Tapping a trainer opens its Overview (type, level cap, who has to be beaten
+first), its Spawning page once it is up next, and its Team once it is beaten; its first row goes back to the list. Java's
+progress graph is not ported, so its button is left out. The face is the game's own paper doll renderer, sized and cut so
+that only the head shows, which works for any skin without a script reading it.
 
 CobbleDollars' shop is one screen, laid out like the mod's own `ShopScreen` and drawn with its textures: the categories
 in the middle, the chosen category's offers on the right with their prices (red where the balance cannot pay), the
