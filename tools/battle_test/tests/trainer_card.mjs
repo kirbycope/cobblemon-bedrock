@@ -55,8 +55,8 @@ const row = (text) => { const b = Buffer.from(textOf(text), "utf-8"); return [b.
     const ui = json(`${rp}/ui/cobblemon_addon_screens_card.json`), text = JSON.stringify(ui);
     check("the screen sits in the third add-on slot, gated on its title as a routed screen is, with a row for each", ui.namespace === "cobblemon_addon_screens_card" && text.includes("cbm:trainer_card")
         && !text.includes('"#title_text"') && ui.cobblemon_trainer_card_rows.controls.length === TC_ROWS);
-    check("Cobblemon lists the slot and ships it empty", json("development_resource_packs/cobblemon/ui/_ui_defs.json").ui_defs.includes("ui/cobblemon_addon_screens_card.json")
-        && !json("development_resource_packs/cobblemon/ui/cobblemon_addon_screens_card.json").header.controls);
+    check("Cobblemon lists the slot and ships it empty, and Cobblemon EX with the card in it", json("development_resource_packs/cobblemon/ui/_ui_defs.json").ui_defs.includes("ui/cobblemon_addon_screens_card.json")
+        && !!json("development_resource_packs/cobblemon/ui/cobblemon_addon_screens_card.json").header.controls === !!process.env.COBBLEMON_EX);
     const ids = [...text.matchAll(/"focus_identifier":"([^"]+)"/g)].map((m) => m[1]), to = [...text.matchAll(/"focus_change_\w+":"([^"]+)"/g)].map((m) => m[1]);
     check("every D-pad move names a button the screen has", ids.length === 5 + TC_ROWS && to.every((t) => ids.includes(t)), to.filter((t) => !ids.includes(t)).slice(0, 3).join());
 }
