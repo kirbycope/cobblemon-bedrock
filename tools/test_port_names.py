@@ -29,7 +29,7 @@ class PortNames(unittest.TestCase):
 
     def test_the_slot_tables_keep_their_own_names(self):
         self.assertEqual(set(port.ADDON_SLOTS), {"held", "display"})
-        self.assertEqual(port.ADDON_SCREEN_SLOTS, (port.ADDON_SCREENS, port.ADDON_SCREENS_NAV))
+        self.assertEqual(port.ADDON_SCREEN_SLOTS, (port.ADDON_SCREENS, port.ADDON_SCREENS_NAV, port.ADDON_SCREENS_CARD))
 
 
 if __name__ == "__main__":

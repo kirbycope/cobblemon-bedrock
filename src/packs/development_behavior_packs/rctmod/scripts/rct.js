@@ -16,6 +16,7 @@ import { RCT_TRAINER_IDS, RCT_TRAINERS, RCT_INITIAL_CAP, RCT_SERIES_DATA, RCT_TE
 import { initRctWorld, TRAINER, trainerOf, typeOf, rctLine, speak, record, addRecord, spawnTrainer } from "./rct_world.js";
 import * as ai from "./rct_ai.js";
 import { tr, keyed, join } from "./text.js";
+import { TC_BUTTONS, TC_ROWS, TC_RIGHT, ROUTE_TITLE_WIDTH } from "./card_layout.js";
 
 let api;   // the add-on's cobblemon-api connection (main.js)
 
@@ -509,12 +510,17 @@ function showSeriesOffer(player, ta, sid) {
             startSeries(player, sid, ta);
         }).catch(() => { });
 }
-// TrainerCardScreen: the trainers of the series, filtered by type with RCT's cycle button (All, then each TrainerType),
-// a page of CARD_PAGE at a time since a series has hundreds; the card remembers the filter and page
+// TrainerCardScreen, on RCT's own card (port.py's create_trainer_card_ui): the player's face, level cap and wins, and the
+// trainers of the series, filtered by type with RCT's cycle button (the series' title for all of them, then each type the
+// series has), a page of TC_ROWS at a time; the box leaves out the trainers not beaten yet but the next ones. A trainer
+// tapped shows its own pages in the same rows (TrainerInfoWidget). The card remembers the filter, the box and the page.
 const CARD_TITLE = keyed("gui.rctmod.trainer_card.title", "Trainer Card"), LEVEL_CAP = keyed("gui.rctmod.trainer_card.level_cap", "Level Cap");
-const TYPE = keyed("gui.rctmod.trainer_card.type", "Type"), BACK = keyed("gui.back", "Back");
-const CARD_FILTERS = ["all", ...Object.keys(RCT_TYPES)], CARD_PAGE = 60;
-const cardView = new Map();   // player id -> { filter, page }
+const TOTAL = keyed("gui.rctmod.trainer_card.total", "Total"), TYPE = keyed("gui.rctmod.trainer_card.type", "Type");
+const CARD_PAGES = {
+    overview: keyed("gui.rctmod.trainer_card.overview", "Overview"), spawning: keyed("gui.rctmod.trainer_card.spawning", "Spawning"), team: keyed("gui.rctmod.trainer_card.team", "Team"),
+};
+const CARD_UI = "textures/ui/cobblemon/trainer_card", GREEN = "§a", NEXT = "§6", ROW_WIDTH = 150;
+const cardView = new Map();   // player id -> { filter, page, undefeated }
 const speciesNames = new Map();   // a team member's species -> its name, as Cobblemon gives it (species.get)
 async function speciesName(typeId) {
     if (!speciesNames.has(typeId)) {
@@ -524,60 +530,117 @@ async function speciesName(typeId) {
     }
     return speciesNames.get(typeId);
 }
-export function showTrainerCard(player) {
-    const view = cardView.get(player.id) ?? { filter: "all", page: 0 }, defeats = rctDefeats(player), next = new Set(rctNext(player)), sid = rctSeries(player);
-    const all = rctOrder(player), ids = all.filter((id) => view.filter === "all" || (RCT_TRAINERS[id].type ?? "normal") === view.filter);
-    const pages = Math.max(1, Math.ceil(ids.length / CARD_PAGE)), page = Math.min(view.page, pages - 1), shown = ids.slice(page * CARD_PAGE, (page + 1) * CARD_PAGE);
-    const total = Object.values(defeats).reduce((n, c) => n + c, 0);
-    // the initial cap (15) before a series, as RCT's PlayerInfoWidget shows it; none in Freeroam (rctLevelCap's 100)
-    const series = RCT_SERIES_DATA[sid];
-    const levelCap = sid === "freeroam" ? keyed("cbm.rct.no_cap_freeroam", "none (Freeroam)") : `${rctLevelCap(player)}`;
-    const form = new ActionFormData().title(CARD_TITLE)
-        .body(join(`§f${player.name}\n§7`, keyed("cbm.rct.series", "Series"), ": §f", series?.title ?? keyed("cbm.rct.no_series_name", "No Series"), "\n§7", LEVEL_CAP, ": §f", levelCap,
-            "\n§7", keyed("gui.rctmod.trainer_card.total", "Total"), `: §f${total}\n§7`, keyed("cbm.rct.hold_hint", "Hold the card to point at your next trainer.")));
-    // the cycle button shows the series' title for All (#313), else the type's name
-    form.button(join("§8", TYPE, ": §f", view.filter === "all" ? series?.title ?? keyed("cbm.nav.all", "All") : RCT_TYPES[view.filter]?.name ?? view.filter, `  §7(${ids.length})`));
-    const rows = shown.map((id) => {
-        const n = defeats[id] ?? 0, key = next.has(id), t = RCT_TRAINERS[id];
-        // RCT hides the next one in obfuscated text, which a Bedrock form shows as noise: here "???", marked as next,
-        // the rest "???" with their type's symbol
-        const name = n > 0 ? t.name : key ? `??? (next ${rctType(id)})` : `??? ${RCT_TYPES[t.type]?.symbol ?? ""}`.trimEnd();
-        form.button(`${key ? "§2" : n > 0 ? "§0" : "§8"}${name}  ${n > 0 ? n : ""}`);
-        return id;
-    });
-    const extra = pages > 1 ? [["prev", join("§7", tr("cbm.rct.page_previous", "Page %1$s of %2$s: previous", page + 1, pages))], ["next", join("§7", keyed("cbm.research.next_page", "Next page"))]] : [];
-    for (const [, label] of extra) form.button(label);
-    form.show(player).then(async (r) => {
-        if (r.canceled) return;
-        if (r.selection === 0) { cardView.set(player.id, { filter: CARD_FILTERS[(CARD_FILTERS.indexOf(view.filter) + 1) % CARD_FILTERS.length], page: 0 }); return showTrainerCard(player); }
-        const pick = r.selection - 1;
-        if (pick >= rows.length) {
-            const [what] = extra[pick - rows.length] ?? [];
-            if (what) cardView.set(player.id, { filter: view.filter, page: (page + (what === "next" ? 1 : pages - 1)) % pages });
-            return showTrainerCard(player);
-        }
-        const id = rows[pick];
-        if (!(defeats[id] > 0) && !next.has(id)) {
-            // a locked trainer: say so rather than redraw the card, which looked like the tap did nothing
-            new ActionFormData().title(CARD_TITLE).body(join("§f???\n§7", TYPE, `: §f${rctType(id)}\n§7`, keyed("cbm.rct.beat_first", "Beat the trainers before this one first.")))
-                .button(BACK).show(player).then((b) => { if (!b.canceled) showTrainerCard(player); }).catch(() => { });
-            return;
-        }
-        const t = RCT_TRAINERS[id], missing = t.requires.filter((g) => !g.some((x) => !RCT_TRAINERS[x] || !rctInSeries(x, sid) || rctDone(player, x))).map((g) => g.map((x) => RCT_TRAINERS[x]?.name ?? x).join(" or "));
-        const later = all.filter((x) => RCT_TRAINERS[x].requires.some((g) => g.includes(id))).map((x) => RCT_TRAINERS[x].level);
-        // TrainerInfoWidget's pages: Overview (type, the cap it needs and gives, required trainers), Spawning (the biome
-        // tags it spawns in and keeps out of, its signature item for a Trainer Spawner) and Team (once beaten)
-        const spawning = join("\n§7", keyed("gui.rctmod.trainer_card.biomes", "Biomes"), ": §f", t.biomes.length ? t.biomes.map(rctBiomeName).join(", ") : keyed("cbm.rct.anywhere", "anywhere"),
-            t.noBiomes.length ? join(" §7", tr("cbm.rct.not_biomes", "(not %1$s)", t.noBiomes.map(rctBiomeName).join(", "))) : "",
-            t.sig ? join("\n§7", keyed("gui.rctmod.trainer_card.signature_item", "Signature Item"), ": §f", keyed(`item.${t.sig}.name`, itemName(t.sig))) : "",
-            t.swf <= 0 ? join("\n§7", keyed("cbm.rct.gym_only", "Found in its gym only")) : "");
-        const team = defeats[id] > 0 ? await Promise.all(t.team.map(async (m) => `${REGIONAL[m.form] ?? ""}${await speciesName(m.t)} Lv. ${m.lv}`)) : [];
-        new ActionFormData().title(CARD_TITLE)
-            .body(join(`§f${defeats[id] > 0 ? t.name : "???"}\n§7`, TYPE, `: §f${rctType(id)}\n§7`, LEVEL_CAP, `: §f${Math.max(RCT_INITIAL_CAP, t.level)} -> ${later.length ? Math.max(RCT_INITIAL_CAP, Math.min(...later)) : 100}`,
-                missing.length ? join("\n§7", keyed("gui.rctmod.trainer_card.required_trainers", "Required Trainers"), `:\n§f${missing.join("\n")}`) : "", spawning,
-                team.length ? join("\n§7", keyed("gui.rctmod.trainer_card.team", "Team"), `:\n§f${team.join("\n")}`) : ""))
-            .button(BACK).show(player).then((b) => { if (!b.canceled) showTrainerCard(player); }).catch(() => { });
-    }).catch(() => { });
+// a string's width in the game's font, and the string cut to one (Java scrolls a long name; a label here would wrap it)
+const NARROW = { " ": 4, i: 2, "!": 2, ".": 2, ",": 2, ":": 2, ";": 2, "|": 2, "'": 2, l: 3, "`": 3, t: 4, I: 4, "[": 4, "]": 4, f: 5, k: 5, "(": 5, ")": 5 };
+const textWidth = (s) => [...s].reduce((n, c) => n + (NARROW[c] ?? 6), 0);
+export function fitText(s, width) {
+    if (textWidth(s) <= width) return s;
+    let out = "";
+    for (const c of s) { if (textWidth(`${out}${c}..`) > width) break; out += c; }
+    return `${out.trimEnd()}..`;
+}
+// a row's button text: the right part padded with "`" to TC_RIGHT bytes (the screen takes the padding off), then the left
+// part, which may be a RawMessage
+function cardRow(left, right = "", colour = GREEN) {
+    const end = right === "" ? "" : `${colour}${right}`;
+    let used = 0;
+    for (const c of end) used += utf8Length(c);
+    const head = `${end}${"`".repeat(Math.max(0, TC_RIGHT - used))}${colour}`;
+    return typeof left === "string" ? head + fitText(left, ROW_WIDTH - textWidth(String(right))) : join(head, left);
+}
+const cardNumber = (n) => `${String(n).padStart(4, "0")}: `;
+// a trainer as the list and its own pages name it: its name once beaten, "Next: Leader" while it is up next (RCT scrambles
+// its name, which a form shows as noise), ??? before that
+function cardName(id, number, beaten, isNext) {
+    if (beaten) return cardNumber(number) + RCT_TRAINERS[id].name;
+    return isNext ? join(cardNumber(number), tr("cbm.rct.next_row", "Next: %1$s", rctType(id))) : `${cardNumber(number)}???`;
+}
+const winCount = (n) => (n > 9000 ? ">9k" : n > 999 ? `${n % 1000 ? ">" : ""}${Math.floor(n / 1000)}k` : String(n));   // TrainerListWidget.createEntry
+// the list as the card shows it: the types its button goes through, the entries of the chosen one and the total
+// (PlayerInfoWidget.getTotalDefeats: every win, or with the box off each trainer beaten once)
+export function cardList(player, view) {
+    const defeats = rctDefeats(player), next = new Set(rctNext(player)), typeId = (id) => RCT_TRAINERS[id]?.type ?? "normal";
+    const all = rctOrder(player).map((id, i) => ({ id, number: i + 1, wins: defeats[id] ?? 0, next: next.has(id) }));
+    const has = new Set(all.map((e) => typeId(e.id))), filters = ["all", ...Object.keys(RCT_TYPES).filter((t) => has.has(t))];
+    const filter = filters.includes(view.filter) ? view.filter : "all", ofType = (id) => filter === "all" || typeId(id) === filter;
+    const entries = all.filter((e) => ofType(e.id) && (view.undefeated || e.next || e.wins > 0));
+    const total = Object.entries(defeats).reduce((n, [id, c]) => n + (c > 0 && ofType(id) ? (view.undefeated ? c : 1) : 0), 0);
+    return { filters, filter, entries, total };
+}
+// a trainer's own pages (TrainerInfoWidget): Overview (its type, the cap it needs and gives, the trainers still required),
+// Spawning once it is up next (its signature item, the biome tags it spawns in and keeps out of) and Team once beaten
+export async function cardInfo(player, id, isNext) {
+    const t = RCT_TRAINERS[id], sid = rctSeries(player), beaten = (rctDefeats(player)[id] ?? 0) > 0;
+    const later = rctOrder(player).filter((x) => RCT_TRAINERS[x].requires.some((g) => g.includes(id))).map((x) => RCT_TRAINERS[x].level);
+    const cap = Math.max(RCT_INITIAL_CAP, t.level), reward = later.length ? Math.max(cap, Math.min(...later)) : 100;
+    const missing = t.requires.filter((g) => !g.some((x) => !RCT_TRAINERS[x] || !rctInSeries(x, sid) || rctDone(player, x)));
+    const line = (left, right) => cardRow(typeof left === "string" ? `  ${left}` : join("  ", left), right);
+    const pages = [["overview", [line(join(TYPE, ":"), rctType(id)), line(join(LEVEL_CAP, ":"), `${cap} -> ${reward}`),
+        ...(missing.length ? [line(keyed("gui.rctmod.trainer_card.required_trainers", "Required Trainers"))] : []),
+        // the trainers that can stand in for each other (the two Agathas), each name once
+        ...missing.map((g) => line(`  ${[...new Set(g.map((x) => RCT_TRAINERS[x]?.name ?? x))].join(" / ")}`))]]];
+    if (beaten || isNext) pages.push(["spawning", [
+        ...(t.sig ? [line(keyed("gui.rctmod.trainer_card.signature_item", "Signature Item")), line(join("  ", keyed(`item.${t.sig}.name`, itemName(t.sig))))] : []),
+        ...(t.swf <= 0 ? [line(keyed("cbm.rct.gym_only", "Found in its gym only"))] : []),
+        line(keyed("gui.rctmod.trainer_card.biomes", "Biomes")),
+        ...(t.biomes.length ? t.biomes.map((b) => line(`  ${rctBiomeName(b)}`)) : [line(join("  ", keyed("cbm.rct.anywhere", "anywhere")))]),
+        ...t.noBiomes.map((b) => line(join("  ", tr("cbm.rct.not_biomes", "(not %1$s)", rctBiomeName(b)))))]]);
+    if (beaten) pages.push(["team", await Promise.all(t.team.map(async (m) => line(`${REGIONAL[m.form] ?? ""}${await speciesName(m.t)}`, `Lv. ${m.lv}`)))]);
+    return pages;
+}
+// the form's buttons in the order the screen draws them (TC_BUTTONS, then the rows)
+export function cardButtons({ type, typeOn, box, prev, next, name, cap, total, rows }) {
+    const face = { type: [type, typeOn ? "type" : "type_none"], box: ["", box], prev: ["", prev ? "prev" : "prev_none"], next: ["", next ? "next" : "next_none"], close: ["", "close"],
+        name: [`§f§o${name}`], cap_label: [LEVEL_CAP], cap: [`§f${cap}`], total_label: [TOTAL], total: [`§f${total}`],
+        hint: [join("§7", keyed("cbm.rct.hold_hint", "Hold the card to point at your next trainer."))] };
+    const buttons = TC_BUTTONS.map((b) => [face[b][0], `${CARD_UI}/${face[b][1] ?? "none"}`]);
+    for (let i = 0; i < TC_ROWS; i++) buttons.push(rows[i] === undefined ? ["", `${CARD_UI}/none`] : [rows[i], `${CARD_UI}/row`]);
+    return buttons;
+}
+// the card shown: resolves to the button chosen (its name in TC_BUTTONS, or a row's index), nothing when it was closed
+async function cardForm(player, parts) {
+    const form = new ActionFormData().title("cbm:trainer_card");
+    for (const [text, texture] of cardButtons({ name: player.name, cap: rctLevelCap(player), ...parts })) form.button(text, texture);
+    // the routed form's last element (Cobblemon's route_forms): the title padded, so the client builds the header route's screens alone
+    form.header(padBytes("cbm:trainer_card", ROUTE_TITLE_WIDTH));
+    const r = await form.show(player);
+    if (r.canceled || r.selection === undefined || TC_BUTTONS[r.selection] === "close") return undefined;
+    return TC_BUTTONS[r.selection] ?? r.selection - TC_BUTTONS.length;
+}
+export async function showTrainerCard(player) {
+    const view = { filter: "all", page: 0, undefeated: true, ...cardView.get(player.id) };
+    for (;;) {
+        const { filters, filter, entries, total } = cardList(player, view), pages = Math.max(1, Math.ceil(entries.length / TC_ROWS));
+        view.filter = filter; view.page = Math.min(view.page, pages - 1);
+        cardView.set(player.id, view);
+        const shown = entries.slice(view.page * TC_ROWS, (view.page + 1) * TC_ROWS), series = RCT_SERIES_DATA[rctSeries(player)];
+        const picked = await cardForm(player, {
+            type: filter !== "all" ? RCT_TYPES[filter].name : series ? fitText(series.title, 140) : keyed("cbm.rct.no_series_name", "No Series"), typeOn: true,
+            box: view.undefeated ? "box_tick" : "box", prev: view.page > 0, next: view.page < pages - 1, total,
+            rows: shown.map((e) => cardRow(cardName(e.id, e.number, e.wins > 0, e.next), winCount(e.wins), e.next && !e.wins ? NEXT : GREEN)),
+        });
+        if (picked === undefined) return;
+        if (picked === "type") { view.filter = filters[(filters.indexOf(filter) + 1) % filters.length]; view.page = 0; }
+        else if (picked === "box") { view.undefeated = !view.undefeated; view.page = 0; }
+        else if (picked === "prev") view.page = Math.max(0, view.page - 1);
+        else if (picked === "next") view.page = Math.min(pages - 1, view.page + 1);
+        else if (shown[picked] && !await showCardTrainer(player, shown[picked])) return;
+    }
+}
+// a trainer's pages; resolves to true to go back to the list, false when the card was closed
+async function showCardTrainer(player, entry) {
+    const pages = await cardInfo(player, entry.id, entry.next);
+    for (let page = 0; ;) {
+        const [key, lines] = pages[page];
+        const picked = await cardForm(player, {
+            type: join("§7", CARD_PAGES[key]), typeOn: false, box: "box_none", prev: page > 0, next: page < pages.length - 1, total: entry.wins,
+            rows: [cardRow(cardName(entry.id, entry.number, entry.wins > 0, entry.next), "§c[X]", entry.next && !entry.wins ? NEXT : GREEN), ...lines],
+        });
+        if (picked === undefined) return false;
+        if (picked === 0) return true;   // the first row, whose right end is RCT's red [X]
+        if (picked === "prev") page = Math.max(0, page - 1);
+        else if (picked === "next") page = Math.min(pages.length - 1, page + 1);
+    }
 }
 
 // the testing script events: "/scriptevent rctmod:gym <id or name>" battles a trainer without the order or the level
@@ -620,7 +683,7 @@ export function initRct(connection) {
         system.run(() => { if (target.isValid) (type === TA ? showAssociation : gymTalk)(player, target); });
     });
     world.afterEvents.itemUse.subscribe(({ itemStack, source }) => {
-        if (isCard(itemStack?.typeId) && source?.typeId === "minecraft:player") showTrainerCard(source);
+        if (isCard(itemStack?.typeId) && source?.typeId === "minecraft:player") showTrainerCard(source).catch((e) => console.warn(`[rctmod] the Trainer Card: ${e?.message ?? e}`));
     });
     system.afterEvents.scriptEventReceive.subscribe(({ id, sourceEntity, message }) => {
         if (["rctmod:gym", "rctmod:gym_reset", "cobblemon:gym", "cobblemon:gym_reset"].includes(id)) scriptEvent(id, sourceEntity, message ?? "");
