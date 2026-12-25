@@ -128,7 +128,7 @@ BLOCK_NAMES = {
     # Bedrock 1.26's names, from Mojang's own list (bedrock-samples mojang-blocks.json, tools/check_structures.py): a name
     # Bedrock does not know loads as the "?" block
     "rooted_dirt": "dirt_with_roots", "oak_trapdoor": "trapdoor", "flowering_azalea_leaves": "azalea_leaves_flowered",
-    "chain": "iron_chain", "tall_seagrass": "seagrass", "cave_vines_plant": "cave_vines", "small_dripleaf": "small_dripleaf_block",
+    "chain": "iron_chain", "tall_seagrass": "seagrass", "cave_vines_plant": "cave_vines", "small_dripleaf": "small_dripleaf_block", "stonecutter": "stonecutter_block",
     "repeater": "unpowered_repeater", "comparator": "unpowered_comparator",
     "dirt_block": "dirt",   # a jigsaw's final_state in Cobblemon's flowerbed clearings, which Java does not know either
     # the growing plants' body blocks, which Bedrock does not split from their heads (the feature habitats and coves)
@@ -161,6 +161,22 @@ STAND_INS = {}
 DETAILED = False
 
 
+def has_axis(name):
+    """Whether a Bedrock block lies along an axis (a pillar of a mod's may stand in for one that does not)."""
+    name = name.split(":", 1)[-1]
+    return name.endswith(("_log", "_wood", "_stem", "_hyphae", "_pillar", "_froglight", "chain", "basalt", "bamboo_block", "quartz_block")) \
+        or name in ("deepslate", "infested_deepslate", "bone_block", "hay_block", "creaking_heart", "muddy_mangrove_roots", "purpur_block", "smooth_quartz")
+
+
+def double_slab(name):
+    """The block two of a slab make: a block of its own for Minecraft's, the full block for Cobblemon's."""
+    if name.startswith("cobblemon:"):
+        full = name[:-len("_slab")]
+        return next((f"cobblemon:{n}" for n in (full.split(":")[1], full.split(":")[1] + "s") if n in PACK_BLOCKS), name)
+    if name.endswith("cut_copper_slab"): return name[:-len("cut_copper_slab")] + "double_cut_copper_slab"
+    return name[:-len("_slab")] + "_double_slab"
+
+
 def bedrock_name(java, props=None):
     name = java.split(":", 1)[1] if ":" in java else java
     if java in MOD_BLOCKS: return java
@@ -175,6 +191,7 @@ def bedrock_name(java, props=None):
         if name.endswith("_berry"): return f"cobblemon:{name}_bush"
         return COBBLEMON_BLOCKS.get(name)
     if name.startswith("potted_"): return "flower_pot"
+    if name in ("dark_oak_sign", "dark_oak_wall_sign"): return "darkoak_wall_sign" if "wall" in name else "darkoak_standing_sign"
     if name.endswith("_wall_sign"): return name[:-len("_wall_sign")] + "_wall_sign" if not name.startswith("oak") else "wall_sign"
     if name.endswith("_sign") and not name.endswith("hanging_sign") and name != "oak_sign": return name[:-len("_sign")] + "_standing_sign"
     if name.endswith("_wall_banner"): return "wall_banner"
@@ -182,6 +199,7 @@ def bedrock_name(java, props=None):
     # each head is its own block in Bedrock now (the old "skull" with a type state is gone)
     if name in ("water_cauldron", "lava_cauldron", "powder_snow_cauldron"): return "cauldron"
     if name.endswith("_wall_hanging_sign"): return name.replace("_wall_", "_")
+    if name == "piston_head": return "air"   # the piston puts its arm out again itself
     if name.endswith("_wall_head") or name.endswith("_head") or name.endswith("_skull"): return name.replace("_wall_", "_")
     if name.endswith("_bed"): return "bed"
     if name == "light": return f"light_block_{props.get('level', '15') if props else '15'}"
@@ -191,8 +209,13 @@ def bedrock_name(java, props=None):
 WALL_HEIGHT = {"none": "none", "low": "short", "tall": "tall"}
 CARDINALS = ("north", "east", "south", "west")
 QUARTERS = {"south": 0, "west": 1, "north": 2, "east": 3}          # Bedrock's "direction" of a bed, a pot, a shelf, a hook
+TALL_PLANTS = {"tall_grass", "large_fern", "sunflower", "lilac", "rose_bush", "peony", "pitcher_plant", "small_dripleaf_block"}
 DOOR = {"east": "south", "south": "west", "west": "north", "north": "east"}   # Bedrock names a door's side a quarter on
 VINE_BITS = {"south": 1, "west": 2, "north": 4, "east": 8}
+# a piston points the other way on Bedrock along the ground; the faces of a big mushroom's cap that show its skin; the wall a coral fan is on
+PISTON = {"down": 0, "up": 1, "south": 2, "north": 3, "east": 4, "west": 5}
+CAP_BITS = {(): 0, ("north", "west"): 1, ("north",): 2, ("north", "east"): 3, ("west",): 4, ("up",): 5, ("east",): 6, ("south", "west"): 7, ("south",): 8, ("south", "east"): 9}
+CORAL_WALL = {"west": 0, "east": 1, "north": 2, "south": 3}
 LICHEN_BITS = {"down": 1, "up": 2, "south": 4, "west": 8, "north": 16, "east": 32}
 
 
@@ -202,6 +225,10 @@ def mod_states(mapping, props):
     for key, state in mapping.items():
         if key not in props: continue
         value = props[key]
+        if isinstance(state, tuple):   # (its state, {Java's value: its own})
+            own = state[1][value]
+            states[state[0]] = Tag(BYTE, int(own)) if isinstance(own, bool) else Tag(STRING, own)
+            continue
         states[state] = (Tag(BYTE, 1 if value == "true" else 0) if value in ("true", "false")
                          else Tag(INT, int(value)) if value.isdigit() else Tag(STRING, value))
     return states
@@ -241,21 +268,48 @@ def detail_states(java_name, name, props):
         states["hanging"] = Tag(BYTE, 0 if "_wall_" in java_name else 1); states["attached_bit"] = on("attached")
         if "rotation" in props: states["ground_sign_direction"] = Tag(INT, int(props["rotation"]))
         if facing: states["facing_direction"] = Tag(INT, FACING_DIRECTION[facing])
-    elif name == "amethyst_cluster": states["minecraft:block_face"] = Tag(STRING, facing or "up")
+        elif props.get("attached") == "true": states["facing_direction"] = Tag(INT, {0: 3, 1: 4, 2: 2, 3: 5}[int(props.get("rotation", 0)) // 4])
+    elif name == "amethyst_cluster" or name.endswith("_amethyst_bud"): states["minecraft:block_face"] = Tag(STRING, facing or "up")
     elif name in ("campfire", "soul_campfire", "smoker", "furnace", "blast_furnace", "chest", "trapped_chest"):
         if facing: states["minecraft:cardinal_direction"] = Tag(STRING, facing)
         if name.endswith("campfire"): states["extinguished"] = Tag(BYTE, 0 if props.get("lit") == "true" else 1)
     elif name == "pink_petals":
         states["minecraft:cardinal_direction"] = Tag(STRING, facing or "north"); states["growth"] = Tag(INT, int(props.get("flower_amount", 1)) - 1)
-    elif name == "tall_grass": states["upper_block_bit"] = Tag(BYTE, 1 if props.get("half") == "upper" else 0)
     elif name == "vine": states["vine_direction_bits"] = Tag(INT, sum(bit for side, bit in VINE_BITS.items() if props.get(side) == "true"))
     elif name == "glow_lichen": states["multi_face_direction_bits"] = Tag(INT, sum(bit for side, bit in LICHEN_BITS.items() if props.get(side) == "true"))
     elif name in ("water", "lava") and props.get("level", "0") != "0": states["liquid_depth"] = Tag(INT, int(props["level"]))
     elif name == "pointed_dripstone":
         states["hanging"] = Tag(BYTE, 1 if props.get("vertical_direction") == "down" else 0)
         states["dripstone_thickness"] = Tag(STRING, {"tip_merge": "merge"}.get(props.get("thickness"), props.get("thickness", "tip")))
-    elif name in ("decorated_pot", "chiseled_bookshelf", "tripwire_hook", "bell"):
+    elif name.endswith("fence_gate"):
+        states["minecraft:cardinal_direction"] = Tag(STRING, facing or "south"); states["open_bit"] = on("open"); states["in_wall_bit"] = on("in_wall")
+    elif name in ("piston", "sticky_piston"): states["facing_direction"] = Tag(INT, PISTON.get(facing, 1))
+    elif name == "observer": states["minecraft:facing_direction"] = Tag(STRING, facing or "south")
+    elif name in ("hopper", "dispenser", "dropper"): states["facing_direction"] = Tag(INT, FACING_DIRECTION.get(facing, 0))
+    elif name in ("unpowered_repeater", "powered_repeater", "unpowered_comparator", "powered_comparator", "lectern", "anvil", "vault", "stonecutter_block"):
+        if facing: states["minecraft:cardinal_direction"] = Tag(STRING, facing)
+        if "delay" in props: states["repeater_delay"] = Tag(INT, int(props["delay"]) - 1)
+        if "mode" in props: states["output_subtract_bit"] = Tag(BYTE, 1 if props["mode"] == "subtract" else 0)
+    elif name == "lever":
+        along = "north_south" if facing in ("north", "south") else "east_west"
+        states["lever_direction"] = Tag(STRING, {"floor": f"up_{along}", "ceiling": f"down_{along}"}.get(props.get("face"), facing or "north"))
+        states["open_bit"] = on("powered")
+    elif name in ("brown_mushroom_block", "red_mushroom_block", "mushroom_stem"):
+        skin = [side for side in ("north", "south", "east", "west", "up", "down") if props.get(side, "true") == "true"]
+        cap = tuple(side for side in skin if side != "up") if "up" in skin and len(skin) > 1 else tuple(skin)
+        states["huge_mushroom_bits"] = Tag(INT, (15 if skin else 0) if name == "mushroom_stem" else CAP_BITS.get(cap, 14) if "up" in skin or not skin else 14)
+    elif name.endswith("_wall_fan"): states["coral_direction"] = Tag(INT, CORAL_WALL.get(facing, 0))
+    elif name == "sea_pickle": states["cluster_count"] = Tag(INT, int(props.get("pickles", 1)) - 1); states["dead_bit"] = Tag(BYTE, 1 if props.get("waterlogged") == "false" else 0)
+    elif name.endswith("copper_bulb"): states["lit"] = on("lit")
+    elif name == "farmland": states["moisturized_amount"] = Tag(INT, int(props.get("moisture", 0)))
+    elif name == "sweet_berry_bush": states["growth"] = Tag(INT, int(props.get("age", 0)))
+    elif name in ("loom", "bee_nest", "beehive"):
         if facing: states["direction"] = Tag(INT, QUARTERS[facing])
+    elif name == "grindstone":
+        states["direction"] = Tag(INT, QUARTERS.get(facing, 0)); states["attachment"] = Tag(STRING, {"ceiling": "hanging", "wall": "side"}.get(props.get("face"), "standing"))
+    elif name in ("decorated_pot", "chiseled_bookshelf", "tripwire_hook", "bell"):
+        # a pot and a bell are named by the side behind them
+        if facing: states["direction"] = Tag(INT, (QUARTERS[facing] + (2 if name in ("decorated_pot", "bell") else 0)) % 4)
         if name == "chiseled_bookshelf": states["books_stored"] = Tag(INT, sum(1 << n for n in range(6) if props.get(f"slot_{n}_occupied") == "true"))
         if name == "bell": states["attachment"] = Tag(STRING, {"floor": "standing", "ceiling": "hanging", "single_wall": "side", "double_wall": "multiple"}.get(props.get("attachment"), "standing"))
     elif name == "bed":
@@ -292,13 +346,16 @@ def shape_states(java_name, name, props):
             elif value.isdigit() and state != "minecraft:cardinal_direction": states[state] = Tag(INT, int(value))
             else: states[state] = Tag(STRING, value)
         return states
-    if "axis" in props: states["pillar_axis"] = Tag(STRING, props["axis"])
+    if "axis" in props and has_axis(name): states["pillar_axis"] = Tag(STRING, props["axis"])
     if name.endswith("_stairs"):
         states["weirdo_direction"] = Tag(INT, FACING_WEIRDO.get(props.get("facing", "east"), 0))
         states["upside_down_bit"] = Tag(BYTE, 1 if props.get("half") == "top" else 0)
     if name.endswith("_slab") and props.get("type") in ("top", "bottom"):
         states["minecraft:vertical_half"] = Tag(STRING, props["type"])
-    if name.endswith("_leaves") or name == "leaves": states["persistent_bit"] = Tag(BYTE, 1)
+    if "leaves" in name: states["persistent_bit"] = Tag(BYTE, 1)
+    # the two halves of a tall plant: two lower ones break and drop themselves
+    if name in TALL_PLANTS: states["upper_block_bit"] = Tag(BYTE, 1 if props.get("half") == "upper" else 0)
+    if java_name.endswith("tall_seagrass"): states["sea_grass_type"] = Tag(STRING, "double_top" if props.get("half") == "upper" else "double_bot")
     if name == "snow_layer" and "layers" in props: states["height"] = Tag(INT, int(props["layers"]) - 1)
     if name.endswith("candle") and "candles" in props:
         states["candles"] = Tag(INT, int(props["candles"]) - 1); states["lit"] = Tag(BYTE, 1 if props.get("lit") == "true" else 0)
@@ -451,6 +508,19 @@ def java_item(item):
     return name, POTIONS.get(str(potion).split(":")[-1], 0)
 
 
+def written_book(item):
+    """A written book Java saved, as the tag a Bedrock one has; None for anything else."""
+    content = (item.get("components") or {}).get("minecraft:written_book_content")
+    if not content: return None
+    def plain(text):
+        text = text.get("raw", "") if isinstance(text, dict) else text
+        try: value = json.loads(text)
+        except (ValueError, TypeError): value = text
+        return value if isinstance(value, str) else (value.get("text", "") if isinstance(value, dict) else str(value))
+    return compound(title=Tag(STRING, plain(content.get("title", ""))), author=Tag(STRING, content.get("author", "")), generation=Tag(INT, 0),
+                    pages=Tag(LIST, [compound(photoname=Tag(STRING, ""), text=Tag(STRING, plain(p))) for p in content.get("pages", [])], COMPOUND))
+
+
 def dispenser(block_name, items):
     """Block entity data for a dispenser or dropper with the items Java saved in it (the oubliette's poison and TNT traps)."""
     stacks = []
@@ -541,10 +611,24 @@ def decorated_pot(nbt, loot, rng):
     saved = nbt.get("item")
     if isinstance(saved, dict) and java_item(saved):
         name, damage = java_item(saved); data.value["item"] = item_stack(name, saved.get("count", saved.get("Count", 1)), damage)
+        if book := written_book(saved): data.value["item"].value["tag"] = book
     elif loot and POT_LOOT_PATH:
         rolled = roll_loot(POT_LOOT_PATH(loot), rng)
         if rolled: data.value["item"] = item_stack(rolled[0], rolled[1])
     return compound(block_entity_data=data)
+
+
+def vault(nbt, loot_path):
+    """Block entity data for a vault that takes another key or gives from another table than the trial chambers'."""
+    config = nbt.get("config") or {}
+    if not config.get("loot_table") or not java_item(config.get("key_item") or {}): return None
+    key, damage = java_item(config["key_item"])
+    return compound(block_entity_data=compound(
+        id=Tag(STRING, "Vault"), isMovable=Tag(BYTE, 1),
+        config=compound(activation_range=Tag(FLOAT, 4.0), deactivation_range=Tag(FLOAT, 4.5), key_item=item_stack(key, 1, damage),
+                        loot_table=Tag(STRING, loot_path(config["loot_table"])), override_loot_table_to_display=Tag(STRING, "")),
+        data=compound(display_item=item_stack("", 0), items_to_eject=Tag(LIST, [], COMPOUND), rewarded_players=Tag(LIST, [], LONG),
+                      state_updating_resumes_at=Tag(LONG, 0), total_ejections_needed=Tag(INT, 0))))
 
 
 def trial_spawner(nbt, loot_path):
@@ -594,7 +678,8 @@ def read_template(src):
 
 def convert(src, dst, invalid=None, unmapped=None, processors=None, air_as_void=False, loot_path=None, loot_counts=None, overrides=None, region=None,
             foundation=0, brush_counts=None, fit=None):
-    """Write one .mcstructure; returns the set of Bedrock names it uses. Unmapped Java names are counted into
+    """Write one .mcstructure from a template's path, or from the template itself (as read_template answers it); returns the
+    set of Bedrock names it uses. Unmapped Java names are counted into
     `unmapped` (a dict) when given; `processors` (from parse_processors) run over every block first, with a
     random seed fixed by the file name so a rebuild gives the same result. air_as_void leaves the world's own
     blocks where the template has air (a buried formation must not carve a cave), and loot_path turns a Java loot
@@ -610,20 +695,19 @@ def convert(src, dst, invalid=None, unmapped=None, processors=None, air_as_void=
     over them (the plinth, so the script can put them back from it) and sets fit's "p" and "q" to the two spots and
     "size" to the structure's; src/shared/ground_fit.js finds the building's turn from them and fits the ground to it."""
     invalid = load_invalid() if invalid is None else invalid
-    java = read_template(src)
+    java = src if isinstance(src, dict) else read_template(src)
     sx, sy, sz = java["size"]
     x0, z0, x1, z1 = (region or (0, 0, sx, sz))[:4]
     sx, sz = x1 - x0, z1 - z0
     if region and len(region) > 4: sy = min(sy, region[4])   # only the bottom layers
-    rng = random.Random(os.path.basename(src))
+    rng = random.Random(os.path.basename(dst if isinstance(src, dict) else src))
     palette, names = [], set()
 
     def block_key(java_name, props):
         if java_name == "minecraft:structure_void": return -1
         name = bedrock_name(java_name, props)
         # a Java slab of type double is Bedrock's <slab>_double_slab block
-        if name and name.endswith("_slab") and props.get("type") == "double" and name[:-5] + "_double_slab" not in invalid:
-            name = name[:-5] + "_double_slab"
+        if name and name.endswith("_slab") and props.get("type") == "double" and double_slab(name) not in invalid: name = double_slab(name)
         if name is None or name in invalid:
             if unmapped is not None: unmapped[java_name] = unmapped.get(java_name, 0) + 1
             name = "air"
@@ -684,6 +768,7 @@ def convert(src, dst, invalid=None, unmapped=None, processors=None, air_as_void=
         # dispenser's items, a pot's sherds and loot
         nbt = block.get("nbt") or {}
         if key[0] == "trial_spawner" and loot_path and nbt.get("normal_config"): position_data[str(index)] = trial_spawner(nbt, loot_path)
+        elif key[0] == "vault" and loot_path and (locked := vault(nbt, loot_path)): position_data[str(index)] = locked
         elif key[0] == "mob_spawner" and (spawner := mob_spawner(nbt)): position_data[str(index)] = spawner
         elif DETAILED and key[0] in ("bed", "wall_banner", "standing_banner") and (colour := dyed(java_name, key[0])): position_data[str(index)] = colour
         elif key[0] in ("bee_nest", "beehive") and nbt.get("Bees"): position_data[str(index)] = beehive()

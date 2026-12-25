@@ -5,15 +5,18 @@
 // places its tiles (port.py cuts a building into structures of at most 64 blocks a side), fits the ground about it and
 // sets what a structure cannot carry: its gilded chests, display cases, barrels, books and Pokemon. A spot is dealt with
 // once; an old world gets the buildings its players have not walled in, as they come by.
+//
+// The bigger ones Java joins from pieces come joined already (port.py's LM_JOINED); one Java joins anew at each spot (a
+// cave, a crypt) has a few layouts to pick from.
 import { world, system, BlockVolume, ItemStack } from "@minecraft/server";
 import { LM_SITES } from "./monuments_data.js";
-import { fitGround, FIT_SKIRT } from "./ground_fit.js";
+import { fitGround, CROWN, FIT_SKIRT } from "./ground_fit.js";
 
 let ask = () => Promise.reject(new Error("not connected"));
 // Java runs two of the names together: kyuremcave, dragonspiraltower
 export const buildingName = (name) => name.replace(/([a-z])(cave|tower)$/, "$1_$2").split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
 export function setAsk(fn) { ask = fn; }
-// told of each building once it stands: ({ name, dim, origin, site })
+// told of each building once it stands, and at the start of a session of those that do: ({ name, dim, origin, site })
 let onBuilt = () => { };
 export function whenBuilt(fn) { onBuilt = fn; }
 
@@ -61,7 +64,8 @@ function seed() {
 }
 
 // --- what has been dealt with ----------------------------------------------------------------------------------------
-// "lm:<set>:<x>,<z>" -> { n: the building, o: its corner, half: 1 while it goes up } or { no: why not }, per spot (its chunk)
+// "lm:<set>:<x>,<z>" -> { n: the building, o: its corner, l: its layout, half: 1 while it goes up } or { no: why not }, per
+// spot (its chunk)
 const spotKey = (set, x, z) => `lm:${set}:${x},${z}`;
 const known = new Map();   // the same, read once a session; a biome that is not the building's is only kept here
 function outcome(set, x, z) {
@@ -75,6 +79,25 @@ function settle(set, x, z, value, keep = true) {
 }
 
 const settled = (value) => !!value && !value.half;
+// every building that stands, "lm:at:<dimension>:<x>,<y>,<z>" (its corner) -> [its name, its layout]
+const STANDING = "lm:at:";
+function stands(name, dim, o, layout) { try { world.setDynamicProperty(`${STANDING}${dim.id}:${o.x},${o.y},${o.z}`, JSON.stringify([name, layout])); } catch (e) { warn("saving a building")(e); } }
+export function recall() {
+    for (const key of world.getDynamicPropertyIds()) {
+        const [, id, x, y, z] = /^lm:at:(\w+:\w+):(-?\d+),(-?\d+),(-?\d+)$/.exec(key) ?? [];
+        if (!id) continue;
+        try { const [name, layout] = JSON.parse(world.getDynamicProperty(key)); if (LM_SITES[name]) onBuilt({ name, dim: world.getDimension(id), origin: { x: +x, y: +y, z: +z }, site: layoutOf(name, layout) }); } catch (e) { warn(key)(e); }
+    }
+}
+// a building's own data with one of its layouts' (the first is the data's own)
+export const layoutOf = (name, n = 0) => (n ? { ...LM_SITES[name], ...LM_SITES[name].layouts[n - 1] } : LM_SITES[name]);
+const layoutsOf = (name) => 1 + (LM_SITES[name].layouts?.length ?? 0);
+// whether a building stands in a biome: "*" is any, "!" none of these
+export const livesIn = ({ biomes }, biome) => !biomes.includes(`!${biome}`) && (biomes.includes("*") || biomes.includes(biome));
+// where the ground is measured (its middle, or its entrance's), from its corner
+export const middleOf = (site) => site.mid ?? [site.size[0] >> 1, site.size[2] >> 1];
+// from its corner to where Java puts its first piece
+const startOf = (site) => site.start ?? [0, 0];
 
 // --- the ground -------------------------------------------------------------------------------------------------------
 const PLANTS = /leaves|_log$|_wood$|vine|flower|grass$|fern|bush|mushroom|snow_layer|sapling|bamboo|cactus|sugar_cane|kelp|seagrass|lily|dripleaf|azalea|propagule|tulip|dandelion|poppy|orchid|allium|bluet|daisy|lilac|peony|petals|leaf_litter|pumpkin|melon|cocoa|bee_nest|moss_carpet/;
@@ -108,19 +131,26 @@ const LIVED_IN = ["minecraft:bed", "minecraft:crafting_table", "minecraft:furnac
     "minecraft:wooden_door", "minecraft:enchanting_table", "minecraft:anvil", "cobblemon:pc", "cobblemon:healing_machine", "cobblemon:pasture"];
 function livedIn(dim, origin, [sx, sy, sz], margin = 4) {
     const y0 = Math.max(dim.heightRange.min, origin.y - 4), y1 = Math.min(dim.heightRange.max - 1, origin.y + Math.max(sy, 24));
-    for (let x = origin.x - margin; x < origin.x + sx + margin; x += 16) for (let z = origin.z - margin; z < origin.z + sz + margin; z += 16) {
-        const volume = new BlockVolume({ x, y: y0, z }, { x: Math.min(x + 15, origin.x + sx + margin - 1), y: y1, z: Math.min(z + 15, origin.z + sz + margin - 1) });
+    const last = { x: origin.x + sx - 1 + margin, z: origin.z + sz - 1 + margin };
+    for (let x = origin.x - margin; x <= last.x; x += 16) for (let z = origin.z - margin; z <= last.z; z += 16) {
+        const volume = new BlockVolume({ x, y: y0, z }, { x: Math.min(x + 15, last.x), y: y1, z: Math.min(z + 15, last.z) });
         if (dim.containsBlock(volume, { includeTypes: LIVED_IN }, true)) return true;
     }
     return false;
 }
 
 // --- holding chunks ----------------------------------------------------------------------------------------------------
-const AREA = "legendarymonuments";
+const AREA = "legendarymonuments", held = new Map();   // what it is held for -> its area's { id, box }
+// a chunk given up and held again in the same tick never loads, so an area made just after another is let go waits a little
+const SETTLE = 5;
+let areasMade = 0, letGo = -SETTLE;
 async function hold(name, dim, x0, z0, x1, z1) {
-    const areas = world.tickingAreaManager, id = `${AREA}:${name}`, options = { dimension: dim, from: { x: x0, y: 64, z: z0 }, to: { x: x1, y: 64, z: z1 } };
-    if (areas.hasTickingArea(id)) areas.removeTickingArea(id);
+    const areas = world.tickingAreaManager, box = [dim.id, x0, z0, x1, z1].join(), id = `${AREA}:${++areasMade}`, options = { dimension: dim, from: { x: x0, y: 64, z: z0 }, to: { x: x1, y: 64, z: z1 } };
+    if (held.get(name)?.box === box) return;
+    release(name);
+    while (system.currentTick - letGo < SETTLE) await wait(SETTLE);
     if (!areas.hasCapacity(options)) throw new Error("no ticking area is free");
+    held.set(name, { id, box });
     await Promise.race([areas.createTickingArea(id, options), wait(600)]);
     for (let n = 0; n < 60; n++) {
         let all = true;
@@ -131,9 +161,16 @@ async function hold(name, dim, x0, z0, x1, z1) {
     }
     throw new Error("its chunks did not load");
 }
-// a building's chunks, and those about it the ground is fitted in (fitGround's skirt)
-function holdSite(dim, { x, z }, { size: [sx, , sz], fit }) { const m = fit ? FIT_SKIRT : 0; return hold("build", dim, x - m, z - m, x + sx - 1 + m, z + sz - 1 + m); }
-function release(name) { try { world.tickingAreaManager.removeTickingArea(`${AREA}:${name}`); } catch (e) { } }
+// a building with the ground about it that is fitted, all of it at once
+function holdAll(dim, origin, { size: [sx, , sz], fit }) {
+    const m = fit ? FIT_SKIRT : 0;
+    return hold("build", dim, origin.x - m, origin.z - m, origin.x + sx - 1 + m, origin.z + sz - 1 + m);
+}
+function release(name) {
+    const { id } = held.get(name) ?? {};
+    held.delete(name);
+    if (id) try { world.tickingAreaManager.removeTickingArea(id); letGo = system.currentTick; } catch (e) { }
+}
 // areas a session that ended in the middle of a building left
 export function releaseAll() {
     try { for (const area of world.tickingAreaManager.getAllTickingAreas()) if (area.identifier.startsWith(`${AREA}:`)) world.tickingAreaManager.removeTickingArea(area); } catch (e) { }
@@ -153,10 +190,10 @@ export function bookStack({ title, author, pages }) {
 function stackOf(id, count) { try { return new ItemStack(id, count); } catch (e) { warn(id)(e); return undefined; } }
 
 async function placeTiles(dim, origin, tiles) {
-    for (const [id, dx, dz, probe] of tiles) {
+    for (const [id, dx, dy, dz, , , probe] of tiles) {
         const landed = () => !probe || dim.getBlock(at(origin, probe[0], probe[1], probe[2]))?.typeId === probe[3];
         for (let n = 0; n < 5; n++) {
-            world.structureManager.place(id, dim, { x: origin.x + dx, y: origin.y, z: origin.z + dz }, { includeEntities: false });
+            world.structureManager.place(id, dim, at(origin, dx, dy, dz), { includeEntities: false });
             await wait(4);
             if (landed()) break;
             if (n === 4) throw new Error(`${id} did not land`);
@@ -182,16 +219,16 @@ async function fillCase(dim, origin, [x, y, z, item, book]) {
     holder?.getComponent("minecraft:inventory")?.container?.setItem(0, bookStack(book));
 }
 async function furnish(dim, origin, site) {
+    const { size: [sx, sy, sz], chests = [], cases = [], fills = [], mobs = [] } = site;
     // what an attempt a closed world cut short had set already
-    const [sx, sy, sz] = site.size, middle = at(origin, sx / 2, sy / 2, sz / 2);
-    for (const chest of dim.getEntities({ families: ["gilded_chest"], location: middle, maxDistance: Math.hypot(sx, sy, sz) / 2 })) if (site.chests?.length) chest.remove();
-    for (const chest of site.chests ?? []) await fillChest(dim, origin, chest).catch(warn("chest"));
-    for (const one of site.cases ?? []) await fillCase(dim, origin, one).catch(warn("display case"));
-    for (const [x, y, z, items] of site.fills ?? []) {
+    if (chests.length) for (const chest of dim.getEntities({ families: ["gilded_chest"], location: origin, volume: { x: sx, y: sy, z: sz } })) chest.remove();
+    for (const chest of chests) await fillChest(dim, origin, chest).catch(warn("chest"));
+    for (const one of cases) await fillCase(dim, origin, one).catch(warn("display case"));
+    for (const [x, y, z, items] of fills) {
         const inv = dim.getBlock(at(origin, x, y, z))?.getComponent("minecraft:inventory")?.container;
         for (const [slot, id, count] of items) { const stack = inv && slot < inv.size && stackOf(id, count); if (stack) try { inv.setItem(slot, stack); } catch (e) { warn(id)(e); } }
     }
-    for (const [x, y, z, what] of site.mobs ?? []) {
+    for (const [x, y, z, what] of mobs) {
         const spot = at(origin, x + 0.5, y, z + 0.5);
         try { if (what.includes(":")) dim.spawnEntity(what, spot); else await ask("pokemon.spawn", { dimension: dim.id, location: spot, properties: what }); } catch (e) { warn(what)(e); }
     }
@@ -223,22 +260,53 @@ function placePaths(dim, origin, site, random) {
     }
 }
 
-// a building at its corner, whatever is there; its chunks held already
-async function raise(name, dim, origin, random) {
-    const site = LM_SITES[name], [sx, sy, sz] = site.size;
+// the Tree of Life's roots and glades, which lie on the ground as it is (StructureTemplatePool's TERRAIN_MATCHING): each
+// column of a piece from the ground's top block up, the trees in its way gone
+function* drape(dim, origin, [id, dx, dz, sx, sy, sz]) {
+    const piece = world.structureManager.get(id);
+    if (!piece) throw new Error(`no structure ${id}`);
+    for (let x = 0; x < sx; x++) for (let z = 0; z < sz; z++) {
+        const column = [];
+        for (let y = 0; y < sy; y++) { const block = piece.getBlockPermutation({ x, y, z }); if (block && block.type.id !== "minecraft:air") column.push([y, block]); }   // what is over the ground is cleared below
+        if (!column.length) continue;
+        const wx = origin.x + dx + x, wz = origin.z + dz + z, g = surface(dim, wx, wz, true);
+        if (g === undefined) { yield; continue; }
+        try {
+            const high = Math.min(Math.max(dim.getTopmostBlock({ x: wx, z: wz })?.location.y ?? g, g + CROWN), dim.heightRange.max - 1);
+            dim.fillBlocks(new BlockVolume({ x: wx, y: g + 1, z: wz }, { x: wx, y: high, z: wz }), "minecraft:air");
+            for (const [y, block] of column) dim.setBlockPermutation({ x: wx, y: g + y, z: wz }, block);
+        } catch (e) { }
+        yield;
+    }
+}
+// its mushrooms and stones, each whole at the ground where its joint stands
+function placeLoose(dim, origin, [id, turn, x, z, , , jx, jz, jy]) {
+    const g = surface(dim, origin.x + jx, origin.z + jz, true);
+    if (g !== undefined) world.structureManager.place(id, dim, { x: origin.x + x, y: g + 1 - jy, z: origin.z + z }, { includeEntities: false, rotation: TURNS[turn] });
+}
+
+// a building at its corner, whatever is there
+async function raise(name, dim, origin, layout, random) {
+    const site = layoutOf(name, layout), { fit } = site, [, sy] = site.size;
+    await holdAll(dim, origin, site);
+    const ground = () => {
+        const [x0, z0, x1, z1] = fit.box, box = { x0: origin.x + x0, z0: origin.z + z0, x1: origin.x + x1, z1: origin.z + z1 };
+        return work(fitGround(dim, box, origin.y + fit.base, origin.y + fit.floor, origin.y + sy - 1, { first: fit.first, round: fit.round })).catch(warn(`the ground about ${name}`));
+    };
+    if (fit?.first) await ground();
+    for (const piece of site.drapes ?? []) await work(drape(dim, origin, piece));
     await placeTiles(dim, origin, site.tiles);
+    for (const piece of site.loose ?? []) placeLoose(dim, origin, piece);
     if (site.paths) placePaths(dim, origin, site, random);
     await furnish(dim, origin, site);
-    if (site.fit) {
-        const box = { x0: origin.x, x1: origin.x + sx - 1, z0: origin.z, z1: origin.z + sz - 1 };
-        await work(fitGround(dim, box, origin.y, origin.y + 1, origin.y + sy - 1)).catch(warn(`the ground about ${name}`));
-    }
+    if (fit && !fit.first) await ground();
+    stands(name, dim, origin, layout);
     onBuilt({ name, dim, origin, site });
 }
 
 // a height the building's top stays inside the world at: Java's Nether goes on over its roof to 256, Bedrock's ends at 128,
 // where a Heatran Cave with its corner at 26 is a block too tall and none of it is placed
-export const below = (dim, y, [, sy]) => Math.min(y, dim.heightRange.max - sy);
+export const below = (dim, y, [, sy]) => Math.max(dim.heightRange.min, Math.min(y, dim.heightRange.max - sy));
 
 const SHIFTS = [[0, 0], [4, 0], [0, 4], [-4, 0], [0, -4], [6, 6], [-6, -6]];
 let busy = false;
@@ -251,21 +319,20 @@ async function deal(set, names, dim, spot) {
     try {
         // one a closed world left half built, begun again where it stands
         if (half?.half) {
-            const [x, y, z] = half.o, origin = { x, y: below(dim, y, LM_SITES[half.n].size), z };
-            await holdSite(dim, origin, LM_SITES[half.n]);
-            await raise(half.n, dim, origin, spot.random);
-            return end({ n: half.n, o: [origin.x, origin.y, origin.z] });
+            const [x, y, z] = half.o, origin = { x, y: below(dim, y, layoutOf(half.n, half.l).size), z };
+            await raise(half.n, dim, origin, half.l ?? 0, spot.random);
+            return end({ n: half.n, o: [origin.x, origin.y, origin.z], l: half.l });
         }
-        const mid = { x: cx * 16 + (first.size[0] >> 1), z: cz * 16 + (first.size[2] >> 1) };
+        const mid = measuredAt(first, cx, cz);
         await hold("look", dim, mid.x, mid.z, mid.x, mid.z);
         const nether = first.dimension === "minecraft:nether", top = nether ? 64 : surface(dim, mid.x, mid.z, first.where !== "floor") ?? 64;
-        const biome = dim.getBiome({ ...mid, y: top }).id, name = names.find((n) => LM_SITES[n].biomes.includes(biome));
+        const biome = dim.getBiome({ ...mid, y: top }).id, name = names.find((n) => livesIn(LM_SITES[n], biome));
         if (!name) return end({ no: "biome" }, false);
-        const site = LM_SITES[name], [sx, , sz] = site.size, [low, high] = site.y;
+        const layout = layoutsOf(name) > 1 ? spot.random.nextInt(layoutsOf(name)) : 0, site = layoutOf(name, layout), [sx, , sz] = site.size, [low, high] = site.y;
         // where Java has it, or, with a village, a player's home or no floor there, a few chunks to a side
         for (const [dx, dz] of SHIFTS) {
-            const x = (cx + dx) * 16, z = (cz + dz) * 16, centre = { x: x + (sx >> 1), z: z + (sz >> 1) };
-            await holdSite(dim, { x, z }, site);
+            const [startX, startZ] = startOf(site), x = (cx + dx) * 16 - startX, z = (cz + dz) * 16 - startZ, [mx, mz] = middleOf(site), centre = { x: x + mx, z: z + mz };
+            await holdAll(dim, { x, z }, site);
             const y = site.where === "at" ? below(dim, low + spot.random.nextInt(high - low + 1), site.size) : site.where === "cave" ? caveFloor(dim, centre.x, centre.z, site.y, spot.random)
                 : surface(dim, centre.x, centre.z, site.where === "surface");
             if (y === undefined) continue;
@@ -274,26 +341,30 @@ async function deal(set, names, dim, spot) {
             const inside = (p) => p.dimension.id === dim.id && p.location.x >= x - 1 && p.location.x <= x + sx + 1 && p.location.z >= z - 1 && p.location.z <= z + sz + 1;
             if (world.getAllPlayers().some(inside)) return undefined;   // not over a player's head: when they have moved on
             const o = [origin.x, origin.y, origin.z];
-            end({ n: name, o, half: 1 });
-            await raise(name, dim, origin, spot.random);
-            return end({ n: name, o });
+            end({ n: name, o, l: layout || undefined, half: 1 });
+            await raise(name, dim, origin, layout, spot.random);
+            return end({ n: name, o, l: layout || undefined });
         }
         return end({ no: "no room" });
     } finally { release("look"); release("build"); }
 }
 
-const REACH = 11;   // chunks from a player a spot is dealt with at
+// where a spot's ground and biome are read, before anything of it is known but its set's first building
+function measuredAt(site, cx, cz) { const [mx, mz] = middleOf(site), [x, z] = startOf(site); return { x: cx * 16 + mx - x, z: cz * 16 + mz - z }; }
+
+const REACH = 11;   // chunks from a player a spot is dealt with at, and half a wide building's width more
+const reachFor = (site) => REACH + Math.max(0, Math.ceil((Math.max(site.size[0], site.size[2]) - 64) / 32));
 export async function lookAround() {
     if (busy) return;
     const now = system.currentTick;
     for (const player of world.getAllPlayers()) {
         const dim = player.dimension, px = floorDiv(player.location.x, 16), pz = floorDiv(player.location.z, 16);
         for (const [set, names] of SETS) {
-            const site = LM_SITES[names[0]];
+            const site = LM_SITES[names[0]], reach = reachFor(site);
             if (site.dimension !== dim.id) continue;
-            for (let cellX = floorDiv(px - REACH, site.spacing); cellX <= floorDiv(px + REACH, site.spacing); cellX++) for (let cellZ = floorDiv(pz - REACH, site.spacing); cellZ <= floorDiv(pz + REACH, site.spacing); cellZ++) {
+            for (let cellX = floorDiv(px - reach, site.spacing); cellX <= floorDiv(px + reach, site.spacing); cellX++) for (let cellZ = floorDiv(pz - reach, site.spacing); cellZ <= floorDiv(pz + reach, site.spacing); cellZ++) {
                 const spot = spotOf(seed(), site, cellX, cellZ), key = spotKey(set, spot.x, spot.z);
-                if (Math.max(Math.abs(spot.x - px), Math.abs(spot.z - pz)) > REACH || settled(outcome(set, spot.x, spot.z)) || (later.get(key) ?? 0) > now) continue;
+                if (Math.max(Math.abs(spot.x - px), Math.abs(spot.z - pz)) > reach || settled(outcome(set, spot.x, spot.z)) || (later.get(key) ?? 0) > now) continue;
                 busy = true;
                 try { if (!settled(await deal(set, names, dim, spot))) later.set(key, system.currentTick + 200); }
                 catch (e) { warn(`${names.join("/")} at chunk ${spot.x}, ${spot.z}`)(e); later.set(key, system.currentTick + 1200); }
@@ -321,12 +392,12 @@ async function search(name, from, cells) {
     // eight spots looked at together, the nearest of them that will do taken
     for (let n = 0; n < spots.length; n += LOOKS) {
         const looks = await Promise.all(spots.slice(n, n + LOOKS).map(async (spot, i) => {
-            const done = outcome(site.set, spot.x, spot.z), here = { x: spot.x * 16 + (site.size[0] >> 1), z: spot.z * 16 + (site.size[2] >> 1) };
+            const done = outcome(site.set, spot.x, spot.z), here = measuredAt(site, spot.x, spot.z);
             if (done) return done.n === name && !done.half ? { ...here, y: done.o[1], built: true } : undefined;
             try {
                 await hold(`look${i}`, dim, here.x, here.z, here.x, here.z);
                 const y = site.dimension === "minecraft:nether" ? 64 : surface(dim, here.x, here.z, site.where !== "floor") ?? 64;
-                return site.biomes.includes(dim.getBiome({ ...here, y }).id) ? { ...here, built: false, spot } : undefined;
+                return livesIn(site, dim.getBiome({ ...here, y }).id) ? { ...here, built: false, spot } : undefined;
             } catch (e) { warn(`looking for ${name}`)(e); return undefined; }
             finally { release(`look${i}`); }
         }));
@@ -346,13 +417,11 @@ export async function raiseNearest(name, from) {
 }
 
 // testing, and an operator's /place: the building with its corner here
-export async function placeHere(name, dim, origin) {
-    const site = LM_SITES[name];
-    if (!site) throw new Error(`no building ${name}: ${Object.keys(LM_SITES).join(", ")}`);
+export async function placeHere(name, dim, origin, layout = 0) {
+    if (!LM_SITES[name]) throw new Error(`no building ${name}: ${Object.keys(LM_SITES).join(", ")}`);
     while (busy) await wait(5);
     busy = true;
     try {
-        await holdSite(dim, origin, site);
-        await raise(name, dim, origin, new LegacyRandom(BigInt(system.currentTick)));
+        await raise(name, dim, origin, layout, new LegacyRandom(BigInt(system.currentTick)));
     } finally { release("build"); busy = false; }
 }

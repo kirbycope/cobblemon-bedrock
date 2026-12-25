@@ -73,7 +73,7 @@ export class ItemStack {
     getDynamicProperty(k) { return this.props[k]; } setDynamicProperty(k, v) { checkProperty(k, v); if (v === undefined) delete this.props[k]; else this.props[k] = v; }
 }
 // a permutation that remembers its block and states, for a test's stand-in blocks to read back
-export const BlockPermutation = { resolve: (id, states = {}) => ({ type: { id }, states, getState: (k) => states[k], withState: (k, v) => BlockPermutation.resolve(id, { ...states, [k]: v }) }) };
+export const BlockPermutation = { resolve: (id, states = {}) => ({ type: { id }, states, getState: (k) => states[k], matches: (other, want = {}) => other === id && Object.entries(want).every(([k, v]) => states[k] === v), withState: (k, v) => BlockPermutation.resolve(id, { ...states, [k]: v }) }) };
 // keeps what is set on it, for a test to read back what a particle was given
 export const MolangVariableMap = class { constructor() { this.values = {}; } setFloat(k, v) { this.values[k] = v; } setVector3(k, v) { this.values[k] = v; } setColorRGB(k, v) { this.values[k] = v; } setColorRGBA(k, v) { this.values[k] = v; } };
 export const EntityComponentTypes = new Proxy({}, { get: (t, k) => String(k) });
