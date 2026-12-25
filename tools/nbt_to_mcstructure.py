@@ -148,10 +148,22 @@ TORCH_FACING = {"east": "west", "west": "east", "south": "north", "north": "sout
 
 MEGA_SHOWDOWN_BLOCKS = set()   # the Mega Showdown blocks the pack defines (port.py's create_mega_blocks)
 ABSENT_MODS = {"waystones", "fwaystones"}   # mods whose blocks a source structure names but the port has none of
+# a mod's block the pack has under the same name, each with its Java properties' Bedrock states (Legendary Monuments',
+# filled by port.py's create_legendary_monuments)
+MOD_BLOCKS = {}
+MOD_ITEMS = set()     # the pack's own items a template's pots and frames may hold, by name (port.py sets it)
+FACED = set()         # Cobblemon's blocks that turn with minecraft:cardinal_direction (port.py sets it; DETAILED)
+# a mod's block that stands as another: Java name to Java name, its properties kept (Chipped's variants, whose art may not
+# be used, as the vanilla block each is a variant of)
+STAND_INS = {}
+# the finer states (detail_states) and the water a waterlogged block stands in: off for Cobblemon's own structures, which
+# were converted and checked without them
+DETAILED = False
 
 
 def bedrock_name(java, props=None):
     name = java.split(":", 1)[1] if ":" in java else java
+    if java in MOD_BLOCKS: return java
     if java.startswith("mega_showdown:"): return java if name in MEGA_SHOWDOWN_BLOCKS else None
     if java.startswith("cobblefurnies:"): return f"cobblefurnies:{name}" if name in FURNITURE else None
     # a block of a mod the port has no part of (Cobblemon's waystone ruins name Waystones' and Fabric Waystones'): Java's
@@ -168,13 +180,100 @@ def bedrock_name(java, props=None):
     if name.endswith("_wall_banner"): return "wall_banner"
     if name.endswith("_banner"): return "standing_banner"
     # each head is its own block in Bedrock now (the old "skull" with a type state is gone)
+    if name in ("water_cauldron", "lava_cauldron", "powder_snow_cauldron"): return "cauldron"
+    if name.endswith("_wall_hanging_sign"): return name.replace("_wall_", "_")
     if name.endswith("_wall_head") or name.endswith("_head") or name.endswith("_skull"): return name.replace("_wall_", "_")
     if name.endswith("_bed"): return "bed"
     if name == "light": return f"light_block_{props.get('level', '15') if props else '15'}"
     return BLOCK_NAMES.get(name, name)
 
 
+WALL_HEIGHT = {"none": "none", "low": "short", "tall": "tall"}
+CARDINALS = ("north", "east", "south", "west")
+QUARTERS = {"south": 0, "west": 1, "north": 2, "east": 3}          # Bedrock's "direction" of a bed, a pot, a shelf, a hook
+DOOR = {"east": "south", "south": "west", "west": "north", "north": "east"}   # Bedrock names a door's side a quarter on
+VINE_BITS = {"south": 1, "west": 2, "north": 4, "east": 8}
+LICHEN_BITS = {"down": 1, "up": 2, "south": 4, "west": 8, "north": 16, "east": 32}
+
+
+def mod_states(mapping, props):
+    """A mod block's states from its Java properties: {property: Bedrock state}."""
+    states = {}
+    for key, state in mapping.items():
+        if key not in props: continue
+        value = props[key]
+        states[state] = (Tag(BYTE, 1 if value == "true" else 0) if value in ("true", "false")
+                         else Tag(INT, int(value)) if value.isdigit() else Tag(STRING, value))
+    return states
+
+
+def detail_states(java_name, name, props):
+    """The states Cobblemon's own structures go without (DETAILED): which way a door, a trapdoor, a ladder, a chest or a
+    bed faces, a wall's arms, the faces a vine or lichen is on, and the shaped blocks of Cobblemon's own."""
+    states, facing = {}, props.get("facing")
+    on = lambda key: Tag(BYTE, 1 if props.get(key) == "true" else 0)
+    if name.startswith("cobblemon:"):
+        if name.endswith("_stairs"):
+            states["minecraft:cardinal_direction"] = Tag(STRING, facing or "north")   # the way it climbs, as Java's
+            states["minecraft:vertical_half"] = Tag(STRING, props.get("half", "bottom"))
+        elif name.endswith("_slab"): states["minecraft:vertical_half"] = Tag(STRING, "top" if props.get("type") == "top" else "bottom")
+        elif name.endswith("_wall"):
+            for side in CARDINALS: states[f"cobblemon:{side}"] = Tag(BYTE, 0 if props.get(side, "none") == "none" else 1)
+        elif name.endswith(("_cluster", "_budding_tumblestone")): states["minecraft:block_face"] = Tag(STRING, facing or "up")
+        elif (name in FACED or name in ("cobblemon:display_case", "cobblemon:pc", "cobblemon:monitor", "cobblemon:healing_machine")) and facing in CARDINALS:
+            states["minecraft:cardinal_direction"] = Tag(STRING, facing)
+            if name == "cobblemon:pc": states["cobblemon:part"] = Tag(STRING, props.get("part", "bottom"))
+        return states
+    if name.endswith("_wall"):
+        for side in CARDINALS: states[f"wall_connection_type_{side}"] = Tag(STRING, WALL_HEIGHT.get(props.get(side, "none"), "none"))
+        states["wall_post_bit"] = on("up")
+    elif name.endswith("_door"):
+        states["minecraft:cardinal_direction"] = Tag(STRING, DOOR.get(facing, "south"))
+        states.update(open_bit=on("open"), upper_block_bit=Tag(BYTE, 1 if props.get("half") == "upper" else 0),
+                      door_hinge_bit=Tag(BYTE, 1 if props.get("hinge") == "right" else 0))
+    elif name.endswith("trapdoor"): states["direction"] = Tag(INT, FACING_WEIRDO.get(facing, 0))
+    elif name in ("ladder", "wall_banner", "end_rod", "barrel") or name.endswith("_glazed_terracotta"):
+        states["facing_direction"] = Tag(INT, FACING_DIRECTION.get(facing, 1))
+    elif name.endswith(("_skull", "_head")):
+        states["facing_direction"] = Tag(INT, FACING_DIRECTION.get(facing, 1) if "_wall_" in java_name else 1)
+    elif name == "standing_banner": states["ground_sign_direction"] = Tag(INT, int(props.get("rotation", 0)))
+    elif name.endswith("_hanging_sign"):
+        states["hanging"] = Tag(BYTE, 0 if "_wall_" in java_name else 1); states["attached_bit"] = on("attached")
+        if "rotation" in props: states["ground_sign_direction"] = Tag(INT, int(props["rotation"]))
+        if facing: states["facing_direction"] = Tag(INT, FACING_DIRECTION[facing])
+    elif name == "amethyst_cluster": states["minecraft:block_face"] = Tag(STRING, facing or "up")
+    elif name in ("campfire", "soul_campfire", "smoker", "furnace", "blast_furnace", "chest", "trapped_chest"):
+        if facing: states["minecraft:cardinal_direction"] = Tag(STRING, facing)
+        if name.endswith("campfire"): states["extinguished"] = Tag(BYTE, 0 if props.get("lit") == "true" else 1)
+    elif name == "pink_petals":
+        states["minecraft:cardinal_direction"] = Tag(STRING, facing or "north"); states["growth"] = Tag(INT, int(props.get("flower_amount", 1)) - 1)
+    elif name == "tall_grass": states["upper_block_bit"] = Tag(BYTE, 1 if props.get("half") == "upper" else 0)
+    elif name == "vine": states["vine_direction_bits"] = Tag(INT, sum(bit for side, bit in VINE_BITS.items() if props.get(side) == "true"))
+    elif name == "glow_lichen": states["multi_face_direction_bits"] = Tag(INT, sum(bit for side, bit in LICHEN_BITS.items() if props.get(side) == "true"))
+    elif name in ("water", "lava") and props.get("level", "0") != "0": states["liquid_depth"] = Tag(INT, int(props["level"]))
+    elif name == "pointed_dripstone":
+        states["hanging"] = Tag(BYTE, 1 if props.get("vertical_direction") == "down" else 0)
+        states["dripstone_thickness"] = Tag(STRING, {"tip_merge": "merge"}.get(props.get("thickness"), props.get("thickness", "tip")))
+    elif name in ("decorated_pot", "chiseled_bookshelf", "tripwire_hook", "bell"):
+        if facing: states["direction"] = Tag(INT, QUARTERS[facing])
+        if name == "chiseled_bookshelf": states["books_stored"] = Tag(INT, sum(1 << n for n in range(6) if props.get(f"slot_{n}_occupied") == "true"))
+        if name == "bell": states["attachment"] = Tag(STRING, {"floor": "standing", "ceiling": "hanging", "single_wall": "side", "double_wall": "multiple"}.get(props.get("attachment"), "standing"))
+    elif name == "bed":
+        states["direction"] = Tag(INT, QUARTERS.get(facing, 0)); states["head_piece_bit"] = Tag(BYTE, 1 if props.get("part") == "head" else 0)
+    elif name == "composter": states["composter_fill_level"] = Tag(INT, int(props.get("level", 0)))
+    elif name == "cauldron": states["fill_level"] = Tag(INT, 2 * int(props.get("level", 3))); states["cauldron_liquid"] = Tag(STRING, "water")
+    return states
+
+
 def convert_states(java_name, name, props):
+    """The Bedrock states of a block: shape_states', and detail_states' where they are asked for (DETAILED)."""
+    if java_name in MOD_BLOCKS: return mod_states(MOD_BLOCKS[java_name], props)
+    states = shape_states(java_name, name, props)
+    if DETAILED: states.update(detail_states(java_name, name, props))
+    return states
+
+
+def shape_states(java_name, name, props):
     """The Bedrock states for the few Java properties that matter to how a ruin looks."""
     states = {}
     if name.startswith("cobblemon:") and name.endswith("_berry_bush"): return {"cobblemon:stage": Tag(INT, 3)}
@@ -347,7 +446,7 @@ def item_stack(name, count=1, damage=0, slot=None):
 def java_item(item):
     """A Java saved item ({id, Count or count, tag or components}) as (Bedrock name, damage): a potion's kind is its Damage."""
     name = item.get("id", "")
-    if not name.startswith("minecraft:"): return None
+    if not name.startswith("minecraft:") and name not in MOD_ITEMS: return None
     potion = (item.get("tag") or {}).get("Potion") or ((item.get("components") or {}).get("minecraft:potion_contents") or {}).get("potion", "")
     return name, POTIONS.get(str(potion).split(":")[-1], 0)
 
@@ -376,6 +475,29 @@ def mob_spawner(nbt):
         Delay=short("Delay", 20), MinSpawnDelay=short("MinSpawnDelay", 200), MaxSpawnDelay=short("MaxSpawnDelay", 800),
         SpawnCount=short("SpawnCount", 4), MaxNearbyEntities=short("MaxNearbyEntities", 6), RequiredPlayerRange=short("RequiredPlayerRange", 16),
         SpawnRange=short("SpawnRange", 4), DisplayEntityWidth=Tag(FLOAT, 0.8), DisplayEntityHeight=Tag(FLOAT, 0.8), DisplayEntityScale=Tag(FLOAT, 1.0)))
+
+
+DYES = ("white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black")
+
+
+def dyed(java_name, name):
+    """Block entity data for a bed or a banner in its colour, which Bedrock keeps there and not in the block's name."""
+    colour = next((n for n, dye in enumerate(DYES) if java_name.split(":")[-1] in (f"{dye}_bed", f"{dye}_banner", f"{dye}_wall_banner")), None)
+    if colour is None: return None
+    if name == "bed": return compound(block_entity_data=compound(id=Tag(STRING, "Bed"), isMovable=Tag(BYTE, 1), color=Tag(BYTE, colour)))
+    return compound(block_entity_data=compound(id=Tag(STRING, "Banner"), isMovable=Tag(BYTE, 1), Base=Tag(INT, 15 - colour), Type=Tag(INT, 0)))
+
+
+def item_frame(nbt):
+    """An item frame Java saved as an entity: (Bedrock block, its states, its block entity data), or None for another mob."""
+    kind = {"minecraft:item_frame": ("frame", "ItemFrame"), "minecraft:glow_item_frame": ("glow_frame", "GlowItemFrame")}.get((nbt or {}).get("id"))
+    if not kind: return None
+    data = compound(id=Tag(STRING, kind[1]), isMovable=Tag(BYTE, 1))
+    held = java_item(nbt.get("Item") or {})
+    if held:
+        data.value.update(Item=item_stack(held[0], 1, held[1]), ItemRotation=Tag(FLOAT, 45.0 * int(nbt.get("ItemRotation", 0))), ItemDropChance=Tag(FLOAT, 1.0))
+    states = {"facing_direction": Tag(INT, int(nbt.get("Facing", 2))), "item_frame_map_bit": Tag(BYTE, 0), "item_frame_photo_bit": Tag(BYTE, 0)}
+    return kind[0], states, compound(block_entity_data=data)
 
 
 def beehive():
@@ -461,6 +583,15 @@ def entity(nbt, pos, rng):
                     Tags=Tag(LIST, [], STRING))
 
 
+_read = [None, None]   # the last template read, as a wide one is converted a tile at a time
+
+
+def read_template(src):
+    if _read[0] != src:
+        with open(src, "rb") as file: _read[:] = [src, read_nbt(gzip.decompress(file.read()))]
+    return _read[1]
+
+
 def convert(src, dst, invalid=None, unmapped=None, processors=None, air_as_void=False, loot_path=None, loot_counts=None, overrides=None, region=None,
             foundation=0, brush_counts=None, fit=None):
     """Write one .mcstructure; returns the set of Bedrock names it uses. Unmapped Java names are counted into
@@ -479,7 +610,7 @@ def convert(src, dst, invalid=None, unmapped=None, processors=None, air_as_void=
     over them (the plinth, so the script can put them back from it) and sets fit's "p" and "q" to the two spots and
     "size" to the structure's; src/shared/ground_fit.js finds the building's turn from them and fits the ground to it."""
     invalid = load_invalid() if invalid is None else invalid
-    with open(src, "rb") as file: java = read_nbt(gzip.decompress(file.read()))
+    java = read_template(src)
     sx, sy, sz = java["size"]
     x0, z0, x1, z1 = (region or (0, 0, sx, sz))[:4]
     sx, sz = x1 - x0, z1 - z0
@@ -499,22 +630,25 @@ def convert(src, dst, invalid=None, unmapped=None, processors=None, air_as_void=
         names.add(name)
         return (name, json.dumps({k: (t.kind, t.value) for k, t in convert_states(java_name, name, props).items()}, sort_keys=True))
 
-    source_palette = [(entry["Name"], entry.get("Properties", {})) for entry in java.get("palette", [])]
+    source_palette = [(STAND_INS.get(entry["Name"], entry["Name"]), entry.get("Properties", {})) for entry in java.get("palette", [])]
     for processor in processors or []: processor["used"] = 0
     # capped processors pick their blocks at random rather than the first ones met
     blocks = list(java.get("blocks", [])); rng.shuffle(blocks)
-    keys = []
+    keys, places = [], {}
     position_data = {}
     def palette_index(key):
-        if key not in keys:
+        if key not in places:
+            places[key] = len(keys)
             keys.append(key)
             name, states = key
             palette.append(compound(name=Tag(STRING, name if ":" in name else f"minecraft:{name}"),
                                     states=Tag(COMPOUND, {k: Tag(kind, value) for k, (kind, value) in json.loads(states).items()}),
                                     version=Tag(INT, 18168865)))
-        return keys.index(key)
+        return places[key]
     air = palette_index(("air", "{}"))
     layer = [-1] * (sx * sy * sz)
+    wet = {}   # where a waterlogged block stands in water: the structure's second layer (DETAILED)
+    settled, kept = {}, []   # each palette entry's Bedrock key, worked out once (kept holds the properties its id is of)
     for block in blocks:
         x, y, z = block["pos"]
         if not (x0 <= x < x1 and z0 <= z < z1) or y >= sy: continue
@@ -525,7 +659,9 @@ def convert(src, dst, invalid=None, unmapped=None, processors=None, air_as_void=
         java_name, props, loot = apply_processors(java_name, props, processors or [], rng)
         loot = loot or (block.get("nbt") or {}).get("LootTable")   # a chest or barrel saved with its own table
         if air_as_void and java_name in ("minecraft:air", "minecraft:cave_air"): continue
-        key = block_key(java_name, props)
+        key = settled.get((java_name, id(props)))
+        if key is None: key = settled[(java_name, id(props))] = block_key(java_name, props); kept.append(props)
+        elif key != -1 and key[0] == "air" and unmapped is not None and java_name in unmapped: unmapped[java_name] += 1
         if overrides and (x, y, z) in overrides:
             name, states = overrides[(x, y, z)]; names.add(name)
             key = (name, json.dumps({k: (t.kind, t.value) for k, t in states.items()}, sort_keys=True))
@@ -534,6 +670,7 @@ def convert(src, dst, invalid=None, unmapped=None, processors=None, air_as_void=
             key = (key[0], json.dumps({k: (t.kind, t.value) for k, t in chest_loot_states(loot).items()}, sort_keys=True))
         index = ((x - x0) * sy + y) * sz + (z - z0)
         layer[index] = palette_index(key)
+        if DETAILED and props.get("waterlogged") == "true" and key[0] != "air": wet[index] = palette_index(("water", "{}"))
         if loot and loot_path and key[0] in CONTAINER_ENTITIES:
             position_data[str(index)] = container(key[0], loot_path(loot))
             if loot_counts is not None: loot_counts[loot_path(loot)] = loot_counts.get(loot_path(loot), 0) + 1
@@ -548,6 +685,7 @@ def convert(src, dst, invalid=None, unmapped=None, processors=None, air_as_void=
         nbt = block.get("nbt") or {}
         if key[0] == "trial_spawner" and loot_path and nbt.get("normal_config"): position_data[str(index)] = trial_spawner(nbt, loot_path)
         elif key[0] == "mob_spawner" and (spawner := mob_spawner(nbt)): position_data[str(index)] = spawner
+        elif DETAILED and key[0] in ("bed", "wall_banner", "standing_banner") and (colour := dyed(java_name, key[0])): position_data[str(index)] = colour
         elif key[0] in ("bee_nest", "beehive") and nbt.get("Bees"): position_data[str(index)] = beehive()
         elif key[0] in ("dispenser", "dropper") and nbt.get("Items"): position_data[str(index)] = dispenser(key[0], nbt["Items"])
         elif key[0] == "decorated_pot" and (nbt.get("sherds") or nbt.get("item") or loot): position_data[str(index)] = decorated_pot(nbt, loot, rng)
@@ -583,13 +721,21 @@ def convert(src, dst, invalid=None, unmapped=None, processors=None, air_as_void=
     for saved in java.get("entities", []):
         pos = saved.get("pos") or saved.get("blockPos") or [0, 0, 0]
         if not (x0 <= pos[0] < x1 and z0 <= pos[2] < z1): continue
+        if DETAILED:
+            # an item frame is a block in Bedrock, with its item in its block entity; the rest are the caller's to spawn
+            if framed := item_frame(saved.get("nbt")):
+                x, y, z = saved["blockPos"]
+                index = ((x - x0) * sy + y + foundation) * sz + (z - z0)
+                name, states, position_data[str(index)] = framed
+                layer[index] = palette_index((name, json.dumps({k: (t.kind, t.value) for k, t in states.items()}, sort_keys=True))); names.add(name)
+            continue
         mob = entity(saved.get("nbt"), [pos[0] - x0, pos[1] + foundation, pos[2] - z0], rng)
         if mob: entities.append(mob)
     root = compound(
         format_version=Tag(INT, 1),
         size=int_list([sx, sy, sz]),
         structure=compound(
-            block_indices=Tag(LIST, [int_list(layer), int_list([-1] * len(layer))], LIST),
+            block_indices=Tag(LIST, [int_list(layer), int_list([wet.get(i, -1) for i in range(len(layer))])], LIST),
             entities=Tag(LIST, entities, COMPOUND),
             palette=compound(default=compound(block_palette=Tag(LIST, palette, COMPOUND), block_position_data=Tag(COMPOUND, position_data)))),
         structure_world_origin=int_list([0, 0, 0]))
