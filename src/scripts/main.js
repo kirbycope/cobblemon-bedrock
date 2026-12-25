@@ -8088,14 +8088,16 @@ const boxHas = (a, p) => p.x >= a.x0 && p.x <= a.x1 && p.y >= a.y0 && p.y <= a.y
 // left out, and water too for the ocean floor; undefined where the column is not loaded
 const NOT_GROUND = /leaves|_log$|_wood$|vine|flower|grass$|fern|bush|mushroom|snow_layer|sapling|bamboo|cactus|sugar_cane|kelp|seagrass|lily|dripleaf|azalea|mangrove_roots|propagule|tulip|dandelion|poppy|orchid|allium|bluet|daisy|lilac|rose|peony|cornflower|torchflower|pitcher|berry|pumpkin|melon|beehive|bee_nest|moss_carpet|cobblemon:/;
 function groundTop(dim, x, z, ocean) {
-    let b;
-    try { b = dim.getTopmostBlock({ x, z }); } catch (e) { return undefined; }
-    if (!b) return undefined;
-    for (let n = 0; n < 64 && b; n++) {
-        if (!(b.isAir || NOT_GROUND.test(b.typeId) || (ocean && (b.isLiquid || b.typeId.includes("water"))))) return b.location.y;
-        try { b = b.below(); } catch (e) { return undefined; }
-    }
-    return b?.location.y;
+    // reading a block throws where its chunk is not loaded, as a column beside a piece may not be: no ground is known there
+    try {
+        let b = dim.getTopmostBlock({ x, z });
+        if (!b) return undefined;
+        for (let n = 0; n < 64 && b; n++) {
+            if (!(b.isAir || NOT_GROUND.test(b.typeId) || (ocean && (b.isLiquid || b.typeId.includes("water"))))) return b.location.y;
+            b = b.below();
+        }
+        return b?.location.y;
+    } catch (e) { return undefined; }
 }
 // the pieces of one structure grown from (x, z), or null while a column it needs is not loaded
 function layoutJigsaw(dim, x, z, structure) {
