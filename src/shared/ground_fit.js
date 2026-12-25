@@ -14,6 +14,9 @@ import { system, world, BlockVolume } from "@minecraft/server";
 
 export const FIT_BEARD = 12;   // how far under its floor the ground is raised at most (a Java beard fades out over about that)
 export const FIT_SKIRT = 8;    // how far round the footprint the ground is sloped to the floor, a block a block out
+// how far over the ground a tree's leaves are looked for: Bedrock's topmost block of a column passes over leaves, so a
+// column under a crown, beside its trunk, reads as bare ground and its leaves were left hanging
+export const CROWN = 34;
 // the ground cut back round a building: what Java's density would have moved, rock, soil, snow, and what grows on it
 const NATURAL = ["dirt", "grass_block", "podzol", "coarse_dirt", "mycelium", "dirt_with_roots", "mud", "moss_block", "clay", "gravel", "sand", "red_sand",
     "sandstone", "red_sandstone", "stone", "granite", "diorite", "andesite", "deepslate", "tuff", "calcite", "dripstone_block", "snow", "powder_snow",
@@ -61,29 +64,34 @@ function groundBelow(dim, x, y, z) {
 }
 // a footprint (x0..x1, z0..z1), its plinth's bottom (base), its floor's height (the building's own bottom layer) and its
 // top: the ground raised to under the floor where it falls away and sloped down from there, and cut back to the floor
-// beside the walls and away over the roof, sloping up a block a block out; one column at a time, for system.runJob
-export function* fitGround(dim, box, base, floorY, top) {
+// beside the walls and away over the roof, sloping up a block a block out; one column at a time, for system.runJob. first:
+// the building is not there yet, and the ground inside the footprint is made level with its floor for it; round: the
+// footprint is a disc of this radius about the box's middle
+export function* fitGround(dim, box, base, floorY, top, { first = false, round = 0 } = {}) {
+    const mx = (box.x0 + box.x1) / 2, mz = (box.z0 + box.z1) / 2, lowest = (first ? base : floorY) - 1 - FIT_BEARD;
     for (let x = box.x0 - FIT_SKIRT; x <= box.x1 + FIT_SKIRT; x++) for (let z = box.z0 - FIT_SKIRT; z <= box.z1 + FIT_SKIRT; z++) {
-        const out = Math.max(box.x0 - x, x - box.x1, box.z0 - z, z - box.z1, 0);
+        const out = round ? Math.max(0, Math.ceil(Math.hypot(x - mx, z - mz) - round)) : Math.max(box.x0 - x, x - box.x1, box.z0 - z, z - box.z1, 0);
+        if (out > FIT_SKIRT) continue;
+        const under = out === 0 && !first;
         // under the building, the ground below its plinth (the building's own blocks are not ground); round it, the top
-        const g = out === 0 ? groundBelow(dim, x, base - 1, z) : groundTop(dim, x, z);
+        const g = under ? groundBelow(dim, x, base - 1, z) : groundTop(dim, x, z);
         if (g === undefined) { yield; continue; }
-        const raise = floorY - 1 - out, cut = out === 0 ? top : floorY - 1 + out;
+        const raise = floorY - 1 - out, cut = under ? top : floorY - 1 + out;
         // the column's skin (grass, sand, snow), which the ground raised or cut back is topped with again
         let skin;
         try { skin = dim.getBlock({ x, y: g, z })?.typeId; } catch (e) { }
         if (!SKIN.includes(skin)) skin = undefined;
         try {
             if (g < raise) {
-                dim.fillBlocks(new BlockVolume({ x, y: Math.max(g + 1, floorY - 1 - FIT_BEARD), z }, { x, y: raise, z }), groundFill(dim, x, g, z),
+                dim.fillBlocks(new BlockVolume({ x, y: Math.max(g + 1, lowest), z }, { x, y: raise, z }), groundFill(dim, x, g, z),
                     { blockFilter: { includeTypes: OPEN } });
                 if (skin && out > 0) dim.setBlockType({ x, y: raise, z }, skin);
             }
             let high;
             try { high = dim.getTopmostBlock({ x, z })?.location.y; } catch (e) { }
+            const last = Math.min(Math.max(high ?? g, Math.max(g, cut) + CROWN), cut + 64, dim.heightRange.max - 1);
+            if (last > cut) dim.fillBlocks(new BlockVolume({ x, y: cut + 1, z }, { x, y: last, z }), "minecraft:air", { blockFilter: { includeTypes: NATURAL } });
             if (high !== undefined && high > cut) {
-                dim.fillBlocks(new BlockVolume({ x, y: cut + 1, z }, { x, y: Math.min(high, cut + 64), z }), "minecraft:air",
-                    { blockFilter: { includeTypes: NATURAL } });
                 const bare = dim.getBlock({ x, y: cut, z });
                 if (skin && out > 0 && bare && /dirt|stone|deepslate|granite|diorite|andesite|tuff|gravel/.test(bare.typeId)) bare.setType(skin);
             }

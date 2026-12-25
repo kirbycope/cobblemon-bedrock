@@ -17,11 +17,12 @@ function fakeDim(ground) {
     });
     const states = new Map();
     const dim = {
-        id: "minecraft:overworld", blocks,
+        id: "minecraft:overworld", blocks, heightRange: { min: -64, max: 320 },
         set(x, y, z, type, s) { blocks.set(`${x},${y},${z}`, type); if (s) states.set(`${x},${y},${z}`, s); },
         getBlock: ({ x, y, z }) => block(x, y, z),
         setBlockType: ({ x, y, z }, type) => blocks.set(`${x},${y},${z}`, type),
-        getTopmostBlock: ({ x, z }) => { for (let y = 200; y > -64; y--) if (id(x, y, z) !== "minecraft:air") return block(x, y, z); return undefined; },
+        // (the game's own passes over leaves)
+        getTopmostBlock: ({ x, z }) => { for (let y = 200; y > -64; y--) if (!/air$|leaves/.test(id(x, y, z))) return block(x, y, z); return undefined; },
         fillBlocks(volume, type, options) {
             const only = options?.blockFilter?.includeTypes;
             for (let x = volume.from.x; x <= volume.to.x; x++) for (let y = volume.from.y; y <= volume.to.y; y++) for (let z = volume.from.z; z <= volume.to.z; z++) {
@@ -77,3 +78,16 @@ check("raised and cut ground keeps the grass it had on top, dirt under it", dim.
 check("past the skirt the ground is left as it was", top(dim, 14, 1) === 80 && top(dim, -10, 1) === 50, `${top(dim, 14, 1)} ${top(dim, -10, 1)}`);
 check("the building's own blocks are not touched", dim.getBlock({ x: 2, y: floorY + 3, z: 2 }).typeId === "minecraft:stone_bricks"
     && dim.getBlock({ x: 2, y: base, z: 2 }).typeId === "minecraft:stone_bricks");
+
+// a building whose ground is made ready before it is placed: level with its floor inside, and a round one's bank round
+{
+    const cols = [], disc = { x0: 0, x1: 20, z0: 0, z1: 20 };
+    for (let x = -10; x <= 30; x++) for (let z = -10; z <= 30; z++) cols.push([x, z, x < 10 ? 58 : 70]);
+    const land = fakeDim(cols);
+    for (let y = 71; y < 78; y++) land.set(15, y, 10, "minecraft:spruce_log");
+    for (let x = 13; x <= 17; x++) for (const y of [74, 76, 85]) land.set(x, y, 11, "minecraft:spruce_leaves");
+    for (const _ of G.fitGround(land, disc, 60, 64, 90, { first: true, round: 8 }));
+    check("a tree on it goes with its whole crown, the leaves beside its trunk too", [...land.blocks].every(([at, type]) => !/spruce/.test(type)), [...land.blocks].filter(([, type]) => /spruce/.test(type)).join(" "));
+    check("ground made ready first is level with the floor inside, raised or cut", top(land, 5, 10) === 63 && top(land, 15, 10) === 63, `${top(land, 5, 10)} ${top(land, 15, 10)}`);
+    check("a round footprint slopes from its rim, not from its box's sides", top(land, 10, 10 + 8 + 3) === 63 + 3 && top(land, 0, 10) === 63 - 2 && top(land, 0, 0) === 58, `${top(land, 10, 21)} ${top(land, 0, 10)} ${top(land, 0, 0)}`);
+}
