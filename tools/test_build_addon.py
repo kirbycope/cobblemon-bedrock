@@ -206,6 +206,17 @@ class SmallTextures(FakePacks):
         self.assertEqual(small.getpixel((16, 16)), (10, 20, 30, 0), "a glowing texel keeps its colour")
         self.assertEqual(small.getpixel((20, 20)), (0, 0, 0, 0))
 
+    def test_a_block_face_far_past_its_size_gets_one_of_128(self):
+        import io
+        from PIL import Image
+        def png(*size):
+            out = io.BytesIO(); Image.new("RGBA", size, (90, 60, 30, 255)).save(out, "PNG"); return out.getvalue()
+        small = build_addon.small_block(png(1024, 1024))
+        self.assertEqual(Image.open(io.BytesIO(small)).size, (128, 128))
+        self.assertEqual(Image.open(io.BytesIO(small)).convert("RGBA").getpixel((64, 64)), (90, 60, 30, 255))
+        self.assertIsNone(build_addon.small_block(png(128, 128)))
+        self.assertIsNone(build_addon.small_block(png(64, 768)), "a flipbook keeps its frames")
+
     def test_the_other_downloads_have_none(self):
         import json
         with self.build() as archive:

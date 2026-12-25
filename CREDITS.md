@@ -36,6 +36,7 @@ this repository's own. Its licence or credits file ships in its behavior pack, a
 | [Counter](https://modrinth.com/mod/cobblemon-counter) | timinc (Timothy Metcalfe) | MIT |
 | [Fight or Flight](https://modrinth.com/mod/cobblemon-fight-or-flight-reborn) | LyquidQrystal (continuing rufia's mod) | MIT |
 | [Legendary Encounters](https://www.curseforge.com/minecraft/data-packs/cobblemon-legendary-encounters) | Yagiz (kurbagayagiz) | MIT |
+| [Legendary Monuments](https://modrinth.com/mod/legendary-monuments) | JorgaoMC, with builds by Inazuma, Maxolotl, Sevonents, Beibeihuli, GoldXeno07, NihaoPanda, ToaRex, ProfessorPorker, RoguSpanish, はつねにいていて, Soysauce and Narenhate | All Rights Reserved, ported with the author's permission |
 | [Mega Showdown](https://modrinth.com/mod/cobblemon-mega-showdown) | Yajat Kaul | the mod's own (in the pack); assets CC BY-NC-SA 4.0 |
 | [MissingMons](https://modrinth.com/mod/missingmons-cobblemon) | RedRibbon | the author's own licence, (ported with credit) |
 | [Myths and Legends](https://modrinth.com/mod/cobblemon-myths-and-legends-sidemod) | D0ctorLeon (Leon Rudolph) | the author's own licence, (ported with credit) |

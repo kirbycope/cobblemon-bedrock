@@ -98,6 +98,40 @@ content with it. [api/REFERENCE.md](api/REFERENCE.md) lists every event, request
 [api/PROTOCOL.md](api/PROTOCOL.md) is the wire format; [api/examples/hello-cobblemon](api/examples/hello-cobblemon) is
 a working add-on to start from.
 
+## Legendary Monuments
+
+[Legendary Monuments](https://modrinth.com/mod/legendary-monuments) adds 13 places where a Legendary Pokemon can be
+called. It needs Mega Showdown, and the four Nether shrines need MissingMons for their Pokemon.
+
+| Place | Where | What calls the Pokemon |
+| --- | --- | --- |
+| Heatran Cave | the Nether | a Magma Stone on Heatran's pedestal |
+| Lugia Temple | the floor of a deep ocean | the temple's keys open its locks; then a Vortex Stone on Lugia's pedestal |
+| Dragonspiral Tower | plains and meadows | the Light Stone with a Fire Gem for Reshiram, the Dark Stone with an Electric Gem for Zekrom |
+| Kyurem's Cave | snowy mountains and plains | the Truth Bottle and the Ideals Bottle that Reshiram and Zekrom leave |
+| Crown Shrine | snowy plains | an Iceroot Carrot for Glastrier, a Shaderoot Carrot for Spectrier |
+| Frost Carrot | snowy plains, slopes and taiga | grows the Iceroot Carrots |
+| Liberty Island | a deep ocean | a Liberty Pass on Victini's lock |
+| Amphitheater | desert | Pigstep, 5, Creator and Relic in the four jukeboxes, then the Disc of the First Song in the fifth |
+| Outskirt Stand | desert | nothing; a diner to visit |
+| Firescourge, Grasswither, Groundblight and Icerend Shrines | the Nether | eight stakes of the shrine's kind, pulled anywhere in the Nether |
+
+The Urns of Embers, Storms and Frost call Moltres, Zapdos and Articuno once 50 Pokemon of the urn's type have fainted
+in battle near the player who carries it. A Sanctuary Block guards the blocks around it until it is switched off.
+
+A Bedrock add-on cannot place a building this wide during world generation, so a script does it: the first time a
+player comes near one of the spots Java's own spacing gives for the world's seed, the building is raised there and the
+ground is fitted to it. Old worlds get them too. A spot where someone lives (a bed, a chest, a furnace, a pasture) is
+left alone, and the building moves a few chunks or stays away. Operators have a command
+(`/cobblemon:monument` in Cobblemon EX, whose commands all share one name):
+
+```
+/legendarymonuments:monument locate kyuremcave     # the nearest one, raised or not
+/legendarymonuments:monument build kyuremcave      # one where you stand
+```
+
+Chipped's blocks, which the Java buildings use, are not free to copy, so the closest vanilla blocks stand in for them.
+
 ## Add-on screens
 
 An add-on draws a screen of its own the way Cobblemon's are drawn: an action form whose title starts `cbm:`, ending with
@@ -196,7 +230,7 @@ ended by Android before its world had loaded, at about 3.2 GB. Two changes are f
   themselves are unchanged, so placed blocks keep theirs.
 - `build_addon.py` gives EX's resource pack two subpacks. The game takes the one the device has the memory for: "Full
   textures" from 5 GB up, or "Small textures", which halves the width and height of entity textures of 256 x 128 and more
-  (1,194 of them, 5 MB in the archive). The game builds every texture an entity names when the world loads, so EX's 492 MB
+  (1,194 of them, 5 MB in the archive), and block textures of more than 128 a side to 128 (Legendary Monuments' Temple Lock). The game builds every texture an entity names when the world loads, so EX's 492 MB
   of them are held whether or not the Pokemon is ever met. The pack's settings let a player choose the small ones.
 
 With both, and the small textures picked by the game itself, the same phone entered an EX world from a cold start, left it

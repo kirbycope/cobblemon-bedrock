@@ -137,7 +137,7 @@ def item_part(item):
 # same in every run; the items of an add-on without one follow the block (only the legacy run, all in one pack, has them).
 SLOT_DIR = "textures/items/cobblemon_slots"
 SLOT_COUNT = {"held": 160, "display": 320}
-ADDON_SLOTS = {"held": {"mega_showdown": (0, 128)}, "display": {"mega_showdown": (0, 256)}}
+ADDON_SLOTS = {"held": {"mega_showdown": (0, 128)}, "display": {"mega_showdown": (0, 256), "legendarymonuments": (256, 32)}}
 
 
 def slot_block(kind, items):
@@ -3752,6 +3752,9 @@ def java_client_jars():
     return [j for j in [own] if os.path.exists(j)] + installed
 
 
+_client_zips, _client_tags = [], {}   # the Java clients' jars, opened, and their tag files read so far by path
+
+
 def item_tag_values(tag, seen=None, kind="item"):
     """The items in an item tag ('#minecraft:oak_logs'), or with kind "block" the blocks in a block tag, from Cobblemon's
     data and the Java client's jar (java_client_jars), nested tags followed. As a Java datapack's tags load, Cobblemon's
@@ -3768,12 +3771,19 @@ def item_tag_values(tag, seen=None, kind="item"):
     if os.path.exists(local):
         with open(local, encoding="utf-8") as file: data = json.load(file)
     if data is None or not data.get("replace"):
-        global _client_jars
-        if "_client_jars" not in globals(): _client_jars = java_client_jars()
-        for jar in _client_jars:
-            try:
-                with zipfile.ZipFile(jar) as z: values = json.loads(z.read(f"data/{space}/tags/{kind}/{name}.json")).get("values", []); break
-            except (KeyError, zipfile.BadZipFile, OSError): continue
+        # opening a jar reads its whole index, and the spawns ask for the same few tags thousands of times: each jar is
+        # opened once and each tag read once
+        if not _client_zips:
+            for jar in java_client_jars():
+                try: _client_zips.append(zipfile.ZipFile(jar))
+                except (zipfile.BadZipFile, OSError): continue
+        path = f"data/{space}/tags/{kind}/{name}.json"
+        if path not in _client_tags:
+            _client_tags[path] = []
+            for z in _client_zips:
+                try: _client_tags[path] = json.loads(z.read(path)).get("values", []); break
+                except (KeyError, zipfile.BadZipFile, OSError): continue
+        values = list(_client_tags[path])
     values += (data or {}).get("values", [])
     out = []
     for value in values:
@@ -14141,6 +14151,522 @@ def create_myths_and_legends(loot):
     with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
     write_addon_manifests("mythsandlegends", version)
     write_addon_content("mythsandlegends")
+
+
+# Legendary Monuments by JorgaoMC (https://modrinth.com/mod/legendary-monuments; All Rights Reserved, ported with the
+# author's permission, December 2026): the places legendary Pokemon are called at, with the pedestals, locks, shrines and
+# keys that call them. The jar's resources are unpacked into the git-ignored java_legendarymonuments/res. This is its first
+# part: the buildings that are one piece in Cobblemon's own biomes (LM_SITES) and what they need. The multi-piece ones
+# (the lakes, Snowpoint Temple, Spear Pillar and the rest) and the mod's own biomes and dimensions come later
+LM_NS = "legendarymonuments"
+LM_FOLDER = f"{pwd}/java_legendarymonuments"
+LM_URL = "https://cdn.modrinth.com/data/m6RyHSbV/versions/dcZ53MPy/legendarymonuments-fabric-1.21.1-8.2-Keep-Fighting.jar"
+LM_SHA1 = "e3bd0302cd39161c4f963025142eefaba94d0565"
+LM_RES = f"{LM_FOLDER}/res"
+LM_ASSETS = f"{LM_RES}/assets/{LM_NS}"
+LM_DATA = f"{LM_RES}/data/{LM_NS}"
+
+# where each building goes: "surface" (WORLD_SURFACE_WG), "floor" (OCEAN_FLOOR_WG), "at" (its start_height) or "cave" (a
+# floor with open space over it, as the shrines' nether_open_area processor asks for); its spacing, separation and salt are
+# read from its structure_set, its biomes and heights from its structure
+LM_SITES = {"amphitheater": "surface", "crown_shrine": "surface", "dragonspiraltower": "surface", "kyuremcave": "surface",
+            "outskirt_stand": "surface", "frost_carrot": "floor", "lugia_temple": "floor", "liberty_island": "at",
+            "heatran_cave": "at", "firescourge_shrine": "cave", "grasswither_shrine": "cave", "groundblight_shrine": "cave",
+            "icerend_shrine": "cave"}
+# the biome tags those structures name, as Bedrock's biomes
+LM_BIOMES = {"#cobblemon:is_desert": ["desert", "desert_hills"], "#cobblemon:is_tundra": ["ice_plains", "ice_plains_spikes"],
+             "#cobblemon:is_plains": ["plains", "sunflower_plains", "meadow"],
+             "#cobblemon:is_snowy": ["jagged_peaks", "cold_beach", "ice_plains", "snowy_slopes", "ice_plains_spikes", "frozen_peaks", "grove", "cold_taiga"],
+             "#cobblemon:is_deep_ocean": ["deep_ocean", "deep_cold_ocean", "deep_frozen_ocean", "deep_lukewarm_ocean"],
+             "#minecraft:has_structure/igloo": ["cold_taiga", "ice_plains", "snowy_slopes"],
+             "#minecraft:is_nether": ["hell", "soulsand_valley", "crimson_forest", "warped_forest", "basalt_deltas"],
+             "#cobblemon:nether/is_wasteland": ["hell"], "#cobblemon:nether/is_fungus": ["crimson_forest", "warped_forest"],
+             "#cobblemon:nether/is_soul_sand": ["soulsand_valley"], "#cobblemon:nether/is_basalt": ["basalt_deltas"]}
+
+# Its buildings use the Chipped mod's decorative blocks, whose textures are all rights reserved: each becomes the vanilla
+# block it is cut from (lm_stand_in takes the longest of these endings), and Chipped's bricks of a stone that has no bricks
+# in Minecraft the nearest bricks in colour
+LM_CHIPPED = {"basalt_bricks": "deepslate_bricks", "massive_basalt_bricks": "deepslate_tiles", "basalt_scales": "smooth_basalt",
+              "cobbled_basalt": "cobbled_deepslate", "eroded_basalt": "basalt", "basalt_column": "polished_basalt", "basalt_pillar": "polished_basalt",
+              "polished_basalt": "polished_basalt", "engraved_basalt": "chiseled_deepslate", "inlayed_basalt": "polished_deepslate",
+              "pointed_dripstone": "pointed_dripstone", "soul_lantern": "soul_lantern", "sea_lantern": "sea_lantern",
+              "calcite_bricks": "quartz_bricks", "calcite": "calcite", "diorite_bricks": "polished_diorite", "diorite_pillar": "quartz_pillar",
+              "cut_diorite": "polished_diorite", "raw_iron_block_tiles": "raw_iron_block", "copper_block": "waxed_cut_copper",
+              "nether_bricks": "nether_bricks", "netherrack": "netherrack", "sandstone_bricks": "cut_sandstone", "sandstone": "sandstone",
+              "blank_deepslate": "polished_deepslate", "deepslate_bricks": "deepslate_bricks", "oak_leaves": "oak_leaves",
+              "light_blue_glazed_terracotta": "light_blue_glazed_terracotta", "oak_log": "oak_log", "inlayed_cobblestone": "chiseled_stone_bricks",
+              "granite_bricks": "polished_granite", "prismarine_bricks": "prismarine_bricks", "ladder": "ladder", "polished_dirt": "packed_mud",
+              "rough_dirt": "coarse_dirt", "lodestone_side": "shroomlight", "lodestone_pillar": "lodestone", "lapis_block": "lapis_block",
+              "spruce_barrel": "barrel", "iron_bars": "iron_bars", "acacia_trapdoor": "acacia_trapdoor", "dark_oak_trapdoor": "dark_oak_trapdoor",
+              "spruce_trapdoor": "spruce_trapdoor", "dark_oak_door": "dark_oak_door",
+              # a Lugia Lock opens the two wools it names, so each has a wool of its own the temple has nowhere else
+              "harsh_quilted_light_blue_wool": "cyan_wool", "wickered_light_blue_wool": "light_blue_wool"}
+# the magma blocks Chipped makes do not burn who stands on them (its ModBlocks.java), as vanilla's would
+LM_MAGMA = f"{LM_NS}:cooled_magma"
+
+# the blocks this part has: name -> what kind of block it is, and its light (ModBlocks.java)
+LM_PEDESTALS = {"heatran_pedestal": 9, "lugia_pedestal": 7, "reshiram_pedestal": 7, "zekrom_pedestal": 7, "kyurem_pedestal": 8, "steed_pedestal": 8}
+LM_LOCKS = {"lugia_lock": "lugia_lock_activated", "temple_lock": "temple_lock_activated", "victini_lock": "victini_lock"}
+LM_SHRINES = ("firescourge", "grasswither", "groundblight", "icerend")
+LM_CROPS = ("iceroot_carrot", "shaderoot_carrot")
+
+# the items: name -> (its most to a stack, its tooltip's key), as ModItems.java sets them
+LM_ITEMS = {"magma_stone": (64, "magma_stone"), "molten_stone": (64, "molten_stone"), "zap_stone": (64, "zap_stone"), "arctic_stone": (64, "arctic_stone"),
+            "vortex_stone": (64, "vortex_stone"), "lugia_key": (1, None), "temple_key": (1, None), "liberty_pass": (1, None),
+            "lightstone": (64, "lightstone"), "lightstone_shard": (64, "lightstone_shard"), "darkstone": (64, "darkstone"), "darkstone_shard": (64, "darkstone_shard"),
+            "truthbottle": (16, "truth_bottle"), "idealsbottle": (16, "ideals_bottle"), "iceroot_carrot": (64, "iceroot_carrot"),
+            "iceroot_carrot_seeds": (64, "iceroot_carrot_seeds"), "shaderoot_carrot": (64, "shaderoot_carrot"), "shaderoot_carrot_seeds": (64, "shaderoot_carrot_seeds"),
+            "disc_of_the_first_song": (1, "disc_of_the_first_song"), "disc_of_the_first_song_fragment": (64, "disc_of_the_first_song_fragment"),
+            "urn_of_embers": (1, None), "urn_of_storms": (1, None), "urn_of_frost": (1, None)}
+# what its buildings hold of Mega Showdown's, whose packs a release cuts from a run of their own (none are there to read)
+LM_MEGA_ITEMS, LM_MEGA_BLOCKS = tuple(f"mega_showdown:{n}" for n in ("dna_splicer", "water_tera_shard", "ice_tera_shard", "normal_tera_shard")), ("mega_showdown:keystone_ore",)
+LM_RECIPES = ("magma_stone_craft", "vortex_stone_craft", "shards_to_lightstone", "shards_to_darkstone", "disc_of_the_first_song_craft",
+              "urn_of_embers_craft", "urn_of_storms_craft", "urn_of_frost_craft", "red_couch", "stool", "television", "suitcase_block_craft")
+# LootTableModifiers: the Liberty Pass in desert pyramids, Iceroot seeds in igloos
+LM_CHEST_ADDS = {"chests/desert_pyramid": ("liberty_pass", 0.25), "chests/igloo_chest": ("iceroot_carrot_seeds", 0.35)}
+
+
+def lm_source():
+    """The mod's resources: its jar, checked against LM_SHA1, unpacked into res/ once."""
+    import hashlib, zipfile
+    if not os.path.exists(f"{LM_RES}/fabric.mod.json"):
+        jar = f"{LM_FOLDER}/lm.jar"
+        if not os.path.exists(jar):
+            os.makedirs(LM_FOLDER, exist_ok=True)
+            print("Downloading Legendary Monuments from Modrinth...")
+            urllib.request.urlretrieve(LM_URL, jar)
+        with open(jar, "rb") as file: digest = hashlib.sha1(file.read()).hexdigest()
+        if digest != LM_SHA1: raise RuntimeError(f"Legendary Monuments' jar is not the one this was ported from: sha1 {digest}")
+        with zipfile.ZipFile(jar) as archive: archive.extractall(LM_RES)
+    return LM_RES
+
+
+def lm_json(path):
+    with open(path, encoding="utf-8-sig") as file: return json.load(file)
+
+
+def lm_stand_in(java):
+    """The vanilla block a Chipped block of the buildings becomes."""
+    name = java.split(":", 1)[1]
+    if "magma_block" in name: return LM_MAGMA
+    if "stained_glass_pane" in name:
+        return "minecraft:" + re.search(r"(?:light_)?[a-z]+_stained_glass_pane", re.sub(r"^(arched|small|square)_", "", name)).group(0)
+    if name.endswith("_concrete_panel"): return "minecraft:" + name[:-len("_panel")]
+    for ending in sorted(LM_CHIPPED, key=len, reverse=True):
+        if name.endswith(ending): return "minecraft:" + LM_CHIPPED[ending]
+    raise RuntimeError(f"Legendary Monuments: no vanilla block for {java}")
+
+
+def lm_chest_loot():
+    """Its slot (loot_slot) in the two vanilla chests it adds to, empty in Cobblemon's pack."""
+    return {table: add for table, add in LM_CHEST_ADDS.items() if loot_slot(LM_NS, table)}
+
+
+def lm_slice(model, x=None, y=None):
+    """The part of a Java model within x and y (pixels), moved to the block's own corner, for a model bigger than the one
+    block Bedrock lets a geometry fill: each cube cut to it, its faces' uv cut the same, the faces of a cut left out."""
+    out = []
+    for e in model["elements"]:
+        (x1, y1, z1), (x2, y2, z2) = e["from"], e["to"]
+        if x1 > x2 or y1 > y2 or z1 > z2: continue   # a shell drawn inside out (the shrines' first cube), which Bedrock would draw from outside
+        turn = e.get("rotation") or {}
+        if turn.get("angle") and (x is not None or turn.get("axis") != "y"): raise RuntimeError("lm_slice: a tilted cube cannot be cut")
+        lo, hi = [x1, y1], [x2, y2]
+        for axis, span in ((0, x), (1, y)):
+            if span: lo[axis], hi[axis] = max(lo[axis], span[0]), min(hi[axis], span[1])
+        if lo[0] > hi[0] or lo[1] > hi[1] or (lo[0] == hi[0] and x1 != x2) or (lo[1] == hi[1] and y1 != y2): continue
+        dx, dy = (x[0] if x else 0), (y[0] if y else 0)
+        cut = {"from": [lo[0] - dx, lo[1] - dy, z1], "to": [hi[0] - dx, hi[1] - dy, z2], "faces": {}}
+        if turn: cut["rotation"] = {**turn, "origin": [turn["origin"][0] - dx, turn["origin"][1] - dy, turn["origin"][2]]}
+        def share(a, b, low, high): return (0, 1) if high == low else ((a - low) / (high - low), (b - low) / (high - low))   # a..b of low to high
+        for face, info in e["faces"].items():
+            if (face == "west" and lo[0] != x1) or (face == "east" and hi[0] != x2) or (face == "down" and lo[1] != y1) or (face == "up" and hi[1] != y2): continue
+            # what is left of the face as it is looked at, from its left and from its top, and that part of its texture as it lies turned
+            left, right = share(lo[0], hi[0], x1, x2) if face in ("south", "up", "down") else share(-hi[0], -lo[0], -x2, -x1) if face == "north" else (0, 1)
+            top, foot = share(-hi[1], -lo[1], -y2, -y1) if face not in ("up", "down") else (0, 1)
+            u0, u9, v0, v9 = {0: (left, right, top, foot), 90: (top, foot, 1 - right, 1 - left), 180: (1 - right, 1 - left, 1 - foot, 1 - top),
+                              270: (1 - foot, 1 - top, left, right)}[info.get("rotation", 0)]
+            u1, v1, u2, v2 = info["uv"]
+            cut["faces"][face] = {**info, "uv": [u1 + (u2 - u1) * u0, v1 + (v2 - v1) * v0, u1 + (u2 - u1) * u9, v1 + (v2 - v1) * v9]}
+        out.append(cut)
+    return {"textures": model["textures"], "elements": out}
+
+
+def lm_probe(template, tile, taken):
+    """A plain block high in a tile, [x, y, z, Bedrock name], which tells the script the tile landed; None when it has none."""
+    from nbt_to_mcstructure import STAND_INS, bedrock_name
+    x0, z0, x1, z1 = tile
+    best = None
+    for b in template["blocks"]:
+        x, y, z = b["pos"]
+        entry = template["palette"][b["state"]]
+        if not (x0 <= x < x1 and z0 <= z < z1) or entry.get("Properties") or (x, y, z) in taken or (best and y <= best[1]): continue
+        name = bedrock_name(STAND_INS.get(entry["Name"], entry["Name"]))
+        if name and name not in ("air", "water", "lava") and not name.startswith("cobble"): best = [x, y, z, name if ":" in name else f"minecraft:{name}"]
+    return best
+
+
+def lm_book(item):
+    """A written book Java saved: {"title", "author", "pages"}, or None."""
+    content = (item.get("components") or {}).get("minecraft:written_book_content")
+    if not content: return None
+    def plain(text):
+        try: value = json.loads(text)
+        except (ValueError, TypeError): value = text
+        return value if isinstance(value, str) else (value.get("text", "") if isinstance(value, dict) else str(value))
+    raw = lambda t: plain(t.get("raw", "") if isinstance(t, dict) else t)
+    return {"title": raw(content.get("title", "")), "author": content.get("author", "JorgaoMC"), "pages": [raw(p) for p in content.get("pages", [])]}
+
+
+def lm_fittings(template, known):
+    """What a building holds that a Bedrock structure cannot carry, which the script sets once it stands: its gilded chests
+    (blocks here, entities once opened) with their table or items, its display cases' items and books, its barrels' and
+    brewing stands' items, its Sanctuaries and its Pokemon and villagers; and the blocks to put in the structure instead."""
+    from nbt_to_mcstructure import Tag, INT
+    out = {"chests": [], "cases": [], "fills": [], "sanctuaries": [], "mobs": []}
+    overrides, size = {}, template["size"]
+    def stacks(items):
+        return [[int(i.get("Slot", n)), bedrock_item(i["id"]), int(i.get("count", 1))] for n, i in enumerate(items or [])
+                if i.get("id") in known and bedrock_item(i["id"])]
+    mains = [b["pos"] for b in template["blocks"] if template["palette"][b["state"]]["Name"].endswith("_shrine")
+             and template["palette"][b["state"]].get("Properties", {}).get("main") == "true"]
+    for b in template["blocks"]:
+        entry, nbt, pos = template["palette"][b["state"]], b.get("nbt") or {}, tuple(b["pos"])
+        name, props = entry["Name"], entry.get("Properties", {})
+        if name.startswith("cobblemon:") and name.endswith("gilded_chest"):
+            table = nbt.get("LootTable", "").split(":")[-1]
+            out["chests"].append([*pos, name, props.get("facing", "north"), f"loot_tables/{LM_NS}/{table}.json" if table else stacks(nbt.get("Items"))])
+            overrides[pos] = ("air", {})
+        elif name == "cobblemon:display_case" and nbt.get("Items"):
+            item = nbt["Items"][0]
+            book = lm_book(item)
+            shown = item["id"] if book else bedrock_item(item["id"]) if item["id"] in known else None   # the item lists leave out a written book
+            if shown: out["cases"].append([*pos, shown, *([book] if book else [])])
+        elif name in ("minecraft:barrel", "minecraft:brewing_stand", "chipped:spruce_barrel") and stacks(nbt.get("Items")): out["fills"].append([*pos, stacks(nbt["Items"])])
+        elif name == f"{LM_NS}:sanctuary_block" and props.get("half") == "lower":
+            out["sanctuaries"].append([*pos, int(nbt.get("HorizontalRadius", 50)), int(nbt.get("VerticalRadius", 50))])
+        elif name.endswith("_shrine") and mains:
+            main = min(mains, key=lambda m: sum(abs(p - q) for p, q in zip(m, pos)))
+            overrides[pos] = (name, {f"{LM_NS}:part": Tag(INT, (pos[1] - main[1] + 1) * 3 + pos[0] - main[0] + 1)})
+        elif name == "minecraft:structure_block": overrides[pos] = ("air", {})
+    for e in template.get("entities", []):
+        nbt = e.get("nbt") or {}
+        if nbt.get("id") == "cobblemon:pokemon" and nbt.get("Pokemon"):
+            out["mobs"].append([*e["blockPos"], f"{nbt['Pokemon']['Species'].split(':')[-1]} level={nbt['Pokemon'].get('Level', 5)}"])
+        elif nbt.get("id") == "minecraft:villager": out["mobs"].append([*e["blockPos"], "minecraft:villager_v2"])
+    return {k: v for k, v in out.items() if v}, overrides
+
+
+def lm_structures(known, invalid, unmapped):
+    """Every building of LM_SITES as Bedrock structures of at most 64 blocks a side, and what the script places them by."""
+    from nbt_to_mcstructure import convert, read_nbt, read_template
+    sites, sets = {}, {}
+    for path in sorted(glob.glob(f"{LM_DATA}/worldgen/structure_set/*.json")):
+        data = lm_json(path)
+        for entry in data["structures"]: sets[entry["structure"].split(":")[-1]] = (os.path.basename(path)[:-len(".json")], data["placement"])
+    def tiles_of(name, source):
+        template = read_template(source)
+        sx, _, sz = template["size"]
+        fittings, overrides = lm_fittings(template, known)
+        cut = lambda n: [round(n * i / math.ceil(n / 64)) for i in range(math.ceil(n / 64) + 1)]
+        xs, zs = cut(sx), cut(sz)
+        tiles = []
+        for n, (x0, z0, x1, z1) in enumerate((a, c, b, d) for a, b in zip(xs, xs[1:]) for c, d in zip(zs, zs[1:])):
+            convert(source, f"{structuresBedrock}/lm_{name}_{n}.mcstructure", invalid, unmapped, overrides=overrides, region=(x0, z0, x1, z1))
+            tiles.append([f"cobblemon:lm_{name}_{n}", x0, z0, lm_probe(template, (x0, z0, x1, z1), overrides)])
+        return template["size"], tiles, fittings
+    for name, where in LM_SITES.items():
+        data = lm_json(f"{LM_DATA}/worldgen/structure/{name}.json")
+        group, placement = sets[name]
+        size, tiles, fittings = tiles_of(name, f"{LM_DATA}/structure/{'frost_carrot/frost_carrot_seed' if name == 'frost_carrot' else name}.nbt")
+        start = data["start_height"]
+        low, high = ([start["absolute"]] * 2 if "absolute" in start else [start["min_inclusive"]["absolute"], start["max_inclusive"].get("absolute", 128 - start["max_inclusive"].get("below_top", 40))])
+        # JigsawPlacement sets the piece's bottom layer one under the height it finds (getGroundLevelDelta)
+        sites[name] = {"size": size, "tiles": tiles, "where": where, "y": [low - 1, high - 1], "set": group, "salt": placement["salt"],
+                       "spacing": placement["spacing"], "separation": placement["separation"], "triangular": placement.get("spread_type") == "triangular",
+                       "dimension": "minecraft:nether" if "nether" in data["biomes"] else "minecraft:overworld",
+                       "biomes": [f"minecraft:{b}" for b in LM_BIOMES[data["biomes"]]], "fit": where != "cave" and where != "at", **fittings}
+    # the Frost Carrot's garden: up to three path pieces, each at one of the garden's jigsaws, turned to meet it
+    paths = []
+    for entry in lm_json(f"{LM_DATA}/worldgen/template_pool/frost_carrot/frost_carrot_path.json")["elements"]:
+        piece = entry["element"]["location"].split("/")[-1]
+        template = read_template(f"{LM_DATA}/structure/frost_carrot/{piece}.nbt")
+        joint = next(b for b in template["blocks"] if template["palette"][b["state"]]["Name"] == "minecraft:jigsaw")
+        convert(f"{LM_DATA}/structure/frost_carrot/{piece}.nbt", f"{structuresBedrock}/lm_{piece}.mcstructure", invalid, unmapped)
+        paths.append({"id": f"cobblemon:lm_{piece}", "weight": entry["weight"], "size": template["size"], "at": joint["pos"],
+                      "to": template["palette"][joint["state"]]["Properties"]["orientation"].split("_")[0]})
+    seed = read_template(f"{LM_DATA}/structure/frost_carrot/frost_carrot_seed.nbt")
+    sites["frost_carrot"].update(paths=paths, joints=[[*b["pos"], seed["palette"][b["state"]]["Properties"]["orientation"].split("_")[0]] for b in seed["blocks"]
+                                                      if seed["palette"][b["state"]]["Name"] == "minecraft:jigsaw"])
+    return sites
+
+
+def lm_blocks(defined):
+    """The blocks of this part, each from its own Java model: the pedestals, the locks, the Meloetta Jukebox, the shrines
+    (three blocks by three, a ninth of the model each), the stakes, the Sanctuary, the furniture and the two crops."""
+    turns = {"north": 0, "east": 90, "south": 180, "west": 270}
+    model = lambda name: java_model(f"{LM_NS}:block/{name}")
+    def write(name, components, states=None, traits=None, permutations=None, category="items"):
+        body = {"description": {"identifier": f"{LM_NS}:{name}", "menu_category": {"category": category}, **({"states": states} if states else {}),
+                                **({"traits": traits} if traits else {})}, "components": components}
+        if permutations: body["permutations"] = permutations
+        with open(f"{blocksBedrock}/{LM_NS}_{name}.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.21.90", "minecraft:block": body}, indent=2) + "\n")
+    def shaped(gid, m):
+        cubes, instances = java_model_cubes(m)
+        write_block_geometry(f"geometry.{gid}", cubes)
+        return {"minecraft:geometry": f"geometry.{gid}", "minecraft:material_instances": material_instances(instances)}, bounding(cubes)
+    unbreakable = {"minecraft:destructible_by_mining": False, "minecraft:destructible_by_explosion": False}
+    facing = lambda offset=180: {"minecraft:placement_direction": {"enabled_states": ["minecraft:cardinal_direction"], "y_rotation_offset": offset}}
+    turned = lambda extra=lambda d: {}: [{"condition": f"q.block_state('minecraft:cardinal_direction') == '{d}'",
+                                           "components": {"minecraft:transformation": {"rotation": [0, -ry % 360, 0]}, **extra(d)}} for d, ry in turns.items()]
+    clicks = {f"{LM_NS}:monument": {}}
+    for name, light in LM_PEDESTALS.items():
+        look, _ = shaped(f"{LM_NS}_{name}", model(name))
+        box = {"origin": [-6, 0, -6], "size": [12, 13, 12]}   # BasePedestalBlock.SHAPE
+        write(name, {**look, **unbreakable, **clicks, "minecraft:collision_box": box, "minecraft:selection_box": box, "minecraft:light_emission": light, "minecraft:light_dampening": 0})
+    def cube(front, side, top=None):
+        faces = {"*": side, "north": front, **({"up": top} if top else {})}
+        return {f: {"texture": java_texture(f"{LM_NS}:block/{t}"), "render_method": "opaque"} for f, t in faces.items()}
+    for name, active in LM_LOCKS.items():
+        on = [] if active == name else [{"condition": f"q.block_state('{LM_NS}:activated')", "components": {"minecraft:material_instances": cube(f"{active}_front", f"{active}_side")}}]
+        write(name, {"minecraft:geometry": "minecraft:geometry.full_block", "minecraft:material_instances": cube(f"{name}_front", f"{name}_side"), **unbreakable, **clicks},
+              {f"{LM_NS}:activated": [False, True]}, facing(), turned() + on)
+    write("meloetta_jukebox", {"minecraft:geometry": "minecraft:geometry.full_block", "minecraft:material_instances": cube("meloetta_jukebox_side", "meloetta_jukebox_side", "meloetta_jukebox_top"),
+                               **unbreakable, **clicks})
+    terrain_textures[f"{LM_NS}_cooled_magma"] = {"textures": "textures/blocks/magma"}
+    write("cooled_magma", {"minecraft:geometry": "minecraft:geometry.full_block", "minecraft:light_emission": 3, "minecraft:destructible_by_mining": {"seconds_to_destroy": 0.75},
+                           "minecraft:material_instances": {"*": {"texture": f"{LM_NS}_cooled_magma", "render_method": "opaque"}}}, category="construction")
+    for kind in LM_SHRINES:
+        whole, permutations = model(f"{kind}_shrine"), []
+        for part in range(9):
+            dx, dy = (part % 3 - 1) * 16, (part // 3 - 1) * 16
+            look, _ = shaped(f"{LM_NS}_{kind}_shrine_{part}", lm_slice(whole, (dx, dx + 16), (dy, dy + 16)))
+            permutations.append({"condition": f"q.block_state('{LM_NS}:part') == {part}", "components": look})
+        write(f"{kind}_shrine", {**permutations[4]["components"], **unbreakable, **clicks, "minecraft:light_dampening": 0}, {f"{LM_NS}:part": [4, 0, 1, 2, 3, 5, 6, 7, 8]}, None, permutations)
+        look, box = shaped(f"{LM_NS}_{kind}_stake", model(f"{kind}_stake"))
+        write(f"{kind}_stake", {**look, **unbreakable, **clicks, "minecraft:collision_box": box, "minecraft:selection_box": box, "minecraft:light_dampening": 0})
+    # the Sanctuary, two blocks high: Java draws the whole model from the lower half, which is past what a Bedrock block may fill
+    halves = []
+    for active in (True, False):
+        for half, span in (("lower", (0, 16)), ("upper", (16, 32))):
+            look, _ = shaped(f"{LM_NS}_sanctuary_{half}_{'on' if active else 'off'}", lm_slice(model(f"sanctuary_block_lower_{'active' if active else 'inactive'}"), None, span))
+            halves.append({"condition": f"q.block_state('{LM_NS}:half') == '{half}' && {'' if active else '!'}q.block_state('{LM_NS}:active')",
+                           "components": {**look, "minecraft:light_emission": 8 if active else 3}})
+    write("sanctuary_block", {**halves[0]["components"], **clicks, "minecraft:light_dampening": 0, "minecraft:destructible_by_mining": {"seconds_to_destroy": 7.5},
+                              "minecraft:loot": "loot_tables/empty.json"},
+          {f"{LM_NS}:half": ["lower", "upper"], f"{LM_NS}:active": [True, False]}, facing(0), halves + turned())
+    # the furniture
+    parts = []
+    for part in ("single", "left", "center", "right"):
+        look, box = shaped(f"{LM_NS}_red_couch_{part}", model("red_couch" + ("" if part == "single" else f"_{part}")))
+        parts.append({"condition": f"q.block_state('{LM_NS}:part') == '{part}'", "components": look})
+    couch = {"origin": [-8, 0, -8], "size": [16, 8, 16]}
+    write("red_couch", {**parts[0]["components"], f"{LM_NS}:seat": {}, "minecraft:collision_box": couch, "minecraft:selection_box": {"origin": [-8, 0, -8], "size": [16, 16, 16]},
+                        "minecraft:light_dampening": 0, "minecraft:destructible_by_mining": {"seconds_to_destroy": 2.25}},
+          {f"{LM_NS}:part": ["single", "left", "center", "right"]}, facing(), parts + turned())
+    for name, seconds in (("stool", 3), ("television", 3), ("suitcase_block", 1.2)):
+        look, box = shaped(f"{LM_NS}_{name}", model(name))
+        write(name, {**look, **({f"{LM_NS}:seat": {}} if name == "stool" else {}), "minecraft:collision_box": box, "minecraft:selection_box": box, "minecraft:light_dampening": 0,
+                     "minecraft:destructible_by_mining": {"seconds_to_destroy": seconds}}, None, None if name == "stool" else facing(), None if name == "stool" else turned())
+    # the two carrots, crops of ages 0 to 7
+    for name in LM_CROPS:
+        variants = lm_json(f"{LM_ASSETS}/blockstates/{name}.json")["variants"]
+        table = lm_json(f"{LM_DATA}/loot_table/blocks/{name}.json")
+        permutations = []
+        os.makedirs(f"{behaviorPack}/loot_tables/{LM_NS}/blocks", exist_ok=True)
+        for age in range(8):
+            stage = variants[f"age={age}"]["model"]
+            look, _ = shaped(f"{LM_NS}_{stage.split('/')[-1]}", java_model(stage))
+            with open(f"{behaviorPack}/loot_tables/{LM_NS}/blocks/{name}_{age}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps(convert_loot_table(table, defined, {"age": str(age)}), indent=2) + "\n")
+            permutations.append({"condition": f"q.block_state('cobblemon:age') == {age}", "components": {
+                **look, "minecraft:selection_box": {"origin": [-8, 0, -8], "size": [16, 2 * (age + 1), 16]},   # CropBlock.AGE_TO_SHAPE
+                "minecraft:loot": f"loot_tables/{LM_NS}/blocks/{name}_{age}.json"}})
+        write(name, {**permutations[0]["components"], "minecraft:collision_box": False, "minecraft:destructible_by_mining": {"seconds_to_destroy": 0}, "minecraft:light_dampening": 0,
+                     "cobblemon:grows": {}, "minecraft:placement_filter": {"conditions": [{"allowed_faces": ["up"], "block_filter": ["minecraft:farmland"]}]},
+                     **({f"{LM_NS}:snowy": {}} if name == "iceroot_carrot" else {})},
+              {"cobblemon:age": list(range(8))}, None, permutations, "none")
+    # which sound each breaks, steps and is placed with (ModBlocks.java)
+    sounds = {**{n: "stone" for n in (*LM_PEDESTALS, *LM_LOCKS, "cooled_magma", *(f"{k}_{w}" for k in LM_SHRINES for w in ("shrine", "stake")))},
+              "meloetta_jukebox": "wood", "sanctuary_block": "amethyst_block", "red_couch": "cloth", "stool": "wood", "television": "wood", "suitcase_block": "cloth",
+              **{n: "grass" for n in LM_CROPS}}
+    with open(f"{resourcePack}/blocks.json", "w", encoding="utf-8", newline="\n") as file:
+        file.write(json.dumps({"format_version": [1, 1, 0], **{f"{LM_NS}:{n}": {"sound": s} for n, s in sorted(sounds.items())}}, indent=2) + "\n")
+    return sounds
+
+
+def create_legendary_monuments(slots):
+    """Legendary Monuments, in its own packs (development_*_packs/legendarymonuments; tools/split/parts.json marks it
+    extracted): the buildings of LM_SITES cut into tiles, scripts/monuments_data.js with where they go and what they hold,
+    the blocks (lm_blocks), items, recipes, chest loot, the Nether's stakes, names and the licence. Its other scripts
+    (scripts/main.js, sites.js, monuments.js and the cobblemon-api library) are written by hand and kept."""
+    print("Creating Legendary Monuments...")
+    import nbt_to_mcstructure as nbt
+    from nbt_to_mcstructure import load_invalid
+    text = lm_json(f"{lm_source()}/assets/{LM_NS}/lang/en_us.json")
+    bp, rp = addon_packs(LM_NS)
+    for generated in (f"{bp}/structures", f"{bp}/blocks", f"{bp}/items", f"{bp}/recipes", f"{bp}/features", f"{bp}/feature_rules", f"{bp}/loot_tables",
+                      f"{bp}/entities", f"{rp}/textures", f"{rp}/models", f"{rp}/entity", f"{rp}/texts"):
+        if os.path.isdir(generated): shutil.rmtree(generated)
+    # Cobblemon's and Mega Showdown's items and blocks, read before the paths point at the add-on's packs
+    core, mega = defined_items(), addon_packs("mega_showdown")[0]
+    if os.path.isdir(f"{mega}/items"):
+        have = {lm_json(f)["minecraft:item"]["description"]["identifier"] for f in glob.glob(f"{mega}/items/**/*.json", recursive=True)}
+        have |= {lm_json(f)["minecraft:block"]["description"]["identifier"] for f in glob.glob(f"{mega}/blocks/*.json")}
+        if gone := set(LM_MEGA_ITEMS + LM_MEGA_BLOCKS) - have: raise RuntimeError(f"Mega Showdown has no {', '.join(sorted(gone))}")
+    blocks = {f: lm_json(f)["minecraft:block"]["description"] for f in glob.glob(f"{blocksBedrock}/*.json")}
+    nbt.PACK_BLOCKS.update(os.path.basename(f)[:-len(".json")] for f in blocks)
+    nbt.FACED.update(d["identifier"] for d in blocks.values()
+                     if "minecraft:cardinal_direction" in d.get("traits", {}).get("minecraft:placement_direction", {}).get("enabled_states", []))
+    ASSET_ROOTS[LM_NS] = LM_ASSETS
+    own = {f"{LM_NS}:{n}" for n in LM_ITEMS}
+    # what a template or a chest may name: Minecraft's items, Cobblemon's, Mega Showdown's and this part's
+    class Known(set):
+        def __contains__(self, item): return str(item).startswith("minecraft:") or set.__contains__(self, item)
+    known = Known(core | set(LM_MEGA_ITEMS) | own)
+    invalid, unmapped = load_invalid(), {}
+    face = {"facing": "minecraft:cardinal_direction"}
+    nbt.MOD_ITEMS.update(known)
+    nbt.MOD_BLOCKS.update({LM_MAGMA: {}, **{b: {} for b in LM_MEGA_BLOCKS}, f"{LM_NS}:meloetta_jukebox": {}, f"{LM_NS}:stool": {}, **{f"{LM_NS}:{n}": {} for n in LM_PEDESTALS},
+                           **{f"{LM_NS}:{k}_shrine": {} for k in LM_SHRINES}, f"{LM_NS}:lugia_lock": face, f"{LM_NS}:victini_lock": face,
+                           f"{LM_NS}:temple_lock": {**face, "activated": f"{LM_NS}:activated"}, f"{LM_NS}:television": face, f"{LM_NS}:suitcase_block": face,
+                           f"{LM_NS}:red_couch": {**face, "part": f"{LM_NS}:part"},
+                           f"{LM_NS}:sanctuary_block": {**face, "half": f"{LM_NS}:half", "active": f"{LM_NS}:active"}})
+    with into_addon(LM_NS):
+        for folder in (structuresBedrock, blocksBedrock, itemsBedrock, featuresBedrock, featureRulesBedrock, scriptsBedrock, texturesItemsBedrock, textsBedrock,
+                       entitiesBedrock, entityBedrock, f"{behaviorPack}/recipes", f"{resourcePack}/textures"): os.makedirs(folder, exist_ok=True)
+        with open(f"{textsBedrock}/languages.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(["en_US"]) + "\n")
+        # the buildings
+        palettes = set()
+        for path in [f"{LM_DATA}/structure/{n}.nbt" for n in LM_SITES if n != "frost_carrot"] + glob.glob(f"{LM_DATA}/structure/frost_carrot/*.nbt"):
+            palettes |= {e["Name"] for e in nbt.read_template(path)["palette"]}
+        nbt.STAND_INS.update({java: lm_stand_in(java) for java in palettes if java.startswith("chipped:")})
+        nbt.STAND_INS["cobblemon:energy_root"] = "cobblemon:energy_root_block"   # the root as it grows, whose name the item has
+        nbt.DETAILED = True
+        try: sites = lm_structures(known, invalid, unmapped)
+        finally: nbt.DETAILED = False
+        # the blocks, and their names
+        named = lm_blocks(known)
+        # the items
+        itemTextures, lang, lore = {}, {}, {}
+        for name, (stack, tip) in LM_ITEMS.items():
+            key = f"{LM_NS}_{name}"
+            shutil.copyfile(f"{LM_ASSETS}/textures/item/{name}.png", f"{texturesItemsBedrock}/{key}.png")
+            itemTextures[key] = {"textures": f"textures/items/{key}"}
+            components = {"minecraft:icon": key, "minecraft:display_name": {"value": f"item.{LM_NS}:{name}.name"}, "minecraft:max_stack_size": stack}
+            if name.endswith("_seeds"): components["minecraft:block_placer"] = {"block": f"{LM_NS}:{name[:-len('_seeds')]}", "use_on": ["minecraft:farmland"]}
+            if name.startswith("urn_of"): components.update({"minecraft:use_modifiers": {"use_duration": 0.05, "movement_modifier": 1.0}, "minecraft:use_animation": "none"})
+            with open(f"{itemsBedrock}/{key}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                    "description": {"identifier": f"{LM_NS}:{name}", "menu_category": {"category": "items"}}, "components": components}}, indent=2) + "\n")
+            lang[f"item.{LM_NS}:{name}.name"] = text.get(f"item.{LM_NS}.{name}") or text[f"block.{LM_NS}.{name[:-len('_seeds')]}"]
+            if tip: lore[f"{LM_NS}:{name}"] = [text[f"tooltip.{LM_NS}.{tip}"]]
+        with open(f"{resourcePack}/textures/item_texture.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"resource_pack_name": LM_NS, "texture_name": "atlas.items", "texture_data": itemTextures}, indent=2) + "\n")
+        for name in named: lang[f"tile.{LM_NS}:{name}.name"] = "Magma Block" if name == "cooled_magma" else text[f"block.{LM_NS}.{name}"]
+        lang[f"entity.{LM_NS}:seat.name"] = "Seat"
+        lang[f"action.hint.exit.{LM_NS}:seat"] = "Sneak to stand up"
+        with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file: file.write("".join(f"{k}={v}\n" for k, v in lang.items()))
+        # the recipes
+        bedrock = lambda item: "minecraft:magma" if item == "minecraft:magma_block" else bedrock_item(item)
+        for name in LM_RECIPES:
+            recipe = lm_json(f"{LM_DATA}/recipe/{name}.json")
+            result = {"item": recipe["result"]["id"], "count": recipe["result"].get("count", 1)}
+            entry = lambda v: {"tag": v["tag"]} if "tag" in v else {"item": bedrock(v["item"])}
+            used = [bedrock(v["item"]) for v in (recipe["key"].values() if "key" in recipe else recipe["ingredients"]) if "item" in v]
+            head = {"description": {"identifier": f"{LM_NS}:{name}"}, "tags": ["crafting_table"]}
+            unlock = {"unlock": [{"item": next((i for i in used if not i.startswith("minecraft:")), used[0])}], "result": result}
+            if "key" in recipe:
+                wide = max(len(row) for row in recipe["pattern"])
+                rows = [row.ljust(wide) for row in recipe["pattern"] if row.strip()]
+                body = {"minecraft:recipe_shaped": {**head, "pattern": rows, "key": {k: entry(v) for k, v in recipe["key"].items()}, **unlock}}
+            else: body = {"minecraft:recipe_shapeless": {**head, "ingredients": [entry(v) for v in recipe["ingredients"]], **unlock}}
+            with open(f"{behaviorPack}/recipes/{LM_NS}_{name}.json", "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"format_version": "1.20.10", **body}, indent=2) + "\n")
+        # the buildings' chests, and what the mod adds to two of Minecraft's
+        tables = sorted({c[5] for s in sites.values() for c in s.get("chests", []) if isinstance(c[5], str)})
+        for table in tables:
+            loot = lm_json(f"{LM_DATA}/loot_table/{table.split(LM_NS + '/', 1)[1]}")
+            for pool in loot["pools"]: pool["entries"] = [e for e in pool["entries"] if not e.get("name", "").startswith((f"{LM_NS}:", "mega_showdown:")) or e["name"] in known]
+            loot = convert_loot_table(loot, known)
+            os.makedirs(os.path.dirname(f"{behaviorPack}/{table}"), exist_ok=True)
+            with open(f"{behaviorPack}/{table}", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(loot, indent=2) + "\n")
+        for table, (item, chance) in slots.items():
+            path = f"{behaviorPack}/loot_tables/slots/{LM_NS}/{table}.json"
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps({"pools": [{"rolls": 1, "conditions": [{"condition": "random_chance", "chance": chance}],
+                                                  "entries": [{"type": "item", "name": f"{LM_NS}:{item}", "weight": 1}]}]}, indent=2) + "\n")
+        # the stakes in the Nether (StakeFeature): one of the four at random, one chunk in 16, from height 0 to 80
+        floors = [f"minecraft:{n}" for n in ("netherrack", "soul_soil", "basalt", "crimson_nylium", "warped_nylium", "nether_brick", "quartz_ore", "nether_gold_ore")]
+        for kind in LM_SHRINES:
+            write_feature(f"lm_{kind}_stake", "minecraft:single_block_feature", {
+                "places_block": f"{LM_NS}:{kind}_stake", "enforce_placement_rules": False, "enforce_survivability_rules": False,
+                "may_attach_to": {"bottom": floors}, "may_replace": ["minecraft:air"]})
+        write_feature("lm_stake", "minecraft:weighted_random_feature", {"features": [[f"cobblemon:lm_{k}_stake", 1] for k in LM_SHRINES]})
+        # five tries about the spot, each at the first floor under it (getTopSolidBlock)
+        write_feature("lm_stake_floor", "minecraft:search_feature", {"places_feature": "cobblemon:lm_stake", "search_volume": {"min": [-3, -40, -3], "max": [3, 3, 3]},
+                                                                     "search_axis": "-y", "required_successes": 1})
+        feature_rule("lm_stake", "cobblemon:lm_stake_floor", _tag("nether"), 1, {"distribution": "uniform", "extent": [40, 80]}, chance=16, placement="after_surface_pass")
+        # the seat a player sits on (SeatEntity), as CobbleFurnies' but of this pack
+        with open(f"{entitiesBedrock}/{LM_NS}_seat.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.21.50", "minecraft:entity": {
+                "description": {"identifier": f"{LM_NS}:seat", "is_spawnable": False, "is_summonable": True, "is_experimental": False},
+                "components": {"minecraft:type_family": {"family": ["seat", "inanimate"]}, "minecraft:collision_box": {"width": 0.01, "height": 0.01},
+                               "minecraft:physics": {"has_gravity": False, "has_collision": False}, "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": False},
+                               "minecraft:damage_sensor": {"triggers": [{"cause": "all", "deals_damage": "no"}]}, "minecraft:health": {"value": 1, "max": 1},
+                               "minecraft:rideable": {"seat_count": 1, "family_types": ["player"], "crouching_skip_interact": True, "pull_in_entities": False,
+                                                      "seats": [{"position": [0, 0.35, 0], "min_rider_count": 0, "max_rider_count": 1}]}}}}, indent=2) + "\n")
+        os.makedirs(f"{resourcePack}/models/entity", exist_ok=True); os.makedirs(f"{resourcePack}/textures/entity", exist_ok=True)
+        with open(f"{resourcePack}/models/entity/{LM_NS}_seat.geo.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.12.0", "minecraft:geometry": [{"description": {"identifier": f"geometry.{LM_NS}_seat", "texture_width": 16, "texture_height": 16},
+                                                                                       "bones": [{"name": "seat", "pivot": [0, 0, 0]}]}]}, indent=2) + "\n")
+        with open(f"{entityBedrock}/{LM_NS}_seat.entity.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.10.0", "minecraft:client_entity": {"description": {
+                "identifier": f"{LM_NS}:seat", "materials": {"default": "entity_alphatest"}, "textures": {"default": f"textures/entity/{LM_NS}_seat"},
+                "geometry": {"default": f"geometry.{LM_NS}_seat"}, "render_controllers": ["controller.render.default"]}}}, indent=2) + "\n")
+        Image.new("RGBA", (16, 16)).save(f"{resourcePack}/textures/entity/{LM_NS}_seat.png")   # nothing to draw
+        # the shards the dragons drop (cobblemon_drops/species_additions), each at its chance
+        shards = {}
+        for path in sorted(glob.glob(f"{LM_RES}/data/cobblemon_drops/species_additions/*.json")):
+            entries = lm_json(path).get("drops", {}).get("entries", [])
+            its = {e["item"].split(":")[1]: e["percentage"] for e in entries if e["item"].startswith(f"{LM_NS}:") and e["item"] in own}
+            if its: shards[os.path.basename(path)[:-len(".json")]] = its
+        with open(f"{scriptsBedrock}/monuments_data.js", "w", encoding="utf-8", newline="\n") as file:
+            file.write("// generated by port.py from Legendary Monuments (JorgaoMC): where its buildings go, the structures each is placed from (id, its\n"
+                       "// corner in the building, a block that tells it landed) and what the script sets in it; the shards the dragons drop;\n"
+                       "// and the items' tooltips\n")
+            file.write("export const LM_SITES = {\n" + ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False, separators=(',', ':'))}" for k, v in sites.items()) + "\n};\n")
+            file.write("export const LM_SHARDS = " + json.dumps(shards, separators=(",", ":")) + ";\n")
+            file.write("export const LM_LORE = " + json.dumps(lore, ensure_ascii=False, separators=(",", ":")) + ";\n")
+        with open(f"{LM_RES}/LICENSE_legendarymonuments", encoding="utf-8") as file: licence = file.read()
+        with open(f"{behaviorPack}/LEGENDARY_MONUMENTS_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+            file.write("Legendary Monuments, by JorgaoMC and the builders its Modrinth page credits: https://modrinth.com/mod/legendary-monuments\n\n"
+                       "Ported to Bedrock in this pack with the author's permission (December 2026): its buildings (structures), block models,\n"
+                       "textures, item icons, names, recipes and loot are the mod's own; scripts/main.js, sites.js and monuments.js\n"
+                       "re-implement its behaviour. The mod's licence follows.\n\n" + licence)
+    if unmapped: print("  Blocks with no Bedrock equivalent, placed as air:", ", ".join(f"{k} ({v})" for k, v in sorted(unmapped.items())))
+    print(f"Legendary Monuments: {len(sites)} buildings, {len(named)} blocks, {len(LM_ITEMS)} items, {len(LM_RECIPES)} recipes, {len(shards)} dragons with shards.")
+    version = lm_json(f"{resourcePack}/manifest.json")["header"]["version"]
+    write_addon_manifests(LM_NS, version)
+    write_addon_content(LM_NS, tables={"DISPLAY_INDEX": lm_display()})
+
+
+def lm_display():
+    """Its items' icons in the slots the display case's list keeps for it (ADDON_SLOTS), which its pedestals show, and each
+    one's index in that list."""
+    slots = {t: int(k[1:]) for k, t in lm_json(f"{entityBedrock}/display_case_item.entity.json")["minecraft:client_entity"]["description"]["textures"].items()
+             if t.startswith(SLOT_DIR)}
+    first, count = ADDON_SLOTS["display"][LM_NS]
+    if len(LM_ITEMS) > count: raise RuntimeError(f"Legendary Monuments has {len(LM_ITEMS)} items for {count} display slots")
+    folder = f"{addon_packs(LM_NS)[1]}/textures/items"
+    os.makedirs(f"{addon_packs(LM_NS)[1]}/{SLOT_DIR}", exist_ok=True)
+    out = {}
+    for n, name in enumerate(LM_ITEMS, first):
+        shutil.copyfile(f"{folder}/{LM_NS}_{name}.png", f"{addon_packs(LM_NS)[1]}/{SLOT_DIR}/display_{n}.png")
+        out[f"{LM_NS}:{name}"] = slots[f"{SLOT_DIR}/display_{n}"]
+    return out
 
 
 # Cobblemon Spawn Notification by Timothy Metcalfe (timinc; https://github.com/timinc-cobble/cobblemon-spawn-notification,
@@ -26576,6 +27102,9 @@ def main():
         mal_source()
         mal_loot = mal_chest_loot()   # Cobblemon's empty slots in the chests Myths and Legends fills: after the loot injections and
                                       # the structures' chests; before create_cobblecuisine, whose village tables keep its slot
+    if LM_NS in EXTRACTED:
+        lm_source()
+        lm_loot = lm_chest_loot()   # Legendary Monuments' slots, in the same way
     if "cobblecuisine" in EXTRACTED:
         create_cobblecuisine()   # after the loot injections and create_simpletms, whose village chests it adds to
     if "cobbleloots" in EXTRACTED:
@@ -26588,6 +27117,8 @@ def main():
         create_trainerbattle()
     if "mythsandlegends" in EXTRACTED:
         create_myths_and_legends(mal_loot)   # after MissingMons and Mega Showdown, whose species its spawns and forms name   # after every item is written, whose ids its teams and recipes are checked against
+    if LM_NS in EXTRACTED:
+        create_legendary_monuments(lm_loot)   # after Cobblemon's and Mega Showdown's items and blocks, which its buildings hold
     create_item_tags()   # after every item is written; Cobblemon's own data, which Repel's recipes take
     if part_on("cobblemonrepel") or "cobblemonrepel" in EXTRACTED:
         create_repel()

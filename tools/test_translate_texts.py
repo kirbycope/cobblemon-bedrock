@@ -1,5 +1,6 @@
 """The packs' languages: python -m unittest tools/test_translate_texts.py (the checks on real files need Cobblemon's
 clone in java/, the generated packs, and the Bedrock Dedicated Server's vanilla pack; each skips without it)."""
+import glob
 import json
 import os
 import sys
@@ -192,6 +193,33 @@ class ScriptText(unittest.TestCase):
         self.assertEqual((en["cbm.mark.alpha.pre"], en["cbm.mark.alpha.post"]), ("§r§r", "§r the Alpha§r"))
         self.assertEqual((ko["cbm.mark.alpha.pre"], ko["cbm.mark.alpha.post"]), ("§r알파 §r", "§r§r"))
 
+    def test_a_pack_with_no_resource_folder_yet_gets_its_lines(self):
+        """Mega Showdown's, in an empty tree: only its behavior pack is there when the languages are written."""
+        write(f"{self.t}/bp/mega/scripts/main.js", 'say(tr("mod.accept", "%1$s accepted!", other));\n')
+        self.write()
+        self.assertEqual(lang(f"{self.t}/packs/mega/texts/en_US.lang"), {"mod.accept": "%1$s accepted!"})
+        self.assertIn("mod.accept", lang(f"{self.t}/packs/mega/texts/ko_KR.lang"))
+
+    def test_english_in_cobblemons_data_files_is_read(self):
+        """In a run Mega Showdown is cut from, its fusion_data.js is written among Cobblemon's scripts."""
+        write(f"{self.t}/bp/cobblemon/scripts/fusion_data.js", 'export const FUSION_TEXT = {"ultra": "%1$s burst!"};\n')
+        write(f"{self.t}/bp/mega/scripts/fusion.js", 'say(tr("mod.ultra", FUSION_TEXT.ultra, name));\n')
+        self.write()
+        self.assertEqual(lang(f"{self.t}/packs/mega/texts/en_US.lang"), {"mod.ultra": "%1$s burst!"})
+
+    def test_the_cut_keeps_the_runs_own_lines(self):
+        """cut_addon.py's own_text: the add-on's own language file after what the cut found in Cobblemon's, each key once."""
+        sys.path.insert(0, os.path.join(ROOT, "tools", "split"))
+        import cut_addon
+        write(f"{self.t}/run/texts/en_US.lang", "## Script text\nmod.mega=Mega!\nitem.mod:x.name=other\n")
+        write(f"{self.t}/run/texts/ko_KR.lang", "mod.mega=메가!\n")
+        write(f"{self.t}/out/texts/en_US.lang", "item.mod:x.name=X\n")
+        written = ["texts/en_US.lang"]
+        self.assertEqual(cut_addon.own_text(f"{self.t}/run", f"{self.t}/out", written), 1)
+        self.assertEqual(lang(f"{self.t}/out/texts/en_US.lang"), {"item.mod:x.name": "X", "mod.mega": "Mega!"})
+        self.assertEqual(lang(f"{self.t}/out/texts/ko_KR.lang"), {"mod.mega": "메가!"})
+        self.assertEqual(written, ["texts/en_US.lang", "texts/ko_KR.lang"])
+
     def test_keys_and_english_given_by_name_are_read(self):
         """PokeNav's `${G}true` with TEXT.yes, and Mega Showdown's DYNAMAX_TEXT from the data file port.py writes."""
         write(f"{self.t}/bp/nav/scripts/nav.js", 'export const TEXT = {\n    nav: "PokéNav", yes: "Yes",\n};\n'
@@ -262,6 +290,22 @@ class CoreScripts(unittest.TestCase):
         for key, english in tt.script_text(os.path.join(ROOT, "src", "scripts")).items():
             if key.startswith("cbm.bold."): self.assertIn(english.removeprefix("\u00a7l"), java, key)
             elif key.startswith("cbm."): self.assertIn(english, port, key)
+
+
+PACKS = os.path.join(ROOT, "development_resource_packs")
+
+
+@unittest.skipUnless(os.path.exists(f"{PACKS}/mega_showdown/texts/en_US.lang"), "the packs are not built")
+class BuiltPacks(unittest.TestCase):
+    def test_every_message_has_its_line(self):
+        """Each tr() and keyed() key an add-on's scripts name is in its own pack's en_US.lang or Cobblemon's: a player is
+        shown the key itself otherwise (v2.0.24's Mega Evolution, Dynamax and Z-Move lines)."""
+        core = set(lang(f"{PACKS}/cobblemon/texts/en_US.lang"))
+        for scripts in glob.glob(os.path.join(ROOT, "development_behavior_packs", "*", "scripts")):
+            name = os.path.basename(os.path.dirname(scripts))
+            texts = f"{PACKS}/{name}/texts/en_US.lang"
+            known = core | (set(lang(texts)) if os.path.exists(texts) else set())
+            self.assertEqual([key for key in tt.script_text(scripts) if key not in known], [], name)
 
 
 class PortText(unittest.TestCase):

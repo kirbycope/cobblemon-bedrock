@@ -80,3 +80,10 @@ M.carveBox({ getBlock: (p) => ({ get typeId() { return carved.get(at(p.x, p.y, p
                                 setType: (id) => carved.set(at(p.x, p.y, p.z), id) }) }, "piece", 0, { x0: 0, y0: 70, z0: 0, x1: 0, y1: 72, z1: 0 });
 check("the hill inside a piece's voids is cut away", carved.get(at(0, 71, 0)) === "minecraft:air");
 check("a block that is not ground stays", carved.get(at(0, 72, 0)) === "minecraft:oak_planks");
+// a column in a chunk that is not loaded gives a block whose every reading throws: the skirt goes round it (24 Dec 2026: it
+// threw, and the rest of the ruin's pieces were never placed)
+blocks.clear();
+const edge = { ...flat, getTopmostBlock: ({ x }) => (x === 3 ? { get isAir() { throw new Error("LocationInUnloadedChunkError"); }, get location() { throw new Error("LocationInUnloadedChunkError"); } } : flat.getTopmostBlock()) };
+let threw = false;
+try { M.beardSkirt(edge, { x0: 0, y0: 70, z0: 0, x1: 2, y1: 75, z1: 2 }); } catch (e) { threw = true; }
+check("an unloaded column beside a piece is left out, and the rest of the skirt is laid", !threw && skirtTop(4, 1) === 67 && ![...blocks.keys()].some((k) => k.startsWith("3,")));

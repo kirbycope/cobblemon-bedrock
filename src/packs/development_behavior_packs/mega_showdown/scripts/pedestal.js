@@ -69,6 +69,7 @@ export function sweepPedestals() {
         let holders = [];
         try { holders = world.getDimension(dim).getEntities({ type: HOLDER, tags: [KEPT] }); } catch (e) { continue; }
         for (const holder of holders) {
+            if (holder.hasTag("cobblemon:display_own")) continue;   // another add-on's own (Legendary Monuments' pedestals)
             let block;
             try { block = holder.dimension.getBlock(holder.location); } catch (e) { continue; }
             if (!block || block.typeId === PEDESTAL) continue;

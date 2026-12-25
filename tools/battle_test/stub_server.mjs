@@ -66,6 +66,7 @@ export const world = new Proxy({
 // an item stack, its lore and dynamic properties (a non-stacking item's) kept for a test to read back
 export class ItemStack {
     constructor(typeId, amount = 1) { this.typeId = typeId; this.amount = amount; this.props = {}; this.lore = []; }
+    clone() { return Object.assign(new ItemStack(this.typeId, this.amount), this, { props: { ...this.props }, lore: [...this.lore] }); }
     getLore() { return this.lore.map((l) => (typeof l === "string" ? l : JSON.stringify(l))); } setLore(lines) { this.lore = [...(lines ?? [])]; }
     getRawLore() { return this.lore.map((l) => (typeof l === "string" ? { text: l } : l)); }
     get localizationKey() { return `item.${this.typeId.replace(/^minecraft:/, "")}.name`; }
