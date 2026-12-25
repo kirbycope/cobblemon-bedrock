@@ -122,7 +122,8 @@ in battle near the player who carries it. A Sanctuary Block guards the blocks ar
 A Bedrock add-on cannot place a building this wide during world generation, so a script does it: the first time a
 player comes near one of the spots Java's own spacing gives for the world's seed, the building is raised there and the
 ground is fitted to it. Old worlds get them too. A spot where someone lives (a bed, a chest, a furnace, a pasture) is
-left alone, and the building moves a few chunks or stays away. Operators have a command:
+left alone, and the building moves a few chunks or stays away. Operators have a command
+(`/cobblemon:monument` in Cobblemon EX, whose commands all share one name):
 
 ```
 /legendarymonuments:monument locate kyuremcave     # the nearest one, raised or not

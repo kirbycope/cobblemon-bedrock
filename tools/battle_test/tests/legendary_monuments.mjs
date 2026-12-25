@@ -29,6 +29,7 @@ check("lm: the same seed gives the same spot, another seed another", (() => {
     const at = (seed) => { const s = S.spotOf(seed, LM_SITES.lugia_temple, 2, 3); return `${s.x},${s.z}`; };
     return at(7n) === at(7n) && at(7n) !== at(8n);
 })());
+check("lm: a building's name reads as words", ["kyuremcave", "dragonspiraltower", "heatran_cave", "crown_shrine"].map(S.buildingName).join() === "Kyurem Cave,Dragonspiral Tower,Heatran Cave,Crown Shrine");
 check("lm: every building has its tiles, a block that tells each landed, and biomes to stand in", Object.values(LM_SITES).every((s) => s.tiles.length && s.tiles.every((t) => t[3]) && s.biomes.length));
 check("lm: no tile is wider than a structure may be, and every one is in the pack", Object.values(LM_SITES).every((s) => s.tiles.every(([id]) => existsSync(new URL(`${BP}/structures/${id.replace(":", "/")}.mcstructure`, root)))
     && s.size[0] <= 64 * Math.ceil(s.size[0] / 64)));

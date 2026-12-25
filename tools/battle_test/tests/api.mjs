@@ -1,7 +1,7 @@
 // The cobblemon-api (api/PROTOCOL.md): scripts/api_host.js (the core's side) and api/cobblemon-api.js (an add-on's) over
 // a script event bus that behaves as BDS's does, and in one pack (Cobblemon EX), where the add-on calls the host directly.
 // Each is imported as its own instance, as each pack runs its own copy.
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { check } from "../harness.mjs";
 import { system, world } from "../stub_server.mjs";
 
@@ -9,6 +9,17 @@ const root = new URL("../../../", import.meta.url);
 let copies = 0;
 // a module's own instance: the text as a data URL, made unique so two packs' copies are two instances
 const load = (path) => import(`data:text/javascript;base64,${Buffer.from(`${readFileSync(new URL(path, root), "utf-8")}\n// copy ${++copies}\n`).toString("base64")}`);
+
+// a pack may register commands under one namespace only, so in Cobblemon EX an add-on's own is refused with all its commands
+// (Legendary Monuments', found on a phone on 24 Dec 2026): each takes commandNamespace's
+const packs = new URL("src/packs/development_behavior_packs/", root), fixed = [];
+for (const pack of readdirSync(packs)) {
+    const scripts = new URL(`${pack}/scripts/`, packs);
+    for (const file of existsSync(scripts) ? readdirSync(scripts).filter((f) => f.endsWith(".js")) : [])
+        for (const [, name] of readFileSync(new URL(file, scripts), "utf-8").matchAll(/\bregister(?:Enum\(|Command\(\{\s*name:)\s*([`"'][^`"']*[`"'])/g))
+            if (!/^`\$\{(ns|api\.commandNamespace)\}:/.test(name)) fixed.push(`${pack}/${file} ${name}`);
+}
+check("every add-on's commands go under the namespace the api gives it", fixed.length === 0, fixed.join(" | "));
 
 // BDS's bus (split_spike.md): a script event reaches every subscriber of its namespace, the sender's own too, in the
 // order sent and never inside the send; timers count ticks

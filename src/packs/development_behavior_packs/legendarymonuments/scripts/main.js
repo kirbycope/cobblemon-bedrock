@@ -18,6 +18,7 @@ import { tr, join } from "./text.js";
 
 const NS = "legendarymonuments";
 export const api = createAddon({ id: NS, name: "Legendary Monuments", version: "2.0.0" });
+const ns = api.commandNamespace;   // a pack may register commands under one namespace only: in Cobblemon EX, Cobblemon's
 const warn = (what) => (e) => console.warn(`[legendary monuments] ${what}: ${e?.message ?? e}`);
 for (const part of [sites, M]) part.setAsk((op, args) => api.request(op, args));
 const learn = () => api.request("species.list").then(M.useSpecies).catch(warn("species.list"));
@@ -62,10 +63,10 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry: blocks, customC
         },
     });
     // monument <building> [here]: the nearest one, as Java's /locate structure says it, or one built where the operator stands
-    commands.registerEnum(`${NS}:building`, Object.keys(LM_SITES));
-    commands.registerEnum(`${NS}:monument_action`, ["locate", "build"]);
-    commands.registerCommand({ name: `${NS}:monument`, description: "Legendary Monuments: locate the nearest of a building, or build one here", permissionLevel: CommandPermissionLevel.GameDirectors, cheatsRequired: false,
-        mandatoryParameters: [{ type: CustomCommandParamType.Enum, name: `${NS}:monument_action` }, { type: CustomCommandParamType.Enum, name: `${NS}:building` }] },
+    commands.registerEnum(`${ns}:building`, Object.keys(LM_SITES));
+    commands.registerEnum(`${ns}:monument_action`, ["locate", "build"]);
+    commands.registerCommand({ name: `${ns}:monument`, description: "Legendary Monuments: locate the nearest of a building, or build one here", permissionLevel: CommandPermissionLevel.GameDirectors, cheatsRequired: false,
+        mandatoryParameters: [{ type: CustomCommandParamType.Enum, name: `${ns}:monument_action` }, { type: CustomCommandParamType.Enum, name: `${ns}:building` }] },
     (origin, action, name) => {
         const source = origin.sourceEntity ?? origin.initiator;
         if (!source) return { status: CustomCommandStatus.Failure, message: "Run it as a player." };
@@ -73,9 +74,8 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry: blocks, customC
         return { status: CustomCommandStatus.Success };
     });
 });
-const buildingName = (name) => name.split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
 export async function monument(source, action, name) {
-    const say = (text) => { try { source.sendMessage(text); } catch (e) { } }, l = source.location, label = buildingName(name);
+    const say = (text) => { try { source.sendMessage(text); } catch (e) { } }, l = source.location, label = sites.buildingName(name);
     if (action === "build") {
         const at = { x: Math.floor(l.x) + 2, y: Math.floor(l.y) - 1, z: Math.floor(l.z) + 2 };
         await sites.placeHere(name, source.dimension, at);

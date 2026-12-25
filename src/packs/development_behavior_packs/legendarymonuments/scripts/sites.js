@@ -10,6 +10,8 @@ import { LM_SITES } from "./monuments_data.js";
 import { fitGround, FIT_SKIRT } from "./ground_fit.js";
 
 let ask = () => Promise.reject(new Error("not connected"));
+// Java runs two of the names together: kyuremcave, dragonspiraltower
+export const buildingName = (name) => name.replace(/([a-z])(cave|tower)$/, "$1_$2").split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
 export function setAsk(fn) { ask = fn; }
 // told of each building once it stands: ({ name, dim, origin, site })
 let onBuilt = () => { };
