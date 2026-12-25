@@ -20,6 +20,10 @@ export function setAsk(fn) { ask = fn; }
 let onBuilt = () => { };
 export function whenBuilt(fn) { onBuilt = fn; }
 
+// awaited before a building goes up, with the box it takes: the Distortion World's islands lie there first
+let beforeBuild = async () => { };
+export function whenBuilding(fn) { beforeBuild = fn; }
+
 const warn = (what) => (e) => console.warn(`[legendary monuments] ${what}: ${e?.message ?? e}`);
 const wait = (ticks) => new Promise((resolve) => system.runTimeout(resolve, ticks));
 
@@ -53,6 +57,12 @@ export function spotOf(seed, site, cellX, cellZ) {
     const roll = () => (site.triangular ? Math.floor((random.nextInt(room) + random.nextInt(room)) / 2) : random.nextInt(room));
     const x = roll(), z = roll();
     return { x: cellX * site.spacing + x, z: cellZ * site.spacing + z, random };
+}
+// a number in [0, 1) of a place's own, the same each time: the world's seed, two coordinates and which of them it is
+export function hashOf(x, z, n) {
+    let h = Number(BigInt.asIntN(32, seed() ^ (seed() >> 32n)));
+    for (const k of [x, z, n]) { h = Math.imul(h ^ k, 0x9E3779B1); h ^= h >>> 15; h = Math.imul(h, 0x85EBCA77); h ^= h >>> 13; }
+    return (h >>> 0) / 4294967296;
 }
 // the sets: the four shrines share one, and the biome says which stands there
 const SETS = new Map();
@@ -126,6 +136,16 @@ function caveFloor(dim, x, z, [low, high], random) {
     }
     return best;
 }
+// a building that asks for ground to stand on ([how high in its middle, how high eight blocks about it]): the End's, between
+// whose islands is nothing, and which has nothing within a thousand blocks of its middle but the dragon's island
+const FAR = 1000;
+function firm(dim, x, z, [middle, about]) {
+    if (dim.id === "minecraft:the_end" && Math.hypot(x, z) < FAR) return undefined;
+    const y = surface(dim, x, z, true);
+    if (y === undefined || y + 1 < middle) return undefined;
+    for (let dx = -8; about && dx <= 8; dx += 4) for (let dz = -8; dz <= 8; dz += 4) if ((surface(dim, x + dx, z + dz, true) ?? -999) + 1 < about) return undefined;
+    return y;
+}
 // what only a village or a player leaves on the ground a building would cover
 const LIVED_IN = ["minecraft:bed", "minecraft:crafting_table", "minecraft:furnace", "minecraft:lit_furnace", "minecraft:chest", "minecraft:barrel",
     "minecraft:wooden_door", "minecraft:enchanting_table", "minecraft:anvil", "cobblemon:pc", "cobblemon:healing_machine", "cobblemon:pasture"];
@@ -144,7 +164,7 @@ const AREA = "legendarymonuments", held = new Map();   // what it is held for ->
 // a chunk given up and held again in the same tick never loads, so an area made just after another is let go waits a little
 const SETTLE = 5;
 let areasMade = 0, letGo = -SETTLE;
-async function hold(name, dim, x0, z0, x1, z1) {
+export async function hold(name, dim, x0, z0, x1, z1) {
     const areas = world.tickingAreaManager, box = [dim.id, x0, z0, x1, z1].join(), id = `${AREA}:${++areasMade}`, options = { dimension: dim, from: { x: x0, y: 64, z: z0 }, to: { x: x1, y: 64, z: z1 } };
     if (held.get(name)?.box === box) return;
     release(name);
@@ -166,7 +186,7 @@ function holdAll(dim, origin, { size: [sx, , sz], fit }) {
     const m = fit ? FIT_SKIRT : 0;
     return hold("build", dim, origin.x - m, origin.z - m, origin.x + sx - 1 + m, origin.z + sz - 1 + m);
 }
-function release(name) {
+export function release(name) {
     const { id } = held.get(name) ?? {};
     held.delete(name);
     if (id) try { world.tickingAreaManager.removeTickingArea(id); letGo = system.currentTick; } catch (e) { }
@@ -189,7 +209,7 @@ export function bookStack({ title, author, pages }) {
 }
 function stackOf(id, count) { try { return new ItemStack(id, count); } catch (e) { warn(id)(e); return undefined; } }
 
-async function placeTiles(dim, origin, tiles) {
+export async function placeTiles(dim, origin, tiles) {
     for (const [id, dx, dy, dz, , , probe] of tiles) {
         const landed = () => !probe || dim.getBlock(at(origin, probe[0], probe[1], probe[2]))?.typeId === probe[3];
         for (let n = 0; n < 5; n++) {
@@ -219,7 +239,7 @@ async function fillCase(dim, origin, [x, y, z, item, book]) {
     holder?.getComponent("minecraft:inventory")?.container?.setItem(0, bookStack(book));
 }
 async function furnish(dim, origin, site) {
-    const { size: [sx, sy, sz], chests = [], cases = [], fills = [], mobs = [] } = site;
+    const { size: [sx, sy, sz], chests = [], cases = [], fills = [], mobs = [], carts = [] } = site;
     // what an attempt a closed world cut short had set already
     if (chests.length) for (const chest of dim.getEntities({ families: ["gilded_chest"], location: origin, volume: { x: sx, y: sy, z: sz } })) chest.remove();
     for (const chest of chests) await fillChest(dim, origin, chest).catch(warn("chest"));
@@ -227,6 +247,11 @@ async function furnish(dim, origin, site) {
     for (const [x, y, z, items] of fills) {
         const inv = dim.getBlock(at(origin, x, y, z))?.getComponent("minecraft:inventory")?.container;
         for (const [slot, id, count] of items) { const stack = inv && slot < inv.size && stackOf(id, count); if (stack) try { inv.setItem(slot, stack); } catch (e) { warn(id)(e); } }
+    }
+    for (const [x, y, z, items] of carts) {
+        for (const old of dim.getEntities({ type: "minecraft:chest_minecart", location: at(origin, x, y, z), maxDistance: 3 })) old.remove();
+        const inv = dim.spawnEntity("minecraft:chest_minecart", at(origin, x + 0.5, y, z + 0.5)).getComponent("minecraft:inventory")?.container;
+        for (const [slot, id, count] of items) { const stack = inv && slot < inv.size && stackOf(id, count); if (stack) inv.setItem(slot, stack); }
     }
     for (const [x, y, z, what] of mobs) {
         const spot = at(origin, x + 0.5, y, z + 0.5);
@@ -288,6 +313,7 @@ function placeLoose(dim, origin, [id, turn, x, z, , , jx, jz, jy]) {
 // a building at its corner, whatever is there
 async function raise(name, dim, origin, layout, random) {
     const site = layoutOf(name, layout), { fit } = site, [, sy] = site.size;
+    await beforeBuild(dim, origin, site);
     await holdAll(dim, origin, site);
     const ground = () => {
         const [x0, z0, x1, z1] = fit.box, box = { x0: origin.x + x0, z0: origin.z + z0, x1: origin.x + x1, z1: origin.z + z1 };
@@ -332,6 +358,10 @@ async function deal(set, names, dim, spot) {
         // where Java has it, or, with a village, a player's home or no floor there, a few chunks to a side
         for (const [dx, dz] of SHIFTS) {
             const [startX, startZ] = startOf(site), x = (cx + dx) * 16 - startX, z = (cz + dz) * 16 - startZ, [mx, mz] = middleOf(site), centre = { x: x + mx, z: z + mz };
+            if (site.ground) {
+                await hold("look", dim, centre.x - 8, centre.z - 8, centre.x + 8, centre.z + 8);
+                if (firm(dim, centre.x, centre.z, site.ground) === undefined) continue;
+            }
             await holdAll(dim, { x, z }, site);
             const y = site.where === "at" ? below(dim, low + spot.random.nextInt(high - low + 1), site.size) : site.where === "cave" ? caveFloor(dim, centre.x, centre.z, site.y, spot.random)
                 : surface(dim, centre.x, centre.z, site.where === "surface");
@@ -395,6 +425,15 @@ async function search(name, from, cells) {
             const done = outcome(site.set, spot.x, spot.z), here = measuredAt(site, spot.x, spot.z);
             if (done) return done.n === name && !done.half ? { ...here, y: done.o[1], built: true } : undefined;
             try {
+                if (site.ground) {
+                    for (const [dx, dz] of SHIFTS) {
+                        const x = here.x + dx * 16, z = here.z + dz * 16;
+                        if (Math.hypot(x, z) < FAR) continue;
+                        await hold(`look${i}`, dim, x - 8, z - 8, x + 8, z + 8);
+                        if (firm(dim, x, z, site.ground) !== undefined) return { x, z, built: false, spot };
+                    }
+                    return undefined;
+                }
                 await hold(`look${i}`, dim, here.x, here.z, here.x, here.z);
                 const y = site.dimension === "minecraft:nether" ? 64 : surface(dim, here.x, here.z, site.where !== "floor") ?? 64;
                 return livesIn(site, dim.getBiome({ ...here, y }).id) ? { ...here, built: false, spot } : undefined;

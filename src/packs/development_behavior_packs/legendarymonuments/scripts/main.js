@@ -15,6 +15,7 @@ import { LM_SITES, LM_LORE } from "./monuments_data.js";
 import * as sites from "./sites.js";
 import * as M from "./monuments.js";
 import * as T from "./trials.js";
+import * as L from "./lands.js";
 import { tr, join } from "./text.js";
 
 const NS = "legendarymonuments";
@@ -37,13 +38,16 @@ sites.whenBuilt(({ name, dim, origin, site }) => {
     if (name === "snowpoint_temple") M.addTemple(dim, origin, site.size, !recalling);
     if (!recalling) for (const [x, y, z, across, up] of site.sanctuaries ?? []) M.addSanctuary(dim.id, { x: origin.x + x, y: origin.y + y, z: origin.z + z }, across, up);
     T.addTrials(dim.id, origin, site.trials ?? []);
+    L.addPortals(dim, origin, site.portals ?? []);
 });
+sites.whenBuilding(async (dim, o, { size: [sx, , sz] }) => { if (dim.id === L.DISTORTION) await L.layFor("building", dim, o.x, o.z, o.x + sx - 1, o.z + sz - 1); });
 let recalling = false;   // the buildings of earlier sessions told again, whose Sanctuaries the world remembers itself
 world.afterEvents.worldLoad.subscribe(() => {
     sites.releaseAll();
     recalling = true;
     try { sites.recall(); T.recallPlaced(); } finally { recalling = false; }
     T.startTrials();
+    L.start();
     system.runInterval(() => { if (api.connected) sites.lookAround().catch(warn("looking around")); }, 60);
 });
 
@@ -57,6 +61,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry: blocks, customC
     });
     blocks.registerCustomComponent(`${NS}:two_high`, { onPlace({ block }) { M.tallPlaced(block); } });
     blocks.registerCustomComponent(`${NS}:essence`, { onTick({ block }) { try { block.dimension.spawnParticle(`${NS}:aurora_essence`, block.bottomCenter()); } catch (e) { } } });
+    blocks.registerCustomComponent(`${NS}:soul`, { onTick({ block }) { M.soulDrifts(block); } });
     blocks.registerCustomComponent(`${NS}:seat`, {
         onPlayerInteract({ block, player }) { if (player) M.sit(block, player); },
         onPlace({ block }) { M.fitCouchesAbout(block.dimension, block.location); },
@@ -115,7 +120,7 @@ world.afterEvents.playerBreakBlock.subscribe(({ block, brokenBlockPermutation, d
     const id = brokenBlockPermutation.type.id;
     if (!id.startsWith(`${NS}:`)) return;
     if (id.endsWith("_pedestal")) M.pedestalGone(block);
-    else if (id.endsWith(":statue") || id.endsWith("regi_statue")) M.tallGone(dimension, block.location, id, brokenBlockPermutation.getState(`${NS}:half`));
+    else if (id.endsWith(":statue") || id.endsWith("regi_statue") || id.endsWith("yveltal_cocoon")) M.tallGone(dimension, block.location, id, brokenBlockPermutation.getState(`${NS}:half`));
     else if (id.endsWith("trial_spawner")) T.trialGone(dimension.id, block.location);
     else if (id.endsWith("sanctuary_block")) M.sanctuaryGone(dimension, block.location, brokenBlockPermutation.getState(`${NS}:half`));
     else if (id.endsWith("red_couch")) M.fitCouchesAbout(dimension, block.location);
@@ -163,6 +168,9 @@ world.afterEvents.itemUse.subscribe(({ source, itemStack }) => {
     if (source?.typeId !== "minecraft:player") return;
     if (M.isUrn(itemStack?.typeId)) M.useUrn(source).catch(warn("urn"));
     else if (M.isProof(itemStack?.typeId)) M.useProof(source).catch(warn("proof"));
+    else if (M.isCurry(itemStack?.typeId)) M.useCurry(source).catch(warn("curry"));
+    else if (itemStack?.typeId === `${NS}:azure_flute`) L.useFlute(source).catch(warn("flute"));
+    else if (itemStack?.typeId === `${NS}:distortion_portal`) Promise.resolve(L.usePortalItem(source)).catch(warn("portal"));
     else if (M.isBrokenChain(itemStack?.typeId)) try { M.mendChain(source); } catch (e) { warn("chain")(e); }
 });
 api.on("pokemon.fainted", ({ side, wild, types, species, entity, players }) => {
