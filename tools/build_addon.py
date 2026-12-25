@@ -36,7 +36,8 @@ entity naming it pointed at the one kept (duplicate_textures); and an animation 
 attachable, a controller or a script) is dropped from its file (played_animations). Neither touches what another
 download names, since that download's entities expect it.
 
-Cobblemon EX carries its larger entity textures a second time at half size, for a phone with little memory (4 GB, where
+Cobblemon EX carries its larger entity textures a second time at half size, and its block textures of more than 128
+pixels a side at 128 (Legendary Monuments' Temple Lock has faces of 1024, each 4 MB in the game's block atlas), for a phone with little memory (4 GB, where
 Android ended the game while an EX world loaded): two subpacks, of which the game takes the one the device has the
 memory for (SUBPACKS, small_textures). Everything else about the pack is the same in both, and the pack's settings
 let a player with the memory for the full textures pick the small ones.
@@ -80,6 +81,7 @@ STORED = {".png", ".jpg", ".jpeg", ".ogg", ".fsb"}
 # the full textures, which are the pack's own files (its folder holds a note, since the game wants the folder there)
 SUBPACKS = [{"folder_name": "small", "name": "Small textures", "memory_tier": 0}, {"folder_name": "full", "name": "Full textures", "memory_tier": 20}]
 SMALL_FROM = 256 * 128   # an entity texture of this many pixels or more is halved in the small subpack
+BLOCK_TEXTURES, SMALL_BLOCK = "textures/blocks/", 128   # a block's face larger than this is halved until it is not
 LIMIT = 100 * 1024 * 1024   # GitHub refuses a file over 100 MB
 
 
@@ -262,6 +264,19 @@ def smaller_png(data: bytes) -> bytes:
         return data
 
 
+def small_block(data: bytes) -> bytes | None:
+    """A block's texture larger than SMALL_BLOCK both ways, halved until it is not; none for the others (a flipbook is a
+    narrow strip)."""
+    if Image is None: return None
+    small = None
+    while True:
+        with Image.open(io.BytesIO(small or data)) as image: width, height = image.size
+        if min(width, height) <= SMALL_BLOCK: return small
+        halved = half_size(small or data)
+        if not halved: return small
+        small = halved
+
+
 def half_size(data: bytes) -> bytes | None:
     """An entity texture at half its width and height, or None for one too small to be worth it. A model reads its texture
     by proportion, so the smaller file fits the same model. Each four texels become the average of those that are not
@@ -317,8 +332,8 @@ def build(packs: dict[str, str] = PACKS, names_from: dict[str, list[str]] | None
                 if small_textures and resource and relative == "manifest.json":
                     data = compact_json(json.dumps({**json.loads(data), "subpacks": SUBPACKS}).encode())
                 add(f"{folder}/{relative}", data)
-                if small_textures and relative.startswith(ENTITY_TEXTURES) and relative.endswith(".png"):
-                    small = half_size(data)
+                if small_textures and relative.startswith((ENTITY_TEXTURES, BLOCK_TEXTURES)) and relative.endswith(".png"):
+                    small = half_size(data) if relative.startswith(ENTITY_TEXTURES) else small_block(data)
                     if small: add(f"{folder}/subpacks/small/{relative}", small)
             if small_textures and resource: add(f"{folder}/subpacks/full/readme.txt", b"The full textures are the pack's own files.")
     return buffer.getvalue()

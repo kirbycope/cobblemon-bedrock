@@ -229,7 +229,7 @@ ended by Android before its world had loaded, at about 3.2 GB. Two changes are f
   themselves are unchanged, so placed blocks keep theirs.
 - `build_addon.py` gives EX's resource pack two subpacks. The game takes the one the device has the memory for: "Full
   textures" from 5 GB up, or "Small textures", which halves the width and height of entity textures of 256 x 128 and more
-  (1,194 of them, 5 MB in the archive). The game builds every texture an entity names when the world loads, so EX's 492 MB
+  (1,194 of them, 5 MB in the archive), and block textures of more than 128 a side to 128 (Legendary Monuments' Temple Lock). The game builds every texture an entity names when the world loads, so EX's 492 MB
   of them are held whether or not the Pokemon is ever met. The pack's settings let a player choose the small ones.
 
 With both, and the small textures picked by the game itself, the same phone entered an EX world from a cold start, left it
