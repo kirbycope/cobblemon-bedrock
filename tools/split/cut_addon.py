@@ -104,6 +104,27 @@ def shared_delta(van, run, rel):
     return json.dumps(delta, indent=4) + "\n"
 
 
+def own_text(run, out, written):
+    """The lines the run wrote into the add-on's own language files (its scripts' messages, create_languages), put after
+    what the cut found in Cobblemon's: the cut compares only Cobblemon's packs, and until 24 Dec 2026 it left these out, so
+    a Mega Evolution's or Dynamax's line showed as its key."""
+    count = 0
+    for path in sorted(glob.glob(os.path.join(run, "texts", "*.lang"))):
+        rel = f"texts/{os.path.basename(path)}"
+        target = os.path.join(out, rel)
+        lines = []
+        if rel in written:
+            with open(target, encoding="utf-8-sig") as f: lines = f.read().splitlines()
+        known = {l.split("=", 1)[0] for l in lines}
+        with open(path, encoding="utf-8-sig") as f: mine = [l for l in f.read().splitlines() if "=" in l and not l.startswith("#") and l.split("=", 1)[0] not in known]
+        if not mine: continue
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "w", encoding="utf-8", newline="\n") as f: f.write("\n".join(lines + mine) + "\n")
+        count = max(count, len(mine))
+        if rel not in written: written.append(rel)
+    return count
+
+
 def quiet_core_geometries(van, out, written):
     """Bedrock merges an add-on's client entity with the core's of the same identifier: the geometry map is the core's
     keys and then the add-on's, and the locators of every geometry in it are merged, each name placed once. A geometry
@@ -267,6 +288,7 @@ def main():
             quiet_core_geometries(van, out, written)
             faces = dropped_faces(run, out, rf, vf)
             written += faces; counts["changed"] += len(faces)
+            print(f"{a.part}: {own_text(os.path.join(a.run, base, a.part), out, written)} lines of its own scripts' text")
         gone = [rel for rel in dict.fromkeys(before) if rel not in written and os.path.exists(os.path.join(out, rel))]
         for rel in gone: os.remove(os.path.join(out, rel))
         with open(record, "w", encoding="utf-8", newline="\n") as f: json.dump(written, f, indent=0)

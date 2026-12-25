@@ -230,17 +230,21 @@ def script_constants(source):
     return own, exported
 
 
-def script_text(scripts):
+def script_text(scripts, beside=None):
     """Every tr() and keyed() call's key and English in the .js files under a pack's scripts folder, {key: English}; a key whose
     calls give it different English is an error, as only one can be the en_US.lang line. A key may be a template of string
     constants and the English a constant object's string, from the same file or exported by another in the folder (the
-    data files port.py writes, such as Mega Showdown's dynamax_data.js); a call naming anything else is skipped."""
+    data files port.py writes, such as Mega Showdown's dynamax_data.js) or in the beside folder: in a run a release
+    cuts an add-on from, those data files are still in Cobblemon's own scripts. A call naming anything else is skipped."""
     paths = sorted(glob.glob(f"{scripts}/**/*.js", recursive=True))
     sources = {}
     for path in paths:
         with open(path, encoding="utf-8") as file: sources[path] = file.read()
     shared = ({}, {})
-    for source in sources.values():
+    others = []
+    for path in sorted(glob.glob(f"{beside}/**/*.js", recursive=True)) if beside else []:
+        with open(path, encoding="utf-8") as file: others.append(file.read())
+    for source in others + list(sources.values()):   # the folder's own win
         _, exported = script_constants(source)
         shared[0].update(exported[0]); shared[1].update(exported[1])
     found = {}
@@ -391,14 +395,15 @@ def write_languages(packs_root, java_roots, port_text_path, vanilla_texts=None, 
     script_keys, split_keys, join_keys = {}, {}, {}
     for scripts in glob.glob(f"{scripts_root}/*/scripts") if scripts_root else []:
         name = os.path.basename(os.path.dirname(scripts))
-        if only is not None and name not in only or not os.path.isdir(f"{packs_root}/{name}"): continue
+        if only is not None and name not in only: continue
         splits = (ui_split or {}).get(name, {})
         joins = (ui_join or {}).get(name, {})
         families = java.english_keys(script_families(scripts)) if name != "cobblemon" else {}
-        keys = {**families, **data_names(scripts), **(ui_text or {}).get(name, {}), **script_text(scripts),
+        keys = {**families, **data_names(scripts), **(ui_text or {}).get(name, {}), **script_text(scripts, f"{scripts_root}/cobblemon/scripts" if name != "cobblemon" else None),
                 **{k: split_text(s[2], s[1], *s[3:]) for k, s in splits.items()},
                 **{k: joined_text([t for _, t in parts], width, prefix) for k, (parts, width, prefix) in joins.items()}}
         if not keys: continue
+        # the resource pack may not be there yet: an empty tree has none for Mega Showdown until its manifest is written
         english_path = f"{packs_root}/{name}/texts/en_US.lang"
         add_script_text(english_path, keys)
         english_paths.add(english_path)
