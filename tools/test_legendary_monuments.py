@@ -34,6 +34,11 @@ class Converter(unittest.TestCase):
         self.assertEqual(states("legendarymonuments:lugia_lock", {"facing": "west", "activated": "false", "waterlogged": "false"}),
                          {"minecraft:cardinal_direction": "west", "legendarymonuments:activated": 0})
 
+    def test_a_state_whose_values_have_other_names_here(self):
+        mapping = {"state": ("legendarymonuments:trial", {"waiting_for_players": "waiting", "inactive": "inactive"}), "activated": ("legendarymonuments:lit", {"true": True, "false": False})}
+        out = nbt.mod_states(mapping, {"state": "waiting_for_players", "activated": "true"})
+        self.assertEqual({k: t.value for k, t in out.items()}, {"legendarymonuments:trial": "waiting", "legendarymonuments:lit": 1})
+
     def test_a_mega_showdown_block_the_port_names_needs_no_mega_showdown_pack(self):
         nbt.MOD_BLOCKS["mega_showdown:keystone_ore"] = {}
         self.assertEqual(nbt.bedrock_name("mega_showdown:keystone_ore"), "mega_showdown:keystone_ore")
@@ -43,6 +48,29 @@ class Converter(unittest.TestCase):
         self.assertEqual((door["minecraft:cardinal_direction"], door["upper_block_bit"], door["door_hinge_bit"], door["open_bit"]), ("south", 1, 1, 0))
         self.assertEqual(states("minecraft:ladder", {"facing": "north"})["facing_direction"], 2)
         self.assertEqual([states("minecraft:spruce_trapdoor", {"facing": f, "half": "top", "open": "true"})["direction"] for f in ("east", "west", "south", "north")], [0, 1, 2, 3])
+
+    def test_the_two_halves_of_a_tall_plant(self):
+        for plant in ("tall_grass", "large_fern", "sunflower", "lilac", "rose_bush", "peony"):
+            self.assertEqual([states(f"minecraft:{plant}", {"half": h})["upper_block_bit"] for h in ("lower", "upper")], [0, 1], plant)
+        self.assertEqual([states("minecraft:tall_seagrass", {"half": h})["sea_grass_type"] for h in ("lower", "upper")], ["double_bot", "double_top"])
+
+    def test_which_way_a_gate_and_a_machine_face(self):
+        self.assertEqual(states("minecraft:oak_fence_gate", {"facing": "east", "open": "true"}), {"minecraft:cardinal_direction": "east", "open_bit": 1, "in_wall_bit": 0})
+        self.assertEqual([states("minecraft:sticky_piston", {"facing": f})["facing_direction"] for f in ("down", "up", "north", "south", "west", "east")], [0, 1, 3, 2, 5, 4])
+        self.assertEqual(states("minecraft:observer", {"facing": "down"})["minecraft:facing_direction"], "down")
+        self.assertEqual(states("minecraft:hopper", {"facing": "west"})["facing_direction"], 4)
+        self.assertEqual(states("minecraft:repeater", {"facing": "east", "delay": "4"}), {"minecraft:cardinal_direction": "east", "repeater_delay": 3})
+        self.assertEqual([states("minecraft:lever", {"face": f, "facing": "north"})["lever_direction"] for f in ("wall", "floor", "ceiling")], ["north", "up_north_south", "down_north_south"])
+        self.assertEqual(states("minecraft:bell", {"facing": "west", "attachment": "floor"})["direction"], 3)
+
+    def test_the_skin_of_a_big_mushroom(self):
+        sides = lambda *on: {s: "true" if s in on else "false" for s in ("north", "south", "east", "west", "up", "down")}
+        cap = lambda *on: states("minecraft:red_mushroom_block", sides(*on))["huge_mushroom_bits"]
+        self.assertEqual([cap(), cap("up"), cap("up", "north", "west"), cap("up", "south"), cap("up", "north", "south"), cap("north")], [0, 5, 1, 8, 14, 14])
+        self.assertEqual([states("minecraft:mushroom_stem", sides(*on))["huge_mushroom_bits"] for on in ((), ("north",))], [0, 15])
+
+    def test_flowering_leaves_a_building_brings_stay(self):
+        self.assertEqual(states("minecraft:flowering_azalea_leaves", {"persistent": "false"})["persistent_bit"], 1)
 
     def test_the_faces_a_vine_and_lichen_are_on(self):
         self.assertEqual(states("minecraft:vine", {"south": "true", "east": "true"})["vine_direction_bits"], 9)
@@ -122,6 +150,33 @@ class Fittings(unittest.TestCase):
         book = port.lm_book({"components": {"minecraft:written_book_content": {"title": {"raw": "Log"}, "author": "A", "pages": [{"raw": json.dumps("one")}, {"raw": json.dumps({"text": "two"})}]}}})
         self.assertEqual(book, {"title": "Log", "author": "A", "pages": ["one", "two"]})
         self.assertIsNone(port.lm_book({"id": "minecraft:stone"}))
+
+
+class Joined(unittest.TestCase):
+    """the buildings Java joins from pieces: cut to tiles, and their trial spawners"""
+    TEMPLATE = {"size": [100, 30, 4], "palette": [{"Name": "minecraft:stone"}, {"Name": "minecraft:air"}],
+                "blocks": [{"pos": [60, 5, 1], "state": 0}, {"pos": [62, 7, 2], "state": 0}, {"pos": [61, 20, 1], "state": 1}, {"pos": [10, 0, 0], "state": 0}],
+                "entities": [{"pos": [62.5, 7.0, 2.5], "blockPos": [62, 7, 2], "nbt": {}}, {"pos": [10.5, 1.0, 0.5], "blockPos": [10, 1, 0], "nbt": {}}]}
+
+    def test_a_tile_is_no_bigger_than_what_stands_in_it(self):
+        tile, low = port.lm_crop(self.TEMPLATE, (50, 0, 100, 4))
+        self.assertEqual((low, tile["size"]), ([60, 5, 1], [3, 16, 2]))
+        self.assertEqual([b["pos"] for b in tile["blocks"]], [[0, 0, 0], [2, 2, 1], [1, 15, 0]])
+        self.assertEqual([(e["pos"], e["blockPos"]) for e in tile["entities"]], [([2.5, 2.0, 1.5], [2, 2, 1])])
+
+    def test_the_air_over_an_open_building_is_left_to_the_ground_fit(self):
+        self.assertEqual(port.lm_crop(self.TEMPLATE, (50, 0, 100, 4), open_top=True)[0]["size"], [3, 3, 2])
+
+    def test_an_empty_part_has_no_tile(self):
+        self.assertEqual(port.lm_crop(self.TEMPLATE, (20, 0, 50, 4)), (None, None))
+
+    def test_a_trials_pokemon_are_asked_for_by_their_form_and_cannot_be_caught(self):
+        self.assertEqual(port.lm_trial_pokemon({"species": "Zorua", "level": 30, "species_features": ["Hisui"]}), "zorua hisuian=true level=30 uncatchable=true")
+        self.assertEqual(port.lm_trial_pokemon({"species": "sneasel", "level": 12.0}), "sneasel level=12 uncatchable=true")
+
+    def test_a_loot_table_is_found_where_its_owner_keeps_it(self):
+        self.assertEqual(port.lm_loot_path("legendarymonuments:chests/lake"), "loot_tables/legendarymonuments/chests/lake.json")
+        self.assertEqual(port.lm_loot_path("minecraft:chests/igloo_chest"), "loot_tables/chests/igloo_chest.json")
 
 
 if __name__ == "__main__": unittest.main()

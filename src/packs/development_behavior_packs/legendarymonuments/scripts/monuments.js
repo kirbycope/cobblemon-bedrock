@@ -1,9 +1,10 @@
 // What Legendary Monuments' blocks and items do: the pedestals that call a legendary Pokemon for the right item, the locks
-// their keys open, the Nether's stakes and shrines, the Meloetta Jukebox, the Sanctuary, the urns, the shards dragons
-// drop and the couch. A pedestal's item stands in Cobblemon's display case holder entity, as Mega Showdown's Pedestal
+// their keys open, the Nether's stakes and shrines, Snowpoint Temple's lights and statues, the Meloetta Jukebox, the Tree
+// of Life's X, the Sanctuary, the urns, the lakes' Proofs of Conquest, the shards dragons drop and the couch (trials.js has
+// the Pokemon Trial Spawners). A pedestal's item stands in Cobblemon's display case holder entity, as Mega Showdown's Pedestal
 // has it. main.js wires `ask` to the cobblemon-api.
 import { world, system, BlockVolume, ItemStack, MolangVariableMap } from "@minecraft/server";
-import { LM_SHARDS } from "./monuments_data.js";
+import { LM_SHARDS, LM_GATES } from "./monuments_data.js";
 import { tr, keyed, join } from "./text.js";
 
 const NS = "legendarymonuments";
@@ -90,6 +91,23 @@ const RITES = {
         says: (shiny) => (shiny ? tr("cbm.lm.zekrom_shiny", "The ideals manifest with intense power!") : tr("cbm.lm.zekrom", "The power of ideals surges!")), gives: ["idealsbottle", "Ideals Bottle"] }],
     kyurem_pedestal: [{ items: ["truthbottle", "idealsbottle"], call: "kyurem", level: 60, colours: ["§b§l", "§3§l"], sounds: [["random.glass", 0.5]], particle: "minecraft:snowflake_particle",
         says: (shiny) => (shiny ? tr("cbm.lm.kyurem_shiny", "A primal frost engulfs the area!") : tr("cbm.lm.kyurem", "Ancient ice begins to form!")) }],
+    // a Red Chain comes back in pieces (RedChainItem)
+    dialga_pedestal: [{ items: ["red_chain"], back: "fragmented_red_chain", call: "dialga", level: 70, colours: ["§9§l", "§1§l"], sounds: [["beacon.power", 0.5], ["block.bell.hit", 0.6]], particle: "minecraft:electric_spark_particle",
+        says: (shiny) => (shiny ? tr("cbm.lm.dialga_shiny", "Time fractures intensely!") : tr("cbm.lm.dialga", "Time fractures!")), gives: ["time_globe", "Time Globe"] }],
+    palkia_pedestal: [{ items: ["red_chain"], back: "fragmented_red_chain", call: "palkia", level: 70, colours: ["§d§l", "§5§l"], sounds: [["mob.endermen.portal", 0.5]], particle: "minecraft:endrod",
+        says: (shiny) => (shiny ? tr("cbm.lm.palkia_shiny", "Distorted space ripples intensely!") : tr("cbm.lm.palkia", "Distorted space ripples!")), gives: ["space_globe", "Space Globe"] }],
+    mew_pedestal: [{ items: ["old_sea_map"], call: "mew", level: 40, colours: ["§d§l", "§d§l"], sounds: [["chime.amethyst_block", 1.4]], particle: "minecraft:endrod",
+        says: (shiny) => (shiny ? tr("cbm.lm.mew_shiny", "A gentle aura radiates brightly!") : tr("cbm.lm.mew", "A gentle aura radiates!")), gives: ["tuft_of_mew_hair", "Tuft of Mew Hair"] }],
+    latias_pedestal: [
+        { items: ["latias_treat"], call: "latias", level: 50, colours: ["§c§l", "§c§l"], sounds: [["chime.amethyst_block", 1.2]], particle: "minecraft:endrod",
+            says: (shiny) => (shiny ? tr("cbm.lm.latias_shiny", "A beautiful red mirage appears!") : tr("cbm.lm.latias", "A gentle red mist forms!")) },
+        { items: ["latios_treat"], call: "latios", level: 50, colours: ["§9§l", "§9§l"], sounds: [["chime.amethyst_block", 0.9]], particle: "minecraft:endrod",
+            says: (shiny) => (shiny ? tr("cbm.lm.latios_shiny", "A mysterious blue mirage appears!") : tr("cbm.lm.latios", "A swirling blue mist forms!")) }],
+    // the rusted sword and shield are Myths and Legends'; without it the hero's own comes back (resolveLegacyRewardItem)
+    zacian_pedestal: [{ items: ["minecraft:totem_of_undying", "herosword"], call: "zacian", level: 60, colours: ["§9§l", "§b§l"], sounds: [["random.anvil_land", 1.4]], particle: "minecraft:totem_particle",
+        says: (shiny) => (shiny ? tr("cbm.lm.zacian_shiny", "The Hero Sword glows with brilliant light!") : tr("cbm.lm.zacian", "The Hero Sword resonates with ancient power!")), gives: ["mythsandlegends:rusted_sword", "Rusted Sword", "herosword", "Hero Sword"] }],
+    zamazenta_pedestal: [{ items: ["minecraft:totem_of_undying", "heroshield"], call: "zamazenta", level: 60, colours: ["§c§l", "§b§l"], sounds: [["random.anvil_land", 1]], particle: "minecraft:totem_particle",
+        says: (shiny) => (shiny ? tr("cbm.lm.zamazenta_shiny", "The Hero Shield glows with brilliant light!") : tr("cbm.lm.zamazenta", "The Hero Shield resonates with ancient power!")), gives: ["mythsandlegends:rusted_shield", "Rusted Shield", "heroshield", "Hero Shield"] }],
 };
 const full = (item) => (item.includes(":") ? item : `${NS}:${item}`);
 const HOLDER = "cobblemon:display_case_item", HELD_UP = 0.85, OWN = `${NS}:pedestal`;
@@ -160,9 +178,12 @@ export async function usePedestal(block, player) {
         glow(dim, rite.particle, spot, 30, 2);
         const [says, name] = came.shiny ? ["§6§l", "§6§l"] : rite.colours;
         player.sendMessage(join(says, rite.says(came.shiny), " ", name, appears(came)));
+        if (rite.back) give(player, new ItemStack(full(rite.back), 1));
         if (rite.gives) {
-            give(player, new ItemStack(full(rite.gives[0]), 1));
-            player.sendMessage(join("§a", received(itemText(full(rite.gives[0]), rite.gives[1]))));
+            let [item, english, other, otherEnglish] = rite.gives, stack;
+            try { stack = new ItemStack(full(item), 1); } catch (e) { if (!other) throw e; [item, english] = [other, otherEnglish]; stack = new ItemStack(full(item), 1); }
+            give(player, stack);
+            player.sendMessage(join("§a", received(itemText(full(item), english))));
         }
         return "called";
     } finally { calling.delete(key); }
@@ -197,6 +218,19 @@ const LOCKS = {
         clearAbout(block.dimension, block.location, across ? [3, 3, 0] : [0, 3, 3], ["minecraft:gold_block"]);
     } },
 };
+// AreaClearingLockBlock: Snowpoint Temple's, whose doors port.py worked out from the template (LM_GATES), one step from the
+// lock each, for Chipped's blocks stand in for as walls too
+const DOORS = ["minecraft:iron_block", "minecraft:packed_mud", "minecraft:granite", "minecraft:blue_ice", "minecraft:packed_ice", "minecraft:white_concrete", "minecraft:black_concrete",
+    "minecraft:gold_block", "minecraft:obsidian", "minecraft:raw_gold_block", "minecraft:netherrack"];
+function openGate(block) {
+    const l = block.location, dim = block.dimension;
+    for (const [x, y, z] of LM_GATES[block.typeId.slice(NS.length + 1)] ?? []) try {
+        const b = dim.getBlock({ x: l.x + x, y: l.y + y, z: l.z + z });
+        if (DOORS.includes(b?.typeId)) b.setType("minecraft:air");
+    } catch (e) { }
+}
+for (const [lock, ...keys] of [["registeel_lock", "steel_golem_key"], ["regirock_lock", "rock_golem_key"], ["regice_lock", "ice_golem_key"], ["regigigas_lock", "titan_key"],
+    ["elekidrago_lock", "electric_golem_key", "dragon_golem_key"]]) LOCKS[lock] = { key: keys, opens: openGate };
 const BEHIND = { north: [0, 5], south: [0, -5], east: [-5, 0], west: [5, 0] };
 export async function useLock(block, player) {
     const kind = block.typeId.slice(NS.length + 1), hand = inHand(player), dim = block.dimension, l = block.location;
@@ -217,7 +251,7 @@ export async function useLock(block, player) {
         return "called";
     }
     const lock = LOCKS[kind];
-    if (!lock || hand?.typeId !== full(lock.key)) return "locked";
+    if (!lock || !hand || ![lock.key].flat().map(full).includes(hand.typeId)) return "locked";
     takeOne(player, hand.typeId); lit();
     sound(dim, "random.door_open", l, { pitch: 0.7 }); glow(dim, "minecraft:endrod", centre(l), 20, 1.5);
     system.runTimeout(() => { try { const now = dim.getBlock(l); lock.opens(now); now.setType("minecraft:air"); sound(dim, "beacon.activate", l); } catch (e) { warn(kind)(e); } }, 40);
@@ -266,6 +300,213 @@ export async function useShrine(block, player) {
         player.sendMessage(came.shiny ? join("§6§l", tr("cbm.lm.shrine_shiny", "The %1$s has summoned a SHINY %2$s!", shrine, came.name)) : join("§4§l", tr("cbm.lm.shrine", "The %1$s has summoned a %2$s!", shrine, came.name)));
         return "called";
     } finally { calling.delete(key); }
+}
+
+// --- Snowpoint Temple's lights and statues ---------------------------------------------------------------------------
+// CorrectRegiLightBlock: a player who steps on a light turns it on or off; a statue within ten blocks (three up or down)
+// whose own lights that near are all on wakes, and three seconds later its Regi stands where it did
+const STATUE = `${NS}:regi_statue`, LIGHT = `${NS}:correct_regi_light`, ABOUT = [10, 3, 10];
+const REGIS = { regirock: ["regirock_tablet", "Regirock Tablet"], registeel: ["registeel_tablet", "Registeel Tablet"], regice: ["regice_tablet", "Regice Tablet"], regieleki: ["regieleki_tablet", "Regieleki Tablet"],
+    regidrago: ["regidrago_tablet", "Regidrago Tablet"], regigigas: ["titan_core", "Titan Core"] };
+function* foundAbout(dim, l, type) {
+    const [rx, ry, rz] = ABOUT, volume = new BlockVolume({ x: l.x - rx, y: l.y - ry, z: l.z - rz }, { x: l.x + rx, y: l.y + ry, z: l.z + rz });
+    for (const at of dim.getBlocks(volume, { includeTypes: [type] }, true).getBlockLocationIterator()) { const block = dim.getBlock(at); if (block) yield block; }
+}
+const waking = new Set();   // the statues about to
+export function stepOnLight(block) {
+    const dim = block.dimension, on = !state(block, "lit"), woken = [];
+    block.setPermutation(block.permutation.withState(`${NS}:lit`, on));
+    sound(dim, "random.click", block.location, { pitch: on ? 1.2 : 0.8 });
+    for (const statue of [...foundAbout(dim, block.location, STATUE)]) {
+        const lower = lowerOf(statue), regi = state(lower, "regi");
+        // (one a closed world left awake is called again)
+        if (waking.has(placeKey(lower)) || ![...foundAbout(dim, statue.location, LIGHT)].every((b) => state(b, "lit"))) continue;
+        for (const half of [lower, lower.above()]) if (half?.typeId === STATUE) half.setPermutation(half.permutation.withState(`${NS}:activated`, true));
+        sound(dim, "beacon.activate", lower.location, { pitch: 0.6 });
+        system.runTimeout(() => wakeRegi(dim, lower.location, regi).catch(warn(regi)), 60);
+        waking.add(placeKey(lower)); woken.push(regi);
+    }
+    return woken;
+}
+async function wakeRegi(dim, l, regi) {
+    let block;
+    try { block = dim.getBlock(l); } catch (e) { }
+    if (!block) { system.runTimeout(() => wakeRegi(dim, l, regi).catch(warn(regi)), 20); return; }   // not loaded: later
+    waking.delete(placeKey(block));
+    if (block.typeId !== STATUE || !state(block, "activated")) return;
+    const came = await summon(dim, centre(l, 0), regi, 70), [tablet, english] = REGIS[regi], far = (p) => Math.hypot(p.location.x - l.x, p.location.y - l.y, p.location.z - l.z);
+    const near = world.getAllPlayers().filter((p) => p.dimension.id === dim.id).sort((a, b) => far(a) - far(b));
+    for (const half of [block.above(), block]) if (half?.typeId === STATUE) half.setType("minecraft:air");
+    sound(dim, "random.explode", l, { pitch: 0.8 }); glow(dim, "minecraft:totem_particle", centre(l, 1), 4, 2);
+    if (near[0] && far(near[0]) <= 16) { give(near[0], new ItemStack(full(tablet), 1)); near[0].sendMessage(join("§a", received(itemText(full(tablet), english)))); }
+    else dim.spawnItem(new ItemStack(full(tablet), 1), centre(l));
+    for (const p of near) if (far(p) <= 10) p.sendMessage(came.shiny ? join("§6", tr("cbm.lm.awakened_shiny", "A shiny %1$s has awakened!", came.name)) : join("§d", tr("cbm.lm.awakened", "%1$s has awakened!", came.name)));
+}
+
+// What a player steps on: the lights and the plates are a sixteenth high, too thin for Bedrock to say that they are stepped
+// on, so the block at each player's feet is looked at
+const PLATE = `${NS}:sandstone_pressure_plate`, onPlate = new Map(), onLight = new Map();   // player's id -> where they stand on one
+export function watchFeet() {
+    const players = world.getAllPlayers(), ids = new Set(players.map((p) => p.id)), plates = [];
+    for (const player of players) {
+        const { x, y, z } = player.location;
+        let block;
+        if (y - Math.floor(y) < 0.1) try { block = player.dimension.getBlock({ x: Math.floor(x), y: Math.floor(y), z: Math.floor(z) }); } catch (e) { }
+        const id = block?.typeId, here = id === LIGHT || id === PLATE ? placeKey(block) : undefined, was = onPlate.get(player.id);
+        if (id === LIGHT) { if (onLight.get(player.id) !== here) stepOnLight(block); onLight.set(player.id, here); } else onLight.delete(player.id);
+        if (id === PLATE) { if (was?.here !== here) stepOnPlate(block, true); onPlate.set(player.id, { here, block }); } else onPlate.delete(player.id);
+        if (was && was.here !== onPlate.get(player.id)?.here) plates.push(was);
+    }
+    for (const [id, was] of onPlate) if (!ids.has(id)) { onPlate.delete(id); plates.push(was); }
+    for (const id of onLight.keys()) if (!ids.has(id)) onLight.delete(id);
+    for (const { here, block } of plates) try { if (![...onPlate.values()].some((o) => o.here === here) && block.typeId === PLATE) stepOnPlate(block, false); } catch (e) { }
+}
+// SandstonePressurePlateBlock: a player on it, and the TNT under the sand it lies on goes off
+export function stepOnPlate(block, on) {
+    if (state(block, "powered") === on) return;
+    block.setPermutation(block.permutation.withState(`${NS}:powered`, on));
+    sound(block.dimension, on ? "click_on.stone_pressure_plate" : "click_off.stone_pressure_plate", block.location);
+    if (!on && block.below()?.isAir) block.setType("minecraft:air");   // the sand it lay on fell in after the TNT
+}
+
+// Snowpoint Temple's two floors of buttons on the way to Registeel. Java's pistons are moved by a button two blocks over
+// them, through the glass between (quasi-connectivity), which Bedrock's are not, so the block under the piston powers it
+// for as long as the button is in. No press of theirs reaches the wires the floors feed, so here the ten buttons on tinted
+// panes open the first, the wire under its wall fed for good, and the seven with nothing
+// under them the second, whose door flies aside
+const temples = [];
+const floorKey = ({ dimId, origin: o }, floor) => `lm:floor:${dimId}:${o.x},${o.y},${o.z}:${floor}`;
+const from = (o) => (x, y, z) => ({ x: o.x + x, y: o.y + y, z: o.z + z });
+// (raised: built just now, its floors not begun)
+export function addTemple(dim, origin, [sx, sy, sz], raised) {
+    const temple = { dimId: dim.id, origin, last: { x: origin.x + sx, y: origin.y + sy, z: origin.z + sz } }, at = from(origin);
+    if (raised) {
+        for (const floor of Object.keys(FLOORS)) writeWorld(floorKey(temple, floor), undefined);
+        for (const z of Object.values(GATES)) try {
+            dim.fillBlocks(new BlockVolume(at(66, 28, z), at(82, 43, z)), GATE_STONE, { blockFilter: { includeTypes: ["minecraft:sticky_piston"] } });
+            dim.fillBlocks(new BlockVolume(at(72, 32, z), at(76, 37, z)), GATE_STONE);
+        } catch (e) { warn("a gate")(e); }
+    }
+    temples.push(temple);
+}
+// The gates at the two ends of the hall over them, which a button hidden in its wall opens for good: Java's are walls of
+// pistons that Bedrock's timing leaves half open, so theirs are stone here and the gate goes at once
+const GATES = { "75,34,35": 30, "73,34,81": 86 }, GATE_STONE = "minecraft:chiseled_stone_bricks";
+const FLOORS = {
+    14: { of: 10, right: (block) => block.below()?.typeId === "minecraft:light_gray_stained_glass", open: (dim, at) => dim.getBlock(at(116, 11, 69))?.setType("minecraft:redstone_block") },
+    3: {
+        of: 7, right: (block) => !!block.below(2)?.isAir,
+        // (Bedrock's flying machines jam on one another here, so what is still in the way after five seconds goes)
+        open: (dim, at) => {
+            dim.getBlock(at(100, 0, 59))?.setType("minecraft:redstone_block");
+            system.runTimeout(() => { try { dim.fillBlocks(new BlockVolume(at(122, 2, 61), at(124, 7, 65)), "minecraft:air"); } catch (e) { warn("a door")(e); } }, 100);
+        },
+    },
+};
+export function pushButton(block, player) {
+    const l = block.location, dim = block.dimension;
+    const temple = temples.find((t) => t.dimId === dim.id && ["x", "y", "z"].every((k) => l[k] >= t.origin[k] && l[k] < t.last[k]));
+    if (!temple) return undefined;
+    const o = temple.origin, gate = GATES[`${l.x - o.x},${l.y - o.y},${l.z - o.z}`];
+    if (gate) {
+        if (dim.getBlock(from(o)(74, 34, gate))?.isAir) return "open";
+        dim.fillBlocks(new BlockVolume(from(o)(73, 33, gate), from(o)(75, 36, gate)), "minecraft:air");
+        sound(dim, "tile.piston.in", l); sound(dim, "random.door_open", l, { pitch: 0.5 });
+        return "opened";
+    }
+    if (!block.permutation.matches(block.typeId, { facing_direction: 1 })) return undefined;
+    const under = block.below(3), was = under?.permutation;
+    if (/piston$/.test(block.below(2)?.typeId ?? "") && was && under.typeId !== "minecraft:redstone_block") {
+        under.setType("minecraft:redstone_block");
+        system.runTimeout(() => { try { dim.getBlock(under.location)?.setPermutation(was); } catch (e) { warn("a button")(e); } }, 20);
+    }
+    const floor = FLOORS[l.y - o.y];
+    if (!floor?.right(block)) return "nothing";
+    const key = floorKey(temple, l.y - o.y), found = readWorld(key, []), spot = `${l.x - o.x},${l.z - o.z}`;
+    if (found.length >= floor.of) return "open";
+    if (!found.includes(spot)) { found.push(spot); writeWorld(key, found); }
+    player?.onScreenDisplay?.setActionBar(join("§b", tr("cbm.lm.floor", "Something moves under the floor. (%1$s/%2$s)", found.length, floor.of)));
+    sound(dim, "chime.amethyst_block", l, { pitch: 0.6 + 0.08 * found.length });
+    if (found.length < floor.of) return "found";
+    floor.open(dim, from(o));
+    sound(dim, "random.door_open", l, { pitch: 0.5 }); sound(dim, "beacon.activate", l);
+    return "opened";
+}
+
+// --- a block two high (StatueBlock) -----------------------------------------------------------------------------------------
+export function tallPlaced(block) {
+    if (state(block, "half") !== "lower") return;
+    const above = block.above();
+    if (above?.typeId === block.typeId) return;
+    if (!above?.isAir) { const id = block.typeId; block.setType("minecraft:air"); try { block.dimension.spawnItem(new ItemStack(id, 1), centre(block.location)); } catch (e) { } return; }
+    above.setPermutation(block.permutation.withState(`${NS}:half`, "upper"));
+}
+export function tallGone(dim, l, id, half) { try { const block = dim.getBlock({ ...l, y: l.y + (half === "upper" ? -1 : 1) }); if (block?.typeId === id) block.setType("minecraft:air"); } catch (e) { } }
+
+// --- the Tree of Life ---------------------------------------------------------------------------------------------------------
+// AuroraEssenceBlock: an essence goes into a jar; sixteen in the X wake it, and a click then calls Xerneas out of the tree
+const JARS = 16, AURORA = ["aurora_log", "aurora_wood", "aurora_x_log", "aurora_x_log_activated"].map((n) => `${NS}:${n}`);
+export function useEssence(block, player) {
+    if (inHand(player)?.typeId !== `${NS}:jar`) { player.onScreenDisplay.setActionBar(join("§9", tr("cbm.lm.essence_jar", "You need an empty jar to capture this aurora essence."))); return "jar"; }
+    const { dimension: dim, location: l } = block;
+    takeOne(player, `${NS}:jar`); give(player, new ItemStack(`${NS}:aurora_essence_jar`, 1));
+    sound(dim, "bottle.fill", l, { pitch: 1.5 }); sound(dim, "chime.amethyst_block", l, { pitch: 1.4 });
+    block.setType("minecraft:air");
+    return "filled";
+}
+export async function useAuroraX(block, player) {
+    const { dimension: dim, location: l } = block, key = `lm:jars:${placeKey(block)}`;
+    if (block.typeId === `${NS}:aurora_x_log`) {
+        const have = readWorld(key, 0), hand = inHand(player), jar = `${NS}:aurora_essence_jar`;
+        const offered = (n) => player.onScreenDisplay.setActionBar(join("§d", tr("cbm.lm.jars", "%1$s/%2$s Aurora Essence Jars offered", n, JARS)));
+        if (hand?.typeId !== jar) { offered(have); return "waits"; }
+        const n = Math.min(hand.amount, JARS - have);
+        if (!creative(player)) {
+            const inv = bag(player), slot = player.selectedSlotIndex;
+            if (hand.amount > n) { hand.amount -= n; inv.setItem(slot, hand); } else inv.setItem(slot, undefined);
+            give(player, new ItemStack(`${NS}:jar`, n));
+        }
+        sound(dim, "respawn_anchor.charge", l, { pitch: 0.9 + n * 0.02 }); glow(dim, `${NS}:aurora_essence`, centre(l), 2, 1);
+        if (have + n < JARS) { writeWorld(key, have + n); offered(have + n); return "offered"; }
+        writeWorld(key, undefined);
+        const side = block.permutation.getState("minecraft:cardinal_direction");
+        block.setType(`${NS}:aurora_x_log_activated`);
+        try { block.setPermutation(block.permutation.withState("minecraft:cardinal_direction", side)); } catch (e) { }
+        player.onScreenDisplay.setActionBar(join("§d§l", tr("cbm.lm.aurora_wakes", "The aurora wood awakens.")));
+        return "awake";
+    }
+    if (calling.has(key)) return "busy";
+    calling.add(key);
+    try {
+        // Java rolls no shiny one and sets no IVs here (AuroraXLogActivatedBlock)
+        const came = await ask("pokemon.spawn", { dimension: dim.id, location: centre(l, 1), properties: "xerneas level=70" }).catch((e) => { warn("xerneas")(e); return undefined; });
+        if (!came) { player.sendMessage(join("§c", absent("xerneas"))); return "absent"; }
+        sound(dim, "chime.amethyst_block", l, { pitch: 0.7 }); sound(dim, "beacon.activate", l, { pitch: 1.3 }); glow(dim, `${NS}:aurora_essence`, centre(l, 1), 12, 5);
+        clearAbout(dim, l, [50, 50, 50], AURORA);
+        player.onScreenDisplay.setActionBar(join("§d§l", tr("cbm.lm.xerneas", "Xerneas answers the aurora.")));
+        return "called";
+    } finally { calling.delete(key); }
+}
+
+// --- the Suitcase, which has the trade of Java's Entrepreneur a player needs for the Latias and Latios treats --------------
+const PRICE = [["minecraft:emerald", 32], ["cobblemon:relic_coin", 32]];
+export function useSuitcase(block, player) {
+    const inv = bag(player), slots = Array.from({ length: inv?.size ?? 0 }, (_, i) => i), count = (id) => slots.reduce((n, i) => { const s = inv.getItem(i); return n + (s?.typeId === id ? s.amount : 0); }, 0);
+    if (!creative(player) && PRICE.some(([id, n]) => count(id) < n)) {
+        player.onScreenDisplay.setActionBar(join("§e", tr("cbm.lm.suitcase", "A Poketreat Box costs 32 Emeralds and 32 Relic Coins.")));
+        return "price";
+    }
+    if (!creative(player)) for (const [id, n] of PRICE) for (let left = n, i = 0; left > 0 && i < inv.size; i++) {
+        const stack = inv.getItem(i);
+        if (stack?.typeId !== id) continue;
+        const taken = Math.min(left, stack.amount);
+        left -= taken;
+        if (stack.amount > taken) { stack.amount -= taken; inv.setItem(i, stack); } else inv.setItem(i, undefined);
+    }
+    give(player, new ItemStack(`${NS}:poketreat_box`, 1));
+    sound(block.dimension, "random.levelup", block.location, { pitch: 1.4 });
+    player.sendMessage(join("§a", received(itemText(`${NS}:poketreat_box`, "Poketreat Box"))));
+    return "sold";
 }
 
 // --- the Meloetta Jukebox -----------------------------------------------------------------------------------------------
@@ -387,6 +628,52 @@ export async function useUrn(player) {
 }
 export const isUrn = (id) => id in URNS;
 
+// --- the lakes' Proofs of Conquest, which call the lake's guardian (ProofOfConquestUItem, -AItem, -MItem) ----------------------
+const PROOFS = {
+    [`${NS}:proof_of_conquest_u`]: { call: "uxie", gives: ["uxie_claw", "Uxie Claw"], colour: "§6",
+        says: (shiny) => (shiny ? tr("cbm.lm.uxie_shiny", "The Proof of Conquest radiates infinite knowledge!") : tr("cbm.lm.uxie", "The Proof of Conquest glows with ancient wisdom!")) },
+    [`${NS}:proof_of_conquest_a`]: { call: "azelf", gives: ["azelf_fang", "Azelf Fang"], colour: "§9",
+        says: (shiny) => (shiny ? tr("cbm.lm.azelf_shiny", "The Proof of Conquest blazes with determination!") : tr("cbm.lm.azelf", "The Proof of Conquest surges with willpower!")) },
+    [`${NS}:proof_of_conquest_m`]: { call: "mesprit", gives: ["mesprit_plume", "Mesprit Plume"], colour: "§d",
+        says: (shiny) => (shiny ? tr("cbm.lm.mesprit_shiny", "The Proof of Conquest overflows with psychic energy!") : tr("cbm.lm.mesprit", "The Proof of Conquest resonates with emotion!")) },
+};
+export const isProof = (id) => id in PROOFS;
+export async function useProof(player) {
+    const stack = inHand(player), proof = PROOFS[stack?.typeId], dim = player.dimension;
+    if (!proof || pouring.has(player.id)) return undefined;
+    const look = player.getViewDirection(), spot = { x: player.location.x + look.x * 3, y: player.location.y + 1, z: player.location.z + look.z * 3 };
+    pouring.add(player.id);
+    try {
+        const came = await summon(dim, spot, proof.call, 50).catch((e) => { warn(proof.call)(e); return undefined; });
+        if (!came) { player.sendMessage(join("§c", absent(proof.call))); return "absent"; }
+        takeOne(player, stack.typeId);
+        sound(dim, "random.totem", spot, { pitch: 1.2 }); glow(dim, "minecraft:totem_particle", spot, 4, 2);
+        player.sendMessage(join("§e§l", proof.says(came.shiny), " ", came.shiny ? "§6§l" : `${proof.colour}§l`, appears(came)));
+        give(player, new ItemStack(full(proof.gives[0]), 1));
+        player.sendMessage(join(proof.colour, "§o", received(itemText(full(proof.gives[0]), proof.gives[1]))));
+        return "called";
+    } finally { pouring.delete(player.id); }
+}
+
+// RedChainItem: a Fragmented Red Chain is made whole with Origin Ingots, ten of them, which Java's anvil does
+export const isBrokenChain = (id) => id === `${NS}:fragmented_red_chain`;
+export function mendChain(player) {
+    const inv = bag(player), slot = player.selectedSlotIndex, chain = inHand(player);
+    let have = Number(chain?.getDynamicProperty(URN_PROGRESS) ?? 0), used = 0;
+    for (let i = 0; i < inv.size && have < 10; i++) {
+        const stack = inv.getItem(i);
+        if (stack?.typeId !== `${NS}:origin_ingot`) continue;
+        const taken = Math.min(10 - have, stack.amount);
+        have += taken; used += taken;
+        if (stack.amount > taken) { stack.amount -= taken; inv.setItem(i, stack); } else inv.setItem(i, undefined);
+    }
+    if (used) sound(player.dimension, "random.anvil_use", player.location);
+    if (have >= 10) { inv.setItem(slot, new ItemStack(`${NS}:red_chain`, 1)); return "whole"; }
+    if (used) { chain.setDynamicProperty(URN_PROGRESS, have); chain.setLore([`§7${have}/10`]); inv.setItem(slot, chain); }
+    player.onScreenDisplay.setActionBar(join("§c", tr("cbm.lm.chain", "Origin Ingots mend the chain: %1$s/10", have)));
+    return used ? "mended" : "broken";
+}
+
 // --- the shards ----------------------------------------------------------------------------------------------------------
 // what a dragon slain drops (cobblemon_drops/species_additions), each shard at its own chance
 export function shardsOf(id, rand = Math.random) {
@@ -438,5 +725,8 @@ export function useMonument(block, player) {
     if (id.endsWith("_stake")) return useStake(block, player);
     if (id.endsWith("jukebox")) return useJukebox(block, player);
     if (id.endsWith("sanctuary_block")) return useSanctuary(block, player);
+    if (id.endsWith("aurora_essence")) return useEssence(block, player);
+    if (id.includes(":aurora_x_log")) return useAuroraX(block, player);
+    if (id.endsWith("suitcase_block")) return useSuitcase(block, player);
     return undefined;
 }

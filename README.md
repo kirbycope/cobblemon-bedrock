@@ -100,7 +100,7 @@ a working add-on to start from.
 
 ## Legendary Monuments
 
-[Legendary Monuments](https://modrinth.com/mod/legendary-monuments) adds 13 places where a Legendary Pokemon can be
+[Legendary Monuments](https://modrinth.com/mod/legendary-monuments) adds 23 places where a Legendary Pokemon can be
 called. It needs Mega Showdown, and the four Nether shrines need MissingMons for their Pokemon.
 
 | Place | Where | What calls the Pokemon |
@@ -115,9 +115,35 @@ called. It needs Mega Showdown, and the four Nether shrines need MissingMons for
 | Amphitheater | desert | Pigstep, 5, Creator and Relic in the four jukeboxes, then the Disc of the First Song in the fifth |
 | Outskirt Stand | desert | nothing; a diner to visit |
 | Firescourge, Grasswither, Groundblight and Icerend Shrines | the Nether | eight stakes of the shrine's kind, pulled anywhere in the Nether |
+| Lake Acuity, Lake Valor and Lake Verity | snowy taiga, dark forest and sunflower plains | a Proof of Conquest, won from the trial spawner on the lake's island, for Uxie, Azelf or Mesprit |
+| Spear Pillar | mountains | the Red Chain on Dialga's or Palkia's pedestal |
+| Snowpoint Temple | snowy plains | every light in a Regi's room; then the Titan Key for Regigigas |
+| Southern Island | a deep ocean | a Latias Treat or a Latios Treat |
+| Final Island | the sky, away from mountains | an Old Sea Map for Mew |
+| Tree of Life | forests and birch forests | sixteen Aurora Essence Jars given to the X in its trunk, then a touch, for Xerneas |
+| Throne Room of Knightly Heroes | plains | a Totem of Undying with the Hero Sword for Zacian or the Hero Shield for Zamazenta |
+| Turnback Cave | deep underground | nothing yet; its vaults hold the Origin Ingots that mend the Red Chain |
 
 The Urns of Embers, Storms and Frost call Moltres, Zapdos and Articuno once 50 Pokemon of the urn's type have fainted
-in battle near the player who carries it. A Sanctuary Block guards the blocks around it until it is switched off.
+in battle near the player who carries it.
+
+Some of what they ask for is made or found on the way:
+
+- **Red Chain**: the claw, the fang and the plume that the three lake guardians leave. It comes back from Spear Pillar
+  in fragments, and ten Origin Ingots mend it.
+- **Golem keys**: a gem and golem ingots, smelted from the Ancient Rubble Ore found below layer 0. Each opens one Regi's
+  room in Snowpoint Temple, and the five tablets the Regis leave make the Titan Key.
+- **Snowpoint Temple's button floors**: on the upper one press the ten buttons that stand on tinted glass, on the lower
+  one the seven with nothing under them. The way on opens when the last is found.
+- **Latias and Latios Treats**: a Poketreat Box, which the Suitcase sells for 32 emeralds and 32 Relic Coins, with
+  berries.
+- **Old Sea Map**: the chests of jungle temples and Liberty Island, and the throne room's trials.
+- **Hero Sword and Hero Shield**: at the end of the throne room's two halls.
+- **Griseous Key**: the pots and chests of the Turnback Cave, whose vaults it opens.
+- **Aurora Essence**: glows on the ground in forests; a Jar gathers it.
+
+The trial spawners wake for a player in Survival within five blocks, call one wave after another, give what they hold
+after the last and rest half an hour. A Sanctuary Block guards the blocks around it until it is switched off.
 
 A Bedrock add-on cannot place a building this wide during world generation, so a script does it: the first time a
 player comes near one of the spots Java's own spacing gives for the world's seed, the building is raised there and the

@@ -7,20 +7,21 @@
 // - pokemon.fainted charges the urns, pokemon.loot_dropped drops the dragons' shards;
 // - display_case.set, display.icon and item.name fill the buildings' cases, pedestals and chests;
 // - rule.crops grows the two carrots, rule.item_lore gives the items their tooltips;
-// - pokemon.despawn takes a wild Pokemon that spawns inside an active Sanctuary.
+// - pokemon.despawn takes a wild Pokemon that spawns inside an active Sanctuary, and a trial's when nobody is left at it.
 import { system, world, BlockTypes, ItemStack, CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
 import { CONTENT } from "./content.js";
 import { LM_SITES, LM_LORE } from "./monuments_data.js";
 import * as sites from "./sites.js";
 import * as M from "./monuments.js";
+import * as T from "./trials.js";
 import { tr, join } from "./text.js";
 
 const NS = "legendarymonuments";
 export const api = createAddon({ id: NS, name: "Legendary Monuments", version: "2.0.0" });
 const ns = api.commandNamespace;   // a pack may register commands under one namespace only: in Cobblemon EX, Cobblemon's
 const warn = (what) => (e) => console.warn(`[legendary monuments] ${what}: ${e?.message ?? e}`);
-for (const part of [sites, M]) part.setAsk((op, args) => api.request(op, args));
+for (const part of [sites, M, T]) part.setAsk((op, args) => api.request(op, args));
 const learn = () => api.request("species.list").then(M.useSpecies).catch(warn("species.list"));
 api.onReady(() => {
     api.request("content.register", CONTENT).catch(warn("content.register"));
@@ -32,11 +33,17 @@ api.onReady(() => {
 api.on("content.registered", ({ species }) => { if (species?.length) learn(); });
 
 // --- the buildings --------------------------------------------------------------------------------------------------------
-sites.whenBuilt(({ dim, origin, site }) => {
-    for (const [x, y, z, across, up] of site.sanctuaries ?? []) M.addSanctuary(dim.id, { x: origin.x + x, y: origin.y + y, z: origin.z + z }, across, up);
+sites.whenBuilt(({ name, dim, origin, site }) => {
+    if (name === "snowpoint_temple") M.addTemple(dim, origin, site.size, !recalling);
+    if (!recalling) for (const [x, y, z, across, up] of site.sanctuaries ?? []) M.addSanctuary(dim.id, { x: origin.x + x, y: origin.y + y, z: origin.z + z }, across, up);
+    T.addTrials(dim.id, origin, site.trials ?? []);
 });
+let recalling = false;   // the buildings of earlier sessions told again, whose Sanctuaries the world remembers itself
 world.afterEvents.worldLoad.subscribe(() => {
     sites.releaseAll();
+    recalling = true;
+    try { sites.recall(); T.recallPlaced(); } finally { recalling = false; }
+    T.startTrials();
     system.runInterval(() => { if (api.connected) sites.lookAround().catch(warn("looking around")); }, 60);
 });
 
@@ -48,6 +55,8 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry: blocks, customC
         onPlayerInteract({ block, player }) { if (player) Promise.resolve(M.useMonument(block, player)).catch(warn(block.typeId)); },
         onPlace({ block }) { if (block.typeId === `${NS}:sanctuary_block`) M.sanctuaryPlaced(block); },
     });
+    blocks.registerCustomComponent(`${NS}:two_high`, { onPlace({ block }) { M.tallPlaced(block); } });
+    blocks.registerCustomComponent(`${NS}:essence`, { onTick({ block }) { try { block.dimension.spawnParticle(`${NS}:aurora_essence`, block.bottomCenter()); } catch (e) { } } });
     blocks.registerCustomComponent(`${NS}:seat`, {
         onPlayerInteract({ block, player }) { if (player) M.sit(block, player); },
         onPlace({ block }) { M.fitCouchesAbout(block.dimension, block.location); },
@@ -100,14 +109,19 @@ system.afterEvents.scriptEventReceive.subscribe(({ id, message, sourceEntity }) 
     else if (id === `${NS}:locate`) sites.locate(name, sourceEntity?.location ?? { x: 0, z: 0 }).then((f) => console.warn(`[legendary monuments] ${name}: ${JSON.stringify(f && [f.x, f.z, f.built])}`), warn(`locating ${name}`));
 });
 
+world.afterEvents.buttonPush.subscribe(({ block, source }) => { try { M.pushButton(block, source); } catch (e) { warn("a button")(e); } });
+world.afterEvents.playerPlaceBlock.subscribe(({ block }) => { if (block.typeId === `${NS}:pokemon_trial_spawner`) T.trialPlaced(block); });
 world.afterEvents.playerBreakBlock.subscribe(({ block, brokenBlockPermutation, dimension }) => {
     const id = brokenBlockPermutation.type.id;
     if (!id.startsWith(`${NS}:`)) return;
     if (id.endsWith("_pedestal")) M.pedestalGone(block);
+    else if (id.endsWith(":statue") || id.endsWith("regi_statue")) M.tallGone(dimension, block.location, id, brokenBlockPermutation.getState(`${NS}:half`));
+    else if (id.endsWith("trial_spawner")) T.trialGone(dimension.id, block.location);
     else if (id.endsWith("sanctuary_block")) M.sanctuaryGone(dimension, block.location, brokenBlockPermutation.getState(`${NS}:half`));
     else if (id.endsWith("red_couch")) M.fitCouchesAbout(dimension, block.location);
 });
 system.runInterval(() => { try { M.sweepSeats(); } catch (e) { } }, 20);
+system.runInterval(() => { try { M.watchFeet(); } catch (e) { warn("a step")(e); } }, 2);
 system.runInterval(() => { try { M.darkenLocks(); } catch (e) { warn("locks")(e); } }, 200);
 
 // --- inside an active Sanctuary: nothing broken, placed or blown up, and no mob spawns ---------------------------------------
@@ -146,7 +160,10 @@ api.on("pokemon.spawned", ({ entity, cause }) => {
 
 // --- the items ---------------------------------------------------------------------------------------------------------------
 world.afterEvents.itemUse.subscribe(({ source, itemStack }) => {
-    if (source?.typeId === "minecraft:player" && M.isUrn(itemStack?.typeId)) M.useUrn(source).catch(warn("urn"));
+    if (source?.typeId !== "minecraft:player") return;
+    if (M.isUrn(itemStack?.typeId)) M.useUrn(source).catch(warn("urn"));
+    else if (M.isProof(itemStack?.typeId)) M.useProof(source).catch(warn("proof"));
+    else if (M.isBrokenChain(itemStack?.typeId)) try { M.mendChain(source); } catch (e) { warn("chain")(e); }
 });
 api.on("pokemon.fainted", ({ side, wild, types, species, entity, players }) => {
     if (side !== "foe" || !wild) return;

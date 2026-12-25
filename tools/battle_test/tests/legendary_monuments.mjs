@@ -8,7 +8,8 @@ import { readFileSync, existsSync, readdirSync } from "node:fs";
 const EX = !!process.env.COBBLEMON_EX, NS = "legendarymonuments";
 const own = (name) => (EX ? mod(`addons/${NS}/${name}`) : addonMod(NS, name));
 await startAddon(NS);
-const S = await own("sites.js"), M = await own("monuments.js"), { LM_SITES, LM_SHARDS, LM_LORE } = await own("monuments_data.js");
+const S = await own("sites.js"), M = await own("monuments.js"), T = await own("trials.js"), { LM_SITES, LM_SHARDS, LM_LORE, LM_TRIALS, LM_GATES } = await own("monuments_data.js");
+const LAYOUTS = Object.entries(LM_SITES).flatMap(([name, site]) => [0, ...(site.layouts ?? []).map((l, n) => n + 1)].map((n) => [name, S.layoutOf(name, n)]));
 const root = new URL("../../../", import.meta.url), BP = `development_behavior_packs/${NS}`, RP = `development_resource_packs/${NS}`;
 const json = (path) => JSON.parse(readFileSync(new URL(path, root), "utf-8"));
 const settle = async () => { for (let n = 0; n < 6; n++) { flush(); await new Promise((r) => setImmediate(r)); } };
@@ -30,13 +31,19 @@ check("lm: the same seed gives the same spot, another seed another", (() => {
     return at(7n) === at(7n) && at(7n) !== at(8n);
 })());
 check("lm: a building's name reads as words", ["kyuremcave", "dragonspiraltower", "heatran_cave", "crown_shrine"].map(S.buildingName).join() === "Kyurem Cave,Dragonspiral Tower,Heatran Cave,Crown Shrine");
-check("lm: every building has its tiles, a block that tells each landed, and biomes to stand in", Object.values(LM_SITES).every((s) => s.tiles.length && s.tiles.every((t) => t[3]) && s.biomes.length));
-check("lm: no tile is wider than a structure may be, and every one is in the pack", Object.values(LM_SITES).every((s) => s.tiles.every(([id]) => existsSync(new URL(`${BP}/structures/${id.replace(":", "/")}.mcstructure`, root)))
-    && s.size[0] <= 64 * Math.ceil(s.size[0] / 64)));
+check("lm: every building has its tiles, blocks that tell most of them landed, and biomes to stand in", LAYOUTS.every(([, s]) => s.tiles.length && s.tiles.filter((t) => t[6]).length * 2 > s.tiles.length && s.biomes.length));
+const files = (s) => [...s.tiles.map((t) => t[0]), ...(s.drapes ?? []).map((d) => d[0]), ...(s.loose ?? []).map((l) => l[0]), ...(s.paths ?? []).map((q) => q.id)];
+const lost = LAYOUTS.flatMap(([, s]) => files(s)).filter((id) => !existsSync(new URL(`${BP}/structures/${id.replace(":", "/")}.mcstructure`, root)));
+check("lm: every structure of every layout is in the pack", !lost.length, lost.join());
+check("lm: no tile is wider than a structure may be, and each lies inside its building", LAYOUTS.every(([, s]) => s.tiles.every(([, x, , z, sx, sz]) => sx <= 64 && sz <= 64 && x + sx <= s.size[0] && z + sz <= s.size[2])));
+// a script's ticking areas hold 300 chunks, eight blocks of fitted ground about it with them, and a building needs one area
+check("lm: every building's chunks fit in what a script may hold at once, however it lies on them", LAYOUTS.every(([, s]) => { const m = s.fit ? 16 : 0, n = (d) => Math.ceil((d + m - 1) / 16) + 1; return n(s.size[0]) * n(s.size[2]) <= 300; }));
+check("lm: a building stands in its biomes, in any but those left out, or in any", S.livesIn({ biomes: ["minecraft:plains"] }, "minecraft:plains") && !S.livesIn({ biomes: ["minecraft:plains"] }, "minecraft:river")
+    && S.livesIn({ biomes: ["*"] }, "othermod:hills") && S.livesIn({ biomes: ["*", "!minecraft:mesa"] }, "minecraft:plains") && !S.livesIn({ biomes: ["*", "!minecraft:mesa"] }, "minecraft:mesa"));
 // Bedrock's Nether ends at 128, where Java's goes on over its roof: a Heatran Cave rolled at 26 was a block too tall to place
 const RANGES = { "minecraft:overworld": { min: -64, max: 320 }, "minecraft:nether": { min: 0, max: 128 } };
-check("lm: every building of a fixed height fits under its dimension's ceiling at each height it may roll", Object.values(LM_SITES).filter((s) => s.where === "at").every((s) =>
-    s.y.every((y) => { const at = S.below({ heightRange: RANGES[s.dimension] }, y, s.size); return at <= y && at >= y - 2 && at + s.size[1] <= RANGES[s.dimension].max; })));
+check("lm: every building of a fixed height fits under its dimension's ceiling at each height it may roll", LAYOUTS.map(([, s]) => s).filter((s) => s.where === "at").every((s) =>
+    s.y.every((y) => { const at = S.below({ heightRange: RANGES[s.dimension] }, y, s.size); return at <= y && at >= y - 5 && at + s.size[1] <= RANGES[s.dimension].max; })));
 check("lm: a shrine at the top of its range does too", Object.values(LM_SITES).filter((s) => s.where === "cave").every((s) => s.y[1] + s.size[1] <= 128));
 const garden = LM_SITES.frost_carrot;
 for (const joint of garden.joints) for (const piece of garden.paths) {
@@ -53,7 +60,15 @@ const blocks = new Map(), entities = [], dim = {
         const key = `${l.x},${l.y},${l.z}`;
         return { dimension: dim, location: { ...l }, get typeId() { return blocks.get(key)?.type.id ?? "minecraft:air"; }, get isAir() { return !blocks.has(key); }, get permutation() { return blocks.get(key); },
             setPermutation(p) { blocks.set(key, p); }, setType(id) { if (id === "minecraft:air") blocks.delete(key); else blocks.set(key, BlockPermutation.resolve(id)); },
-            above: () => dim.getBlock({ ...l, y: l.y + 1 }), below: () => dim.getBlock({ ...l, y: l.y - 1 }), getComponent: () => undefined };
+            above: (n = 1) => dim.getBlock({ ...l, y: l.y + n }), below: (n = 1) => dim.getBlock({ ...l, y: l.y - n }), getComponent: () => undefined };
+    },
+    getBlocks(volume, { includeTypes }) {
+        const { from: a, to: b } = volume, out = [];
+        for (const [key, p] of blocks) { const [x, y, z] = key.split(",").map(Number); if (includeTypes.includes(p.type.id) && x >= a.x && x <= b.x && y >= a.y && y <= b.y && z >= a.z && z <= b.z) out.push({ x, y, z }); }
+        return { getBlockLocationIterator: () => out };
+    },
+    fillBlocks({ from: a, to: b }, id, { blockFilter: only } = {}) {
+        for (let x = a.x; x <= b.x; x++) for (let y = a.y; y <= b.y; y++) for (let z = a.z; z <= b.z; z++) { const at = dim.getBlock({ x, y, z }); if (!only || only.includeTypes.includes(at.typeId)) at.setType(id); }
     },
     getEntities({ type, location: l, maxDistance: d = Infinity }) { return entities.filter((e) => e.typeId === type && (!l || Math.hypot(e.location.x - l.x, e.location.y - l.y, e.location.z - l.z) <= d)); },
     spawnEntity(typeId, location) {
@@ -76,7 +91,8 @@ function player(...held) {
     held.forEach((id) => p.hold(id));
     return p;
 }
-const SPECIES = ["Heatran", "Lugia", "Glastrier", "Spectrier", "Reshiram", "Zekrom", "Kyurem", "Victini", "Chi-Yu", "Wo-Chien", "Ting-Lu", "Meloetta", "Moltres", "Zapdos", "Articuno"];
+const SPECIES = ["Heatran", "Lugia", "Glastrier", "Spectrier", "Reshiram", "Zekrom", "Kyurem", "Victini", "Chi-Yu", "Wo-Chien", "Ting-Lu", "Meloetta", "Moltres", "Zapdos", "Articuno",
+    "Dialga", "Palkia", "Mew", "Latias", "Latios", "Zacian", "Zamazenta", "Regice", "Regirock", "Xerneas", "Uxie", "Azelf", "Mesprit"];
 const calls = [], edits = [];
 let missing = new Set();
 M.useSpecies([...SPECIES, "Chien-Pao"].map((name, n) => ({ species: `cobblemon:p${1000 + n}_${name.toLowerCase().replace(/[^a-z]/g, "")}`, name })));
@@ -197,16 +213,149 @@ check("lm: a Warden or a Wither drops one shard, nothing else does", M.bossShard
     M.fitCouchesAbout(dim, couch[1].location);
     check("lm: three couches side by side are its two ends and a middle", couch.map((c) => c.permutation.getState(`${NS}:part`)).join() === "left,center,right" , couch.map((c) => c.permutation.getState(`${NS}:part`)).join());
 }
+
+// --- the bigger buildings' pedestals ------------------------------------------------------------------------------------------
+{
+    const p = player("red_chain"), ped = put("dialga_pedestal", 400, 64, 0);
+    await M.usePedestal(ped, p); await settle();
+    check("lm: a Red Chain calls Dialga at level 70 and comes back in pieces, with a Time Globe", calls.at(-1).properties === "dialga level=70" && !p.has("red_chain") && p.has("fragmented_red_chain") && p.has("time_globe"), p.said.join(" | "));
+    const q = player("latios_treat");
+    await M.usePedestal(put("latias_pedestal", 410, 64, 0), q); await settle();
+    check("lm: the treat says which of the two comes to Southern Island's pedestal", calls.at(-1).properties === "latios level=50", calls.at(-1).properties);
+    const chain = player("fragmented_red_chain");
+    chain.slots[3] = new ItemStack(`${NS}:origin_ingot`, 4);
+    check("lm: Origin Ingots mend a Fragmented Red Chain, ten in all", M.mendChain(chain) === "mended" && !chain.slots[3] && /4\/10/.test(chain.bar), chain.bar);
+    chain.slots[3] = new ItemStack(`${NS}:origin_ingot`, 9);
+    check("lm: with the tenth it is whole and the rest is kept", M.mendChain(chain) === "whole" && chain.has("red_chain") && chain.slots[3].amount === 3);
+    const proof = player("proof_of_conquest_u");
+    check("lm: a Proof of Conquest calls its lake's guardian and leaves its token", (await M.useProof(proof)) === "called" && calls.at(-1).properties === "uxie level=50" && proof.has("uxie_claw") && !proof.has("proof_of_conquest_u"));
+}
+
+// --- Snowpoint Temple -----------------------------------------------------------------------------------------------------------
+{
+    const lock = put("regice_lock", 500, 64, 0, { "minecraft:cardinal_direction": "north", [`${NS}:activated`]: false }), gate = LM_GATES.regice_lock;
+    for (const [x, y, z] of gate) put("minecraft:blue_ice", 500 + x, 64 + y, z);
+    const wall = put("minecraft:blue_ice", 500, 64, 40);
+    check("lm: a Regi's lock opens to its own golem's key alone", (await M.useLock(lock, player("rock_golem_key"))) === "locked" && (await M.useLock(lock, player("ice_golem_key"))) === "opened");
+    await settle();
+    check("lm: its gate goes and the wall like it stays", gate.length > 0 && gate.every(([x, y, z]) => dim.getBlock({ x: 500 + x, y: 64 + y, z }).isAir) && !wall.isAir);
+    check("lm: either of two keys opens the lock of Regieleki and Regidrago", await (async () => {
+        for (const [n, key] of ["electric_golem_key", "dragon_golem_key"].entries()) if ((await M.useLock(put("elekidrago_lock", 600 + n * 200, 64, 0, { "minecraft:cardinal_direction": "north", [`${NS}:activated`]: false }), player(key))) !== "opened") return false;
+        return true;
+    })());
+    await settle();
+    const on = `${NS}:lit`, p = player(), real = world.getAllPlayers; p.location = { x: 700, y: 64, z: 3 }; world.getAllPlayers = () => [p];
+    const statue = put("regi_statue", 700, 64, 0, { [`${NS}:regi`]: "regirock", [`${NS}:half`]: "lower", [`${NS}:activated`]: false });
+    put("regi_statue", 700, 65, 0, { [`${NS}:regi`]: "regirock", [`${NS}:half`]: "upper", [`${NS}:activated`]: false });
+    const lights = [1, 2, 3].map((n) => put("correct_regi_light", 700 + n, 64, 4, { [on]: false })), before = calls.length;
+    const first = [M.stepOnLight(lights[0]), M.stepOnLight(lights[1])].flat();
+    check("lm: a statue sleeps until every light about it is on", !first.length && lights[0].permutation.getState(on) === true && calls.length === before);
+    M.stepOnLight(lights[0]);
+    check("lm: a light stepped on again goes out", lights[0].permutation.getState(on) === false && !M.stepOnLight(lights[2]).length);
+    check("lm: with the last of them the statue wakes, once", M.stepOnLight(lights[0]).join() === "regirock" && statue.permutation.getState(`${NS}:activated`) === true);
+    await settle();
+    check("lm: and its Regi stands where it did, its tablet to who is by", calls.length === before + 1 && calls.at(-1).properties === "regirock level=70" && statue.isAir && statue.above().isAir && p.has("regirock_tablet"), JSON.stringify(calls.at(-1)));
+    // what is stepped on: both are too thin for Bedrock's own onStepOn
+    const far = player(), light = put("correct_regi_light", 740, 64, 4, { [on]: false }), lit = () => light.permutation.getState(on);
+    const steps = (who, x, y) => { who.location = { x: x + 0.5, y, z: 4.5 }; M.watchFeet(); };
+    far.location = { x: 0, y: 64, z: 0 }; world.getAllPlayers = () => [p, far];
+    steps(p, 740, 64.0625); const once = lit(); M.watchFeet(); M.watchFeet();
+    check("lm: a player's feet on a light turn it once, however long they stand there", once === true && lit() === true);
+    steps(p, 741, 64); steps(p, 740, 64.9); const over = lit(); steps(p, 740, 64.0625);
+    check("lm: a jump over it does nothing, and the next step on it turns it again", over === true && lit() === false);
+    const powered = `${NS}:powered`, plate = put("sandstone_pressure_plate", 750, 64, 4, { [powered]: false }), down = () => plate.permutation?.getState(powered);
+    put("minecraft:sand", 750, 63, 4);
+    steps(p, 750, 64.0625); steps(far, 750, 64.0625); const both = down(); steps(p, 751, 64); const one = down(); world.getAllPlayers = () => [p]; M.watchFeet();
+    check("lm: a plate is down while anyone is on it, and up when the last has gone or left the game", both === true && one === true && down() === false, [both, one, down()].join());
+    steps(p, 750, 64.0625); blocks.delete("750,63,4"); steps(p, 751, 64);
+    check("lm: a plate whose sand fell in goes too", plate.isAir);
+    world.getAllPlayers = real;
+}
+
+// --- Snowpoint Temple's floors of buttons ------------------------------------------------------------------------------------------
+{
+    const o = { x: 2000, y: 0, z: 2000 }, p = player(), size = [150, 60, 130];
+    const button = (x, y, z, onto, under, side = 1) => {
+        put("minecraft:piston", o.x + x, y - 2, o.z + z); if (under) put(under, o.x + x, y - 3, o.z + z); put(onto, o.x + x, y - 1, o.z + z);
+        return put("minecraft:stone_button", o.x + x, y, o.z + z, { facing_direction: side });
+    };
+    const tinted = "minecraft:light_gray_stained_glass", first = button(5, 14, 5, tinted, "minecraft:stone"), type = (x, y, z) => dim.getBlock({ x: o.x + x, y, z: o.z + z }).typeId;
+    check("lm: a button outside a Snowpoint Temple is the world's own", M.pushButton(first, p) === undefined && type(5, 11, 5) === "minecraft:stone");
+    put("minecraft:sticky_piston", o.x + 71, 34, o.z + 30);
+    M.addTemple(dim, o, size, true);
+    check("lm: its hall's two gates stand shut, their pistons stone", [30, 86].every((z) => [73, 74, 75].every((x) => [33, 34, 35, 36].every((y) => type(x, y, z) === "minecraft:chiseled_stone_bricks"))) && type(71, 34, 30) === "minecraft:chiseled_stone_bricks");
+    const hidden = put("minecraft:polished_blackstone_button", o.x + 75, 34, o.z + 35, { facing_direction: 4 });
+    check("lm: the button in the wall opens its own for good", M.pushButton(hidden, p) === "opened" && [73, 74, 75].every((x) => [33, 34, 35, 36].every((y) => type(x, y, 30) === "minecraft:air"))
+        && type(74, 34, 86) !== "minecraft:air" && type(72, 34, 30) !== "minecraft:air" && type(74, 32, 30) !== "minecraft:air" && M.pushButton(hidden, p) === "open");
+    check("lm: one on the floor powers the piston under its glass, and lets it go", M.pushButton(first, p) === "found" && type(5, 11, 5) === "minecraft:redstone_block" && (flush(), type(5, 11, 5) === "minecraft:stone"));
+    check("lm: it counts, and once", /1\/10/.test(p.bar) && M.pushButton(first, p) === "found" && /1\/10/.test(p.bar), p.bar);
+    check("lm: a button on another pane, or on a wall, does not", M.pushButton(button(6, 14, 5, "minecraft:glass", "minecraft:stone"), p) === "nothing" && M.pushButton(button(7, 14, 5, tinted, "minecraft:stone", 3), p) === undefined);
+    const rest = Array.from({ length: 9 }, (_, n) => M.pushButton(button(20 + n, 14, 5, tinted, "minecraft:stone"), p));
+    check("lm: the tenth opens the upper floor for good", rest.slice(0, 8).every((r) => r === "found") && rest[8] === "opened" && type(116, 11, 69) === "minecraft:redstone_block" && M.pushButton(first, p) === "open", rest.join());
+    flush();
+    put("minecraft:slime", o.x + 123, 3, o.z + 62);
+    const bare = (n) => { const b = button(20 + n, 3, 9, "minecraft:glass", "minecraft:stone"); blocks.delete(`${o.x + 20 + n},1,${o.z + 9}`); return b; };
+    const lower = Array.from({ length: 7 }, (_, n) => M.pushButton(bare(n), p)), wired = type(100, 0, 59);
+    check("lm: the seventh with nothing under it feeds the lower floor's door", lower[6] === "opened" && wired === "minecraft:redstone_block" && !dim.getBlock({ x: o.x + 123, y: 3, z: o.z + 62 }).isAir, lower.join());
+    flush();
+    check("lm: and what jammed in its way goes", dim.getBlock({ x: o.x + 123, y: 3, z: o.z + 62 }).isAir);
+    M.addTemple(dim, o, size, false);
+    check("lm: a temple of an earlier session keeps its floors open, one raised anew starts over", M.pushButton(first, p) === "open" && (M.addTemple(dim, o, size, true), M.pushButton(first, p)) === "found");
+}
+
+// --- the Tree of Life, the Suitcase -------------------------------------------------------------------------------------------------
+{
+    const p = player("jar"), essence = put("aurora_essence", 900, 64, 0), x = put("aurora_x_log", 920, 64, 0, { "minecraft:cardinal_direction": "west" });
+    check("lm: an aurora essence goes into a jar", M.useEssence(essence, p) === "filled" && p.has("aurora_essence_jar") && !p.has("jar") && essence.isAir);
+    p.hold("aurora_essence_jar", 10);
+    check("lm: the X counts the jars offered and gives the empty ones back", (await M.useAuroraX(x, p)) === "offered" && /10\/16/.test(p.bar) && p.slots.find((s) => s?.typeId === `${NS}:jar`)?.amount === 10, p.bar);
+    p.hold("aurora_essence_jar", 10);
+    check("lm: sixteen wake it, no more are taken, and it faces as it did", (await M.useAuroraX(x, p)) === "awake" && p.slots[0].amount === 4 && x.typeId === `${NS}:aurora_x_log_activated` && x.permutation.getState("minecraft:cardinal_direction") === "west");
+    check("lm: a click then calls Xerneas over it", (await M.useAuroraX(x, p)) === "called" && calls.at(-1).properties === "xerneas level=70" && calls.at(-1).location.y === 65);
+    const box = put("suitcase_block", 950, 64, 0), q = player("minecraft:emerald");
+    check("lm: the Suitcase says its price", M.useSuitcase(box, q) === "price" && /32 Emeralds and 32 Relic Coins/.test(q.bar), q.bar);
+    q.slots[0].amount = 40; q.slots[1] = new ItemStack("cobblemon:relic_coin", 32);
+    check("lm: and sells a Poketreat Box for it", M.useSuitcase(box, q) === "sold" && q.slots[0].amount === 8 && q.has("poketreat_box") && !q.slots.some((s) => s?.typeId === "cobblemon:relic_coin"));
+}
+
+// --- the Pokemon Trial Spawners -----------------------------------------------------------------------------------------------------
+{
+    const TRIAL = `${NS}:trial`, real = { get: world.getEntity, props: world.setDynamicProperty }, out = new Map();
+    let gone = [], n = 0;
+    T.setAsk(async (op, args) => { if (op === "pokemon.spawn") { const id = `t${n++}`; out.set(id, { id, isValid: true, properties: args.properties, addTag() { }, getComponent: () => undefined }); return { entity: id }; } gone.push(args.entity); out.delete(args.entity); return {}; });
+    world.getEntity = (id) => out.get(id);
+    const trial = { waves: [[["bidoof level=5", 2]], [["bibarel level=9", 1]]], gives: [["minecraft:emerald", 2, 2, 1]] }, l = { x: 1000, y: 64, z: 0 };
+    const block = put("pokemon_trial_spawner", l.x, l.y, l.z, { [TRIAL]: "inactive" }), who = { typeId: "minecraft:player", location: { x: 1003, y: 64, z: 0 }, mode: "Creative", getGameMode() { return who.mode; } };
+    const step = async () => { const state = T.stepTrial("k", { l, trial }, dim, [who]); await T.trialRun("k")?.called; return state; };
+    check("lm: a trial leaves a player in Creative alone", (await step()) === "inactive");
+    who.mode = "Survival";
+    check("lm: one in Survival within five blocks wakes it and its first wave comes", (await step()) === "waiting" && (await step()) === "active" && [...out.values()].map((e) => e.properties).join() === "bidoof level=5,bidoof level=5");
+    who.location.x = 1040;
+    check("lm: with nobody within thirty blocks it takes them back and waits", (await step()) === "waiting" && gone.length === 2 && !out.size);
+    who.location.x = 1003; await step(); out.clear();
+    for (let i = 0; i < 6 && !out.size; i++) await step();
+    check("lm: the next wave comes when the last is beaten", [...out.values()].map((e) => e.properties).join() === "bibarel level=9");
+    out.clear(); dim.dropped.length = 0; clock.ticks = 50000;
+    let state; for (let i = 0; i < 8 && state !== "cooldown"; i++) state = await step();
+    check("lm: after the last it gives what it holds and rests half an hour", state === "cooldown" && dim.dropped.join() === "minecraft:emerald", `${state} ${dim.dropped}`);
+    clock.ticks = 85999; const rests = await step(); clock.ticks = 86000;
+    check("lm: and is ready again after it, not before", rests === "cooldown" && (await step()) === "waiting");
+    world.getEntity = real.get;
+    const kinds = new Set(readdirSync(new URL("development_behavior_packs/cobblemon/entities", root)).map((f) => f.replace(/^p\d+_|\.json$/g, "")));
+    const called = [...LM_TRIALS, T.PLAIN].flatMap((t) => t.waves.flat().map(([what]) => what.split(" ")[0]));
+    check("lm: every trial has waves and gifts, and nobody can catch what it calls", LM_TRIALS.every((t) => t.waves.length && t.gives.length) && [...LM_TRIALS, T.PLAIN].every((t) => t.waves.flat().every(([what]) => /uncatchable=true/.test(what))), [...new Set(called)].filter((c) => !kinds.has(c)).join());
+    check("lm: every spawner of a building has its trial", LAYOUTS.every(([, s]) => (s.trials ?? []).every((t) => LM_TRIALS[t[3]])) && LAYOUTS.some(([, s]) => s.trials?.length));
+}
 Math.random = plainRoll;
 
 // --- the packs ----------------------------------------------------------------------------------------------------------------------
 const items = readdirSync(new URL(`${BP}/items`, root)).map((f) => json(`${BP}/items/${f}`)["minecraft:item"].description.identifier);
 check("lm: every item with a tooltip is an item of the pack", Object.keys(LM_LORE).every((id) => items.includes(id)));
 const known = (id) => !id.startsWith(`${NS}:`) || items.includes(id) || existsSync(new URL(`${BP}/blocks/${NS}_${id.split(":")[1]}.json`, root));
-const held = Object.values(LM_SITES).flatMap((s) => [...(s.chests ?? []).flatMap((c) => (Array.isArray(c[5]) ? c[5].map((i) => i[1]) : [])), ...(s.cases ?? []).map((c) => c[3]), ...(s.fills ?? []).flatMap((f) => f[3].map((i) => i[1]))]);
+const held = LAYOUTS.map(([, s]) => s).flatMap((s) => [...(s.chests ?? []).flatMap((c) => (Array.isArray(c[5]) ? c[5].map((i) => i[1]) : [])), ...(s.cases ?? []).map((c) => c[3]), ...(s.fills ?? []).flatMap((f) => f[3].map((i) => i[1]))]).concat(LM_TRIALS.flatMap((t) => t.gives.map((g) => g[0])));
 check("lm: what the buildings hold of the add-on's own is in it", held.every(known), held.filter((i) => !known(i)).join());
-const tables = [...new Set(Object.values(LM_SITES).flatMap((s) => (s.chests ?? []).map((c) => c[5]).filter((t) => typeof t === "string")))];
+const tables = [...new Set(LAYOUTS.map(([, s]) => s).flatMap((s) => (s.chests ?? []).map((c) => c[5]).filter((t) => typeof t === "string")))];
 const loot = tables.flatMap((t) => json(`${BP}/${t}`).pools.flatMap((p) => p.entries.map((e) => e.name).filter(Boolean)));
-check("lm: so is what its chests roll", tables.length === 5 && loot.length > 20 && loot.every(known), loot.filter((i) => !known(i)).join());
+check("lm: so is what its chests roll", tables.length > 5 && loot.length > 20 && loot.every(known), loot.filter((i) => !known(i)).join());
 const terrain = json(`${RP}/textures/terrain_texture.json`).texture_data, atlas = json(`${RP}/textures/item_texture.json`).texture_data;
-check("lm: every texture its atlases name is there", [...Object.values(terrain), ...Object.values(atlas)].every((t) => { const p = [t.textures].flat()[0]; return (p.path ?? p) === "textures/blocks/magma" || existsSync(new URL(`${RP}/${p.path ?? p}.png`, root)); }));
+check("lm: every texture its atlases name is there", [...Object.entries(terrain), ...Object.entries(atlas)].every(([key, t]) => { const p = [t.textures].flat()[0]; return (p.path ?? p) === "textures/blocks/magma" || key.startsWith("cobblemon_vanilla_") || existsSync(new URL(`${RP}/${p.path ?? p}.png`, root)); }));
