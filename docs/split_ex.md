@@ -139,7 +139,11 @@ and `src/ex_overlay/` (with `--legacy <dir>`, from that run in place of Vanilla,
 - Files at different paths are copied; the same path in two sources is an error unless the files are equal, with
   three exceptions: an add-on's copy of a Vanilla file wins, as the add-on's pack above Vanilla's would; at a path the
   overlay holds, two add-ons may differ and the later one's copy is laid, for the overlay to go over; and with
-  `--legacy`, a cut add-on's file at a path the run has gives way to the run's.
+  `--legacy`, a cut add-on's file at a path the run has gives way to the run's, which merges every cut add-on's
+  changes. Its `ui/` files and any other add-on's copy do not (`run_merges`): `port.py` writes those into the add-on's
+  pack alone, so the run's copy is Cobblemon's without them. Until 23 Dec 2026 the run's copy won there too, and the
+  overlay took CobbleDollars' shop, CobbleCuisine's Mixer screen, TMCraft's two villager jobs and PokeNav's wandering
+  trader trade out of EX.
 - The overlay goes in last. Its whole files are copied over what is there. `patches.json` maps a file (with its pack
   folder) to a patch: for JSON, a list of `[path, value]` to set and `[path]` to delete, a path being the object keys
   down to the value and lists set whole; for a `.lang` file, the keys to set (`lang`) and to remove (`drop`).

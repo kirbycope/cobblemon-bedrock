@@ -103,8 +103,9 @@ a working add-on to start from.
 An add-on draws a screen of its own the way Cobblemon's are drawn: an action form whose title starts `cbm:`, ending with
 a header element that carries the title padded to 32 bytes, so the client builds only the screens on the header route.
 The screen lives in a slot file the add-on's resource pack replaces: `ui/cobblemon_addon_screens.json` holds
-CobbleDollars' shop, and `ui/cobblemon_addon_screens_nav.json` holds PokeNav's Location screen. Cobblemon ships both
-empty, so each add-on works alone or beside the other.
+CobbleDollars' shop, `ui/cobblemon_addon_screens_nav.json` holds PokeNav's Location screen, and
+`ui/cobblemon_addon_screens_card.json` holds Radical Cobblemon Trainers' Trainer Card. Cobblemon ships all three empty,
+so each add-on works alone or beside the others.
 
 PokeNav's Location screen (`cbm:pokenav`, `create_pokenav_ui`) is drawn from the mod's own GUI textures at Java's places:
 the PokeNav frame, the bucket selector with both arrows, Sort and Refresh, the biome with the day or night symbol, a
@@ -135,6 +136,15 @@ Mega Showdown and MissingMons add species to Cobblemon's own files, so their pac
 (`PORT_PARTS=mega_showdown`) against the plain run, as [docs/split_ex.md](docs/split_ex.md) describes.
 `release_local.py` makes those runs in copies of the tree under `build/runs`, then cuts the two packs, runs
 `port.after_cuts()` and builds every archive; `--skip-runs` cuts and builds again from the runs already there.
+
+Cobblemon EX keeps an add-on's own copy of one of Cobblemon's files. Its overlay (`src/ex_overlay/`) used to put
+Cobblemon's copy back over four of them, so EX had no CobbleDollars shop, no CobbleCuisine Mixer screen, no TMCraft
+villager jobs and no PokeNav at wandering traders, though the separate add-ons did.
+
+The released CobbleCuisine add-on had no Mixer screen either, up to v2.0.21: `create_mixer_ui()` runs
+before CobbleCuisine's source is cloned, and on an empty tree it skipped the screen without a word. It now fetches the
+source itself (`tools/test_mixer_ui.py`).
+
 `translate_texts.py` skips a mod's own `build/` folder only below each Java root: it used to skip any path with
 `/build/` in it, so the runs under `build/runs` lost every Java translation, and EX would not compose because the cut
 packs' Czech Fire type (vanilla's fire block, Oheň) disagreed with Cobblemon's (Ohnivý).
@@ -175,6 +185,27 @@ face or head (Bedrock gives a mob no attachable for an item that can be worn). O
 from 2.77 GB to 2.19 GB, and Cobblemon with the lean Mega Showdown settled at 2.59 GB with 670 MB of graphics, less
 than Cobblemon alone used before (15-minute runs, the median of the last five minutes).
 
+A phone hosting its own world runs the game and the server in one process, which joining the PC's server never tested.
+On the Moto G, Cobblemon 2.0.22 hosted that way entered, left and entered again (2.75 GB), while Cobblemon EX 2.0.22 was
+ended by Android before its world had loaded, at about 3.2 GB. Two changes are for that:
+
+- [tools/block_rules.py](tools/block_rules.py) rewrites each block's permutation rules into the fewest that draw the same
+  block, and refuses a rewrite that changes any state. A campfire pot had a rule for every lid, broth and side together,
+  656 of them on each of 14 pots; all blocks went from 13,584 rules to 4,801, and a server with EX from 1,161 MB to 1,072 MB
+  (`captures/memory/server_ablation.csv`). `port.py` runs it over every pack before it counts the block states. The states
+  themselves are unchanged, so placed blocks keep theirs.
+- `build_addon.py` gives EX's resource pack two subpacks. The game takes the one the device has the memory for: "Full
+  textures" from 5 GB up, or "Small textures", which halves the width and height of entity textures of 256 x 128 and more
+  (1,194 of them, 5 MB in the archive). The game builds every texture an entity names when the world loads, so EX's 492 MB
+  of them are held whether or not the Pokemon is ever met. The pack's settings let a player choose the small ones.
+
+With both, and the small textures picked by the game itself, the same phone entered an EX world from a cold start, left it
+and entered it again, at 3.06 and 3.10 GB (`captures/memory/phone_local_tier.csv`). A build with the small textures forced
+did the same three times out of three. One entry failed: Android ended the game at 3.1 GB when another world had been open
+earlier in the session (`captures/memory/phone_local_host.csv`). EX is still at the edge of what a 4 GB phone can host, so
+Cobblemon on its own is the safer one there. The largest cost left is the models, about 730 MB of EX's resource pack on the phone,
+then the textures and the animations (160 MB).
+
 Menus were slow to reopen on the same phone. Every box arrow, Pokedex entry and battle choice closes the form and opens
 a new one, and the game built all twelve Cobblemon screens (about 10,000 controls) for each form, then slid and faded
 it in. Now a form ends with one label or header after its buttons, and the game builds only the screens listed for that
@@ -202,6 +233,16 @@ five minutes (12-minute runs, `captures/memory/phone_faces_*.csv`), the client p
 graphics with their faces, 2,888 MB and 779 MB with the same build and no faces, and 2,882 MB and 779 MB with release
 2.0.7. With a face for every Pokemon the same run peaked at 2,910 MB and 781 MB, and the client was never killed.
 That is one run each, so a gap of 28 MB is not shown to be real.
+
+The Trainer Card (`cbm:trainer_card`, `create_trainer_card_ui`) is Radical Cobblemon Trainers' own card with everything at
+Java's places, drawn half as large again so its list can be read and tapped on a phone: the player's own face, the level
+cap, the total wins and the trainers of the series in order of level. The button at the top goes through the trainer
+types, the box beside it leaves out the trainers not beaten yet (the total then counts trainers instead of wins, as Java's does), and the arrows turn the list's pages, 60 trainers each.
+A beaten trainer shows its name and how often it was beaten, one that is up next shows in gold as "Next: Leader" (Java
+scrambles its name), and the rest show "???". Tapping a trainer opens its Overview (type, level cap, who has to be beaten
+first), its Spawning page once it is up next, and its Team once it is beaten; its first row goes back to the list. Java's
+progress graph is not ported, so its button is left out. The face is the game's own paper doll renderer, sized and cut so
+that only the head shows, which works for any skin without a script reading it.
 
 CobbleDollars' shop is one screen, laid out like the mod's own `ShopScreen` and drawn with its textures: the categories
 in the middle, the chosen category's offers on the right with their prices (red where the balance cannot pay), the
@@ -262,6 +303,17 @@ they meet. Their Bedrock features had allowed only plain stone, deepslate, tuff,
 gravel and air, so one ore, aquifer, lava or sculk block among a meteorite's 1,100 blocks refused the spot, and a
 player found 2 in an hour against 23 trial chambers (issue 107). `MEGA_REPLACEABLE` in `port.py` lets them overwrite
 everything natural at those depths, and still keeps them off what other structures are built of.
+
+The script API names a block's structure only under the Beta APIs, so the spawner tells a vanilla structure by its
+biome and blocks (`VANILLA_STRUCTURE_SIGNS` in `port.py`). A pillager outpost needs birch planks and dark oak logs
+together near the spot. Either one used to be enough, in any biome, so a player's birch plank floor drew the outpost's
+heavily weighted Poochyena, Mightyena, Maschiff and Mabosstiff. A build that uses both blocks still counts as an outpost.
+
+A Woodland Mansion is told the same way, by birch and dark oak planks together within 6 blocks across and 3 up or down in
+a dark forest. Before, the biome alone stood for the mansion, so Java's outdoor mansion spawns (Maschiff at weight 900,
+Furfrou, Mabosstiff, Greavard, Houndstone) came to every dark forest. On a mansion generated by the Bedrock server, 74 in
+100 of the spots on its own blocks have both. A spawn that names several structures now comes at any of them, as in Java:
+Alolan Meowth and Persian had needed a mansion and a swamp hut or outpost at once (`tests/mansion_signs.mjs`).
 
 Some posers write their clips in the old form, `bedrock(klefki, ground_idle)`, with bare names. Cobblemon reads that
 form with `BedrockAnimationReferenceFactory` when the Molang fails. `poses.json_animation` used to read it as unknown,

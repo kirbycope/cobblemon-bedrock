@@ -193,6 +193,16 @@ export function damage(aSpec, dSpec, moveId, setup) {
 
 // asserts, counted by run.mjs
 export const results = [];
+/** The components a block has in these states: its own, then every matching permutation's over them, as Bedrock lays
+ * them. Tests ask this, not the rules' number or order, which tools/block_rules.py rewrites. */
+export function blockLook(block, states) {
+    const term = (text) => {
+        const [, state, value] = text.trim().match(/^q(?:uery)?\.block_state\('([^']+)'\) == (.+)$/) ?? [];
+        if (!state) throw new Error(`blockLook reads no ${text}`);
+        return String(states[state]) === value.replace(/^'|'$/g, "");
+    };
+    return (block.permutations ?? []).reduce((now, p) => p.condition.split("&&").every(term) ? { ...now, ...p.components } : now, { ...block.components });
+}
 export function check(name, ok, detail = "") { results.push({ name, ok: !!ok, detail }); }
 
 // every minecraft: item id the local Bedrock Dedicated Server's item catalogs name, as port.py's vanilla_item_ids reads

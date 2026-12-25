@@ -289,7 +289,8 @@ check("chances shown to a sensible number of places", N.percent(50) === "50.0%" 
     const trade = trader.tiers[0].groups.flatMap((g) => g.trades).find((t) => t.gives[0].item === "cobblenav:pokenav_item_wanderer");
     check("the Wanderer PokeNav at the Wandering Trader: 24 emeralds, one use, 60 experience", trade && trade.wants[0].quantity === 24 && trade.max_uses === 1 && trade.trader_exp === 60);
     const count = (t) => t.tiers.flatMap((x) => x.groups).flatMap((g) => g.trades).length;
-    check("the add-on's trades are Cobblemon's with that one added", count(trader) === count(core) + 1 && !JSON.stringify(core).includes("cobblenav"));
+    if (EX) check("EX's Wandering Trader has the add-on's trades", count(trader) === count(core) && JSON.stringify(core).includes("cobblenav:pokenav_item_wanderer"));
+    else check("the add-on's trades are Cobblemon's with that one added", count(trader) === count(core) + 1 && !JSON.stringify(core).includes("cobblenav"));
     const lang = read(`${rp}/texts/en_US.lang`);
     check("their names, in the add-on's resource pack", lang.includes("item.cobblenav:pokenav_item_base.name=PokéNav") && lang.includes("item.cobblenav:pokenav_item_red.name=PokéNav (Red)")
         && lang.includes("item.cobblenav:pokenav_item_old.name=Old PokéNav") && lang.includes("item.cobblenav:fishingnav_item.name=FishingNav"));

@@ -60,7 +60,7 @@ PHONE_FIELDS = (("pss_mb", r"TOTAL PSS:\s+(\d+)"), ("swap_pss_mb", r"TOTAL SWAP 
 
 
 def adb(*args: str) -> str:
-    return subprocess.run(["adb", *args], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout
+    return subprocess.run(["adb", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL).stdout
 
 
 def phone(args) -> None:

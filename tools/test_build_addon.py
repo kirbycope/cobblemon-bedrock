@@ -164,5 +164,54 @@ class Entries(FakePacks):
         self.assertEqual(files, {"x_rp/textures/ui/x/icons/i0p00.png", "x_rp/entity/x.entity.json"})
 
 
+class SmallTextures(FakePacks):
+    """Cobblemon EX's half-size entity textures, which the game takes on a device with little memory."""
+
+    def build(self, **options):
+        import io
+        import zipfile
+        rp = "development_resource_packs/x"
+        self.write(rp, "manifest.json", b'{"format_version": 2, "header": {"name": "x", "version": [1, 0, 0]}}')
+        self.picture(rp, "textures/entity/x/big", 256)
+        self.picture(rp, "textures/entity/x/little", 64)
+        self.picture(rp, "textures/ui/x/big", 256)
+        self.entity(rp, "x", {"default": "textures/entity/x/big", "small": "textures/entity/x/little"})
+        return zipfile.ZipFile(io.BytesIO(build_addon.build({"x_rp": rp}, **options)))
+
+    def picture(self, pack, name, size):
+        """Clear but for a drawn square, whose left column is one texel wide and right edge stops half way into a four."""
+        import io
+        from PIL import Image
+        out, image = io.BytesIO(), Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        image.paste((200, 100, 50, 255), (8, 8, 24, 24))
+        image.paste((10, 20, 30, 0), (32, 32, 34, 34))   # a texel that glows all over: colour with alpha 0
+        image.putpixel((40, 40), (255, 255, 255, 255))   # one texel of its four
+        image.save(out, "PNG")
+        self.write(pack, f"{name}.png", out.getvalue())
+
+    def test_only_large_entity_textures_get_a_small_copy(self):
+        import io
+        import json
+        from PIL import Image
+        with self.build(small_textures=True) as archive:
+            names = set(archive.namelist())
+            self.assertEqual({n for n in names if "/subpacks/" in n}, {"x_rp/subpacks/small/textures/entity/x/big.png", "x_rp/subpacks/full/readme.txt"})
+            subpacks = json.loads(archive.read("x_rp/manifest.json"))["subpacks"]
+            self.assertEqual({s["folder_name"] for s in subpacks}, {"small", "full"})
+            self.assertLess(min(s["memory_tier"] for s in subpacks), 14, "a 4 GB phone has a subpack to take")
+            full, small = (Image.open(io.BytesIO(archive.read(n))).convert("RGBA") for n in ("x_rp/textures/entity/x/big.png", "x_rp/subpacks/small/textures/entity/x/big.png"))
+        self.assertEqual((full.size, small.size), ((256, 256), (128, 128)))
+        self.assertEqual(small.getpixel((4, 4)), (200, 100, 50, 255))
+        self.assertEqual(small.getpixel((3, 4)), (0, 0, 0, 0))
+        self.assertEqual(small.getpixel((16, 16)), (10, 20, 30, 0), "a glowing texel keeps its colour")
+        self.assertEqual(small.getpixel((20, 20)), (0, 0, 0, 0))
+
+    def test_the_other_downloads_have_none(self):
+        import json
+        with self.build() as archive:
+            self.assertFalse([n for n in archive.namelist() if "/subpacks/" in n])
+            self.assertNotIn("subpacks", json.loads(archive.read("x_rp/manifest.json")))
+
+
 if __name__ == "__main__":
     unittest.main()

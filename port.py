@@ -6758,7 +6758,7 @@ def natural_multipliers(spawn):
                 elif k == "minLight": test["minLight"] = value
                 elif k == "structures":
                     leaves = structure_leaves(value or [])
-                    own = structure_ids(leaves - {VILLAGE_STRUCTURE} - MANSION_STRUCTURES)
+                    own = structure_ids(leaves - {VILLAGE_STRUCTURE})
                     if VILLAGE_STRUCTURE in leaves: test["village"] = True
                     if own: test["structures"] = sorted(own)
                     if not test.get("village") and not own: test = None; break
@@ -6803,7 +6803,7 @@ def natural_anticonditions(spawn):
                 test["near" if key == "neededNearbyBlocks" else "base"] = blocks
             elif key == "structures":
                 leaves = structure_leaves(value or [])
-                own = structure_ids(leaves - {VILLAGE_STRUCTURE} - MANSION_STRUCTURES)
+                own = structure_ids(leaves - {VILLAGE_STRUCTURE})
                 if VILLAGE_STRUCTURE in leaves: test["village"] = True
                 if own: test["structures"] = sorted(own)
                 if not test.get("village") and not own: test = None; break
@@ -14803,7 +14803,9 @@ ADDON_SCREENS = "cobblemon_addon_screens"
 # a second slot of the same kind, so two add-ons' screens stand together: CobbleDollars' shop holds ADDON_SCREENS, PokeNav's
 # Location screen this one (one file per slot, as a pack above replaces a file of the same path whole)
 ADDON_SCREENS_NAV = "cobblemon_addon_screens_nav"
-ADDON_SCREEN_SLOTS = (ADDON_SCREENS, ADDON_SCREENS_NAV)
+# and a third for Radical Cobblemon Trainers' Trainer Card
+ADDON_SCREENS_CARD = "cobblemon_addon_screens_card"
+ADDON_SCREEN_SLOTS = (ADDON_SCREENS, ADDON_SCREENS_NAV, ADDON_SCREENS_CARD)
 
 
 def write_addon_screens(header, definitions=None, listed=True, namespace=ADDON_SCREENS):
@@ -15178,6 +15180,135 @@ def create_trainer_card():
         "key": {"P": {"item": "minecraft:paper"}, "N": {"item": "minecraft:name_tag"}, "G": {"item": "minecraft:glass_pane"}, "R": {"item": "minecraft:redstone"}},
         "result": {"item": "rctmod:trainer_card"}, "unlock": [{"item": "minecraft:name_tag"}]}}
     with open(f"{behaviorPack}/recipes/trainer_card.json", "w") as file: file.write(json.dumps(recipe, indent=2))
+
+
+# The Trainer Card's form buttons before its rows, in order: the type button, the show-undefeated box, the page arrows,
+# the close button, and the texts drawn where no button is (create_trainer_card_ui, rct.js cardButtons)
+TC_BUTTONS = ["type", "box", "prev", "next", "close", "name", "cap_label", "cap", "total_label", "total", "hint"]
+TC_ROWS = 60          # the rows the list holds, one page of it (Java's ENTRIES_PER_PAGE is 100)
+TC_RIGHT = 23         # the bytes of a row's text before its left part: the right part, padded with "`"
+
+
+def create_trainer_card_ui():
+    """TrainerCardScreen as a form (cbm:trainer_card), on RCT's own card (textures/gui/trainer_card.png) at PlayerInfoWidget's
+    places, all half as large again (Java's list text, at 0.65, is about 1.5 mm high on a phone): the player's face 72 by 72
+    at 13, 32, the name at 16, 8, the level cap at 8, 104, the total at 96, 104, the type button at 96, 8 (the width it has with
+    no progress graph button beside it, a screen the port does not have), the show-undefeated box at 196, 8, the list at 96,
+    32, 112 by 72, and the page buttons at 184 and 200, 104. A trainer's own pages (TrainerInfoWidget) are the same rows. The
+    face is the player's own skin: the paper doll renderer, sized so its head fills the square, cut to it. Beside Java's: a
+    close button at the card's top right (Java closes on a right click) and the hint under the card.
+    A row's button text is its right part in TC_RIGHT bytes, then its left part (rct.js cardRow). The screen goes on the
+    header route in an add-on screen slot of its own (ADDON_SCREENS_CARD), so it stands beside the shop and PokeNav."""
+    S, T = f"{uiTextures}/trainer_card", "textures/ui/cobblemon/trainer_card"
+    fresh(S)
+    get_rct()
+    K, W, H = 1.5, 336, 192
+    Image.open(f"{rctData}/assets/rctmod/textures/gui/trainer_card.png").convert("RGBA").crop((0, 0, 224, 128)).save(f"{S}/card.png")
+    wash = Image.new("RGBA", (1, 1), FOCUS_WASH)
+    def button_face(name, w, h, rows=None, on=True):
+        # a button as Java's: a black edge, a lit top and a shaded foot, or flat and dark when it is off
+        face = Image.new("RGBA", (w, h), (0, 0, 0, 255))
+        face.paste((111, 111, 111, 255) if on else (44, 44, 44, 255), (1, 1, w - 1, h - 1))
+        if on:
+            face.paste((170, 170, 170, 255), (1, 1, w - 1, 2)); face.paste((86, 86, 86, 255), (1, h - 3, w - 1, h - 1))
+        if rows:
+            left_, top = (w - len(rows[0])) // 2, (h - len(rows)) // 2
+            for dy, line in enumerate(rows):
+                for dx, c in enumerate(line):
+                    if c == "#": face.putpixel((left_ + dx, top + dy), (255, 255, 255, 255) if on else (120, 120, 120, 255))
+        face.save(f"{S}/{name}.png")
+        if on:   # the hover: Java's white edge
+            for box in ((0, 0, w, 1), (0, h - 1, w, h), (0, 0, 1, h), (w - 1, 0, w, h)): face.paste((255, 255, 255, 255), box)
+        face.save(f"{S}/{name}_hover.png")
+    tick = ["       ##", "      ## ", "##   ##  ", " ## ##   ", "  ###    ", "   #     "]
+    left = ["   #", "  # ", " #  ", "#   ", " #  ", "  # ", "   #"]
+    cross = ["#     #", " #   # ", "  # #  ", "   #   ", "  # #  ", " #   # ", "#     #"]
+    # an off face's name holds "none", which a controller's focus skips (FOCUS_BINDINGS)
+    button_face("type", 150, 24); button_face("type_none", 150, 24, on=False)
+    button_face("box", 30, 24); button_face("box_tick", 30, 24, tick); button_face("box_none", 30, 24, on=False)
+    for name, rows in (("prev", left), ("next", [r[::-1] for r in left])):
+        button_face(name, 24, 24, rows); button_face(f"{name}_none", 24, 24, rows, on=False)
+    button_face("close", 16, 16, cross)
+    wash.save(f"{S}/row_hover.png")
+    for name in ("row", "none", "none_hover"): Image.new("RGBA", (1, 1)).save(f"{S}/{name}.png")
+
+    def at_(offset, size): return {"offset": list(offset), "size": list(size), "anchor_from": "top_left", "anchor_to": "top_left"}
+    texture = {"binding_name": "#form_button_texture", "binding_type": "collection", "binding_collection_name": "form_buttons"}
+    text = {"binding_name": "#form_button_text", "binding_type": "collection", "binding_collection_name": "form_buttons"}
+    shown_texture = {"binding_type": "view", "source_property_name": "((#form_button_texture - 'none') = #form_button_texture)", "target_property_name": "#visible"}
+    B = {name: n for n, name in enumerate(TC_BUTTONS)}
+    first = len(TC_BUTTONS)
+    def label(name, source, offset, size, align="left", layer=4):
+        return {name: {"type": "label", "text": "#value", "shadow": True, "layer": layer, "text_alignment": align, **at_(offset, size),
+                       "bindings": [text, {"binding_type": "view", "source_property_name": source, "target_property_name": "#value"}]}}
+    def text_panel(name, offset, size, align="left"):
+        # a button's text drawn on its own, in a panel outside any button (the shop's chosen_name)
+        return {f"{name}_text": {"type": "panel", **at_(offset, size), "layer": 6, "collection_index": B[name], "bindings": [text],
+                                 "controls": [label("text", "#form_button_text", (0, 0), size, align)]}}
+    def face(hover, extra):
+        body = {"type": "image", "size": ["100%", "100%"], "layer": 2, "keep_ratio": False,
+                "bindings": [texture, {"binding_type": "view", "source_property_name": f"(#form_button_texture + '{'_hover' if hover else ''}')", "target_property_name": "#texture"}]}
+        return {"type": "panel", "size": ["100%", "100%"], "controls": [{"face": body}, *extra]}
+    # the D-pad's moves by name: the rows stand in a list of their own, which add_focus_links does not cross
+    def moves(name, **to):
+        return {"focus_identifier": f"trainer_card_{name}", **{f"focus_change_{way}": f"trainer_card_{other}" for way, other in to.items()}}
+    def button(name, offset, size, extra=(), **to):
+        return {f"button_{B[name]}": {"type": "button", **at_(offset, size), "collection_index": B[name], "layer": 8, **FORM_BUTTON, **moves(name, **to),
+                                      "bindings": [{"binding_type": "collection_details", "binding_collection_name": "form_buttons"}, *FOCUS_BINDINGS],
+                                      "controls": [{"default": face(False, extra)}, {"hover": face(True, extra)}, {"pressed": face(True, extra)}]}}
+    x, y = 96 * K, 32 * K                                    # the list
+    row_w, row_h = 162, 14
+    def row(n):
+        to = {"up": f"row_{n - 1}" if n else "type", "right": "next", "left": "prev"}
+        if n + 1 < TC_ROWS: to["down"] = f"row_{n + 1}"
+        hit = {"type": "button", "size": ["100%", "100%"], "layer": 1, **FORM_BUTTON, **moves(f"row_{n}", **to), **({} if n else {"default_focus_precedence": 1}),
+               "bindings": [{"binding_type": "collection_details", "binding_collection_name": "form_buttons"}, *FOCUS_BINDINGS],
+               "controls": [{"default": {"type": "panel", "size": ["100%", "100%"]}},
+                            {"hover": {"type": "image", "texture": f"{T}/row_hover", "keep_ratio": False, "size": ["100%", "100%"], "layer": 1}},
+                            {"pressed": {"type": "image", "texture": f"{T}/row_hover", "keep_ratio": False, "size": ["100%", "100%"], "layer": 1}}]}
+        part = f"('%.{TC_RIGHT}s' * #form_button_text)"
+        return {f"row_{n}": {"type": "panel", "size": [row_w, row_h], "collection_index": first + n, "bindings": [texture, shown_texture], "controls": [
+            {f"button_{first + n}": hit}, label("left", f"(#form_button_text - {part})", (4, 3), (row_w - 8, 9)),
+            label("right", f"({part} - '`')", (4, 3), (row_w - 8, 9), "right")]}}
+    buttons = [button("type", (96 * K, 8 * K), (150, 24), [label("text", "#form_button_text", (3, 8), (144, 9), "center")], down="row_0", right="box"),
+               button("box", (196 * K, 8 * K), (30, 24), down="row_0", left="type", right="close"),
+               button("prev", (184 * K, 104 * K), (24, 24), up="row_0", right="next"),
+               button("next", (200 * K, 104 * K), (24, 24), up="row_0", left="prev"),
+               button("close", (W + 4, 0), (16, 16), left="box", down="row_0"),
+               text_panel("name", (16 * K, 8 * K + 8), (66 * K, 9), "center"),
+               text_panel("cap_label", (8 * K + 6, 104 * K + 8), (90, 9)), text_panel("cap", (8 * K + 6, 104 * K + 8), (82 * K - 12, 9), "right"),
+               text_panel("total_label", (96 * K + 6, 104 * K + 8), (90, 9)), text_panel("total", (96 * K + 6, 104 * K + 8), (88 * K - 12, 9), "right"),
+               text_panel("hint", (0, H + 5), (W, 9), "center")]
+    # PlayerFaceRenderer: the doll's head is 8 of its 32 pixels across; at this size it is 114 wide, 61 below its panel's middle:
+    # a little over the square, since the game draws the doll up to 5 higher on a tall screen (1280x720 at GUI scale 2)
+    skin = {"type": "panel", **at_((13 * K, 32 * K), (72 * K, 72 * K)), "layer": 3, "clips_children": True, "controls": [
+        {"doll": {"type": "custom", "renderer": "paper_doll_renderer", "size": [352, 588], "offset": [0, 61], "layer": 1}}]}
+    rows = {"rows@common.scrolling_panel": {"size": ["100%", "100%"], "$show_background": False, "$scrolling_content": "server_form.cobblemon_trainer_card_rows",
+                                            "$scroll_size": [5, "100% - 4px"], "$scrolling_pane_size": ["100%", "100%"], "$scrolling_pane_offset": [0, 0],
+                                            "$scroll_bar_right_padding_size": [0, 0]}}
+    screen = {"type": "panel", "size": [W, H], "anchor_from": "center", "anchor_to": "center",
+              "bindings": [{"binding_name": "#title_text"}, {"binding_type": "view", "source_property_name": "(not ((#title_text - 'cbm:trainer_card') = #title_text))",
+                                                             "target_property_name": "#visible"}],
+              "controls": [{"card": {"type": "image", "texture": f"{T}/card", "layer": 1, "keep_ratio": False, **at_((0, 0), (W, H))}}, {"skin": skin},
+                           {"list": {"type": "panel", **at_((x, y), (112 * K, 72 * K)), "layer": 6, "controls": [rows]}},
+                           {"buttons": {"type": "collection_panel", "size": [W, H], "collection_name": "form_buttons", "controls": buttons}}]}
+    ui = {"namespace": "server_form",
+          "cobblemon_forms": {"type": "panel", "size": ["100%", "100%"], "controls": [{"trainer_card@server_form.cobblemon_trainer_card": {}}]},
+          "cobblemon_trainer_card": screen,
+          # a stack, so the rows a short list leaves out take no room
+          "cobblemon_trainer_card_rows": {"type": "stack_panel", "orientation": "vertical", "size": [row_w, "100%c"], "collection_name": "form_buttons",
+                                          "controls": [row(n) for n in range(TC_ROWS)]}}
+    share_pressed_faces(ui)
+    route_forms(ui, {"header": ["trainer_card"]})
+    defs = json.loads(json.dumps({k: v for k, v in ui.items() if k.startswith("cobblemon_trainer_card")}).replace("server_form.cobblemon_trainer_card", f"{ADDON_SCREENS_CARD}.cobblemon_trainer_card"))
+    write_addon_screens({"type": "panel", "size": ["100%", "100%"], "controls": [{f"trainer_card@{ADDON_SCREENS_CARD}.cobblemon_trainer_card": {}}]}, defs,
+                        listed=False, namespace=ADDON_SCREENS_CARD)
+    with open(f"{scriptsBedrock}/card_layout.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// generated by port.py (create_trainer_card_ui): the Trainer Card's buttons before its rows, its rows, the bytes of a row's\n"
+                   "// right part, and the route title's width\n")
+        file.write("export const TC_BUTTONS = " + json.dumps(TC_BUTTONS) + ";\n")
+        file.write(f"export const TC_ROWS = {TC_ROWS};\nexport const TC_RIGHT = {TC_RIGHT};\nexport const ROUTE_TITLE_WIDTH = {ROUTE_TITLE_WIDTH};\n")
+    print(f"  Trainer Card screen: {TC_ROWS} rows")
 
 
 def write_terrain_textures():
@@ -15571,6 +15702,7 @@ def create_rct():
             file.write("export const RCT_SPAWN = " + json.dumps(RCT_SPAWN) + ";\n")
         create_trainer_entity(every)
         create_trainer_card()
+        create_trainer_card_ui()
         create_trainer_association()
     shutil.copyfile(f"{rctRepo}/LICENSE.txt", f"{bp}/RCT_LICENSE.txt")
     with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
@@ -17364,7 +17496,7 @@ def snack_spawns():
     """What a Poke Snack can draw (PokeSnackSpawnerFactory: the world spawn pool, non-herd Pokemon): Cobblemon's grounded
     spawns, those only a snack draws (isPokeSnack) among them and those it never does left out, in fishing_spawns' form
     with the sky light range and the herd event that spawns a form ("rattata alolan"). One that needs a place carries it
-    as special_spawns' do ("near", "base", "village", "notVillage", "mansion", "structures"), with its presets' conditions,
+    as special_spawns' do ("near", "base", "village", "notVillage", "vanilla", "structures"), with its presets' conditions,
     for the script to test at the snack's spot."""
     presets = {}
     for path in glob.glob(f"{cobblemonData}/spawn_detail_presets/*.json"):
@@ -17383,9 +17515,9 @@ def snack_spawns():
             if condition.get("isPokeSnack") is False or condition.get("isSlimeChunk"): continue
             structures = structure_leaves(condition.get("structures") or [])
             if condition.get("structures") and not structures: continue   # only other mods' structures
-            own = structure_ids(structures - {VILLAGE_STRUCTURE} - MANSION_STRUCTURES)
+            own = structure_ids(structures - {VILLAGE_STRUCTURE})
             vanilla = sorted(structures & set(VANILLA_STRUCTURE_SIGNS))
-            if structures - {VILLAGE_STRUCTURE} - MANSION_STRUCTURES and not (own or vanilla): continue
+            if structures - {VILLAGE_STRUCTURE} and not (own or vanilla): continue
             near = bedrock_blocks(condition["neededNearbyBlocks"]) if condition.get("neededNearbyBlocks") else None
             base = bedrock_blocks(condition["neededBaseBlocks"]) if condition.get("neededBaseBlocks") else None
             if (condition.get("neededNearbyBlocks") and not near) or (condition.get("neededBaseBlocks") and not base): continue
@@ -17411,7 +17543,6 @@ def snack_spawns():
             if near: entry["near"] = near
             if base: entry["base"] = base
             if VILLAGE_STRUCTURE in structures: entry["village"] = True
-            if structures & MANSION_STRUCTURES: entry["mansion"] = True
             if own: entry["structures"] = sorted(own)
             if vanilla: entry["vanilla"] = vanilla
             if VILLAGE_STRUCTURE in structure_leaves(anti.get("structures") or []): entry["notVillage"] = True
@@ -17429,12 +17560,13 @@ def snack_spawns():
 NEARBY_BLOCK_EXTRAS = {"kelp_plant": ["kelp"], "redstone_ore": ["redstone_ore", "lit_redstone_ore"],
                        "deepslate_redstone_ore": ["deepslate_redstone_ore", "lit_deepslate_redstone_ore"]}
 VILLAGE_STRUCTURE = "#minecraft:village"
-# a Woodland Mansion (the mansion preset: Ditto and 95 others indoors), which the spawner takes to be a dark forest spot
-# with no sky, on the mansion's floors and by its walls (the preset's own base and nearby blocks)
-MANSION_STRUCTURES = {"minecraft:mansion", "minecraft:woodland_mansion"}
-# Vanilla structures, told as a mansion is (the script API names a block's structure only under the Beta APIs): a spot
+# Vanilla structures, told by their blocks (the script API names a block's structure only under the Beta APIs): a spot
 # in one of the biomes the structure generates in (any of these Bedrock biome tags) with one of its own blocks within
-# 6 blocks across and 3 up or down, blocks that generate nowhere else in that biome
+# 6 blocks across and 3 up or down, blocks that generate nowhere else in that biome; a third entry True needs every one
+# of them (a pillager outpost: birch planks and dark oak logs together, since a player's own build has either alone, and
+# Java's outpost spawns weigh 540 for Poochyena and 900 for Maschiff; a Woodland Mansion: birch and dark oak planks
+# together, which 74 in 100 of the spots on a generated mansion's own blocks have within reach, and a house of dark oak
+# in the forest does not)
 VANILLA_STRUCTURE_SIGNS = {
     "minecraft:swamp_hut": (["swamp"], ["minecraft:spruce_planks", "minecraft:spruce_stairs", "minecraft:spruce_fence"]),
     "#minecraft:cats_spawn_as_black": (["swamp"], ["minecraft:spruce_planks", "minecraft:spruce_stairs", "minecraft:spruce_fence"]),
@@ -17446,7 +17578,8 @@ VANILLA_STRUCTURE_SIGNS = {
                                           "minecraft:cut_sandstone", "minecraft:chiseled_sandstone", "minecraft:suspicious_gravel", "minecraft:suspicious_sand"]),
     "minecraft:fortress": (["nether"], ["minecraft:nether_brick", "minecraft:nether_brick_fence", "minecraft:nether_brick_stairs"]),
     "minecraft:bastion_remnant": (["nether"], ["minecraft:polished_blackstone_bricks", "minecraft:gilded_blackstone", "minecraft:cracked_polished_blackstone_bricks"]),
-    "minecraft:pillager_outpost": (None, ["minecraft:birch_planks", "minecraft:dark_oak_log"]),
+    "minecraft:pillager_outpost": (None, ["minecraft:birch_planks", "minecraft:dark_oak_log"], True),
+    "minecraft:mansion": (["roofed"], ["minecraft:birch_planks", "minecraft:dark_oak_planks"], True),
     "minecraft:end_city": (["the_end"], ["minecraft:purpur_block", "minecraft:purpur_pillar", "minecraft:end_bricks"]),
     "minecraft:igloo": (["cold", "frozen"], ["minecraft:white_carpet", "minecraft:packed_ice"]),
 }
@@ -17573,10 +17706,10 @@ def special_spawns():
         structures = structure_leaves(cond.get("structures") or [])
         if cond.get("structures") and not structures: return   # only other mods' structures
         # Cobblemon's own ruins and coves are found by their markers (create_structures); a spawn that names only
-        # vanilla structures other than a village or mansion cannot be tested
-        own = structure_ids(structures - {VILLAGE_STRUCTURE} - MANSION_STRUCTURES)
+        # vanilla structures other than a village or those of VANILLA_STRUCTURE_SIGNS cannot be tested
+        own = structure_ids(structures - {VILLAGE_STRUCTURE})
         vanilla = sorted(structures & set(VANILLA_STRUCTURE_SIGNS))
-        if structures - {VILLAGE_STRUCTURE} - MANSION_STRUCTURES and not (own or vanilla): return
+        if structures - {VILLAGE_STRUCTURE} and not (own or vanilla): return
         needs = cond.get("neededNearbyBlocks") or cond.get("neededBaseBlocks") or structures
         if not needs:
             # the natural pool, as spawn_condition carries it: a surface preset, or none
@@ -17601,7 +17734,6 @@ def special_spawns():
             if near: e["near"] = near
             if base: e["base"] = base
             if VILLAGE_STRUCTURE in structures: e["village"] = True
-            if structures & MANSION_STRUCTURES: e["mansion"] = True
             if own: e["structures"] = sorted(own)
             if vanilla: e["vanilla"] = vanilla
             if VILLAGE_STRUCTURE in structure_leaves(anti.get("structures") or []): e["notVillage"] = True
@@ -23517,8 +23649,7 @@ def create_mixer_ui():
     filling from the bottom as it mixes (its 48 pixels in steps of four, the lights under it while it runs), the selected
     slot's frame, the run button (18 by 18 at 61, 37: start, stop, or stop with no redstone power) and the result's 50
     percent preview. The recipe panel is not drawn."""
-    src = f"{CC_FOLDER}/src/main/resources/assets/cobblecuisine/textures/gui"
-    if not os.path.exists(src): return {}
+    src = f"{cc_source()}/assets/cobblecuisine/textures/gui"   # fetched here: this runs before create_cobblecuisine
     P = f"{uiTextures}/mixer"
     fresh(P)
     for colour in CC_MIXER_COLOURS:
@@ -26206,6 +26337,15 @@ def check_block_permutations():
     if total > cbp.BUDGET: sys.exit(f"Block permutations {total:,} are over the budget of {cbp.BUDGET:,}: see tools/check_block_permutations.py.")
 
 
+def shorten_block_rules():
+    """Every block's permutation rules, each pack's, as the fewest that draw the same block (tools/block_rules.py): each
+    rule is held in memory by the server and the game, and a phone hosting its own world is both."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools"))
+    import block_rules
+    before, after, changed = block_rules.rewrite()
+    print(f"Block rules: {before:,} -> {after:,} in {changed} blocks.")
+
+
 fix_only = False   # python port.py --fix: the fixes and the generated files only, nothing copied or downloaded afresh
 
 
@@ -26470,6 +26610,7 @@ def main():
     check_pokemon_complete()
     check_spawn_balance()
     check_structure_blocks()
+    shorten_block_rules()   # after every block is written, the add-ons' among them
     check_block_permutations()
     write_flipbooks()   # after every block's textures
     lay_sources(missing_only=True)

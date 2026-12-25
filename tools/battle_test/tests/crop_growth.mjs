@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { M, check } from "../harness.mjs";
+import { M, blockLook, check } from "../harness.mjs";
 
 const near = (a, b) => Math.abs(a - b) < 1e-9;
 function withRandom(value, fn) { const random = Math.random; Math.random = () => value; try { return fn(); } finally { Math.random = random; } }
@@ -161,7 +161,7 @@ const keyOf = (b) => `${b.dimension.id}|${b.x}|${b.y}|${b.z}`;   // careKey, the
 const pack = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "development_behavior_packs", "cobblemon");
 {
     const bush = JSON.parse(readFileSync(join(pack, "blocks", "oran_berry_bush.json"), "utf-8"))["minecraft:block"];
-    const loot = bush.permutations.map((p) => p.components["minecraft:loot"]);
+    const loot = bush.description.states["cobblemon:stage"].map((stage) => blockLook(bush, { "cobblemon:stage": stage, "cobblemon:mulch": "none" })["minecraft:loot"]);
     check("a bush's table drops the berry at stage 0 and nothing after", loot[0].endsWith("oran_berry_bush.json") && loot.slice(1).every((l) => l === "loot_tables/empty.json"), loot.join());
 }
 

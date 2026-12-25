@@ -1,7 +1,7 @@
 // A Poke Snack or Poke Cake takes its seasonings' colour (PokeSnackBlockEntity's tint: getColourMixFromColors over
 // their dye colours, the first 70%), drawn as the nearest of a palette of pre-tinted textures, as Bedrock tints a
 // block from no data
-import { M, check } from "../harness.mjs";
+import { M, blockLook, check } from "../harness.mjs";
 import { existsSync, readFileSync } from "node:fs";
 
 const pack = (path) => new URL(`../../../${path}`, import.meta.url);
@@ -30,11 +30,12 @@ const bits = (states) => Object.values(states).reduce((n, v) => n + Math.ceil(Ma
 }
 for (const [name, colours] of [["poke_snack", 64]]) {
     const block = JSON.parse(readFileSync(pack(`development_behavior_packs/cobblemon/blocks/${name}.json`), "utf-8"))["minecraft:block"];
-    const tints = block.permutations.filter((p) => p.condition.includes("cobblemon:tint_lo"));
+    // each tint's textures, on a whole snack and on a bitten one
+    const drawn = (bites) => Array.from({ length: colours }, (_, tint) => Object.values(blockLook(block, { "cobblemon:bites": bites, "cobblemon:tint_hi": tint >> 4, "cobblemon:tint_lo": tint & 15 })["minecraft:material_instances"]).map((m) => m.texture));
     const states = { ...block.description.states, ...(block.description.traits?.["minecraft:placement_direction"] ? { direction: [0, 1, 2, 3] } : {}) };
-    check(`${name} has ${colours} colours, a permutation for each but white`, tints.length === colours - 1);
+    check(`${name} has ${colours} colours, whole or bitten`, [0, 4].every((bites) => new Set(drawn(bites).map(String)).size === colours));
     check(`${name}'s states fit in 16 bits`, bits(states) <= 16, `${bits(states)}`);
-    const textures = Object.values(tints[0].components["minecraft:material_instances"]).map((m) => m.texture);
+    const textures = drawn(0)[1];
     check(`${name}'s tinted faces have their own textures, its overlays and candles not`,
           textures.some((t) => /poke_snack_\w+_1$/.test(t)) && textures.filter((t) => t.includes("overlay")).every((t) => !/_\d+$/.test(t)));
 }

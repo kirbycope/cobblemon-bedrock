@@ -200,7 +200,7 @@ check("the recorders name their family", T.recorderOf("tmcraft:tutor_move_record
     const v = json(`${BP}/entities/villager_v2.json`)["minecraft:entity"];
     const core = json("development_behavior_packs/cobblemon/entities/villager_v2.json")["minecraft:entity"];
     check("its villager_v2 is Cobblemon's with the professions added: the farmer's gathering kept", JSON.stringify(v.component_groups.farmer) === JSON.stringify(core.component_groups.farmer)
-        && !JSON.stringify(core).includes("tmcraft"));
+        && EX === JSON.stringify(core).includes("tmcraft"));   // EX's own villager has the professions
     check("the professions are variants 15 and 16 with their trade tables", v.component_groups["tmcraft:movetutor"]["minecraft:variant"].value === 15
         && v.component_groups["tmcraft:pokemonbreeder"]["minecraft:variant"].value === 16
         && v.component_groups["tmcraft:movetutor"]["minecraft:economy_trade_table"].table === "trading/economy_trades/tmcraft_movetutor_trades.json");

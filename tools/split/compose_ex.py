@@ -95,7 +95,6 @@ def apply_lang(text, patch):
     return "\n".join(lines) + "\n"
 CLASHES = []   # with lenient compose(), the paths two add-ons both change, the later one's copy laid: ex_overlay.py reads it
 LENIENT = [False]
-RUN_WINS = [False]   # with the legacy run as the base, its copy stands against every add-on's (ex_overlay.py's reference)
 
 
 class Conflict(Exception):
@@ -181,6 +180,14 @@ def is_shared(pack_relative):
     return pack_relative in SHARED or (pack_relative.startswith("texts/") and pack_relative.endswith(".lang"))
 
 
+def run_merges(origin, pack_relative):
+    """Whether the legacy run's copy of a file holds an add-on's changes to it. It does for a cut add-on, whose packs
+    are cut from a run, all but its ui/ files; port.py writes those, and every other add-on's copy of a Cobblemon file
+    (CobbleDollars' shop, CobbleCuisine's Mixer, TMCraft's villager jobs, PokeNav's wandering trader), into the
+    add-on's pack alone."""
+    return origin in CUT and not pack_relative.startswith("ui/")
+
+
 def lay(target, source_file, pack_relative, origin, owners):
     """Puts one file into EX: copied when new, merged when shared, an error when it differs from what is there."""
     if not os.path.exists(target):
@@ -214,7 +221,12 @@ def lay(target, source_file, pack_relative, origin, owners):
         if f1.read() != f2.read():
             if pack_relative.endswith(".json") and refs.load(target) is not None and refs.load(target) == refs.load(source_file):
                 return   # the same JSON written another way (line endings, indent): the legacy run's and an add-on's copy of a table
-            if (origin in CUT or RUN_WINS[0]) and owners.get(target) == "the legacy run":
+            if owners.get(target) == "the legacy run" and not run_merges(origin, pack_relative):
+                # the add-on's own copy, which port.py writes into its pack alone: the run's is Cobblemon's without it
+                shutil.copyfile(source_file, target)
+                owners[target] = origin
+                return
+            if origin in CUT and owners.get(target) == "the legacy run":
                 # a cut add-on (parts.json "cut") carries whole species files its own run wrote; the legacy run's copy
                 # of the same file merges every add-on's changes to it, so that one stands
                 return
@@ -299,13 +311,11 @@ def tracked(root, rel):
             yield full, pack_rel
 
 
-def compose(legacy, out, root=ROOT, overlay=True, lenient=False, version=None, run_wins=False):
+def compose(legacy, out, root=ROOT, overlay=True, lenient=False, version=None):
     """EX in out: from the legacy run's tree when legacy is given, else from Vanilla and, with overlay, src/ex_overlay.
     lenient lays the later add-on's copy where two differ, in CLASHES, rather than failing. version, when given, is the
-    manifests' (a release's, the shared one), in place of a new patch number for a local compose. run_wins, with legacy,
-    keeps the run's copy of any file an add-on also has: the run merges every part's changes to it."""
+    manifests' (a release's, the shared one), in place of a new patch number for a local compose."""
     LENIENT[0] = lenient
-    RUN_WINS[0] = run_wins
     CLASHES.clear()
     data = parts.load()
     ex = data.get("ex")
