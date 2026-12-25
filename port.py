@@ -3752,6 +3752,9 @@ def java_client_jars():
     return [j for j in [own] if os.path.exists(j)] + installed
 
 
+_client_zips, _client_tags = [], {}   # the Java clients' jars, opened, and their tag files read so far by path
+
+
 def item_tag_values(tag, seen=None, kind="item"):
     """The items in an item tag ('#minecraft:oak_logs'), or with kind "block" the blocks in a block tag, from Cobblemon's
     data and the Java client's jar (java_client_jars), nested tags followed. As a Java datapack's tags load, Cobblemon's
@@ -3768,12 +3771,19 @@ def item_tag_values(tag, seen=None, kind="item"):
     if os.path.exists(local):
         with open(local, encoding="utf-8") as file: data = json.load(file)
     if data is None or not data.get("replace"):
-        global _client_jars
-        if "_client_jars" not in globals(): _client_jars = java_client_jars()
-        for jar in _client_jars:
-            try:
-                with zipfile.ZipFile(jar) as z: values = json.loads(z.read(f"data/{space}/tags/{kind}/{name}.json")).get("values", []); break
-            except (KeyError, zipfile.BadZipFile, OSError): continue
+        # opening a jar reads its whole index, and the spawns ask for the same few tags thousands of times: each jar is
+        # opened once and each tag read once
+        if not _client_zips:
+            for jar in java_client_jars():
+                try: _client_zips.append(zipfile.ZipFile(jar))
+                except (zipfile.BadZipFile, OSError): continue
+        path = f"data/{space}/tags/{kind}/{name}.json"
+        if path not in _client_tags:
+            _client_tags[path] = []
+            for z in _client_zips:
+                try: _client_tags[path] = json.loads(z.read(path)).get("values", []); break
+                except (KeyError, zipfile.BadZipFile, OSError): continue
+        values = list(_client_tags[path])
     values += (data or {}).get("values", [])
     out = []
     for value in values:
