@@ -7750,6 +7750,12 @@ TOOLS = {"minecraft:brush", "minecraft:shears"}
 _interactions = None
 
 
+def touch_button(text="talk"):
+    """The button a touch screen offers over an entity the scripts answer a click on (playerInteractWithEntity). Without
+    it a tap on the entity is a hit, so a phone or tablet player can not talk to it. The words are the game's own."""
+    return {"minecraft:interact": {"interactions": [{"interact_text": f"action.interact.{text}"}]}}
+
+
 def pokemon_interactions():
     """Interaction files by pack folder, skipping those for one form only (a Rotom appliance). A file for one gender
     (Gogoat, Skiddo and Bouffalant milked when female) marks each of its interactions with that gender, which the
@@ -10492,6 +10498,7 @@ def create_trainer_entity(trainers):
                 "minecraft:behavior.random_stroll": {"priority": 6, "speed_multiplier": 0.7, "interval": 100},
                 "minecraft:behavior.random_look_around": {"priority": 8}}},
         "components": {
+            **touch_button(),
             "minecraft:type_family": {"family": ["npc", "rct_trainer", "cobblemon_npc"]},
             "minecraft:nameable": {"always_show": True, "allow_name_tag_renaming": False},
             "minecraft:collision_box": {"width": 0.6, "height": 1.8},
@@ -10540,6 +10547,7 @@ def create_trainer_association():
         "component_groups": {"cobblemon:following": {
             "minecraft:behavior.follow_owner": {"priority": 2, "speed_multiplier": 1.0, "start_distance": 8, "stop_distance": 3, "can_teleport": False, "max_distance": 128}}},
         "components": {
+            **touch_button(),
             "minecraft:type_family": {"family": ["npc", "trainer_association", "cobblemon_npc"]},
             "minecraft:follow_range": {"value": 128, "max": 128},
             "minecraft:nameable": {"always_show": True, "allow_name_tag_renaming": False},
@@ -14802,7 +14810,7 @@ def lm_dojo(known):
         skin.crop((int(u + d), int(v + d), int(u + d + w), int(v + d + h))).resize((64, 64), Image.NEAREST).save(f"{resourcePack}/textures/ui/cobblemon/dialogue/face_lm_{who}.png")
         save(f"{entitiesBedrock}/{name}.json", {"format_version": "1.21.0", "minecraft:entity": {
             "description": {"identifier": f"{LM_NS}:{who}", "is_spawnable": False, "is_summonable": True, "is_experimental": False},
-            "components": {"minecraft:type_family": {"family": ["npc", "cobblemon_npc", "lm_trainer"]}, "minecraft:nameable": {"always_show": True, "allow_name_tag_renaming": False},
+            "components": {**touch_button(), "minecraft:type_family": {"family": ["npc", "cobblemon_npc", "lm_trainer"]}, "minecraft:nameable": {"always_show": True, "allow_name_tag_renaming": False},
                            "minecraft:collision_box": {"width": 0.6, "height": 1.8}, "minecraft:health": {"value": 20, "max": 20}, "minecraft:physics": {}, "minecraft:persistent": {},
                            "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": False}, "minecraft:knockback_resistance": {"value": 1}, "minecraft:movement": {"value": 0},
                            "minecraft:damage_sensor": {"triggers": [{"cause": "all", "deals_damage": "no"}]}, "minecraft:behavior.look_at_player": {"priority": 1, "look_distance": 10, "probability": 0.8}}}})
@@ -15965,7 +15973,7 @@ def create_trainerbattle():
         # within 4 blocks, hurt by nothing but /kill, not pushed). Both are 0.6 by 1.8 with 20 health and 2 attack damage
         skin_prop = {f"{TB_NS}:skin": {"type": "int", "range": [0, len(skins) - 1], "default": 0, "client_sync": True},
                      f"{TB_NS}:busy": {"type": "bool", "default": False}}
-        base = {"minecraft:nameable": {"allow_name_tag_renaming": True},
+        base = {**touch_button(), "minecraft:nameable": {"allow_name_tag_renaming": True},
                 "minecraft:collision_box": {"width": 0.6, "height": 1.8}, "minecraft:health": {"value": 20, "max": 20},
                 "minecraft:physics": {}, "minecraft:jump.static": {}, "minecraft:movement.basic": {},
                 "minecraft:navigation.walk": {"can_path_over_water": True, "can_open_doors": False, "avoid_damage_blocks": True},
@@ -16596,6 +16604,7 @@ def cobbledollars_packs(items, icons, balls):
         "component_groups": {f"cobbledollars:type_{n}": {"minecraft:mark_variant": {"value": n}} for n in range(VILLAGER_MARKS)},
         "events": events,
         "components": {
+            **touch_button("trade"),
             "minecraft:type_family": {"family": ["npc", "cobble_merchant", "mob"]},
             "minecraft:health": {"value": 20, "max": 20},
             "minecraft:collision_box": {"width": 0.6, "height": 1.95},

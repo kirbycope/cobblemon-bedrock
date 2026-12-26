@@ -311,6 +311,10 @@ frame it is back, the median of six reopens, release 2.0.4 against this change: 
 and 1.10 s, Pokedex 2.62 s and 1.59 s, battle menu 2.05 s and 0.95 s (`captures/menutime`, recorded with
 `screenrecord`).
 
+Every Pokemon has a nature, a gender and IVs, as in Java. One given by a command gets its nature with it (`nature=jolly` or
+`nature=cobblemon:jolly`, else a roll), and one stored before it had rolled them, caught and never battled with, rolls them
+when its PC box or pasture is first opened and keeps them.
+
 The party HUD shows each Pokemon's face, as Cobblemon's party overlay does, and every other screen (the PC, the
 Pokedex, the battle tiles) keeps the full body. `port.py`'s `party_faces` renders one face for every portrait with
 `tools/render_portraits.py --frame portrait`: the PORTRAIT pose, turned and scaled the way `drawPosablePortrait` does and
@@ -355,6 +359,11 @@ The file has a namespace of its own: a second file in the `server_form` namespac
 controls from outside, drew nothing on the phone. `port.py`'s `create_shop_ui` writes CobbleDollars' copy. The shop is
 built only for forms on that route (the battle, the Pokedex, the campfire pot and the TM Machine): 593 controls, most
 of them its 48 offer rows.
+
+On a touch screen a tap on a character hits it, unless its entity has `minecraft:interact` (or `minecraft:npc`), which
+shows a button. `port.py`'s `touch_button` gives every trainer, the Trainer Association, the dojo's characters and the
+Cobble Merchant one, "Talk" or "Trade"; before it, a phone player could only attack them. `tools/test_touch_button.py`
+fails when a character is added without one.
 
 Pokemon Centers are placed in villages when the villagers load, and a player who builds in Creative
 or far from villages may never meet one. Each center comes as a kit in the creative menu's Construction tab

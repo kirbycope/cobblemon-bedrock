@@ -1,8 +1,12 @@
 // The custom commands' Pokemon properties (parseProps): Cobblemon's key=value words, or the key and value as two words
-import { M, check } from "../harness.mjs";
+import { M, D, check } from "../harness.mjs";
 
 const p = M.parseProps(["pikachu", "level", "7", "shiny", "nature", "timid"]);
 check("properties as key and value words", p.species === "pikachu" && p.level === 7 && p.shiny === true && p.nature === "timid", JSON.stringify(p));
+// a Pokemon given has a nature from the start (Pokemon.initialize): the one named, with or without "cobblemon:", else a roll
+const givenNature = (nature) => M.recordFor("cobblemon:p0025_pikachu", { nature }).k["cobblemon:nature"];
+check("a Pokemon given has the nature named, or one rolled where none or no such nature is",
+      givenNature("Timid") === "timid" && givenNature("cobblemon:jolly") === "jolly" && !!D.NATURES[givenNature(undefined)] && !!D.NATURES[givenNature("grumpy")]);
 const q = M.parseProps(["pikachu level=9 gender=female"]);
 check("properties as Cobblemon's key=value", q.species === "pikachu" && q.level === 9 && q.gender === "female", JSON.stringify(q));
 check("species by name or id", M.speciesNamed("mr. mime") === M.speciesNamed("mrmime") && !!M.speciesNamed("pikachu"));

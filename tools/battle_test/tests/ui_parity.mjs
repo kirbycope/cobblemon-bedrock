@@ -71,6 +71,23 @@ check("a shiny shows the shiny icon, a fainted one the fnt bar", shinyV !== unde
 const nv = { page: "i" };
 M.pcInfo(nv, null, null);
 check("no Pokemon chosen, no status and no shiny icon", nv.status === "non" && nv.shiny === "n");
+// the PC names a nature by its key only when there is one: a Pokemon still out in a pasture that has not rolled its own
+// yet shows a dash, never cobblemon.nature.undefined
+const unrolled = M.recordFor(pikachu, { shiny: false });
+unrolled.mv = JSON.stringify(["thunderbolt"]); delete unrolled.k["cobblemon:nature"];
+const before = JSON.stringify(unrolled), missing = { page: "i" };
+M.pcInfo(missing, unrolled, null);
+check("a record with no nature shows a dash, and reading it changes nothing", missing.nature === "-" && JSON.stringify(unrolled) === before, JSON.stringify(missing.nature));
+const { PC_LAYOUT, PC_KEYS, PC_SLOT_LAYOUT, PC_SLOT_KEYS } = await mod("pc_layout.js");
+for (const [layout, keys] of [[PC_LAYOUT, PC_KEYS], [PC_SLOT_LAYOUT, PC_SLOT_KEYS]]) {
+    const body = M.layoutBody(layout, keys, missing);
+    check("both PC layouts keep the move's key and send no undefined nature", !body.includes("nature.undefined") && body.includes("cobblemon.move.thunderbolt"), body);
+}
+const natureLabel = (k) => { const view = { page: "i" }; M.pcInfo(view, { ...unrolled, k }, null); return view.nature?.translate ?? view.nature; };
+check("the PC shows the nature, a mint's over it, and passes over a mint there is not",
+      natureLabel({ "cobblemon:nature": "jolly" }) === "cobblemon.nature.jolly"
+      && natureLabel({ "cobblemon:nature": "jolly", "cobblemon:mint": "modest" }) === "cobblemon.nature.modest"
+      && natureLabel({ "cobblemon:nature": "jolly", "cobblemon:mint": "invalid" }) === "cobblemon.nature.jolly");
 
 // PokedexScannerRenderer's name frame
 const closed = M.scanRecord({ open: false });
