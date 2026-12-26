@@ -464,6 +464,14 @@ for (const half of ["lower", "upper"]) {
 Math.random = plainRoll;
 
 // --- the packs ----------------------------------------------------------------------------------------------------------------------
+{
+    const kinds = Object.fromEntries(readdirSync(new URL(`${BP}/features`, root)).map((f) => { const [kind, body] = Object.entries(json(`${BP}/features/${f}`)).find(([k]) => k !== "format_version"); return [body.description.identifier, { kind, ...body }]; }));
+    const named = (f) => [f.places_feature, ...(f.features ?? []).map((n) => (Array.isArray(n) ? n[0] : n))].filter(Boolean);
+    const lost = Object.values(kinds).flatMap(named).filter((n) => !kinds[n]);
+    check("lm: every feature another one places is in the pack", !lost.length, lost.join());
+    const spot = kinds["cobblemon:lm_thalic_bones_spot"];
+    check("lm: the bones' spot is tried without leaving a block of its own", spot.may_replace.join() === spot.places_block && kinds["cobblemon:lm_thalic_fossil_here"].features[0] === spot.description.identifier);
+}
 const items = readdirSync(new URL(`${BP}/items`, root)).map((f) => json(`${BP}/items/${f}`)["minecraft:item"].description.identifier);
 check("lm: every item with a tooltip is an item of the pack", Object.keys(LM_LORE).every((id) => items.includes(id)));
 const known = (id) => !id.startsWith(`${NS}:`) || items.includes(id) || existsSync(new URL(`${BP}/blocks/${NS}_${id.split(":")[1]}.json`, root));

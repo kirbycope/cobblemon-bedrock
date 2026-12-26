@@ -15515,8 +15515,11 @@ def lm_lands(invalid, unmapped, known):
         structure(f"lm_thalic_bones_{n}", islands.bones(*kind), {"block_intersection": {"block_allowlist": ["minecraft:air", "minecraft:bone_block", f"{LM_NS}:thalic_sand", f"{LM_NS}:thalic_dirt", f"{LM_NS}:thalic_dead_bush"]}})
         kinds.append([f"cobblemon:lm_thalic_bones_{n}", 1])
     write_feature("lm_thalic_bones", "minecraft:weighted_random_feature", {"features": kinds})
-    single("lm_thalic_first_bone", "minecraft:bone_block", sand)
-    write_feature("lm_thalic_fossil_here", "minecraft:aggregate_feature", {"features": ["cobblemon:lm_thalic_first_bone", "cobblemon:lm_thalic_bones"], "early_out": "first_failure"})
+    # the spot is tried by putting its sand down as sand again, which leaves nothing behind where the bones then find no room
+    write_feature("lm_thalic_bones_spot", "minecraft:single_block_feature", {"places_block": f"{LM_NS}:thalic_sand", "enforce_placement_rules": False, "enforce_survivability_rules": False,
+                                                                             "may_attach_to": {"top": ["minecraft:air"]}, "may_replace": [f"{LM_NS}:thalic_sand"]})
+    write_feature("lm_thalic_bones_over", "minecraft:scatter_feature", {"places_feature": "cobblemon:lm_thalic_bones", "iterations": 1, "x": 0, "y": 1, "z": 0})
+    write_feature("lm_thalic_fossil_here", "minecraft:aggregate_feature", {"features": ["cobblemon:lm_thalic_bones_spot", "cobblemon:lm_thalic_bones_over"], "early_out": "first_failure"})
     write_feature("lm_thalic_fossil", "minecraft:search_feature", {"places_feature": "cobblemon:lm_thalic_fossil_here", "search_volume": {"min": [0, -75, 0], "max": [0, 0, 0]}, "search_axis": "-y", "required_successes": 1})
     feature_rule("lm_thalic_fossil", "cobblemon:lm_thalic_fossil", desert, 1, dunes, chance=16, placement="after_surface_pass")
     # the Distortion World's islands, which scripts/lands.js lays (a void dimension runs no features): the small ones whole, the
