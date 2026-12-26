@@ -4,7 +4,7 @@
 // furniture from what the player carries (FurniCrafterBlock, FurniCrafterMenu, FurniCrafterScreen). port.py's
 // create_furniture_behaviours gives the blocks their states and custom components, writes the seat entity and
 // furniture_data.js. The states keep the cobblemon: names they had inside Cobblemon's packs, so old worlds keep them.
-import { world, system, EntityComponentTypes, ItemStack } from "@minecraft/server";
+import { DimensionTypes, world, system, EntityComponentTypes, ItemStack } from "@minecraft/server";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { FURNI_SEATS, FURNI_RECIPES } from "./furniture_data.js";
 import { tr, keyed, join } from "./text.js";
@@ -98,7 +98,7 @@ function tickSeat(seat) {
     if (isSeat) setStates(block, { "cobblemon:signal": 0 });
 }
 system.runInterval(() => {
-    for (const dim of ["overworld", "nether", "the_end"]) {
+    for (const { typeId: dim } of DimensionTypes.getAll()) {
         let seats = [];
         try { seats = world.getDimension(dim).getEntities({ type: SEAT }); } catch (e) { continue; }
         for (const seat of seats) tickSeat(seat);

@@ -44,7 +44,7 @@
 // pokemon.get_many), and the core leaves fighting outside battle to it (rule.combat).
 // Not ported: the taunt that turns a mob against a Pokemon (no script can choose a mob's target; the mod's own taunt
 // has no move data and is off for wild Pokemon), and scoreboard teams in the friendly fire rules (Bedrock has none).
-import { world, system, EntityDamageCause, MolangVariableMap } from "@minecraft/server";
+import { DimensionTypes, world, system, EntityDamageCause, MolangVariableMap } from "@minecraft/server";
 import { FOF, FOF_MOVES, FOF_VISUAL, FOF_MOVE_EFFECTS, FOF_TYPE_DATA, FOF_ABILITY_TRIGGERS } from "./fight_or_flight_data.js";
 import { tr, keyed, join } from "./text.js";
 
@@ -1406,7 +1406,7 @@ function payYield(deadId) {
 // sixteenth and hurts any other an eighth
 function tickHeldItems() {
     if (!FOF.can_use_held_item || !FOF.can_use_held_item_hp_influencing) return;
-    for (const dim of ["overworld", "nether", "the_end"]) {
+    for (const { typeId: dim } of DimensionTypes.getAll()) {
         let list = [];
         try { list = world.getDimension(dim).getEntities({ families: ["pokemon"] }); } catch (err) { continue; }
         for (const e of list) {

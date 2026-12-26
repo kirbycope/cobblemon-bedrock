@@ -3,7 +3,7 @@
 // one in Cobblemon EX, and this pack talks to it through the cobblemon-api (api/REFERENCE.md): Cobblemon's
 // cobblemon:pasture event and pokemon.get say which Pokemon are pastured, with their friendship, fainting and pasture,
 // and pokemon.drops rolls the table.
-import { system, world } from "@minecraft/server";
+import { DimensionTypes, system, world } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
 import * as P from "./pasture_loot.js";
 
@@ -13,7 +13,7 @@ world.afterEvents.dataDrivenEntityTrigger.subscribe(({ entity }) => P.track(enti
 world.afterEvents.entityLoad.subscribe(({ entity }) => { if (api.connected) P.followLoaded(api, entity); });
 // and those already out when it connects
 api.onReady(() => {
-    for (const id of ["overworld", "nether", "the_end"]) {
+    for (const { typeId: id } of DimensionTypes.getAll()) {
         try { for (const e of world.getDimension(id).getEntities({ families: ["pokemon", "owned"] })) P.followLoaded(api, e); } catch (e) { }
     }
 });

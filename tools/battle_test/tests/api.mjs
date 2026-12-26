@@ -21,6 +21,14 @@ for (const pack of readdirSync(packs)) {
 }
 check("every add-on's commands go under the namespace the api gives it", fixed.length === 0, fixed.join(" | "));
 
+// an add-on may bring dimensions of its own (Legendary Monuments' Distortion World), whose Pokemon follow, eat and leave as
+// anywhere: a loop over the dimensions asks the game which there are
+const core = new URL("src/scripts/", root), named = [];
+for (const folder of [core, ...readdirSync(packs).map((pack) => new URL(`${pack}/scripts/`, packs))])
+    for (const file of existsSync(folder) ? readdirSync(folder).filter((f) => f.endsWith(".js")) : [])
+        if (/\[\s*["'](minecraft:)?overworld["']\s*,\s*["'](minecraft:)?(the_)?nether["']/.test(readFileSync(new URL(file, folder), "utf-8"))) named.push(`${folder.pathname.split("/").slice(-3).join("/")}${file}`);
+check("no script keeps a list of its own of the dimensions", !named.length, named.join(" | "));
+
 // BDS's bus (split_spike.md): a script event reaches every subscriber of its namespace, the sender's own too, in the
 // order sent and never inside the send; timers count ticks
 const saved = { send: system.sendScriptEvent, runTimeout: system.runTimeout, clearRun: system.clearRun, sysAfter: system.afterEvents, worldAfter: world.afterEvents };

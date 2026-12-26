@@ -7,7 +7,7 @@
 // port.py's gimmick_place_properties gives every species), and keeps the entity on the
 // Pokemon until the look is gone. main.js hands over the Pokemon in battle, checked every tick, and once a second any
 // Pokemon near a player that wears a look some other way (an add-on's own test, a battle that is not the core's) gets one.
-import { system, world } from "@minecraft/server";
+import { DimensionTypes, system, world } from "@minecraft/server";
 
 export const GIMMICK_LOOK = "cobblemon:gimmick_look";
 const COPIED = ["cobblemon:dynamax", "cobblemon:tera", "cobblemon:tera_play"];
@@ -70,7 +70,7 @@ function tick() {
 // a look entity saved with the world, or left by a Pokemon that went while its chunk was unloaded, stands on nothing
 function sweep() {
     const kept = new Set([...looks.values()].map((t) => t.look.id));
-    for (const id of ["overworld", "nether", "the_end"]) {
+    for (const { typeId: id } of DimensionTypes.getAll()) {
         let found = [];
         try { found = world.getDimension(id).getEntities({ type: GIMMICK_LOOK }); } catch (e) { }
         for (const e of found) if (!kept.has(e.id)) try { e.remove(); } catch (err) { }

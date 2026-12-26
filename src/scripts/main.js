@@ -6,7 +6,7 @@
 // hits and Struggle. A win earns experience; levels, the moves learned on the way and fainting are kept on
 // the Pokemon as dynamic properties, and a fainted Pokemon sits out until a healing machine or the
 // professor heals it.
-import { CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus } from "@minecraft/server";
+import { DimensionTypes, CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus } from "@minecraft/server";
 import { BlockTypes, ItemTypes } from "@minecraft/server";
 import { world, system, EntityComponentTypes, EntityInitializationCause, ItemStack, InputButton, ButtonState, BlockPermutation, MolangVariableMap, EntityDamageCause, EquipmentSlot, BlockVolume, StructureRotation, StructureSaveMode } from "@minecraft/server";
 import { ActionFormData, FormCancelationReason, MessageFormData, ModalFormData, uiManager } from "@minecraft/server-ui";
@@ -9656,7 +9656,7 @@ world.afterEvents.entityHurt.subscribe(({ hurtEntity, damageSource }) => {
     ownerAttacker.set(hurtEntity.id, { id: by.id });
 });
 system.runInterval(() => {
-    for (const dim of ["overworld", "nether", "the_end"]) {
+    for (const { typeId: dim } of DimensionTypes.getAll()) {
         let owned = [];
         try { owned = world.getDimension(dim).getEntities({ families: ["owned"] }); } catch (e) { continue; }
         for (const e of owned) {
@@ -9737,7 +9737,7 @@ const PREDATION = "cobblemon:do_pokemon_predation", hunting = new Map();   // en
 function predationOn() { return world.getDynamicProperty(PREDATION) !== false; }
 function predation() {
     if (!predationOn()) { hunting.clear(); return; }
-    for (const dim of ["overworld", "nether", "the_end"]) {
+    for (const { typeId: dim } of DimensionTypes.getAll()) {
         for (const [type, [targets, range, chance, need]] of Object.entries(PREDATORS)) {
             let hunters = [];
             try { hunters = world.getDimension(dim).getEntities({ type }); } catch (e) { continue; }
@@ -12209,7 +12209,7 @@ function useDisplayCase(block, player, face) {
 }
 // DisplayCaseBlock.onRemove: a case that is gone (broken, blown up, replaced) drops its item where it stood
 system.runInterval(() => {
-    for (const dim of ["overworld", "nether", "the_end"]) {
+    for (const { typeId: dim } of DimensionTypes.getAll()) {
         let holders = [];
         try { holders = world.getDimension(dim).getEntities({ type: DISPLAY_ITEM }); } catch (e) { continue; }
         for (const holder of holders) {
@@ -12720,7 +12720,7 @@ function grazeSheared(e, roll = Math.random()) {
     return true;
 }
 system.runInterval(() => {
-    for (const dim of ["overworld", "nether", "the_end"]) {
+    for (const { typeId: dim } of DimensionTypes.getAll()) {
         let list = [];
         try { list = world.getDimension(dim).getEntities({ families: ["pokemon"] }).filter((e) => SHEARABLE.has(e.typeId)); } catch (e) { continue; }
         for (const e of list) grazeSheared(e);
@@ -13360,7 +13360,7 @@ function feedPokemon(entity, count) {
     if (now + count === 1) metabolism.set(entity.id, 0);   // the first berry starts the cycle over
 }
 system.runInterval(() => {
-    for (const dim of ["overworld", "nether", "the_end"]) {
+    for (const { typeId: dim } of DimensionTypes.getAll()) {
         let owned = [];
         try { owned = world.getDimension(dim).getEntities({ families: ["owned"] }); } catch (e) { continue; }
         for (const e of owned) {
@@ -13654,7 +13654,7 @@ function stashItem(entity, id) {
 }
 const stepsFrom = new Map();   // entity id -> its last block position
 system.runInterval(() => {
-    for (const dim of ["overworld", "nether", "the_end"]) {
+    for (const { typeId: dim } of DimensionTypes.getAll()) {
         let owned = [];
         try { owned = world.getDimension(dim).getEntities({ families: ["owned"] }); } catch (e) { continue; }
         for (const e of owned) {
@@ -15459,7 +15459,7 @@ function calmIfAttackerGone(e, attacker) {
 }
 system.runInterval(() => {
     const now = system.currentTick;
-    for (const id of ["overworld", "nether", "the_end"]) {
+    for (const { typeId: id } of DimensionTypes.getAll()) {
         let list = [];
         try { list = world.getDimension(id).getEntities({ families: ["pokemon"] }); } catch (e) { continue; }
         for (const e of list) {
@@ -15518,7 +15518,7 @@ const firstSeen = new Map();   // entity id -> the tick it was first seen
 system.runInterval(() => {
     const now = system.currentTick, alive = new Set(), busy = new Set(capturing);
     for (const b of battles.values()) for (const f of [b.ally, b.foe]) if (f?.entity) busy.add(f.entity.id);
-    for (const id of ["overworld", "nether", "the_end"]) {
+    for (const { typeId: id } of DimensionTypes.getAll()) {
         const dim = world.getDimension(id), players = dim.getPlayers();
         let list = [];
         try { list = dim.getEntities({ families: ["pokemon"] }); } catch (e) { continue; }
@@ -16246,7 +16246,7 @@ system.runInterval(() => {
         if (top === undefined) { try { raft.remove(); } catch (err) { } rafts.delete(id); continue; }
         try { e.teleport({ x: raft.location.x, y: top + 0.25, z: raft.location.z }, { keepVelocity: false }); } catch (err) { }
     }
-    for (const dim of ["overworld", "nether", "the_end"]) {
+    for (const { typeId: dim } of DimensionTypes.getAll()) {
         let owned = [];
         try { owned = world.getDimension(dim).getEntities({ families: ["owned"] }); } catch (e) { continue; }
         for (const e of owned) {
@@ -16266,7 +16266,7 @@ system.runInterval(() => {
 }, 2);
 // every ball entity, beam, bobber and fishing line is the script's; none outlives a restart
 world.afterEvents.worldLoad?.subscribe?.(() => {
-    for (const dim of ["overworld", "nether", "the_end"].map((d) => world.getDimension(d))) {
+    for (const dim of DimensionTypes.getAll().map(({ typeId: d }) => world.getDimension(d))) {
         for (const type of ["cobblemon:capture_ball", "cobblemon:capture_ball_ancient", "cobblemon:beam", "cobblemon:poke_bobber", "cobblemon:fishing_line", "cobblemon:water_platform"]) {
             try { for (const e of dim.getEntities({ type })) e.remove(); } catch (e) { }
         }
@@ -17794,7 +17794,7 @@ startApiHost({ version: CORE_VERSION, ops: {
     // the pastures with Pokemon out in them: each one's place and its Pokemon's entity ids
     "pasture.list": () => {
         const groups = new Map();
-        for (const dim of ["overworld", "nether", "the_end"]) {
+        for (const { typeId: dim } of DimensionTypes.getAll()) {
             let owned = [];
             try { owned = world.getDimension(dim).getEntities({ families: ["owned"] }); } catch (e) { continue; }
             for (const e of owned) { const key = prop(e, PASTURE_AT); if (key && POKEMON[e.typeId]) { if (!groups.has(key)) groups.set(key, []); groups.get(key).push(e.id); } }

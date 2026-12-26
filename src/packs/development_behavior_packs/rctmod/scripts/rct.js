@@ -10,7 +10,7 @@
 // (LevelUtils.getLevelCap) is the lowest level among the trainers next in line, never under 15, and 100 once none are
 // left. A player is on that path once they have chosen a series at a Trainer Association; a trainer turns away a player
 // in no series, or another one ("wrong_series").
-import { world, system, ItemStack, EntityComponentTypes, EquipmentSlot, BlockVolume } from "@minecraft/server";
+import { DimensionTypes, world, system, ItemStack, EntityComponentTypes, EquipmentSlot, BlockVolume } from "@minecraft/server";
 import { ActionFormData, MessageFormData } from "@minecraft/server-ui";
 import { RCT_TRAINER_IDS, RCT_TRAINERS, RCT_INITIAL_CAP, RCT_SERIES_DATA, RCT_TEXT, RCT_LOOT, RCT_DIALOG, RCT_TYPES } from "./rct_trainers.js";
 import { initRctWorld, TRAINER, trainerOf, typeOf, rctLine, speak, record, addRecord, spawnTrainer } from "./rct_world.js";
@@ -347,7 +347,7 @@ export function cardTarget(player) {
     };
     // a key trainer about that could battle the player (couldBattleAgainst: its own record not used up, isKeyTrainer)
     const next = new Set(rctNext(player));
-    for (const id of ["overworld", "nether", "the_end"]) {
+    for (const { typeId: id } of DimensionTypes.getAll()) {
         let list = [];
         try { list = world.getDimension(id).getEntities({ type: TRAINER }); } catch (e) { continue; }
         for (const npc of list) {
@@ -379,7 +379,7 @@ const taFor = new Map();       // player id -> the Association sent to them
 const taIdle = new Map();      // Association id -> ticks with no player near
 function nearestAssociation(player) {
     let best, bestD = Infinity;
-    for (const id of ["overworld", "nether", "the_end"]) {
+    for (const { typeId: id } of DimensionTypes.getAll()) {
         let list = [];
         try { list = world.getDimension(id).getEntities({ type: TA }); } catch (e) { continue; }
         for (const ta of list) {
@@ -701,7 +701,7 @@ export function initRct(connection) {
         }
     }, TA_SPAWN_TICKS);
     system.runInterval(() => {
-        for (const ta of ["overworld", "nether", "the_end"].flatMap((d) => { try { return world.getDimension(d).getEntities({ type: TA }); } catch (e) { return []; } })) {
+        for (const ta of DimensionTypes.getAll().flatMap(({ typeId: d }) => { try { return world.getDimension(d).getEntities({ type: TA }); } catch (e) { return []; } })) {
             const near = ta.dimension.getPlayers({ location: ta.location, maxDistance: TA_DESPAWN_DISTANCE }).length > 0;
             const idle = near ? 0 : (taIdle.get(ta.id) ?? 0) + 20;
             if (idle >= TA_DESPAWN_TICKS) { taIdle.delete(ta.id); try { ta.remove(); } catch (e) { } continue; }

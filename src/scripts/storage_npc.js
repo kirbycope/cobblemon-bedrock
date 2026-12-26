@@ -2,12 +2,11 @@
 // starter's "skipped choosing" line, Professor Sacchi's dialogue branches and the standard trainer's name, hurt memory
 // and battle. main.js hands over the functions and constants these need (initStorageNpc) and ticks them every second
 // (tickStorageNpc); the dialogue hooks (sceneNext, sceneAction) are called from showScene.
-import { world, system, BlockVolume } from "@minecraft/server";
+import { DimensionTypes, world, system, BlockVolume } from "@minecraft/server";
 import { keyed, join } from "./text.js";
 
 let D = null;   // main.js's functions and constants, given by initStorageNpc
 export function initStorageNpc(deps) { D = deps; }
-const DIMENSIONS = ["overworld", "nether", "the_end"];
 
 // Nurse Joy (CobblemonVillagerProfessions.getNameTagOverride, VillagerProfessionLayerMixin): a Nurse whose name, formatting
 // stripped, ends with one of these wears nurse_joy.png. The nurse entity's events move her to the variant whose texture
@@ -19,7 +18,7 @@ export function isNurseJoyName(name) {
 }
 const JOY = "cobblemon:joy";
 function tickNurseJoy() {
-    for (const dim of DIMENSIONS) {
+    for (const { typeId: dim } of DimensionTypes.getAll()) {
         let nurses = [];
         try { nurses = world.getDimension(dim).getEntities({ type: "cobblemon:nurse" }); } catch (e) { continue; }
         for (const nurse of nurses) {
@@ -80,7 +79,7 @@ export function tetherSpot(dimension, home, facing, width) {
     return null;
 }
 function tickPastureTethers() {
-    for (const dim of DIMENSIONS) {
+    for (const { typeId: dim } of DimensionTypes.getAll()) {
         let owned = [];
         try { owned = world.getDimension(dim).getEntities({ families: ["owned"] }); } catch (e) { continue; }
         for (const e of owned) {

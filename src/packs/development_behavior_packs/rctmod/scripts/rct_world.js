@@ -3,7 +3,7 @@
 // battle, despawn when unseen, and the two blocks that spawn and repel them; the trainers' speech. rct.js hands in
 // what it keeps (the players' levels, the battles, the series, the level cap) through initRctWorld, and the generated
 // tables come from rct_trainers.js.
-import { world, system, ItemStack, EntityComponentTypes } from "@minecraft/server";
+import { DimensionTypes, world, system, ItemStack, EntityComponentTypes } from "@minecraft/server";
 import { RCT_TRAINER_IDS, RCT_TRAINERS, RCT_TYPES, RCT_DIALOG, RCT_BIOMES, RCT_SPAWN } from "./rct_trainers.js";
 
 export const TRAINER = "cobblemon:rct_trainer";
@@ -18,7 +18,7 @@ const SPAWNER_BLOCK = "rctmod:trainer_spawner", ROD_BLOCK = "rctmod:trainer_repe
 let H = {};   // rct.js's hooks: level, series, levelCap, unlocked, next, canBattle, startBattle, inBattle
 export function initRctWorld(hooks) { H = hooks; }
 
-const dims = () => ["overworld", "nether", "the_end"].map((d) => { try { return world.getDimension(d); } catch (e) { return undefined; } }).filter(Boolean);
+const dims = () => DimensionTypes.getAll().map(({ typeId: d }) => { try { return world.getDimension(d); } catch (e) { return undefined; } }).filter(Boolean);
 function jsonWorld(key, fallback) { try { return JSON.parse(world.getDynamicProperty(key) ?? "null") ?? fallback; } catch (e) { return fallback; } }
 function setWorld(key, value) { try { world.setDynamicProperty(key, value === undefined ? undefined : JSON.stringify(value)); } catch (e) { console.warn(`[cobblemon] ${key}: ${e}`); } }
 const posKey = (dim, at) => `${dim.id}:${Math.floor(at.x)},${Math.floor(at.y)},${Math.floor(at.z)}`;

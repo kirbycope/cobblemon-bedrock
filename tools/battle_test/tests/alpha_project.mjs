@@ -156,7 +156,7 @@ world.getEntity = (x) => spawned.find((e) => e.id === x);
         return request(op, args);
     };
     const inDim = (list) => ({ ...dim, getEntities: () => list.filter((e) => e.isValid) });
-    world.getDimension = (d) => inDim(d === "overworld" ? spawned : []);
+    world.getDimension = (d) => inDim(d.endsWith("overworld") ? spawned : []);
     world.getPlayers = () => [{ dimension: { id: "minecraft:overworld" }, location: { x: 5, y: 64, z: 0 } }];
     await XM.tickHerds();
     check("a herd member runs while its alpha battles", members.every((m) => m.events.includes("cobblemon:api_flee")));

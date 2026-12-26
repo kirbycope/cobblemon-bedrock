@@ -7,7 +7,7 @@
 // hidden) doubles them. Uses, a per-player cooldown, despawning and what an emptied ball does (drop itself, break, stay)
 // are the entity's own, as are the creative editing (an item put in, visibility, sparks, the edit form) and the
 // /cobbleloots reset and debug commands. The ten valuables are plain items with their lore.
-import { world, system, ItemStack, EntityComponentTypes, EquipmentSlot, GameMode, MolangVariableMap } from "@minecraft/server";
+import { DimensionTypes, world, system, ItemStack, EntityComponentTypes, EquipmentSlot, GameMode, MolangVariableMap } from "@minecraft/server";
 import { ModalFormData } from "@minecraft/server-ui";
 import { CL_BALLS, CL_TEXTURES, CL_CREATIVE, CL_VALUABLES, CL_LOOT_BALL_LORE, CL_CUSTOM_LORE } from "./cobbleloots_data.js";
 import { makeSettings } from "./settings.js";
@@ -586,7 +586,7 @@ let nextSpawn = 0;
 const cooldown = () => between(SETTINGS.spawning_cooldown_min, SETTINGS.spawning_cooldown_max);
 function balls() {
     const out = [];
-    for (const id of ["minecraft:overworld", "minecraft:nether", "minecraft:the_end"]) {
+    for (const { typeId: id } of DimensionTypes.getAll()) {
         try { out.push(...world.getDimension(id).getEntities({ type: BALL })); } catch (err) { }
     }
     return out;
@@ -714,7 +714,7 @@ export function start() {
     // an opening a restart cut short is over; the rising items it left behind go
     system.run(() => {
         for (const e of balls()) try { e.setProperty("cobbleloots:opening", false); } catch (err) { }
-        for (const id of ["minecraft:overworld", "minecraft:nether", "minecraft:the_end"]) {
+        for (const { typeId: id } of DimensionTypes.getAll()) {
             try { for (const h of world.getDimension(id).getEntities({ type: HOLDER, tags: [HOLDER_TAG] })) h.remove(); } catch (err) { }
         }
     });

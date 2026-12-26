@@ -72,7 +72,7 @@ const fakeApi = (pastured, asked = []) => ({ connected: true, ready: [], onReady
     const subs = {}, saved = world.afterEvents, dims = world.getDimension;
     world.afterEvents = { dataDrivenEntityTrigger: { subscribe: (fn, opts) => { subs.trigger = fn; subs.opts = opts; } }, entityLoad: { subscribe: (fn) => { subs.load = fn; } } };
     const loaded = pokemon({ id: "20" });
-    world.getDimension = (id) => ({ getEntities: (q) => (id === "overworld" && q.families?.includes("owned") ? [loaded] : []) });
+    world.getDimension = (id) => ({ getEntities: (q) => (id === "minecraft:overworld" && q.families?.includes("owned") ? [loaded] : []) });
     try {
         const api = fakeApi(["20", "21"]);
         P.startSafePastures(api);

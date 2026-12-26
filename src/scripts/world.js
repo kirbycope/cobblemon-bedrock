@@ -3,13 +3,12 @@
 // lightning (PokemonEntity.thunderHit), Levitate's gravity, the Mooshtank Miltank (PokemonEntity.mobInteract), leads,
 // Smeargle's tail paint (PokemonAspects.CHARACTERISTIC_RAINBOW_ASPECT), the raft at send-out
 // (PokemonEntity.getAdjustedSendoutPosition) and a baby's size (Pokemon.effectiveScale).
-import { world, system, ItemStack, EntityComponentTypes, EquipmentSlot } from "@minecraft/server";
+import { DimensionTypes, world, system, ItemStack, EntityComponentTypes, EquipmentSlot } from "@minecraft/server";
 import { POKEMON, NATURES } from "./data.js";
 import { VARIANT_LOOKS } from "./variants.js";
 import { BED_SLEEPERS, SENDOUT_WATER } from "./world_rules.js";
 
 const OWNER = "cobblemon:owner", LEVEL = "cobblemon:level", ABILITY = "cobblemon:ability", FAINTED = "cobblemon:fainted";
-const DIMENSIONS = ["overworld", "nether", "the_end"];
 // main.js's helpers, as installWorld hands them over
 let D = { prop: () => undefined, setProp() { }, isAlpha: () => false, battling: () => false, natureOf: () => "hardy", ivsOf: () => ({}), variantOf: () => 0 };
 
@@ -220,7 +219,7 @@ function flipMooshtank(e) {
 // once a second: the lightning immunity property follows the ability, and Levitate halves the fall (updateAttributes'
 // gravity 0.04, as slow falling here)
 function tickAbilities() {
-    for (const dim of DIMENSIONS) {
+    for (const { typeId: dim } of DimensionTypes.getAll()) {
         for (const e of pokemonIn(dim)) {
             const ability = D.prop(e, ABILITY);
             const immune = !!LIGHTNING_ABILITIES[ability];

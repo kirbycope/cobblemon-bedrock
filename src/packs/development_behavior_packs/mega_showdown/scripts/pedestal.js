@@ -4,7 +4,7 @@
 // the bottom of its half-block icon), tagged cobblemon:display_kept so Cobblemon's own sweep leaves it to this one. A
 // pedestal a structure placed with an item (the observatory's Blank Z) has it as its mega_showdown:stock state, which
 // its first tick, or random tick, or click sets on top.
-import { world, ItemStack } from "@minecraft/server";
+import { DimensionTypes, world, ItemStack } from "@minecraft/server";
 import { PEDESTAL_STOCK } from "./zmove_data.js";
 
 // the core's display.icon: which of the holder's icons an item is (set by main.js once the add-on is connected)
@@ -65,7 +65,7 @@ export function registerPedestal(registry) {
 }
 // a pedestal that is gone (broken, blown up, replaced) drops the item it held where it stood
 export function sweepPedestals() {
-    for (const dim of ["overworld", "nether", "the_end"]) {
+    for (const { typeId: dim } of DimensionTypes.getAll()) {
         let holders = [];
         try { holders = world.getDimension(dim).getEntities({ type: HOLDER, tags: [KEPT] }); } catch (e) { continue; }
         for (const holder of holders) {

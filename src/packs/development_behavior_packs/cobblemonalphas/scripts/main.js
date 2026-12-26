@@ -11,7 +11,7 @@
 // not the one Cobblemon's alphas match to the player), cobblemon:own_despawn (Cobblemon's despawner leaves it to this
 // pack) and cobblemon:api_leader (the alpha a herd follows); a herd member gets Cobblemon's cobblemon:api_follow event
 // (and api_flee and api_calm), which every species carries for the add-ons.
-import { system, world, CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus } from "@minecraft/server";
+import { DimensionTypes, system, world, CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
 import * as ap from "./alpha_project.js";
 import { AP_DEN_FITS } from "./alpha_project_data.js";
@@ -21,7 +21,6 @@ export const api = createAddon({ id: "cobblemonalphas", name: "Alpha Project", v
 const ns = api.commandNamespace;
 const warn = (what) => (e) => console.warn(`[cobblemonalphas] ${what}: ${e?.message ?? e}`);
 export const KEEP_LEVEL = "cobblemon:keep_level", OWN_DESPAWN = "cobblemon:own_despawn", LEADER = "cobblemon:api_leader";
-const DIMENSIONS = ["overworld", "nether", "the_end"];
 const later = (ticks) => new Promise((done) => system.runTimeout(done, ticks));
 const entityOf = (id) => { try { const e = world.getEntity(id); return e?.isValid ? e : null; } catch (e) { return null; } };
 
@@ -139,7 +138,7 @@ export async function tickHerds() {
         if (!battling.has(id)) battling.set(id, api.request("pokemon.get", { entity: id }).then((s) => !!s.inBattle && !s.owner, () => false));
         return battling.get(id);
     };
-    for (const d of DIMENSIONS) {
+    for (const { typeId: d } of DimensionTypes.getAll()) {
         let list = [];
         try { list = world.getDimension(d).getEntities({ tags: [ap.TAG], families: ["pokemon"] }); } catch (e) { continue; }
         for (const e of list) try {
