@@ -227,6 +227,41 @@ W.initRctWorld({ level: () => 1, series: R.rctSeries, levelCap: R.rctLevelCap, u
     const expOf = (f) => M.prop(f.entity, "cobblemon:exp") ?? 0, allowed = M.expFor("medium_fast", 15) - M.expFor("medium_fast", 14);
     check("the level cap stops the gain at the cap", expOf(a) === M.expFor("medium_fast", 15) && a.level === 15, `${expOf(a)} Lv ${a.level}`);
     check("and the gain said is the part let through", lines.some((l) => l.includes("level cap (Lv. 15)")) && lines.some((l) => l.includes(`gained ${allowed} Exp. Points`)), lines.join(" / "));
+    M.gainExperience(b, a, null, 5000); M.gainExperience(b, a, null, 5000);
+    const capLines = () => lines.filter((l) => l.includes("level cap (Lv. 15)")).length;
+    check("the cap is said once a battle for a Pokemon, not once a foe", capLines() === 1, lines.join(" / "));
+    M.gainExperience(battle(a, mon("Pidgey", { level: 5 }), { player: p }), a, null, 5000);
+    check("and again in the next battle", capLines() === 2, lines.join(" / "));
+}
+{
+    // RCT's initialLevelCap and allowOverLeveling (IServerConfig), "/scriptevent rctmod:config", over the same scene
+    const board = () => world.scoreboard.getObjective("cobblemon_api.level_cap");
+    const p = { ...player("radicalred"), id: "configured" }, lines = [], over = { level: 16, count: 1 };
+    p.sendMessage = (t) => lines.push(textOf(t).replace(/§./g, "")); p.location = { x: 0, y: 0, z: 0 };
+    p.getComponent = () => ({ container: { size: 0, addItem() { } } }); p.onScreenDisplay = { setActionBar() { } };
+    const npc = { ...trainer("leader_brock_019e"), id: "npc-configured" }, players = world.getPlayers;   // no cooldown from above
+    world.getPlayers = () => [p];
+    try {
+        R.rctSyncCap(p);
+        check("the settings start at Java's: a cap of 15, held to", R.rctInitialCap() === 15 && board().getScore(p) === 15 && R.gymCanBattle(p, npc, over) === "over_level_cap");
+        const said = R.configure("allowOverLeveling true");
+        check("allowOverLeveling lifts the score at once, with no wait for the sync", board().getScore(p) === 100 && said.includes("allowOverLeveling is now true"), `${board().getScore(p)} ${said}`);
+        const a = mon("Raticate", { level: 15 }), b = battle(a, mon("Pidgey", { level: 5 }), { player: p });
+        M.gainExperience(b, a, null, 5000);
+        check("and a Pokemon at the cap levels past it", a.level > 15 && !lines.some((l) => l.includes("level cap")), `Lv ${a.level} ${lines.join(" / ")}`);
+        check("while a series trainer still refuses a party over the cap, as Java's does", R.rctLevelCap(p) === 15 && R.gymCanBattle(p, npc, over) === "over_level_cap", String(R.gymCanBattle(p, npc, over)));
+        R.configure("reset allowOverLeveling");
+        check("reset puts the cap back", board().getScore(p) === 15, String(board().getScore(p)));
+        R.configure("initialLevelCap 30");
+        check("initialLevelCap raises the cap itself, so the trainer takes that party", board().getScore(p) === 30 && R.rctLevelCap(p) === 30 && R.gymCanBattle(p, npc, over) === null, `${board().getScore(p)} ${R.gymCanBattle(p, npc, over)}`);
+        check("before a series too, and never past Freeroam's 100", R.rctLevelCap(player(undefined)) === 30 && R.rctLevelCap(player("freeroam")) === 100);
+        R.loadSettings();
+        check("the settings are kept with the world", R.rctInitialCap() === 30);
+        R.configure("initialLevelCap 500"); const high = R.rctInitialCap(); R.configure("initialLevelCap 0"); const low = R.rctInitialCap();
+        check("a cap out of 1 to 100 is held to that range", high === 100 && low === 1, `${high} ${low}`);
+        check("a value that is no number is refused", R.configure("initialLevelCap high").includes("takes a number") && R.rctInitialCap() === 1);
+    } finally { R.configure("reset"); world.getPlayers = players; }
+    check("reset puts every setting back", R.rctInitialCap() === 15);
 }
 {
     // the trainer table is port.py's compact form, decoded by rct_trainers.js itself ("dbl" becomes doubles); RCT's full

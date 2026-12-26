@@ -332,6 +332,16 @@ graphics with their faces, 2,888 MB and 779 MB with the same build and no faces,
 2.0.7. With a face for every Pokemon the same run peaked at 2,910 MB and 781 MB, and the client was never killed.
 That is one run each, so a gap of 28 MB is not shown to be real.
 
+Radical Cobblemon Trainers holds a player's Pokemon at a level cap, 15 before a series, and two of the mod's settings
+change that. An operator (cheats on) types them in chat, or puts them in a command block; they are kept with the world:
+
+| Command | What it does |
+| --- | --- |
+| `/scriptevent rctmod:config allowOverLeveling true` | Pokemon level past the cap. The trainers of a series still refuse a party over it, as in Java; gym leader tickets do not care |
+| `/scriptevent rctmod:config initialLevelCap 100` | The cap itself starts at 100 (any level from 1 to 100), so the trainers take the party too |
+| `/scriptevent rctmod:config` | Lists what was changed. A setting's name alone shows it |
+| `/scriptevent rctmod:config reset` | Puts both back: a cap of 15, held to |
+
 The Trainer Card (`cbm:trainer_card`, `create_trainer_card_ui`) is Radical Cobblemon Trainers' own card with everything at
 Java's places, drawn half as large again so its list can be read and tapped on a phone: the player's own face, the level
 cap, the total wins and the trainers of the series in order of level. The button at the top goes through the trainer
