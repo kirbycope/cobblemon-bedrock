@@ -2,7 +2,7 @@
 // info panel (PCGUI.setPreviewPokemon on hover); here each slot button's text carries its Pokemon (PC_SLOT_LAYOUT) and
 // the slot's hover state, which a controller's focus also shows, draws it over the info panel
 import { readFileSync } from "node:fs";
-import { M, check, mod } from "../harness.mjs";
+import { M, D, check, mod } from "../harness.mjs";
 
 const { PC_SLOT_LAYOUT } = await mod("pc_layout.js");
 const player = { id: "preview-tester" };
@@ -29,9 +29,18 @@ const stats = decode(M.pcSlotText(player, rec, null, "v"));
 check("on the IV page its IVs, HP to Speed", ["31", "20", "10", "5", "1", "0"].every((n, i) => stats[`sv${i}`].replace(/§./g, "") === n), JSON.stringify(stats));
 check("the held item's texture comes last, unpadded", info.item.startsWith("textures/"), info.item);
 
-// a Pokemon stored before it rolled IVs rolls them as the box is shown, as choosing it did
+// a Pokemon stored before it rolled its IVs and nature (caught and never battled with) rolls them as the box is shown
 const old = [{ t: "cobblemon:p0004_charmander", v: 0, lv: 5, k: {} }, null, rec];
-check("a stored Pokemon without IVs rolls them once", M.rollMissingIvs(old) && JSON.parse(old[0].k["cobblemon:ivs"]).hp >= 0 && !M.rollMissingIvs(old));
+const rolled = M.rollMissing(old), first = JSON.stringify(old);
+check("a stored Pokemon without IVs or a nature rolls them once and keeps them", rolled && JSON.parse(old[0].k["cobblemon:ivs"]).hp >= 0
+      && D.NATURES[old[0].k["cobblemon:nature"]] && !M.rollMissing(old) && JSON.stringify(old) === first, first);
+check("and shows that nature", decode(M.pcSlotText(player, old[0], null, "i")).nature === `cobblemon.nature.${old[0].k["cobblemon:nature"]}`);
+check("one with IVs and no nature rolls only the nature, and a nature it has stays", (() => {
+    const half = { ...rec, k: { ...rec.k } }; delete half.k["cobblemon:nature"];
+    return M.rollMissing([half]) && D.NATURES[half.k["cobblemon:nature"]] && half.k["cobblemon:ivs"] === rec.k["cobblemon:ivs"] && rec.k["cobblemon:nature"] === "modest";
+})());
+const out = { t: "cobblemon:p0004_charmander", v: 0, lv: 5, p: "pasture", k: { "cobblemon:ivs": JSON.stringify(ivs) } };
+check("one out in a pasture is left the nature it has itself", !M.rollMissing([out]) && out.k["cobblemon:nature"] === undefined);
 
 // the screen: every slot button, the box's 30 and the party's 6, draws the preview while hovered or pressed and not at rest,
 // at the screen's corner, and only while its text is not empty. Pressed shows the hover child (pressed_control) rather

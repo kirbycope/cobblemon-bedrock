@@ -311,6 +311,10 @@ frame it is back, the median of six reopens, release 2.0.4 against this change: 
 and 1.10 s, Pokedex 2.62 s and 1.59 s, battle menu 2.05 s and 0.95 s (`captures/menutime`, recorded with
 `screenrecord`).
 
+Every Pokemon has a nature and IVs, as in Java. One given by a command gets its nature with it (`nature=jolly` or
+`nature=cobblemon:jolly`, else a roll), and one stored before it had rolled them, caught and never battled with, rolls them
+when its PC box or pasture is first opened and keeps them.
+
 The party HUD shows each Pokemon's face, as Cobblemon's party overlay does, and every other screen (the PC, the
 Pokedex, the battle tiles) keeps the full body. `port.py`'s `party_faces` renders one face for every portrait with
 `tools/render_portraits.py --frame portrait`: the PORTRAIT pose, turned and scaled the way `drawPosablePortrait` does and

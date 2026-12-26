@@ -331,9 +331,10 @@ function storedObject(entity, key, make) {
 }
 function ivsOf(entity) { return storedObject(entity, "cobblemon:ivs", () => Object.fromEntries(STAT_KEYS.map((k) => [k, Math.floor(Math.random() * 32)]))); }
 function evsOf(entity) { return storedObject(entity, "cobblemon:evs", () => Object.fromEntries(STAT_KEYS.map((k) => [k, 0]))); }
+function rollNature() { const all = Object.keys(NATURES); return all[Math.floor(Math.random() * all.length)]; }
 function natureOf(entity) {
     let nature = prop(entity, "cobblemon:nature");
-    if (!NATURES[nature]) { const all = Object.keys(NATURES); nature = all[Math.floor(Math.random() * all.length)]; setProp(entity, "cobblemon:nature", nature); }
+    if (!NATURES[nature]) { nature = rollNature(); setProp(entity, "cobblemon:nature", nature); }
     return nature;
 }
 function effectiveNature(entity) { const minted = prop(entity, "cobblemon:mint"); return NATURES[minted] ? minted : natureOf(entity); }
@@ -8558,10 +8559,8 @@ function pcInfo(v, rec, entity) {
     for (let i = 0; i < 6; i++) { v[`mark${i}`] = "n"; v[`sv${i}`] = ""; }   // no Pokemon chosen, no markings or stats shown
     if (!info) { Object.assign(v, { portrait: "i----", gender: "o", ball: "b--", type1: "t--", type2: "t--", shiny: "n", status: "non", tera: "x--" }); return; }
     const kept = (key) => (rec ? rec.k?.[key] : prop(entity, key));
-    // A record can be stored before its nature is rolled. Reading this panel must not roll or change its stats.
-    const validNature = (id) => typeof id === "string" && Object.prototype.hasOwnProperty.call(NATURES, id);
-    const mint = kept("cobblemon:mint"), nature = kept("cobblemon:nature");
-    const shownNature = validNature(mint) ? mint : validNature(nature) ? nature : null;
+    // a stored one has its nature by now (rollMissing), but for one out in a pasture, which rolls its own
+    const nature = rec ? [kept("cobblemon:mint"), kept("cobblemon:nature")].find((id) => NATURES[id]) : effectiveNature(entity);
     const marks = String(kept(MARKINGS) ?? "000000");
     for (let i = 0; i < 6; i++) v[`mark${i}`] = marks[i] ?? "0";
     // the info box's IV and EV pages
@@ -8582,7 +8581,7 @@ function pcInfo(v, rec, entity) {
         status: kept(FAINTED) ? "fnt" : (() => { try { const st = JSON.parse(kept(STATUS) ?? "null"); return st && st.left > 0 ? st.s : "non"; } catch (e) { return "non"; } })(),
         gender: { male: "m", female: "f" }[kept("cobblemon:gender")] ?? "o", ball: `b${String(Math.max(0, ball)).padStart(2, "0")}`,
         type1: typeCode(form.types[0]), type2: typeCode(form.types[1]),
-        nature: shownNature ? natureText(shownNature) : "-", ability: abilityText(kept("cobblemon:ability") ?? form.ability),
+        nature: nature ? natureText(nature) : "-", ability: abilityText(kept("cobblemon:ability") ?? form.ability),
         tera: teraCode(kept(TERA_TYPE) ?? form.types[0]),   // Mega Showdown's PCGUIMixin draws it; one never seen yet shows its first type
     });
     moves.slice(0, 4).forEach((id, n) => { v[`move${n}`] = MOVES[id] ? moveText(id) : ""; });
@@ -9284,11 +9283,12 @@ function pcSlotText(player, rec, entity, page) {
     itemSlot(v, v.held, v.cosmetic, player, `${PC_UI}/summary/blank`);
     return layoutBody(PC_SLOT_LAYOUT, PC_SLOT_KEYS, v);
 }
-// every Cobblemon Pokemon has IVs: one stored before it rolled them rolls them now and keeps them (true if any did),
-// as choosing it did before the preview showed it
-function rollMissingIvs(contents) {
+// every Cobblemon Pokemon has IVs and a nature: one stored before it rolled them (caught and never battled with) rolls
+// them now and keeps them (true if any did). One out in a pasture keeps the nature the Pokemon itself has
+function rollMissing(contents) {
     let rolled = false;
     for (const rec of contents) {
+        if (rec && !rec.p && !NATURES[rec.k?.["cobblemon:nature"]]) { rec.k = { ...(rec.k ?? {}), "cobblemon:nature": rollNature() }; rolled = true; }
         if (!rec || rec.k?.["cobblemon:ivs"]) continue;
         rec.k = { ...(rec.k ?? {}), "cobblemon:ivs": JSON.stringify(Object.fromEntries(STAT_KEYS.map((k) => [k, Math.floor(Math.random() * 32)]))) };
         if (!rec.k["cobblemon:evs"]) rec.k["cobblemon:evs"] = JSON.stringify(Object.fromEntries(STAT_KEYS.map((k) => [k, 0])));
@@ -9301,6 +9301,7 @@ function openPc(block, player, state) {
     if (!state) { tidyPastured(player); setPcScreen(block, true); state = { box: 0, sel: null }; showCosmetic.delete(player.id); try { player.playSound("cobblemon.pc.on"); } catch (e) { } }
     const done = () => { try { setPcScreen(block, false); player.playSound("cobblemon.pc.off"); } catch (e) { } };
     const party = summaryParty(player), contents = box(player, state.box);
+    if (rollMissing(contents)) saveBox(player, state.box, contents);
     const walls = jsonProp(player, WALLS, {}), available = wallpapersOf(player), unseen = jsonProp(player, WALLS_UNSEEN, []);
     const names = jsonProp(player, PC_NAMES, {});
     const v = { box: names[state.box] ?? boxTitle(state.box), item: `${PC_UI}/summary/blank`, wall: walls[state.box] ?? "w05", wmode: state.wmode ? "y" : "n", opts: state.opts ? "y" : "n",
@@ -9309,19 +9310,14 @@ function openPc(block, player, state) {
                 focus: state.focus === undefined ? "--" : String(state.focus).padStart(2, "0") };
     const sel = state.sel;
     if (sel?.kind === "box") {
-        // a Pokemon stored before it rolled its IVs rolls them now and keeps them, as every Cobblemon Pokemon has them
         const contents = box(player, sel.box), rec = contents[sel.slot];
         // one out in a pasture shows what the Pokemon itself carries, since that is what comes back on recall
         if (rec?.p) {
             let out;
             try { out = player.dimension.getEntities({ families: ["owned"] }).find((e) => prop(e, OWNER) === player.id && prop(e, PASTURE_SLOT) === `${sel.box}:${sel.slot}`); } catch (e) { }
-            if (out) { ivsOf(out); evsOf(out); rec.k = { ...(rec.k ?? {}), "cobblemon:ivs": prop(out, "cobblemon:ivs"), "cobblemon:evs": prop(out, "cobblemon:evs") }; saveBox(player, sel.box, contents); }
+            if (out) { ivsOf(out); evsOf(out); rec.k = { ...(rec.k ?? {}), "cobblemon:ivs": prop(out, "cobblemon:ivs"), "cobblemon:evs": prop(out, "cobblemon:evs"), "cobblemon:nature": natureOf(out) }; saveBox(player, sel.box, contents); }
         }
-        if (rec && !rec.k?.["cobblemon:ivs"]) {
-            rec.k = { ...(rec.k ?? {}), "cobblemon:ivs": JSON.stringify(Object.fromEntries(STAT_KEYS.map((k) => [k, Math.floor(Math.random() * 32)]))) };
-            if (!rec.k["cobblemon:evs"]) rec.k["cobblemon:evs"] = JSON.stringify(Object.fromEntries(STAT_KEYS.map((k) => [k, 0])));
-            saveBox(player, sel.box, contents);
-        }
+        if (rollMissing([rec])) saveBox(player, sel.box, contents);
         pcInfo(v, rec, null);
     }
     else if (sel?.kind === "party" && party[sel.slot]) pcInfo(v, null, party[sel.slot]);
@@ -9340,7 +9336,6 @@ function openPc(block, player, state) {
     // with one chosen, the panel keeps to it, as Java's keeps to the grabbed Pokemon
     const previews = Array(36).fill("");
     if (!sel) {
-        if (rollMissingIvs(contents)) saveBox(player, state.box, contents);
         for (let n = 0; n < 30; n++) if (contents[n] && pcPasses(contents[n], state.filter)) previews[n] = pcSlotText(player, contents[n], null, v.page);
         for (let n = 0; n < 6; n++) if (party[n]) previews[30 + n] = pcSlotText(player, null, party[n], v.page);
     }
@@ -9797,6 +9792,7 @@ function openPastureNow(block, player, state, slot) {
         }
     }
     const contents = box(player, state.box), sel = state.sel;
+    if (rollMissing(contents)) saveBox(player, state.box, contents);
     const v = { box: boxTitle(state.box), item: `${PC_UI}/summary/blank`, count: num(`${here.length}/${PASTURE_LIMIT}`),
                 wall: jsonProp(player, WALLS, {})[state.box] ?? "w05", wmode: "n", opts: "n", page: "i" };
     if (sel) pcInfo(v, box(player, sel.box)[sel.slot], null); else pcInfo(v, null, null);
@@ -14680,6 +14676,8 @@ function speciesNamed(name) {
     const want = flat(name.replace(/^cobblemon:/, ""));
     return Object.keys(POKEMON).find((id) => id === name || flat(id.split("_").slice(1).join("_")) === want || flat(POKEMON[id].name) === want);
 }
+// a nature by its name or id ("jolly", "cobblemon:jolly"); one there is not counts as none given (Natures.getNature)
+function natureNamed(name) { const id = name?.toLowerCase().replace(/^cobblemon:/, ""); return NATURES[id] ? id : undefined; }
 // the variant for a form and shininess: the base one, or the one whose form aspect matches
 function variantFor(typeId, props) {
     const looks = VARIANT_LOOKS[typeId];
@@ -14697,7 +14695,7 @@ function recordFor(typeId, props) {
     if (props.shiny === undefined) props = { ...props, shiny: Math.random() < 1 / SHINY_ODDS };
     const k = { "cobblemon:caught_ball": "cobblemon:poke_ball" };
     if (props.gender) k["cobblemon:gender"] = props.gender.toLowerCase();
-    if (props.nature) k["cobblemon:nature"] = props.nature.toLowerCase();
+    k["cobblemon:nature"] = natureNamed(props.nature) ?? rollNature();
     if (props.ability) k["cobblemon:ability"] = props.ability.toLowerCase().replace(/[^a-z]/g, "");
     if (props.held_item) k["cobblemon:held"] = props.held_item.includes(":") ? props.held_item : `cobblemon:${props.held_item}`;
     return extraRecord({ t: typeId, v: variantFor(typeId, props), lv: level, xp: expFor(info.expGroup, level), mv: JSON.stringify(movesAt(formInfo(typeId, variantFor(typeId, props)), level)), f: false, hp: 1, n: props.nickname ?? null, k }, props, propApi());
@@ -14707,7 +14705,7 @@ function applyProps(e, props) {
     const info = POKEMON[e.typeId];
     if (props.level) { setProp(e, LEVEL, props.level); setProp(e, EXP, expFor(info.expGroup, props.level)); setProp(e, MOVESET, JSON.stringify(movesAt(formInfo(e.typeId, props.form ? variantFor(e.typeId, props) : e.isProxy ? e.slot.rec.v : variantOf(e)), props.level))); }
     if (props.gender) setProp(e, "cobblemon:gender", props.gender.toLowerCase());
-    if (props.nature) setProp(e, "cobblemon:nature", props.nature.toLowerCase());
+    if (natureNamed(props.nature)) setProp(e, "cobblemon:nature", natureNamed(props.nature));
     if (props.ability) setProp(e, "cobblemon:ability", props.ability.toLowerCase().replace(/[^a-z]/g, ""));
     if (props.held_item) setProp(e, "cobblemon:held", props.held_item.includes(":") ? props.held_item : `cobblemon:${props.held_item}`);
     if (props.nickname) setProp(e, "cobblemon:nickname", props.nickname);
