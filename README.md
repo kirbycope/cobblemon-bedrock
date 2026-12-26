@@ -360,6 +360,11 @@ controls from outside, drew nothing on the phone. `port.py`'s `create_shop_ui` w
 built only for forms on that route (the battle, the Pokedex, the campfire pot and the TM Machine): 593 controls, most
 of them its 48 offer rows.
 
+On a touch screen a tap on a character hits it, unless its entity has `minecraft:interact` (or `minecraft:npc`), which
+shows a button. `port.py`'s `touch_button` gives every trainer, the Trainer Association, the dojo's characters and the
+Cobble Merchant one, "Talk" or "Trade"; before it, a phone player could only attack them. `tools/test_touch_button.py`
+fails when a character is added without one.
+
 Pokemon Centers are placed in villages when the villagers load, and a player who builds in Creative
 or far from villages may never meet one. Each center comes as a kit in the creative menu's Construction tab
 (`cobblemon:pokecenter_kit_plains`, `_desert`, `_savanna`, `_snowy`, `_taiga`): a block drawn as a small copy of that
