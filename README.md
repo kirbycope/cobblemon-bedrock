@@ -343,7 +343,9 @@ in the middle, the chosen category's offers on the right with their prices (red 
 chosen item large on the left with the amount, its arrows, the total and Buy, the Bank button and the balance along the
 bottom, and the player's inventory in the grid, read only. Java's two search boxes hold the columns' names, since a
 form takes no typing while it shows, and the item's name, a tooltip on Java, sits beside its picture; tapping the amount
-opens a box to type one. The Bank button shows only at a Cobble Merchant. Every click shows the screen again.
+opens a box to type one. The Bank button shows only at a Cobble Merchant. Every click shows the screen again. A player has one shop or
+bank open at a time (`alone` in `cobbledollars.js`): a second right click while the first shop was still on its way used
+to stack another over it, and then no click in the shop did anything.
 
 Add-ons put screens of their own into Cobblemon's forms through `ui/cobblemon_addon_screens.json`. Cobblemon's copy holds
 an empty `header` panel, listed in `ui/_ui_defs.json` and placed in the route that serves forms ending with a header

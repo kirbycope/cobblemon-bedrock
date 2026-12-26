@@ -3,6 +3,7 @@
 // (java_cobbledollars/); the money from Cobblemon's battle.ended, the Poke Mart clerk's clicks through rule.shop, and
 // the packs port.py writes
 import { M, mon, battle, check, flush, mod, addonMod, textOf } from "../harness.mjs";
+import { ActionFormData } from "../stub_ui.mjs";
 import { readFileSync, existsSync } from "node:fs";
 
 const EX = !!process.env.COBBLEMON_EX;   // run.mjs --ex: the scripts are build/ex's, CobbleDollars' under scripts/addons
@@ -120,6 +121,40 @@ check("the default shop is CobbleDollars' two categories", C.shopOf(undefined).l
     check("the League's Shopkeeper, by its tag or Cobblemon EX's property, sells Radical Gyms' stock, Max Revive at 5000",
         price(C.shopOf(league), "cobblemon:max_revive") === "5000" && price(C.shopOf(exLeague), "cobblemon:max_revive") === "5000" && price(C.shopOf(old), "cobblemon:max_revive") === "5000");
     check("the shops' items have their icons", C.itemIcon("cobblemon:poke_ball") === "textures/items/poke_ball" && C.itemName("cobblemon:max_revive") === "Max Revive", C.itemIcon("cobblemon:poke_ball"));
+}
+
+// the shop's clicks on a client: forms sent before the first has opened stack up, one sent while another is up comes back
+// as busy, and a click answers the form on top. A right press held a moment clicks the merchant more than once
+{
+    const L = await own("shop_layout.js"), show = ActionFormData.prototype.show, up = [];
+    let landing = false;
+    ActionFormData.prototype.show = function (p) {
+        if (up.length && !landing) return Promise.resolve({ canceled: true, cancelationReason: "UserBusy" });
+        return new Promise((answer) => up.push({ title: textOf(this._title), buttons: this._buttons, player: p, answer }));
+    };
+    const settle = async () => { for (let i = 0; i < 12; i++) { await new Promise((next) => setImmediate(next)); flush(); } };
+    const click = async (selection) => { up.pop()?.answer(selection === undefined ? { canceled: true, cancelationReason: "UserClosed" } : { canceled: false, selection }); await settle(); };
+    const merchant = { typeId: C.MERCHANT, getDynamicProperty: () => undefined, hasTag: () => false };
+    const held = async (p) => { landing = true; for (let i = 0; i < 3; i++) C.interactMerchant(p, merchant, false); await settle(); landing = false; };
+    const chosen = () => up.at(-1)?.buttons.slice(L.SHOP_ROWS.cats, L.SHOP_ROWS.cats + L.SHOP_ROWS.offers).findIndex((b) => textOf(b.text).startsWith("s"));
+    const first = L.SHOP_ROWS.cats + L.SHOP_ROWS.offers, p = Object.assign(player(), { isValid: true });
+    C.setBalance(p, 100000n);
+    await held(p);
+    check("a held right click opens one shop, not one over another", up.length === 1 && up[0].title === "cbm:shop", String(up.length));
+    await click(L.SHOP_ROWS.cats + 2);
+    check("a click on an offer chooses it, and the shop stays", up.length === 1 && chosen() === 2, `${up.length} ${chosen()}`);
+    await click(1);
+    check("a second click opens the other category", up.length === 1 && chosen() === 0 && up[0].buttons[1].icon.endsWith("cat_s"), JSON.stringify(up[0]?.buttons[1]));
+    await click(first + 4);
+    check("Bank in the shop opens the bank, with nothing in the bag to sell", up.length === 1 && up[0].title === "Bank" && up[0].buttons.length === 0, JSON.stringify(up.map((f) => f.title)));
+    await click();
+    check("closed, nothing comes back", up.length === 0);
+    up.push({ title: "another screen", answer() { } });
+    C.interactMerchant(p, merchant, false); await settle();
+    up.length = 0; await settle();
+    check("a shop asked for while another screen is up comes once that is gone, and opens again after it was closed", up.length === 1 && up[0].title === "cbm:shop", String(up.length));
+    await click();
+    ActionFormData.prototype.show = show;
 }
 
 // the battle's money (CobbleDollarsEvents.battleVictory, from the battle.ended Cobblemon sends)
