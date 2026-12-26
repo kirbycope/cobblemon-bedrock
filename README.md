@@ -311,6 +311,13 @@ frame it is back, the median of six reopens, release 2.0.4 against this change: 
 and 1.10 s, Pokedex 2.62 s and 1.59 s, battle menu 2.05 s and 0.95 s (`captures/menutime`, recorded with
 `screenrecord`).
 
+On that phone a battle menu sometimes opens as an empty screen: no menu, no hotbar, and taps do nothing. The phone's
+Back button closes it and sneaking brings the battle back. On 26 December 2026 it happened 6 times in 319 openings, with
+EX at its full textures and the phone's swap full. Marks drawn at each layer showed the game's own form screen open with
+its factory (`server_form_factory`) given no form at all, so Cobblemon's layout is never reached. Waiting 4 or 10 ticks
+before the next form and giving the screen back an exit animation did not stop it. The cause is not known, and it has
+not been looked for on a device with more memory.
+
 Every Pokemon has a nature, a gender and IVs, as in Java. One given by a command gets its nature with it (`nature=jolly` or
 `nature=cobblemon:jolly`, else a roll), and one stored before it had rolled them, caught and never battled with, rolls them
 when its PC box or pasture is first opened and keeps them.
