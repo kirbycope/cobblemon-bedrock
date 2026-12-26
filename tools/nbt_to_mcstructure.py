@@ -300,7 +300,9 @@ def detail_states(java_name, name, props):
         cap = tuple(side for side in skin if side != "up") if "up" in skin and len(skin) > 1 else tuple(skin)
         states["huge_mushroom_bits"] = Tag(INT, (15 if skin else 0) if name == "mushroom_stem" else CAP_BITS.get(cap, 14) if "up" in skin or not skin else 14)
     elif name.endswith("_wall_fan"): states["coral_direction"] = Tag(INT, CORAL_WALL.get(facing, 0))
-    elif name == "sea_pickle": states["cluster_count"] = Tag(INT, int(props.get("pickles", 1)) - 1); states["dead_bit"] = Tag(BYTE, 1 if props.get("waterlogged") == "false" else 0)
+    elif name == "sea_pickle": states["cluster_count"] = Tag(INT, int(props.get("pickles", 1)) - 1); states["dead_bit"] = Tag(BYTE, 0)   # a dead one falls off as it lands
+    elif name == "cocoa": states["direction"] = Tag(INT, QUARTERS.get(facing, 0)); states["age"] = Tag(INT, int(props.get("age", 0)))
+    elif name == "scaffolding": states["stability"] = Tag(INT, int(props.get("distance", 0))); states["stability_check"] = on("bottom")
     elif name.endswith("copper_bulb"): states["lit"] = on("lit")
     elif name == "mangrove_propagule": states["hanging"] = on("hanging"); states["propagule_stage"] = Tag(INT, int(props.get("age", 0)))
     elif name == "big_dripleaf":

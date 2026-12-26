@@ -90,6 +90,8 @@ class Converter(unittest.TestCase):
         self.assertEqual(states("minecraft:vine", {"south": "true"})["vine_direction_bits"], 1)
         self.assertEqual(states("minecraft:mangrove_propagule", {"hanging": "true", "age": "4"}), {"hanging": 1, "propagule_stage": 4})
         self.assertEqual(states("minecraft:big_dripleaf_stem", {"facing": "west"}), {"minecraft:cardinal_direction": "west", "big_dripleaf_head": 0})
+        self.assertEqual(states("minecraft:cocoa", {"facing": "north", "age": "2"}), {"direction": 2, "age": 2})
+        self.assertEqual(states("minecraft:sea_pickle", {"pickles": "3", "waterlogged": "false"}), {"cluster_count": 2, "dead_bit": 0})
 
     def test_the_mods_own_blocks_go_without_them_there(self):
         nbt.DETAILED = False
@@ -197,6 +199,12 @@ class Settled(unittest.TestCase):
         self.assertEqual(self.settle(((1, 1, 1), "dead_bush", {}), ((1, 0, 1), "sand", {}))[0], {})
         with mock.patch.dict(nbt.MOD_BLOCKS, {"legendarymonuments:distortion_cobblestone": {}}):
             self.assertEqual(self.settle(((1, 1, 1), "dead_bush", {}), ((1, 0, 1), "legendarymonuments:distortion_cobblestone", {}))[0], {(1, 1, 1): ("legendarymonuments:dead_bush", {})})
+
+    def test_running_water_ends_over_a_block_standing_in_water(self):
+        slab = lambda wet: ("mangrove_slab", {"type": "bottom", "waterlogged": wet})
+        self.assertEqual(self.settle(((1, 2, 1), "water", {"level": "2"}), ((1, 1, 1), *slab("true")))[0], {(1, 1, 1): ("water", {})})
+        self.assertEqual(self.settle(((1, 2, 1), "water", {"level": "2"}), ((1, 1, 1), *slab("false")))[0], {})
+        self.assertEqual(self.settle(((1, 2, 1), "water", {"level": "0"}), ((1, 1, 1), *slab("true")))[0], {})
 
     def test_a_cut_never_parts_a_ladder_from_its_wall(self):
         self.assertEqual(port.lm_cuts(100, 0, {}), [0, 50, 100])

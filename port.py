@@ -14592,14 +14592,16 @@ def lm_settle(template, overrides):
     """What Java's structures leave standing with nothing to hold it (a piece is laid with no block told of its neighbours,
     SinglePoolElement's setKnownShape) and Bedrock drops as it lands: a lantern said to stand that hangs, or the other way
     round, a ladder on a trapdoor or a lamp, half a tall flower, an azalea on planks, a dead bush on the Distortion World's
-    stone. Each is put into `overrides` as a block that stays. Answers the lanterns that hang from the piece over this one,
+    stone. Running water over a slab standing in water ends there in Java and runs on over the crops in Bedrock, which sees
+    only the slab, so water takes the slab's place. Each is put into `overrides` as a block that stays. Answers the lanterns that hang from the piece over this one,
     for the script to set once that stands, and the walls' blocks as {position: their wall's}."""
     import nbt_to_mcstructure as nbt
     from nbt_to_mcstructure import Tag, BYTE
-    said, blocks, late, walls = {}, {}, [], {}
+    said, blocks, late, walls, wet = {}, {}, [], {}, set()
     for b in template["blocks"]:
         entry, pos = template["palette"][b["state"]], tuple(b["pos"])
         if pos in overrides: blocks[pos] = overrides[pos]; continue
+        if entry.get("Properties", {}).get("waterlogged") == "true": wet.add(pos)
         if b["state"] not in said:
             java, props = nbt.STAND_INS.get(entry["Name"], entry["Name"]), entry.get("Properties", {})
             name = None if java in ("minecraft:jigsaw", "minecraft:structure_void") else nbt.bedrock_name(java, props)
@@ -14633,6 +14635,7 @@ def lm_settle(template, overrides):
             elif name(over) != block: put(pos, "air")
         elif block in ("azalea", "flowering_azalea") and not re.search("grass_block|dirt|moss_block|podzol|mud|clay|farmland|mycelium", name(under)):
             put(pos, "azalea_leaves_flowered" if block == "flowering_azalea" else "azalea_leaves", {"persistent_bit": Tag(BYTE, 1)})
+        elif block == "water" and "liquid_depth" in states and under in wet: put(under, "water")
         elif block == "deadbush" and name(under).startswith(f"{LM_NS}:distortion"): put(pos, f"{LM_NS}:dead_bush")
         elif block == "pointed_dripstone" and name(over if states["hanging"].value else under) == "air": put(pos, "air")
     return late, walls

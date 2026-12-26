@@ -386,6 +386,13 @@ topped with the column's own grass, sand or snow again. `/scriptevent radical_gy
 block that world generation places gets no scheduled tick, so the den's Alpha Spawner never turned into its Alpha. The
 same chunk scan now finds spawners and ticks them every 40 ticks, as the block would.
 
+A converted structure keeps the way each block faces (`detail_states` in the same converter: ladders, doors, trapdoors,
+chests, walls, vines and the rest). Bedrock tells every block of its neighbours as a structure lands, which Java does not,
+so a block with nothing to hold it falls off as an item there: before this, every Gimmighoul tower lost its ladder.
+`lm_settle` in `port.py` puts something that stays in place of what the legendary buildings leave hanging in Java, ends a
+farm's running water where it ends in Java, and
+[tools/test_structure_standing.py](tools/test_structure_standing.py) checks the ladders and lanterns of every built structure.
+
 Cobblemon's 23 fossil formations each copy their own Java placed feature (`formation_placement` in `port.py`): rarity,
 count, heightmap or height range, the `environment_scan` as a snap to a cave floor or ceiling, and the
 `random_offset`s. Those offsets are constants, so the oak fossil trees sit exactly 19 blocks under the ground and
