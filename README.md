@@ -100,8 +100,9 @@ a working add-on to start from.
 
 ## Legendary Monuments
 
-[Legendary Monuments](https://modrinth.com/mod/legendary-monuments) adds 23 places where a Legendary Pokemon can be
-called. It needs Mega Showdown, and the four Nether shrines need MissingMons for their Pokemon.
+[Legendary Monuments](https://modrinth.com/mod/legendary-monuments) adds 36 places to find, most of them where a
+Legendary Pokemon can be called, with two biomes and two dimensions of their own. It needs Mega Showdown, and the four
+Nether shrines need MissingMons for their Pokemon.
 
 | Place | Where | What calls the Pokemon |
 | --- | --- | --- |
@@ -122,7 +123,17 @@ called. It needs Mega Showdown, and the four Nether shrines need MissingMons for
 | Final Island | the sky, away from mountains | an Old Sea Map for Mew |
 | Tree of Life | forests and birch forests | sixteen Aurora Essence Jars given to the X in its trunk, then a touch, for Xerneas |
 | Throne Room of Knightly Heroes | plains | a Totem of Undying with the Hero Sword for Zacian or the Hero Shield for Zamazenta |
-| Turnback Cave | deep underground | nothing yet; its vaults hold the Origin Ingots that mend the Red Chain |
+| Turnback Cave | deep underground | nothing; its vaults hold the Origin Ingots that mend the Red Chain and the Celestica Flute |
+| Pagoda Village | the Dyna Plains | a Raikou, Entei or Suicune Treat on its pedestal, and a Rainbow Feather for Ho-Oh |
+| Dojo Village | the Dyna Plains | six students and Grandmaster Mustard to battle; Mustard gives a Kubfu |
+| Ilex Shrine | forests, about one in 150 of their chunks | a GS Ball for Celebi |
+| Yveltal Cocoon | the Thalic Desert | sixteen Soul Jars |
+| Thalic Pyramid, Camp and Well | the Thalic Desert | nothing; ruins to search |
+| Hoopa Pyramid | the End's outer islands | a Temple Key and a Prison Bottle on Hoopa's pedestals |
+| Eternatus Cocoon | the End's outer islands | five hundred Galar Particles |
+| Distortion Portal and Distortion Nexus | the Distortion World | nothing; portals home |
+| Giratina's Island | the Distortion World | a Griseous Orb on Giratina's pedestal |
+| Hall of Origin | a dimension of its own | the Azure Flute leads there, and Arceus comes |
 
 The Urns of Embers, Storms and Frost call Moltres, Zapdos and Articuno once 50 Pokemon of the urn's type have fainted
 in battle near the player who carries it.
@@ -140,7 +151,25 @@ Some of what they ask for is made or found on the way:
 - **Old Sea Map**: the chests of jungle temples and Liberty Island, and the throne room's trials.
 - **Hero Sword and Hero Shield**: at the end of the throne room's two halls.
 - **Griseous Key**: the pots and chests of the Turnback Cave, whose vaults it opens.
-- **Aurora Essence**: glows on the ground in forests; a Jar gathers it.
+- **Aurora Essence**: glows on the ground in forests; a Jar gathers it. The restless souls of the Thalic Desert fill Soul
+  Jars the same way.
+- **Raikou, Entei and Suicune Treats**: a Poketreat Box with berries. Each of the three leaves a feather, and the three
+  feathers make the Rainbow Feather.
+- **GS Ball**: a Netherite Scrap among four Yellow Apricorns.
+- **Hoopa Pyramid**: the button at the top opens the way in, and three levers, one right answer to each of its questions,
+  drop the reward.
+- **Azure Flute**: the globes that Dialga, Palkia and Giratina leave, with the Celestica Flute. It is spent once Arceus is
+  caught or beaten, or gone.
+- **Footprints**: fifty of Terrakion's, Cobalion's or Virizion's call the one that left them, anywhere in the overworld.
+  Each gives an ingredient of the Curry of Justice, which is cooked in a Campfire Pot and calls Keldeo.
+- **Cosmic Dust**: fifty of the End's, gathered with a Cosmic Catalyst, become a Cosmog.
+
+**The Dojo.** The students battle with four Pokemon and Mustard with six, two at a time, all raised to the level of your
+strongest within each trainer's bounds. A student you have beaten rests a day. Mustard battles you only while you hold a
+Scroll of Water or a Scroll of Darkness from one of the towers, and only until you win.
+
+**The Distortion World** has a third of the usual gravity, and whoever falls out of it comes back in at the top. A
+Distortion Portal made from Raw Origin leads there and home from anywhere.
 
 The trial spawners wake for a player in Survival within five blocks, call one wave after another, give what they hold
 after the last and rest half an hour. A Sanctuary Block guards the blocks around it until it is switched off.
@@ -148,7 +177,8 @@ after the last and rest half an hour. A Sanctuary Block guards the blocks around
 A Bedrock add-on cannot place a building this wide during world generation, so a script does it: the first time a
 player comes near one of the spots Java's own spacing gives for the world's seed, the building is raised there and the
 ground is fitted to it. Old worlds get them too. A spot where someone lives (a bed, a chest, a furnace, a pasture) is
-left alone, and the building moves a few chunks or stays away. Operators have a command
+left alone, and the building moves a few chunks or stays away. The Dyna Plains and the Thalic Desert take the place of some
+plains and desert, so in an old world they and what stands in them are in land nobody has been to yet. Operators have a command
 (`/cobblemon:monument` in Cobblemon EX, whose commands all share one name):
 
 ```
@@ -157,6 +187,10 @@ left alone, and the building moves a few chunks or stays away. Operators have a 
 ```
 
 Chipped's blocks, which the Java buildings use, are not free to copy, so the closest vanilla blocks stand in for them.
+
+Left out: the village without a Legendary Pokemon (the mod's own files lack its middle), Calyrex and the Reawakening
+Sanctum (operators only in Java), the village's shopkeepers, and what is only crafted and calls nothing (the pauldrons, the
+whistles, the Arc Phone, the wood sets' doors, signs and gates).
 
 ## Add-on screens
 

@@ -9,7 +9,7 @@
 // The bigger ones Java joins from pieces come joined already (port.py's LM_JOINED); one Java joins anew at each spot (a
 // cave, a crypt) has a few layouts to pick from.
 import { world, system, BlockVolume, ItemStack } from "@minecraft/server";
-import { LM_SITES } from "./monuments_data.js";
+import { LM_SITES, LM_PIECES } from "./monuments_data.js";
 import { fitGround, CROWN, FIT_SKIRT } from "./ground_fit.js";
 
 let ask = () => Promise.reject(new Error("not connected"));
@@ -23,6 +23,9 @@ export function whenBuilt(fn) { onBuilt = fn; }
 // awaited before a building goes up, with the box it takes: the Distortion World's islands lie there first
 let beforeBuild = async () => { };
 export function whenBuilding(fn) { beforeBuild = fn; }
+// sets one of the Dojo's trainers: (dimension, place, who, which way it faces)
+let onTrainer = () => { };
+export function whenTrainer(fn) { onTrainer = fn; }
 
 const warn = (what) => (e) => console.warn(`[legendary monuments] ${what}: ${e?.message ?? e}`);
 const wait = (ticks) => new Promise((resolve) => system.runTimeout(resolve, ticks));
@@ -239,7 +242,7 @@ async function fillCase(dim, origin, [x, y, z, item, book]) {
     holder?.getComponent("minecraft:inventory")?.container?.setItem(0, bookStack(book));
 }
 async function furnish(dim, origin, site) {
-    const { size: [sx, sy, sz], chests = [], cases = [], fills = [], mobs = [], carts = [] } = site;
+    const { size: [sx, sy, sz], chests = [], cases = [], fills = [], mobs = [], carts = [], npcs = [] } = site;
     // what an attempt a closed world cut short had set already
     if (chests.length) for (const chest of dim.getEntities({ families: ["gilded_chest"], location: origin, volume: { x: sx, y: sy, z: sz } })) chest.remove();
     for (const chest of chests) await fillChest(dim, origin, chest).catch(warn("chest"));
@@ -253,6 +256,7 @@ async function furnish(dim, origin, site) {
         const inv = dim.spawnEntity("minecraft:chest_minecart", at(origin, x + 0.5, y, z + 0.5)).getComponent("minecraft:inventory")?.container;
         for (const [slot, id, count] of items) { const stack = inv && slot < inv.size && stackOf(id, count); if (stack) inv.setItem(slot, stack); }
     }
+    for (const [x, y, z, who, yaw] of npcs) try { onTrainer(dim, at(origin, x + 0.5, y, z + 0.5), who, yaw); } catch (e) { warn(who)(e); }
     for (const [x, y, z, what] of mobs) {
         const spot = at(origin, x + 0.5, y, z + 0.5);
         try { if (what.includes(":")) dim.spawnEntity(what, spot); else await ask("pokemon.spawn", { dimension: dim.id, location: spot, properties: what }); } catch (e) { warn(what)(e); }
@@ -287,7 +291,7 @@ function placePaths(dim, origin, site, random) {
 
 // the Tree of Life's roots and glades, which lie on the ground as it is (StructureTemplatePool's TERRAIN_MATCHING): each
 // column of a piece from the ground's top block up, the trees in its way gone
-function* drape(dim, origin, [id, dx, dz, sx, sy, sz]) {
+function* drape(dim, origin, [id, dx, dz, sx, sy, sz, up = 0]) {
     const piece = world.structureManager.get(id);
     if (!piece) throw new Error(`no structure ${id}`);
     for (let x = 0; x < sx; x++) for (let z = 0; z < sz; z++) {
@@ -299,7 +303,7 @@ function* drape(dim, origin, [id, dx, dz, sx, sy, sz]) {
         try {
             const high = Math.min(Math.max(dim.getTopmostBlock({ x: wx, z: wz })?.location.y ?? g, g + CROWN), dim.heightRange.max - 1);
             dim.fillBlocks(new BlockVolume({ x: wx, y: g + 1, z: wz }, { x: wx, y: high, z: wz }), "minecraft:air");
-            for (const [y, block] of column) dim.setBlockPermutation({ x: wx, y: g + y, z: wz }, block);
+            for (const [y, block] of column) dim.setBlockPermutation({ x: wx, y: g + up + y, z: wz }, block);
         } catch (e) { }
         yield;
     }
@@ -310,9 +314,58 @@ function placeLoose(dim, origin, [id, turn, x, z, , , jx, jz, jy]) {
     if (g !== undefined) world.structureManager.place(id, dim, { x: origin.x + x, y: g + 1 - jy, z: origin.z + z }, { includeEntities: false, rotation: TURNS[turn] });
 }
 
+// The Traditional Village, laid as Java lays it: streets on the ground as it is, column by column, and every house, garden
+// and tower level, at the height of the ground where it joins what it stands by. It is far too wide to be held at once, so
+// the ground is read first, a part of it at a time (undefined where a player or a village lives), and then it is built so
+const CELL = 64, SPREAD = 48;   // the widest piece
+function* cellsOf({ size: [sx, , sz] }) { for (let x = 0; x < sx; x += CELL) for (let z = 0; z < sz; z += CELL) yield [x, z]; }
+const inCell = (x, z, cx, cz) => x >= cx && x < cx + CELL && z >= cz && z < cz + CELL;
+async function survey(dim, { x, z }, site, anywhere = false) {
+    const ground = new Map();
+    for (const [cx, cz] of cellsOf(site)) {
+        await hold("build", dim, x + cx, z + cz, x + cx + CELL - 1, z + cz + CELL - 1);
+        const middle = surface(dim, x + cx + CELL / 2, z + cz + CELL / 2, true) ?? 64;
+        if (!anywhere && livedIn(dim, { x: x + cx, y: middle - 12, z: z + cz }, [CELL, 40, CELL], 0)) return undefined;
+        for (const [, , , ax, az] of site.pieces) if (ax !== undefined && inCell(ax, az, cx, cz)) ground.set(`${ax},${az}`, surface(dim, x + ax, z + az, true));
+    }
+    return ground;
+}
+// a level piece's ground under it, where the land falls away
+function* footing(dim, { x, y, z }, [sx, , sz]) {
+    for (let dx = 0; dx < sx; dx++) for (let dz = 0; dz < sz; dz++) {
+        const open = (b) => !b || b.isAir || b.isLiquid || PLANTS.test(b.typeId);
+        try {
+            if (open(dim.getBlock({ x: x + dx, y, z: z + dz }))) continue;
+            for (let n = 1; n <= 16; n++) { const b = dim.getBlock({ x: x + dx, y: y - n, z: z + dz }); if (!open(b)) break; b?.setType("minecraft:dirt"); }
+        } catch (e) { }
+        yield;
+    }
+}
+async function raiseVillage(dim, origin, site, ground) {
+    ground ??= await survey(dim, origin, site, true);
+    const { x, z } = origin, pieces = site.pieces.map(([tag, px, pz, ax, az, up]) => ({ px, pz, up, y: ax === undefined ? undefined : (ground.get(`${ax},${az}`) ?? origin.y) + up, piece: LM_PIECES[tag] }));
+    for (const lies of [1, 0]) for (const [cx, cz] of cellsOf(site)) {
+        const here = pieces.filter((p) => p.piece[2] === lies && inCell(p.px, p.pz, cx, cz));
+        if (!here.length) continue;
+        await hold("build", dim, x + cx, z + cz, x + cx + CELL + SPREAD - 1, z + cz + CELL + SPREAD - 1);
+        for (const { px, pz, y, piece: [id, size, , holds, [ox, oy, oz]] } of here) {
+            if (lies) { if (id) await work(drape(dim, origin, [id, px + ox, pz + oz, ...world.structureManager.get(id) ? sizeOf(id) : size, oy])).catch(warn(id)); continue; }
+            const corner = { x: x + px, y, z: z + pz };
+            if (id) { try { world.structureManager.place(id, dim, at(corner, ox, oy, oz), { includeEntities: false }); } catch (e) { warn(id)(e); } if (size[0] * size[2] > 9) await work(footing(dim, corner, size)); }
+            if (Object.keys(holds).length) { await wait(1); await furnish(dim, corner, { size, ...holds }); }
+        }
+    }
+}
+const sizeOf = (id) => { const { x, y, z } = world.structureManager.get(id).size; return [x, y, z]; };
+
 // a building at its corner, whatever is there
-async function raise(name, dim, origin, layout, random) {
+async function raise(name, dim, origin, layout, random, read) {
     const site = layoutOf(name, layout), { fit } = site, [, sy] = site.size;
+    if (site.village) {
+        await raiseVillage(dim, origin, site, read);
+        stands(name, dim, origin, layout);
+        return onBuilt({ name, dim, origin, site });
+    }
     await beforeBuild(dim, origin, site);
     await holdAll(dim, origin, site);
     const ground = () => {
@@ -352,7 +405,7 @@ async function deal(set, names, dim, spot) {
         const mid = measuredAt(first, cx, cz);
         await hold("look", dim, mid.x, mid.z, mid.x, mid.z);
         const nether = first.dimension === "minecraft:nether", top = nether ? 64 : surface(dim, mid.x, mid.z, first.where !== "floor") ?? 64;
-        const biome = dim.getBiome({ ...mid, y: top }).id, name = names.find((n) => livesIn(LM_SITES[n], biome));
+        const biome = dim.getBiome({ ...mid, y: top }).id, able = names.filter((n) => livesIn(LM_SITES[n], biome)), name = able.length > 1 ? able[spot.random.nextInt(able.length)] : able[0];
         if (!name) return end({ no: "biome" }, false);
         const layout = layoutsOf(name) > 1 ? spot.random.nextInt(layoutsOf(name)) : 0, site = layoutOf(name, layout), [sx, , sz] = site.size, [low, high] = site.y;
         // where Java has it, or, with a village, a player's home or no floor there, a few chunks to a side
@@ -362,17 +415,19 @@ async function deal(set, names, dim, spot) {
                 await hold("look", dim, centre.x - 8, centre.z - 8, centre.x + 8, centre.z + 8);
                 if (firm(dim, centre.x, centre.z, site.ground) === undefined) continue;
             }
-            await holdAll(dim, { x, z }, site);
+            let read;
+            if (site.village) { if (!(read = await survey(dim, { x, z }, site))) continue; await hold("look", dim, centre.x, centre.z, centre.x, centre.z); }
+            else await holdAll(dim, { x, z }, site);
             const y = site.where === "at" ? below(dim, low + spot.random.nextInt(high - low + 1), site.size) : site.where === "cave" ? caveFloor(dim, centre.x, centre.z, site.y, spot.random)
                 : surface(dim, centre.x, centre.z, site.where === "surface");
             if (y === undefined) continue;
             const origin = { x, y: site.where === "at" || site.where === "cave" ? y : y + 1 + low, z };
-            if (livedIn(dim, origin, site.size)) continue;
+            if (!site.village && livedIn(dim, origin, site.size)) continue;
             const inside = (p) => p.dimension.id === dim.id && p.location.x >= x - 1 && p.location.x <= x + sx + 1 && p.location.z >= z - 1 && p.location.z <= z + sz + 1;
             if (world.getAllPlayers().some(inside)) return undefined;   // not over a player's head: when they have moved on
             const o = [origin.x, origin.y, origin.z];
             end({ n: name, o, l: layout || undefined, half: 1 });
-            await raise(name, dim, origin, layout, spot.random);
+            await raise(name, dim, origin, layout, spot.random, read);
             return end({ n: name, o, l: layout || undefined });
         }
         return end({ no: "no room" });

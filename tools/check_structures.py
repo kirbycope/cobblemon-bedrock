@@ -46,7 +46,8 @@ def known_blocks():
                 states[s] = {"top", "bottom", "north", "south", "east", "west", "down", "up"}
         if "minecraft:multi_block" in traits or "minecraft:connection" in traits:
             for s in (traits.get("minecraft:connection", {}).get("enabled_states", []) + ["minecraft:multi_block_part"]):
-                states[s] = None
+                if s == "minecraft:cardinal_connections": states.update({f"minecraft:connection_{side}": {0, 1} for side in ("north", "south", "east", "west")})
+                else: states[s] = None
         blocks[desc["identifier"]] = states
     return blocks
 

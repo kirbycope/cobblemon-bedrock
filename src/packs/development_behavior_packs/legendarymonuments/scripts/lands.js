@@ -51,7 +51,7 @@ function lay(dim, cx, cz) {
     try { world.setDynamicProperty(key, bits.map((b) => b.toString(16)).join("")); } catch (e) { warn("saving islands")(e); }
 }
 // chunks about a player, the nearest first; one is laid once every chunk its islands reach into is loaded
-const VIEW = 12, SPAN = 2;
+const VIEW = 12, SPAN = 2, PART = 8;
 const RINGS = [];
 for (let x = -VIEW; x <= VIEW; x++) for (let z = -VIEW; z <= VIEW; z++) if (Math.hypot(x, z) <= VIEW) RINGS.push([x, z]);
 RINGS.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
@@ -72,13 +72,17 @@ export function layIsles() {
 }
 // every island that reaches into a box laid now: before a building goes up there, or a player arrives
 export async function layFor(name, dim, x0, z0, x1, z1) {
-    const [a, b, c, d] = [floorDiv(x0, 16) - SPAN, floorDiv(z0, 16) - SPAN, floorDiv(x1, 16) + SPAN, floorDiv(z1, 16) + SPAN], left = [];
-    for (let x = a; x <= c; x++) for (let z = b; z <= d; z++) if (!isLaid(x, z)) left.push([x, z]);
-    if (!left.length) return;
+    const [a, b, c, d] = [floorDiv(x0, 16) - SPAN, floorDiv(z0, 16) - SPAN, floorDiv(x1, 16) + SPAN, floorDiv(z1, 16) + SPAN];
     try {
-        await hold(name, dim, (a - SPAN) * 16, (b - SPAN) * 16, (c + SPAN) * 16, (d + SPAN) * 16);
-        for (const [x, z] of left) if (!isLaid(x, z)) lay(dim, x, z);
-        await system.waitTicks(4);
+        // a part at a time: a script holds no more than about 255 chunks
+        for (let px = a; px <= c; px += PART) for (let pz = b; pz <= d; pz += PART) {
+            const ex = Math.min(px + PART - 1, c), ez = Math.min(pz + PART - 1, d), left = [];
+            for (let x = px; x <= ex; x++) for (let z = pz; z <= ez; z++) if (!isLaid(x, z)) left.push([x, z]);
+            if (!left.length) continue;
+            await hold(name, dim, (px - SPAN) * 16, (pz - SPAN) * 16, (ex + SPAN) * 16, (ez + SPAN) * 16);
+            for (const [x, z] of left) if (!isLaid(x, z)) lay(dim, x, z);
+            await system.waitTicks(4);
+        }
     } finally { release(name); }
 }
 

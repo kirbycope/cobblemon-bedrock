@@ -4819,7 +4819,7 @@ function battleTitle(battle, kind) { return `cbm:battle_${kind}${battle.doubles 
 function battleBody(battle) {
     const ascii = (n) => n.normalize("NFD").replace(/[^ -~]/g, "");   // the layout slices by position, so the body stays one byte a character
     const side = (f) => {
-        if (!f) return " ".repeat(BATTLE_NAME + 19);   // a side's width (port.py's BATTLE_SIDE)
+        if (!f) return " ".repeat(BATTLE_NAME + 12) + iconOf() + "xx";   // a side's width (port.py's BATTLE_SIDE), its pictures the clear ones
         const step = f.hp > 0 ? Math.max(1, Math.round((Math.max(0, f.hp) / f.stats.hp) * 50)) : 0;
         return nameField(f.entity?.typeId, f.info.name) + pad(`Lv.${f.level}`, 6) + "h" + String(step).padStart(2, "0") + pad(f.hp <= 0 ? "fnt" : f.status ?? "", 3) + iconOf(f.entity?.typeId, variantOf(f.entity))
             // the gender, and whether the player has caught this species (BattleOverlay's caught indicator)
@@ -6278,6 +6278,8 @@ function startDoubleBattle(player, npc, team, trainer, n = 2) {
     if (!team.length || battles.has(player.id) || !npc.isValid) return;
     const party = findParty(player);
     if (!party.length) { player.sendMessage(join("§c", keyed("cbm.battle.no_pokemon_can_fight", "You have no Pokemon that can fight. Claim one with a Poke Ball, or heal yours."))); return; }
+    // BattleBuilder.pvn: as many that can fight as stand side by side
+    if (party.length < n) { player.sendMessage(join("§c", tr("cobblemon.battle.error.insufficient_pokemon.personal", "You have %1$s usable Pokémon but you need %2$s.", party.length, n))); return; }
     const chosen = selectedMember(player), leads = (chosen && !prop(chosen, FAINTED) ? [chosen, ...party.filter((e) => e.id !== chosen.id)] : party).slice(0, n);
     const foeParty = team.map((spec) => ({ spec, down: false }));
     const foes = foeParty.slice(0, n).map((p, i) => {

@@ -9,6 +9,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path[:0] = [REPO, HERE]
+import distortion_islands as islands  # noqa: E402
 import nbt_to_mcstructure as nbt  # noqa: E402
 import port  # noqa: E402
 
@@ -177,6 +178,62 @@ class Joined(unittest.TestCase):
     def test_a_loot_table_is_found_where_its_owner_keeps_it(self):
         self.assertEqual(port.lm_loot_path("legendarymonuments:chests/lake"), "loot_tables/legendarymonuments/chests/lake.json")
         self.assertEqual(port.lm_loot_path("minecraft:chests/igloo_chest"), "loot_tables/chests/igloo_chest.json")
+
+
+class Bones(unittest.TestCase):
+    """the Thalic desert's great bones (tools/distortion_islands.py)"""
+    def test_a_skeleton_is_one_piece_of_bone_and_nothing_else(self):
+        for kind in islands.BONES:
+            made = islands.bones(*kind)
+            self.assertEqual({e["Name"] for e in made["palette"]}, {"minecraft:bone_block"})
+            spots = {tuple(b["pos"]) for b in made["blocks"]}
+            self.assertTrue(all(0 <= p < s for spot in spots for p, s in zip(spot, made["size"])))
+            # every bone touches another, at least by an edge
+            reached, waiting = set(), [min(spots)]
+            while waiting:
+                x, y, z = spot = waiting.pop()
+                if spot in reached: continue
+                reached.add(spot)
+                waiting += [s for s in spots - reached if max(abs(s[0] - x), abs(s[1] - y), abs(s[2] - z)) == 1]
+            self.assertEqual(reached, spots, kind)
+
+    def test_its_ribs_stand_on_both_sides(self):
+        for kind in islands.BONES:
+            made = islands.bones(*kind)
+            self.assertEqual(made["size"][0], 2 * kind[2] + 1)
+            spots = {tuple(b["pos"]) for b in made["blocks"]}
+            self.assertEqual(spots, {(2 * kind[2] - x, y, z) for x, y, z in spots})
+
+
+@unittest.skipUnless(os.path.isdir(os.path.join(REPO, "java_legendarymonuments")), "needs the mod's source")
+class FromTheMod(unittest.TestCase):
+    """what is read from the mod's own files, which only a machine that runs the port has"""
+    @classmethod
+    def setUpClass(cls):
+        cls.table, cls.villages = port.lm_village({"dojo": (0,)}, set(), lambda name, t: {"tiles": [[name, 0, 0, 0]], "size": t["size"], "npcs": [
+            [*e["blockPos"], e["nbt"]["NPCClass"], round(float(e["nbt"]["Rotation"][0]))] for e in t["entities"] if e["nbt"].get("id") == "cobblemon:npc"]})
+
+    def test_a_villages_streets_lie_on_the_ground_and_its_houses_know_theirs(self):
+        layout = self.villages["dojo"][0]
+        self.assertGreater(len(layout["pieces"]), 200)
+        for piece in layout["pieces"]:
+            self.assertEqual(len(piece), 3 if self.table[piece[0]][2] else 6, piece)
+            self.assertTrue(0 <= piece[1] < layout["size"][0] and 0 <= piece[2] < layout["size"][2], piece)
+
+    def test_a_trainer_turns_with_the_piece_it_stands_in(self):
+        turned = {}
+        for tag, (_, _, _, held, _) in self.table.items():
+            for npc in held.get("npcs", []): turned.setdefault(npc[3], []).append((tag, npc[4]))
+        self.assertEqual(len(turned), 7)
+        self.assertTrue(all(0 <= yaw < 360 for all_ in turned.values() for _, yaw in all_))
+
+    def test_the_trainers_parties_are_read_whole(self):
+        trainers = port.lm_trainers()
+        self.assertEqual(len(trainers), 7)
+        self.assertEqual(len(trainers["mustard"]["team"]), 6)
+        for who, trainer in trainers.items():
+            self.assertLess(trainer["least"], trainer["most"], who)
+            for m in (m for place in trainer["team"] for m in place): self.assertEqual(len(m["moves"]), 4, (who, m["s"]))
 
 
 if __name__ == "__main__": unittest.main()

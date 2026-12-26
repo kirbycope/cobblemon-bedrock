@@ -39,7 +39,7 @@ function takeOne(player, id) {
     if (!stack || (id && stack.typeId !== id)) return;
     if (stack.amount > 1) { stack.amount--; inv.setItem(slot, stack); } else inv.setItem(slot, undefined);
 }
-function give(player, stack) {
+export function give(player, stack) {
     const left = bag(player)?.addItem(stack);
     if (left) try { player.dimension.spawnItem(left, player.location); } catch (e) { }
 }
@@ -49,6 +49,8 @@ const itemText = (id, english) => keyed(`item.${id}.name`, english);
 // the species Cobblemon and its add-ons have, by their name without its marks (chiyu, tinglu)
 let species = new Map();
 export function useSpecies(list) { species = new Map(list.map((s) => [s.name.toLowerCase().replace(/[^a-z0-9]/g, ""), s])); }
+// the species a name stands for, if this world has it (cobblemon:p0891_kubfu)
+export const known = (id) => species.get(id)?.species;
 const nameOf = (id) => { const s = species.get(id); return s ? keyed(`entity.${s.species}.name`, s.name) : id; };
 export const englishName = (typeId) => [...species.values()].find((s) => s.species === typeId)?.name ?? typeId;
 const SHINY = 0.02;   // GameplayConfig.regularShinyChance
@@ -442,8 +444,34 @@ const FLOORS = {
         },
     },
 };
+// The Hoopa Pyramid's machines, which Java drives by redstone that Bedrock's runs otherwise: the button at the top clears the
+// way in, and the right lever of each of Hoopa's three questions (the Prison Bottle, Dark, the sixth generation) lets the
+// minecart with the reward fall. Known by what stands about the block, so they need nothing remembered
+const ENTRY = [32, 36, 27], ANSWERS = [[20, 10, 20], [21, 11, 19], [27, 10, 22]];
+const about = (l, [x, y, z]) => from({ x: l.x - x, y: l.y - y, z: l.z - z });
+const every = (dim, spots, type) => spots.every((s) => { try { return dim.getBlock(s)?.typeId === type; } catch (e) { return false; } });
+function pyramidDoor(dim, l) {
+    const at = about(l, ENTRY);
+    if (!every(dim, [at(27, 35, 35), at(32, 35, 35), at(27, 37, 35), at(32, 37, 35)], "minecraft:sticky_piston")) return false;
+    dim.fillBlocks(new BlockVolume(at(28, 35, 35), at(31, 37, 35)), "minecraft:air");
+    sound(dim, "tile.piston.in", at(30, 36, 35));
+    return true;
+}
+export function pullLever(block) {
+    const l = block.location, dim = block.dimension;
+    for (const answer of ANSWERS) {
+        const at = about(l, answer), hatch = [11, 12, 13].flatMap((y) => [at(23, y, 17), at(24, y, 17)]);
+        if (!every(dim, hatch, "minecraft:iron_trapdoor")) continue;
+        if (!ANSWERS.every((a) => dim.getBlock(at(...a))?.permutation.getState("open_bit"))) return "waiting";
+        dim.fillBlocks(new BlockVolume(at(23, 11, 17), at(24, 13, 17)), "minecraft:air");
+        sound(dim, "open.iron_trapdoor", at(23, 11, 17));
+        return "opened";
+    }
+    return undefined;
+}
 export function pushButton(block, player) {
     const l = block.location, dim = block.dimension;
+    if (pyramidDoor(dim, l)) return "opened";
     const temple = temples.find((t) => t.dimId === dim.id && ["x", "y", "z"].every((k) => l[k] >= t.origin[k] && l[k] < t.last[k]));
     if (!temple) return undefined;
     const o = temple.origin, gate = GATES[`${l.x - o.x},${l.y - o.y},${l.z - o.z}`];
@@ -566,6 +594,11 @@ async function hatch(place, dim, spot, call, player, clear, says) {
         return "called";
     } finally { calling.delete(place); }
 }
+// a block of two halves, gone; the one that was clicked may be either
+function clearHalves(low) {
+    const id = low.typeId;
+    for (const half of [low.above(), low]) if (half?.typeId === id) half.setType("minecraft:air");
+}
 // YveltalCocoonBlock: sixteen Soul Jars, whose jars come back empty
 export async function useYveltalCocoon(block, player) {
     const low = state(block, "half") === "upper" ? block.below() : block, dim = block.dimension, l = low.location, place = placeKey(low), key = `lm:souls:${place}`;
@@ -587,8 +620,28 @@ export async function useYveltalCocoon(block, player) {
     }
     return hatch(place, dim, centre(l, 1), "yveltal", player, () => {
         writeWorld(key, undefined);
-        for (const half of [low.above(), low]) if (half?.typeId === block.typeId) half.setType("minecraft:air");
+        clearHalves(low);
     }, (shiny) => (shiny ? join("§6", tr("cbm.lm.yveltal_shiny", "Shiny Yveltal has awakened, the harbinger of destruction!")) : join("§c", tr("cbm.lm.yveltal", "Yveltal has awakened, the harbinger of destruction!"))));
+}
+
+// IlexShrineBlock: a GS Ball calls Celebi, and the shrine crumbles
+const GS_BALLS = [`${NS}:gs_ball`, "mythsandlegends:gs_ball"];
+export async function useIlex(block, player) {
+    const low = state(block, "half") === "upper" ? block.below() : block, dim = block.dimension, spot = centre(low.location, 1), place = placeKey(low), hand = inHand(player);
+    if (calling.has(place)) return "busy";
+    if (!GS_BALLS.includes(hand?.typeId)) { player.onScreenDisplay.setActionBar(join("§2", tr("cbm.lm.ilex", "This ancient Ilex Shrine seems to be awaiting a special pokeball..."))); return "waits"; }
+    calling.add(place);
+    try {
+        const came = await summon(dim, centre(low.location, 2.2), "celebi", 40).catch((e) => { warn("celebi")(e); return undefined; });
+        if (!came) { player.sendMessage(join("§c", absent("celebi"))); return "absent"; }
+        clearHalves(low);
+        const left = inHand(player);
+        if (!creative(player) && left?.typeId === hand.typeId) { const n = left.amount - 1; if (n) left.amount = n; bag(player).setItem(player.selectedSlotIndex, n ? left : undefined); }
+        sound(dim, "random.levelup", spot); glow(dim, "minecraft:villager_happy", spot, 50, 1);
+        player.sendMessage(came.shiny ? join("§6", tr("cbm.lm.celebi_shiny", "The Ilex Shrine crumbles as a SHINY Celebi emerges from the flow of time!"))
+            : join("§2", tr("cbm.lm.celebi", "The Ilex Shrine crumbles as Celebi emerges from the flow of time!")));
+        return "called";
+    } finally { calling.delete(place); }
 }
 
 // --- what lies about to be gathered -------------------------------------------------------------------------------------------
@@ -893,6 +946,7 @@ export function useMonument(block, player) {
     const id = block.typeId;
     if (id.endsWith("_pedestal")) return usePedestal(block, player);
     if (id.endsWith("_lock")) return useLock(block, player);
+    if (id.endsWith("ilex_shrine")) return useIlex(block, player);
     if (id.endsWith("_shrine")) return useShrine(block, player);
     if (id.endsWith("_stake")) return useStake(block, player);
     if (id.endsWith("jukebox")) return useJukebox(block, player);

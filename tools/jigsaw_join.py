@@ -102,11 +102,11 @@ def join(start_pool, load_pool, load_template, seed=0, depth=7, reach=116):
 
     pieces, waiting = [], []
 
-    def put(name, turns, corner, level, space):
+    def put(name, turns, corner, level, space, link=None):
         size = template(name)["size"]
         wide, deep = (size[2], size[0]) if turns % 2 else (size[0], size[2])
         box = [*corner, corner[0] + wide - 1, corner[1] + size[1] - 1, corner[2] + deep - 1]
-        piece = {"name": name, "turns": turns, "corner": corner, "box": box, "space": space, "level": level}
+        piece = {"name": name, "turns": turns, "corner": corner, "box": box, "space": space, "level": level, "link": link}
         pieces.append(piece)
         return piece
 
@@ -157,7 +157,7 @@ def _place(piece, joint, meets, space, names, template, rng, put, waiting, count
                 box = [*corner, corner[0] + wide - 1, corner[1] + sy - 1, corner[2] + deep - 1]
                 if not space.fits(box): continue
                 space.taken.append(box)
-                new = put(name, turns, corner, piece["level"] + 1, space)
+                new = put(name, turns, corner, piece["level"] + 1, space, (piece, meets, other["at"][1]))
                 if piece["level"] + 1 <= depth: waiting.append((joint["queue"], count + 1, new))
                 return True
     return False
@@ -201,4 +201,6 @@ def merged(pieces, template):
                 nbt["Facing"] = next(n for n, side in sides.items() if side == turn_side(sides[nbt["Facing"]], turns))
             entities.append({"pos": [x + off[0], y + off[1], z + off[2]], "blockPos": [block[i] + off[i] for i in range(3)], "nbt": nbt})
     return {"size": [high[i] - low[i] + 1 for i in range(3)], "palette": palette, "blocks": list(cells.values()), "entities": entities,
-            "start": [pieces[0]["corner"][i] - low[i] for i in range(3)], "pieces": [[p["name"], p["turns"], [p["corner"][i] - low[i] for i in range(3)]] for p in pieces]}
+            "start": [pieces[0]["corner"][i] - low[i] for i in range(3)], "pieces": [[p["name"], p["turns"], [p["corner"][i] - low[i] for i in range(3)]] for p in pieces],
+            # what each is joined to: the piece, where (across) their jigsaws meet, and how high the jigsaw is in it
+            "links": [p.get("link") and [next(n for n, q in enumerate(pieces) if q is p["link"][0]), p["link"][1][0] - low[0], p["link"][1][2] - low[2], p["link"][2]] for p in pieces]}

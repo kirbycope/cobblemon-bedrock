@@ -198,3 +198,23 @@ def dyna_tree(kind, height, snowy=False):
                 if not (cut and reach and abs(x) == reach and abs(z) == reach): blocks[x, height + off, z] = (f"{NS}:snowy_dyna_leaves" if snowy else f"{NS}:dyna_leaves", {})
     for y in range(height): blocks[0, y, 0] = (f"{NS}:dyna_log", {"axis": "y"})
     return template(blocks)[0]
+
+
+# --- the Thalic desert's bones -----------------------------------------------------------------------------------------------
+# Java stands the Nether's fossils there, whose blocks are Mojang's own files; these are ours in their manner: a back of bone
+# half out of the sand, its ribs bent over it. (its length, how high its back goes, how far its ribs reach, ribs up or down)
+BONES = [(13, 5, 3, False), (9, 4, 3, False), (11, 1, 4, True), (7, 6, 2, False)]
+
+
+def bones(length, high, reach, up):
+    blocks, bone = {}, lambda axis: ("minecraft:bone_block", {"axis": axis})
+    # the back rises from the sand and goes under again, upright where it is steep
+    back = [round(high * (1 - (2 * z / (length - 1) - 1) ** 4)) for z in range(length)]
+    for z, y in enumerate(back):
+        blocks[0, y, z] = bone("z")
+        for h in range(max(0, min(back[max(0, z - 1)], back[min(length - 1, z + 1)]) + 1), y): blocks[0, h, z] = bone("y")
+        if z % 2 == 0 or z in (0, length - 1): continue
+        for side in (-1, 1):
+            for n in range(1, reach + 1): blocks[side * n, y + (n == reach and up), z] = bone("x")
+            for h in (range(y + 1, y + reach) if up else range(0, y)): blocks[side * reach, h, z] = bone("y")
+    return template(blocks)[0]

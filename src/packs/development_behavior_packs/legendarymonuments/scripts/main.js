@@ -16,13 +16,14 @@ import * as sites from "./sites.js";
 import * as M from "./monuments.js";
 import * as T from "./trials.js";
 import * as L from "./lands.js";
+import * as D from "./dojo.js";
 import { tr, join } from "./text.js";
 
 const NS = "legendarymonuments";
 export const api = createAddon({ id: NS, name: "Legendary Monuments", version: "2.0.0" });
 const ns = api.commandNamespace;   // a pack may register commands under one namespace only: in Cobblemon EX, Cobblemon's
 const warn = (what) => (e) => console.warn(`[legendary monuments] ${what}: ${e?.message ?? e}`);
-for (const part of [sites, M, T]) part.setAsk((op, args) => api.request(op, args));
+for (const part of [sites, M, T, D]) part.setAsk((op, args) => api.request(op, args));
 const learn = () => api.request("species.list").then(M.useSpecies).catch(warn("species.list"));
 api.onReady(() => {
     api.request("content.register", CONTENT).catch(warn("content.register"));
@@ -40,6 +41,7 @@ sites.whenBuilt(({ name, dim, origin, site }) => {
     T.addTrials(dim.id, origin, site.trials ?? []);
     L.addPortals(dim, origin, site.portals ?? []);
 });
+sites.whenTrainer(D.place);
 sites.whenBuilding(async (dim, o, { size: [sx, , sz] }) => { if (dim.id === L.DISTORTION) await L.layFor("building", dim, o.x, o.z, o.x + sx - 1, o.z + sz - 1); });
 let recalling = false;   // the buildings of earlier sessions told again, whose Sanctuaries the world remembers itself
 world.afterEvents.worldLoad.subscribe(() => {
@@ -114,13 +116,21 @@ system.afterEvents.scriptEventReceive.subscribe(({ id, message, sourceEntity }) 
     else if (id === `${NS}:locate`) sites.locate(name, sourceEntity?.location ?? { x: 0, z: 0 }).then((f) => console.warn(`[legendary monuments] ${name}: ${JSON.stringify(f && [f.x, f.z, f.built])}`), warn(`locating ${name}`));
 });
 
+world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
+    if (!D.isTrainer(event.target)) return;
+    event.cancel = true;
+    const { player, target } = event;
+    system.run(() => { try { D.talk(player, target); } catch (e) { warn("talking")(e); } });
+});
+api.on("battle.ended", (result) => D.battleEnded(result).catch(warn("the Dojo")));
+world.afterEvents.leverAction.subscribe(({ block }) => { try { M.pullLever(block); } catch (e) { warn("a lever")(e); } });
 world.afterEvents.buttonPush.subscribe(({ block, source }) => { try { M.pushButton(block, source); } catch (e) { warn("a button")(e); } });
 world.afterEvents.playerPlaceBlock.subscribe(({ block }) => { if (block.typeId === `${NS}:pokemon_trial_spawner`) T.trialPlaced(block); });
 world.afterEvents.playerBreakBlock.subscribe(({ block, brokenBlockPermutation, dimension }) => {
     const id = brokenBlockPermutation.type.id;
     if (!id.startsWith(`${NS}:`)) return;
     if (id.endsWith("_pedestal")) M.pedestalGone(block);
-    else if (id.endsWith(":statue") || id.endsWith("regi_statue") || id.endsWith("yveltal_cocoon")) M.tallGone(dimension, block.location, id, brokenBlockPermutation.getState(`${NS}:half`));
+    else if (id.endsWith(":statue") || id.endsWith("regi_statue") || id.endsWith("yveltal_cocoon") || id.endsWith("ilex_shrine")) M.tallGone(dimension, block.location, id, brokenBlockPermutation.getState(`${NS}:half`));
     else if (id.endsWith("trial_spawner")) T.trialGone(dimension.id, block.location);
     else if (id.endsWith("sanctuary_block")) M.sanctuaryGone(dimension, block.location, brokenBlockPermutation.getState(`${NS}:half`));
     else if (id.endsWith("red_couch")) M.fitCouchesAbout(dimension, block.location);
