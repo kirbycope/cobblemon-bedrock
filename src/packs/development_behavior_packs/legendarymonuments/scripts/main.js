@@ -116,12 +116,8 @@ system.afterEvents.scriptEventReceive.subscribe(({ id, message, sourceEntity }) 
     else if (id === `${NS}:locate`) sites.locate(name, sourceEntity?.location ?? { x: 0, z: 0 }).then((f) => console.warn(`[legendary monuments] ${name}: ${JSON.stringify(f && [f.x, f.z, f.built])}`), warn(`locating ${name}`));
 });
 
-world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
-    if (!D.isTrainer(event.target)) return;
-    event.cancel = true;
-    const { player, target } = event;
-    system.run(() => { try { D.talk(player, target); } catch (e) { warn("talking")(e); } });
-});
+// a trainer takes the click, as in Java: what is in the hand is not used by it too
+world.beforeEvents.playerInteractWithEntity.subscribe((event) => D.takeClick(event));
 api.on("battle.ended", (result) => D.battleEnded(result).catch(warn("the Dojo")));
 world.afterEvents.leverAction.subscribe(({ block }) => { try { M.pullLever(block); } catch (e) { warn("a lever")(e); } });
 world.afterEvents.buttonPush.subscribe(({ block, source }) => { try { M.pushButton(block, source); } catch (e) { warn("a button")(e); } });
@@ -175,7 +171,7 @@ api.on("pokemon.spawned", ({ entity, cause }) => {
 
 // --- the items ---------------------------------------------------------------------------------------------------------------
 world.afterEvents.itemUse.subscribe(({ source, itemStack }) => {
-    if (source?.typeId !== "minecraft:player") return;
+    if (source?.typeId !== "minecraft:player" || D.spokeNow(source)) return;
     if (M.isUrn(itemStack?.typeId)) M.useUrn(source).catch(warn("urn"));
     else if (M.isProof(itemStack?.typeId)) M.useProof(source).catch(warn("proof"));
     else if (M.isCurry(itemStack?.typeId)) M.useCurry(source).catch(warn("curry"));

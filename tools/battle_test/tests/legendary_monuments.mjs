@@ -454,6 +454,10 @@ for (const half of ["lower", "upper"]) {
     const asked = [], p = player(), npc = { id: "npc1", typeId: `${NS}:student`, getDynamicProperty: () => "water_kouhai" };
     D.setAsk(async (op, args) => { asked.push([op, args]); return op === "party.get" ? [{ level: 40 }, { level: 12 }] : {}; });
     M.useSpecies([...new Set(Object.values(LM_TRAINERS).flatMap((t) => t.team.flat().map((m) => m.s)))].map((s) => ({ species: `cobblemon:p1_${s}`, name: s })));
+    // a trainer takes the click: what is in the hand (the Distortion Portal) is not used by it too
+    const click = (target) => { const event = { player: p, target, cancel: false }; return [D.takeClick(event), event.cancel]; };
+    check("lm: a click on something else is left alone", !D.spokeNow(p) && click({ typeId: "minecraft:cow" }).join() === "false,false" && !D.spokeNow(p));
+    check("lm: a trainer takes the click, and only that one", click({ ...npc, isValid: false }).join() === "true,true" && D.spokeNow(p) && (() => { system.currentTick += 5; return !D.spokeNow(p); })());
     await D.battle(p, npc);
     check("lm: a student is fought one on one, Mustard two on two", asked[1][0] === "battle.start" && asked[1][1].trainer.format === "singles" && asked[1][1].team[0].level === 39 && (await D.battle(p, npc, "mustard"), asked.at(-1)[1].trainer.format === "doubles"));
 }

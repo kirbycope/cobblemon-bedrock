@@ -2,7 +2,7 @@
 // with parties raised to the player's own level (monuments_data.js's LM_TRAINERS, from the mod's molang), talk on Cobblemon's
 // dialogue screen and give what they give. A student rests a day after a loss; Mustard asks for a scroll in the hand, is
 // beaten once, and gives a Kubfu.
-import { world } from "@minecraft/server";
+import { system, world } from "@minecraft/server";
 import { ActionFormData } from "@minecraft/server-ui";
 import { LM_TRAINERS } from "./monuments_data.js";
 import { give, known, absent } from "./monuments.js";
@@ -70,6 +70,16 @@ function say(player, who, text, options = []) {
     form.show(player).then((r) => { if (!r.canceled) options[r.selection]?.[1]?.(); }).catch(warn("talking"));
 }
 const restKey = (npc) => `lm:rest:${npc.id}`;
+const spoke = new Map();   // a player's id -> the tick a trainer took their click
+export const spokeNow = (player) => system.currentTick - (spoke.get(player.id) ?? -Infinity) < 5;
+export function takeClick(event) {
+    if (!isTrainer(event.target)) return false;
+    event.cancel = true;
+    const { player, target } = event;
+    spoke.set(player.id, system.currentTick);
+    system.run(() => { try { talk(player, target); } catch (e) { warn("talking")(e); } });
+    return true;
+}
 export function talk(player, npc) {
     const who = roleOf(npc), lines = LINES[kindOf(who)];
     if (!lines) return;
