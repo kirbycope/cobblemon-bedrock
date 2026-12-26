@@ -16,4 +16,4 @@ export class ActionFormData {
     show(player) { shown.push({ title: this._title, body: this._body, player, buttons: this._buttons, elements: this._elements }); return answers.length ? Promise.resolve(answers.shift()) : new Promise(() => { }); }
 }
 export const MessageFormData = anything(), ModalFormData = anything();
-export const FormCancelationReason = anything(), uiManager = anything();
+export const FormCancelationReason = { UserBusy: "UserBusy", UserClosed: "UserClosed" }, uiManager = anything();

@@ -5,10 +5,12 @@ import json
 import os
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path[:0] = [REPO, HERE]
+import distortion_islands as islands  # noqa: E402
 import nbt_to_mcstructure as nbt  # noqa: E402
 import port  # noqa: E402
 
@@ -80,10 +82,20 @@ class Converter(unittest.TestCase):
         wall = states("minecraft:cobblestone_wall", {"north": "low", "east": "tall", "south": "none", "west": "none", "up": "true"})
         self.assertEqual([wall[f"wall_connection_type_{s}"] for s in ("north", "east", "south", "west")] + [wall["wall_post_bit"]], ["short", "tall", "none", "none", 1])
 
-    def test_the_finer_states_stay_out_of_cobblemons_own_structures(self):
+    def test_cobblemons_own_structures_say_how_a_vanilla_block_stands_too(self):
+        """a ladder that faced nowhere fell off every Gimmighoul tower"""
         nbt.DETAILED = False
-        self.assertNotIn("wall_connection_type_north", states("minecraft:cobblestone_wall", {"north": "low"}))
-        self.assertNotIn("vine_direction_bits", states("minecraft:vine", {"south": "true"}))
+        self.assertEqual(states("minecraft:ladder", {"facing": "east"}), {"facing_direction": 5})
+        self.assertEqual(states("minecraft:cobblestone_wall", {"north": "low"})["wall_connection_type_north"], "short")
+        self.assertEqual(states("minecraft:vine", {"south": "true"})["vine_direction_bits"], 1)
+        self.assertEqual(states("minecraft:mangrove_propagule", {"hanging": "true", "age": "4"}), {"hanging": 1, "propagule_stage": 4})
+        self.assertEqual(states("minecraft:big_dripleaf_stem", {"facing": "west"}), {"minecraft:cardinal_direction": "west", "big_dripleaf_head": 0})
+        self.assertEqual(states("minecraft:cocoa", {"facing": "north", "age": "2"}), {"direction": 2, "age": 2})
+        self.assertEqual(states("minecraft:sea_pickle", {"pickles": "3", "waterlogged": "false"}), {"cluster_count": 2, "dead_bit": 0})
+
+    def test_the_mods_own_blocks_go_without_them_there(self):
+        nbt.DETAILED = False
+        self.assertNotIn("minecraft:cardinal_direction", nbt.convert_states("cobblemon:apricorn_stairs", "cobblemon:apricorn_stairs", {"facing": "east", "half": "top"}))
 
     def test_an_item_frame_is_a_block_that_holds_its_item(self):
         nbt.MOD_ITEMS.add("legendarymonuments:lugia_key")
@@ -152,6 +164,57 @@ class Fittings(unittest.TestCase):
         self.assertIsNone(port.lm_book({"id": "minecraft:stone"}))
 
 
+class Settled(unittest.TestCase):
+    """what Java leaves standing with nothing to hold it stays up in Bedrock"""
+    def settle(self, *blocks, height=9):
+        palette = [{"Name": name if ":" in name else f"minecraft:{name}", "Properties": props} for _, name, props in blocks]
+        overrides = {}
+        with mock.patch.object(nbt, "DETAILED", True):
+            late, walls = port.lm_settle({"size": [9, height, 9], "palette": palette, "blocks": [{"pos": list(pos), "state": n} for n, (pos, _, _) in enumerate(blocks)]}, overrides)
+        return {pos: (name, {k: t.value for k, t in states.items()}) for pos, (name, states) in overrides.items()}, late, walls
+
+    def test_a_lantern_hangs_or_stands_by_what_holds_it(self):
+        lantern = lambda hangs: ("lantern", {"hanging": hangs} if hangs else {})
+        self.assertEqual(self.settle(((1, 1, 1), *lantern("false")), ((1, 2, 1), "stone", {}))[0], {(1, 1, 1): ("lantern", {"hanging": 1})})
+        self.assertEqual(self.settle(((1, 1, 1), *lantern(None)), ((1, 2, 1), "mangrove_fence", {}))[0], {(1, 1, 1): ("lantern", {"hanging": 1})})
+        self.assertEqual(self.settle(((1, 1, 1), *lantern("true")), ((1, 0, 1), "stone", {}))[0], {(1, 1, 1): ("lantern", {"hanging": 0})})
+        self.assertEqual(self.settle(((1, 1, 1), *lantern("true")), ((1, 2, 1), "stone", {}), ((1, 0, 1), "stone", {}))[0], {})
+        self.assertEqual(self.settle(((1, 1, 1), *lantern("false")), ((1, 0, 1), "stone", {}))[0], {})
+
+    def test_a_lantern_at_the_top_waits_for_the_piece_over_it(self):
+        out, late, _ = self.settle(((1, 4, 1), "lantern", {"hanging": "true"}), height=5)
+        self.assertEqual((out, late), ({(1, 4, 1): ("air", {})}, [[1, 4, 1, "minecraft:lantern", {"hanging": True}]]))
+
+    def test_a_ladder_has_a_wall_bedrock_hangs_it_on(self):
+        for back, stays in (("oak_trapdoor", "oak_planks"), ("dark_oak_trapdoor", "dark_oak_planks"), ("glowstone", "ochre_froglight"), ("white_stained_glass", "white_concrete")):
+            out, _, walls = self.settle(((3, 1, 3), "ladder", {"facing": "east"}), ((2, 1, 3), back, {}))
+            self.assertEqual((out, walls), ({(2, 1, 3): (stays, {})}, {(3, 1, 3): (2, 1, 3)}))
+        self.assertEqual(self.settle(((3, 1, 3), "ladder", {"facing": "north"}), ((3, 1, 4), "stone", {}))[0], {})
+
+    def test_plants_with_nothing_to_grow_on_stay(self):
+        half = self.settle(((1, 1, 1), "lilac", {"half": "lower"}), ((1, 2, 1), "air", {}))[0]
+        self.assertEqual(half, {(1, 2, 1): ("lilac", {"upper_block_bit": 1})})
+        self.assertEqual(self.settle(((1, 1, 1), "flowering_azalea", {}), ((1, 0, 1), "jungle_planks", {}))[0], {(1, 1, 1): ("azalea_leaves_flowered", {"persistent_bit": 1})})
+        self.assertEqual(self.settle(((1, 1, 1), "azalea", {}), ((1, 0, 1), "moss_block", {}))[0], {})
+        self.assertEqual(self.settle(((1, 1, 1), "dead_bush", {}), ((1, 0, 1), "sand", {}))[0], {})
+        with mock.patch.dict(nbt.MOD_BLOCKS, {"legendarymonuments:distortion_cobblestone": {}}):
+            self.assertEqual(self.settle(((1, 1, 1), "dead_bush", {}), ((1, 0, 1), "legendarymonuments:distortion_cobblestone", {}))[0], {(1, 1, 1): ("legendarymonuments:dead_bush", {})})
+
+    def test_running_water_ends_over_a_block_standing_in_water(self):
+        slab = lambda wet: ("mangrove_slab", {"type": "bottom", "waterlogged": wet})
+        self.assertEqual(self.settle(((1, 2, 1), "water", {"level": "2"}), ((1, 1, 1), *slab("true")))[0], {(1, 1, 1): ("water", {})})
+        self.assertEqual(self.settle(((1, 2, 1), "water", {"level": "2"}), ((1, 1, 1), *slab("false")))[0], {})
+        self.assertEqual(self.settle(((1, 2, 1), "water", {"level": "0"}), ((1, 1, 1), *slab("true")))[0], {})
+
+    def test_a_cut_never_parts_a_ladder_from_its_wall(self):
+        self.assertEqual(port.lm_cuts(100, 0, {}), [0, 50, 100])
+        self.assertEqual(port.lm_cuts(64, 0, {}), [0, 64])
+        cuts = port.lm_cuts(100, 0, {(50, 1, 1): (49, 1, 1), (48, 2, 1): (49, 2, 1)})
+        self.assertEqual(cuts, [0, 51, 100])
+        self.assertEqual(port.lm_cuts(100, 2, {(50, 1, 1): (49, 1, 1)}), [0, 50, 100])
+        self.assertEqual(port.lm_cuts(128, 0, {(64, 1, 1): (63, 1, 1)}), [0, 64, 128])   # no room to move it
+
+
 class Joined(unittest.TestCase):
     """the buildings Java joins from pieces: cut to tiles, and their trial spawners"""
     TEMPLATE = {"size": [100, 30, 4], "palette": [{"Name": "minecraft:stone"}, {"Name": "minecraft:air"}],
@@ -177,6 +240,62 @@ class Joined(unittest.TestCase):
     def test_a_loot_table_is_found_where_its_owner_keeps_it(self):
         self.assertEqual(port.lm_loot_path("legendarymonuments:chests/lake"), "loot_tables/legendarymonuments/chests/lake.json")
         self.assertEqual(port.lm_loot_path("minecraft:chests/igloo_chest"), "loot_tables/chests/igloo_chest.json")
+
+
+class Bones(unittest.TestCase):
+    """the Thalic desert's great bones (tools/distortion_islands.py)"""
+    def test_a_skeleton_is_one_piece_of_bone_and_nothing_else(self):
+        for kind in islands.BONES:
+            made = islands.bones(*kind)
+            self.assertEqual({e["Name"] for e in made["palette"]}, {"minecraft:bone_block"})
+            spots = {tuple(b["pos"]) for b in made["blocks"]}
+            self.assertTrue(all(0 <= p < s for spot in spots for p, s in zip(spot, made["size"])))
+            # every bone touches another, at least by an edge
+            reached, waiting = set(), [min(spots)]
+            while waiting:
+                x, y, z = spot = waiting.pop()
+                if spot in reached: continue
+                reached.add(spot)
+                waiting += [s for s in spots - reached if max(abs(s[0] - x), abs(s[1] - y), abs(s[2] - z)) == 1]
+            self.assertEqual(reached, spots, kind)
+
+    def test_its_ribs_stand_on_both_sides(self):
+        for kind in islands.BONES:
+            made = islands.bones(*kind)
+            self.assertEqual(made["size"][0], 2 * kind[2] + 1)
+            spots = {tuple(b["pos"]) for b in made["blocks"]}
+            self.assertEqual(spots, {(2 * kind[2] - x, y, z) for x, y, z in spots})
+
+
+@unittest.skipUnless(os.path.isdir(os.path.join(REPO, "java_legendarymonuments")), "needs the mod's source")
+class FromTheMod(unittest.TestCase):
+    """what is read from the mod's own files, which only a machine that runs the port has"""
+    @classmethod
+    def setUpClass(cls):
+        cls.table, cls.villages = port.lm_village({"dojo": (0,)}, set(), lambda name, t: {"tiles": [[name, 0, 0, 0]], "size": t["size"], "npcs": [
+            [*e["blockPos"], e["nbt"]["NPCClass"], round(float(e["nbt"]["Rotation"][0]))] for e in t["entities"] if e["nbt"].get("id") == "cobblemon:npc"]})
+
+    def test_a_villages_streets_lie_on_the_ground_and_its_houses_know_theirs(self):
+        layout = self.villages["dojo"][0]
+        self.assertGreater(len(layout["pieces"]), 200)
+        for piece in layout["pieces"]:
+            self.assertEqual(len(piece), 3 if self.table[piece[0]][2] else 6, piece)
+            self.assertTrue(0 <= piece[1] < layout["size"][0] and 0 <= piece[2] < layout["size"][2], piece)
+
+    def test_a_trainer_turns_with_the_piece_it_stands_in(self):
+        turned = {}
+        for tag, (_, _, _, held, _) in self.table.items():
+            for npc in held.get("npcs", []): turned.setdefault(npc[3], []).append((tag, npc[4]))
+        self.assertEqual(len(turned), 7)
+        self.assertTrue(all(0 <= yaw < 360 for all_ in turned.values() for _, yaw in all_))
+
+    def test_the_trainers_parties_are_read_whole(self):
+        trainers = port.lm_trainers()
+        self.assertEqual(len(trainers), 7)
+        self.assertEqual(len(trainers["mustard"]["team"]), 6)
+        for who, trainer in trainers.items():
+            self.assertLess(trainer["least"], trainer["most"], who)
+            for m in (m for place in trainer["team"] for m in place): self.assertEqual(len(m["moves"]), 4, (who, m["s"]))
 
 
 if __name__ == "__main__": unittest.main()

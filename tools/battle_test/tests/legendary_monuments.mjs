@@ -1,15 +1,16 @@
 // Legendary Monuments, an add-on in its own packs (development_*_packs/legendarymonuments): where its buildings go (Java's
 // random spread worked out from the world's seed), the garden's paths, what each pedestal, lock, stake, shrine, jukebox
 // and urn does and says, the shards, the Sanctuary's reach, the couch, and what port.py wrote for its packs
-import { check, addonMod, startAddon, flush, textOf, mod } from "../harness.mjs";
-import { world, clock, ItemStack, BlockPermutation } from "../stub_server.mjs";
+import { check, addonMod, startAddon, flush, textOf, mod, D as DATA } from "../harness.mjs";
+import { world, system, clock, ItemStack, BlockPermutation } from "../stub_server.mjs";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 
 const EX = !!process.env.COBBLEMON_EX, NS = "legendarymonuments";
 const own = (name) => (EX ? mod(`addons/${NS}/${name}`) : addonMod(NS, name));
 await startAddon(NS);
-const S = await own("sites.js"), M = await own("monuments.js"), T = await own("trials.js"), { LM_SITES, LM_SHARDS, LM_LORE, LM_TRIALS, LM_GATES } = await own("monuments_data.js");
-const LAYOUTS = Object.entries(LM_SITES).flatMap(([name, site]) => [0, ...(site.layouts ?? []).map((l, n) => n + 1)].map((n) => [name, S.layoutOf(name, n)]));
+const S = await own("sites.js"), M = await own("monuments.js"), T = await own("trials.js"), L = await own("lands.js"), D = await own("dojo.js"), { LM_SITES, LM_SHARDS, LM_LORE, LM_TRIALS, LM_GATES, LM_PIECES, LM_TRAINERS, LM_ISLES, LM_HALL } = await own("monuments_data.js");
+const VILLAGES = ["pagoda_village", "dojo_village"].flatMap((name) => [0, ...LM_SITES[name].layouts.map((l, n) => n + 1)].map((n) => [name, S.layoutOf(name, n)]));
+const LAYOUTS = Object.entries(LM_SITES).filter(([, site]) => !site.village).flatMap(([name, site]) => [0, ...(site.layouts ?? []).map((l, n) => n + 1)].map((n) => [name, S.layoutOf(name, n)]));
 const root = new URL("../../../", import.meta.url), BP = `development_behavior_packs/${NS}`, RP = `development_resource_packs/${NS}`;
 const json = (path) => JSON.parse(readFileSync(new URL(path, root), "utf-8"));
 const settle = async () => { for (let n = 0; n < 6; n++) { flush(); await new Promise((r) => setImmediate(r)); } };
@@ -41,10 +42,31 @@ check("lm: every building's chunks fit in what a script may hold at once, howeve
 check("lm: a building stands in its biomes, in any but those left out, or in any", S.livesIn({ biomes: ["minecraft:plains"] }, "minecraft:plains") && !S.livesIn({ biomes: ["minecraft:plains"] }, "minecraft:river")
     && S.livesIn({ biomes: ["*"] }, "othermod:hills") && S.livesIn({ biomes: ["*", "!minecraft:mesa"] }, "minecraft:plains") && !S.livesIn({ biomes: ["*", "!minecraft:mesa"] }, "minecraft:mesa"));
 // Bedrock's Nether ends at 128, where Java's goes on over its roof: a Heatran Cave rolled at 26 was a block too tall to place
-const RANGES = { "minecraft:overworld": { min: -64, max: 320 }, "minecraft:nether": { min: 0, max: 128 } };
+const RANGES = { "minecraft:overworld": { min: -64, max: 320 }, "minecraft:nether": { min: 0, max: 128 }, "legendarymonuments:distortion_world": { min: -64, max: 320 } };
 check("lm: every building of a fixed height fits under its dimension's ceiling at each height it may roll", LAYOUTS.map(([, s]) => s).filter((s) => s.where === "at").every((s) =>
     s.y.every((y) => { const at = S.below({ heightRange: RANGES[s.dimension] }, y, s.size); return at <= y && at >= y - 5 && at + s.size[1] <= RANGES[s.dimension].max; })));
 check("lm: a shrine at the top of its range does too", Object.values(LM_SITES).filter((s) => s.where === "cave").every((s) => s.y[1] + s.size[1] <= 128));
+// the Traditional Village is laid piece by piece, a cell of 64 blocks and the widest piece past it held at a time
+{
+    const pieces = Object.entries(LM_PIECES), files = pieces.map(([, p]) => p[0]).filter(Boolean);
+    check("lm: every piece of the villages is in the pack, and none is wider than what is held past its cell", files.length > 200 && files.every((id) => existsSync(new URL(`${BP}/structures/${id.replace(":", "/")}.mcstructure`, root))) && pieces.every(([, [, [sx, , sz]]]) => sx <= 48 && sz <= 48));
+    check("lm: a village's pieces are known, lie inside it, and the level ones say where their ground is", VILLAGES.length === 4 && VILLAGES.every(([, v]) => v.pieces.length > 200 && v.pieces.every(([tag, x, z, ax, az, up]) => {
+        const piece = LM_PIECES[tag];
+        return piece && x >= 0 && z >= 0 && x + piece[1][0] <= v.size[0] && z + piece[1][2] <= v.size[2] && (piece[2] ? ax === undefined : [ax, az, up].every(Number.isInteger) && ax >= 0 && az >= 0 && ax < v.size[0] && az < v.size[2]);
+    })));
+    const who = (v) => v.pieces.flatMap(([tag]) => (LM_PIECES[tag][3].npcs ?? []).map((n) => n[3])).sort().join();
+    const hung = pieces.filter(([, p]) => p[3].hangs);
+    check("lm: a piece whose lanterns hang from the one over it has them set by the script", hung.length === 2 && hung.every(([tag, [, size, , { hangs }]]) => tag.startsWith("bell_tower_") && hangs.every(([x, y, z, id, states]) => y === size[1] - 1 && x < size[0] && z < size[2] && id === "minecraft:lantern" && states.hanging)), hung.map(([tag]) => tag).join());
+    check("lm: each Dojo has its six students and Mustard", VILLAGES.filter(([name]) => name === "dojo_village").every(([, v]) => who(v) === Object.keys(LM_TRAINERS).sort().join()) && Object.keys(LM_TRAINERS).length === 7);
+}
+// the Distortion World's islands, the same each time a chunk is asked, none reaching past the two chunks held about it
+{
+    const all = []; for (let x = -40; x < 40; x++) for (let z = -40; z < 40; z++) for (const i of L.isles(x, z)) all.push([x, z, ...i]);
+    const sizes = [...LM_ISLES.islets, ...LM_ISLES.islands];
+    check("lm: a chunk of the Distortion World always has the same islands", JSON.stringify(L.isles(5, -9)) === JSON.stringify(L.isles(5, -9)) && all.length > 6400);
+    check("lm: none reaches past the chunks that are loaded with it", all.every(([cx, cz, , x, , z, , w, , d]) => x >= (cx - 2) * 16 && z >= (cz - 2) * 16 && x + w <= (cx + 3) * 16 && z + d <= (cz + 3) * 16));
+    check("lm: its islands, the small and the large, and the Hall are in the pack", [...sizes.map((s) => s[0]), ...LM_ISLES.large.flatMap((l) => l.parts.map((p) => p[3])), ...LM_HALL.tiles.map((t) => t[0])].every((id) => existsSync(new URL(`${BP}/structures/${id.replace(":", "/")}.mcstructure`, root))));
+}
 const garden = LM_SITES.frost_carrot;
 for (const joint of garden.joints) for (const piece of garden.paths) {
     const path = S.pathAt(joint, piece), [x0, , z0, x1, , z1] = path.box;
@@ -92,7 +114,7 @@ function player(...held) {
     return p;
 }
 const SPECIES = ["Heatran", "Lugia", "Glastrier", "Spectrier", "Reshiram", "Zekrom", "Kyurem", "Victini", "Chi-Yu", "Wo-Chien", "Ting-Lu", "Meloetta", "Moltres", "Zapdos", "Articuno",
-    "Dialga", "Palkia", "Mew", "Latias", "Latios", "Zacian", "Zamazenta", "Regice", "Regirock", "Xerneas", "Uxie", "Azelf", "Mesprit"];
+    "Dialga", "Palkia", "Mew", "Latias", "Latios", "Zacian", "Zamazenta", "Regice", "Regirock", "Xerneas", "Uxie", "Azelf", "Mesprit", "Celebi"];
 const calls = [], edits = [];
 let missing = new Set();
 M.useSpecies([...SPECIES, "Chien-Pao"].map((name, n) => ({ species: `cobblemon:p${1000 + n}_${name.toLowerCase().replace(/[^a-z]/g, "")}`, name })));
@@ -346,9 +368,112 @@ check("lm: a Warden or a Wither drops one shard, nothing else does", M.bossShard
     check("lm: every trial has waves and gifts, and nobody can catch what it calls", LM_TRIALS.every((t) => t.waves.length && t.gives.length) && [...LM_TRIALS, T.PLAIN].every((t) => t.waves.flat().every(([what]) => /uncatchable=true/.test(what))), [...new Set(called)].filter((c) => !kinds.has(c)).join());
     check("lm: every spawner of a building has its trial", LAYOUTS.every(([, s]) => (s.trials ?? []).every((t) => LM_TRIALS[t[3]])) && LAYOUTS.some(([, s]) => s.trials?.length));
 }
+// --- the End's, the Distortion World's and the village's Pokemon, the cocoons, what is gathered ----------------------------------------
+M.useSpecies(["Hoopa", "Giratina", "Raikou", "Entei", "Suicune", "Ho-Oh", "Eternatus", "Yveltal", "Celebi", "Terrakion", "Cobalion", "Virizion", "Keldeo", "Cosmog"].map((name, n) => ({ species: `cobblemon:p${2000 + n}_${name.toLowerCase().replace(/[^a-z]/g, "")}`, name })));
+const lastCall = () => calls.at(-1).properties;
+{
+    let x = 3000;
+    for (const [pokemon, held, back, level] of [["raikou", "raikou_treat", "yellow_feather", 40], ["entei", "entei_treat", "red_feather", 40], ["suicune", "suicune_treat", "blue_feather", 40], ["ho_oh", "rainbow_feather", null, 60], ["giratina", "mega_showdown:griseous_orb", "antimatter_globe", 70]]) {
+        const p = player(held), ped = put(`${pokemon}_pedestal`, x += 100, 64, 0), did = await M.usePedestal(ped, p); await settle();
+        check(`lm: ${pokemon}'s pedestal takes its own item and calls it`, did === "called" && lastCall() === `${pokemon.replace("_", "")} level=${level}` && !p.slots.some((i) => i?.typeId.endsWith(held.split(":").at(-1))) && (!back || p.has(back)), `${did} ${lastCall()}`);
+    }
+    const p = player("mythsandlegends:griseous_orb"), ped = put("giratina_pedestal", x + 100, 64, 0);
+    check("lm: Myths and Legends' orb does as well as Mega Showdown's", (await M.usePedestal(ped, p)) === "called"); await settle();
+}
+{
+    const p = player(), cell = (x, y, z) => put("eternatus_cocoon", 4000 + x, 64 + y, z, { [`${NS}:x`]: x, [`${NS}:y`]: y, [`${NS}:z`]: z });
+    for (let x = 0; x < 3; x++) for (let y = 0; y < 3; y++) for (let z = 0; z < 3; z++) cell(x, y, z);
+    const at = (x, y, z) => dim.getBlock({ x: 4000 + x, y: 64 + y, z });
+    check("lm: Eternatus' cocoon wants Galar Particles", (await M.useEternatusCocoon(at(2, 0, 1), p)) === "needs" && /galar particles/.test(p.bar));
+    p.slots.fill(undefined); for (let n = 0; n < 8; n++) p.slots[n] = new ItemStack(`${NS}:galar_particle`, 60);
+    check("lm: it takes all that is carried at a click, whichever part is clicked", (await M.useEternatusCocoon(at(0, 2, 2), p)) === "offered" && !p.has("galar_particle") && /480\/500/.test(p.bar), p.bar);
+    p.slots[0] = new ItemStack(`${NS}:galar_particle`, 60);
+    const jobs = system.runJob; system.runJob = (job) => { for (const step of job); };   // the stub's runs nothing
+    const did = await M.useEternatusCocoon(at(1, 1, 0), p); system.runJob = jobs;
+    check("lm: at five hundred it hatches, the rest is kept and the cocoon is gone", did === "called" && lastCall() === "eternatus level=70" && p.slots[0]?.amount === 40 && [[0, 0, 0], [1, 1, 1], [2, 2, 2]].every((c) => at(...c).isAir), `${did} ${lastCall()} ${p.slots[0]?.amount}`);
+}
+for (const half of ["lower", "upper"]) {
+    const x = half === "lower" ? 4100 : 4200, low = put("yveltal_cocoon", x, 64, 0, { [`${NS}:half`]: "lower" }), top = put("yveltal_cocoon", x, 65, 0, { [`${NS}:half`]: "upper" }), p = player("minecraft:stick"), clicked = half === "lower" ? low : top;
+    check(`lm: Yveltal's cocoon waits for Soul Jars (${half} half)`, (await M.useYveltalCocoon(clicked, p)) === "waits");
+    p.hold("soul_jar", 10);
+    const back = () => p.slots.filter((i) => i?.typeId === `${NS}:jar`).reduce((n, i) => n + i.amount, 0), first = await M.useYveltalCocoon(clicked, p), ten = back(); p.hold("soul_jar", 10);
+    const then = await M.useYveltalCocoon(clicked, p);
+    check(`lm: sixteen wake it, the jars come back and both halves go (${half} half)`, first === "offered" && then === "called" && lastCall() === "yveltal level=70" && p.slots[0].amount === 4 && ten === 10 && back() === 6 && low.isAir && top.isAir, `${first} ${then} ${low.isAir} ${top.isAir}`);
+}
+{
+    const p = player("minecraft:stick"), soul = put("restless_soul", 4300, 64, 0);
+    check("lm: a restless soul needs a jar", M.useSoul(soul, p) === "jar" && !soul.isAir);
+    p.hold("jar", 1);
+    check("lm: and goes into it", M.useSoul(soul, p) === "filled" && p.has("soul_jar") && soul.isAir);
+    let last;
+    for (let n = 0; n < 50; n++) last = await M.useFootprints(put("terrakion_footprints", 4300 + n, 64, 5), p);
+    check("lm: fifty footprints call the one that left them, which gives its ingredient", lastCall() === "terrakion level=40" && p.has("special_spices") && /all Terrakion footprints/.test(p.said.join()), `${last} ${lastCall()}`);
+    const before = calls.length;
+    await M.useFootprints(put("terrakion_footprints", 4300, 64, 6), p);
+    check("lm: the count begins again", calls.length === before && /1\/50/.test(p.bar), p.bar);
+    p.hold("minecraft:stick");
+    const dust = put("cosmic_dust_block", 4300, 64, 7);
+    check("lm: cosmic dust stays without a Cosmic Catalyst", (await M.useDust(dust, p)) === "needs" && !dust.isAir);
+    p.hold("cosmic_bag");
+    for (let n = 0; n < 50; n++) await M.useDust(put("cosmic_dust_block", 4300 + n, 64, 8), p);
+    check("lm: fifty of it are a Cosmog, and the catalyst is kept", lastCall() === "cosmog level=5" && p.has("cosmic_bag"), lastCall());
+    p.hold("curry_of_justice");
+    check("lm: the Curry of Justice calls Keldeo and is eaten", (await M.useCurry(p)) === "called" && /^keldeo level=50 .*secretsword/.test(lastCall()) && !p.has("curry_of_justice"), lastCall());
+}
+// --- the Hoopa Pyramid's machines, the Ilex Shrine, the Dojo ------------------------------------------------------------------------
+{
+    const o = { x: 2000, y: 60, z: 0 }, at = (id, x, y, z, states) => put(`minecraft:${id}`, o.x + x, o.y + y, o.z + z, states), p = player();
+    for (const y of [11, 12, 13]) for (const x of [23, 24]) at("iron_trapdoor", x, y, 17);
+    for (const y of [35, 36, 37]) { at("sticky_piston", 27, y, 35); at("sticky_piston", 32, y, 35); for (const x of [29, 30]) at("end_stone", x, y, 35); }
+    const right = [[20, 10, 20], [21, 11, 19], [27, 10, 22]], lever = (a, on) => at("lever", ...a, { open_bit: on });
+    right.forEach((a) => lever(a, false));
+    const wrong = lever([20, 11, 22], true);
+    check("lm: a wrong answer in Hoopa's Pyramid does nothing", M.pullLever(wrong) === undefined);
+    lever(right[0], true);
+    check("lm: one right answer of the three waits for the others", M.pullLever(dim.getBlock({ x: o.x + 20, y: o.y + 10, z: o.z + 20 })) === "waiting");
+    right.forEach((a) => lever(a, true));
+    check("lm: the three open the hatch under the reward", M.pullLever(dim.getBlock({ x: o.x + 27, y: o.y + 10, z: o.z + 22 })) === "opened" && dim.getBlock({ x: o.x + 23, y: o.y + 12, z: o.z + 17 }).isAir);
+    check("lm: the button at the top clears the way in, another button nothing", M.pushButton(at("crimson_button", 5, 5, 5), p) === undefined && M.pushButton(at("crimson_button", 32, 36, 27), p) === "opened" && dim.getBlock({ x: o.x + 29, y: o.y + 36, z: o.z + 35 }).isAir && dim.getBlock({ x: o.x + 27, y: o.y + 36, z: o.z + 35 }).typeId === "minecraft:sticky_piston");
+}
+{
+    const low = put("ilex_shrine", 2100, 64, 0, { [`${NS}:half`]: "lower" }), top = put("ilex_shrine", 2100, 65, 0, { [`${NS}:half`]: "upper" }), p = player("minecraft:stick");
+    check("lm: the Ilex Shrine asks for its ball", (await M.useMonument(top, p)) === "waits" && /special pokeball/.test(p.bar) && !low.isAir);
+    p.hold("gs_ball", 2);
+    missing = new Set(["celebi"]);
+    check("lm: without Celebi in the world it stands and nothing is spent", (await M.useMonument(top, p)) === "absent" && p.slots[0].amount === 2 && !low.isAir);
+    missing = new Set();
+    check("lm: a GS Ball calls Celebi from either half, and the shrine crumbles", (await M.useMonument(top, p)) === "called" && calls.at(-1).properties === "celebi level=40" && p.slots[0].amount === 1 && low.isAir && top.isAir && /Celebi emerges/.test(p.said.at(-1)));
+}
+{
+    const all = (id) => id, level = (who, n) => D.partyFor(who, n, all).map((m) => m.level);
+    check("lm: a student's party goes by the player's strongest, within its bounds", level("water_kouhai", 45)[0] === 44 && level("water_kouhai", 5)[0] === 34 && level("water_kouhai", 100)[0] === 54, [level("water_kouhai", 45), level("water_kouhai", 5), level("water_kouhai", 100)].join(" / "));
+    check("lm: Mustard brings six, a student four", D.partyFor("mustard", 80, all).length === 6 && ["water", "darkness"].every((k) => ["kouhai", "senpai", "shihandai"].every((r) => D.partyFor(`${k}_${r}`, 60, all).length === 4)));
+    check("lm: a Pokemon this world lacks is left out", D.partyFor("mustard", 80, (id) => (id === "luxray" ? id : undefined)).every((m) => m.species === "luxray"));
+    const sent = D.partyFor("water_shihandai", 70, all);
+    check("lm: each has its perfect IVs, and its own moves", sent.every((m, n) => Object.values(m.ivs).filter((v) => v === 31).length >= Math.max(...LM_TRAINERS.water_shihandai.team[n].map((c) => c.perfect ?? 0)) && m.moves.length === 4), JSON.stringify(sent.map((m) => m.ivs)));
+    const moves = JSON.stringify([...new Set(Object.values(LM_TRAINERS).flatMap((t) => t.team.flat().flatMap((m) => m.moves)))]), bad = JSON.parse(moves).filter((m) => !DATA.MOVES[m]);
+    check("lm: every move of theirs is a move", !bad.length, bad.join());
+    const asked = [], p = player(), npc = { id: "npc1", typeId: `${NS}:student`, getDynamicProperty: () => "water_kouhai" };
+    D.setAsk(async (op, args) => { asked.push([op, args]); return op === "party.get" ? [{ level: 40 }, { level: 12 }] : {}; });
+    M.useSpecies([...new Set(Object.values(LM_TRAINERS).flatMap((t) => t.team.flat().map((m) => m.s)))].map((s) => ({ species: `cobblemon:p1_${s}`, name: s })));
+    // a trainer takes the click: what is in the hand (the Distortion Portal) is not used by it too
+    const click = (target) => { const event = { player: p, target, cancel: false }; return [D.takeClick(event), event.cancel]; };
+    check("lm: a click on something else is left alone", !D.spokeNow(p) && click({ typeId: "minecraft:cow" }).join() === "false,false" && !D.spokeNow(p));
+    check("lm: a trainer takes the click, and only that one", click({ ...npc, isValid: false }).join() === "true,true" && D.spokeNow(p) && (() => { system.currentTick += 5; return !D.spokeNow(p); })());
+    await D.battle(p, npc);
+    check("lm: a student is fought one on one, Mustard two on two", asked[1][0] === "battle.start" && asked[1][1].trainer.format === "singles" && asked[1][1].team[0].level === 39 && (await D.battle(p, npc, "mustard"), asked.at(-1)[1].trainer.format === "doubles"));
+}
 Math.random = plainRoll;
 
 // --- the packs ----------------------------------------------------------------------------------------------------------------------
+{
+    const kinds = Object.fromEntries(readdirSync(new URL(`${BP}/features`, root)).map((f) => { const [kind, body] = Object.entries(json(`${BP}/features/${f}`)).find(([k]) => k !== "format_version"); return [body.description.identifier, { kind, ...body }]; }));
+    const named = (f) => [f.places_feature, ...(f.features ?? []).map((n) => (Array.isArray(n) ? n[0] : n))].filter(Boolean);
+    const lost = Object.values(kinds).flatMap(named).filter((n) => !kinds[n]);
+    check("lm: every feature another one places is in the pack", !lost.length, lost.join());
+    const spot = kinds["cobblemon:lm_thalic_bones_spot"];
+    check("lm: the bones' spot is tried without leaving a block of its own", spot.may_replace.join() === spot.places_block && kinds["cobblemon:lm_thalic_fossil_here"].features[0] === spot.description.identifier);
+}
 const items = readdirSync(new URL(`${BP}/items`, root)).map((f) => json(`${BP}/items/${f}`)["minecraft:item"].description.identifier);
 check("lm: every item with a tooltip is an item of the pack", Object.keys(LM_LORE).every((id) => items.includes(id)));
 const known = (id) => !id.startsWith(`${NS}:`) || items.includes(id) || existsSync(new URL(`${BP}/blocks/${NS}_${id.split(":")[1]}.json`, root));

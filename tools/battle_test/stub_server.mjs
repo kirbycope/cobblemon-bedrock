@@ -85,5 +85,6 @@ export const blockIds = new Set();
 export const BlockTypes = { get: (id) => (blockIds.has(id) ? { id } : undefined) };
 // ItemTypes.get: every item id is one
 export const ItemTypes = { get: (id) => ({ id }) };
+export const DimensionTypes = { getAll: () => ["minecraft:overworld", "minecraft:nether", "minecraft:the_end", "test:another_world"].map((typeId) => ({ typeId })) };
 export const GameMode = { Adventure: "Adventure", Creative: "Creative", Spectator: "Spectator", Survival: "Survival" };
 export const Direction = { Up: "Up", Down: "Down", North: "North", South: "South", East: "East", West: "West" };

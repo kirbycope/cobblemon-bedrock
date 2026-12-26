@@ -15,7 +15,7 @@ const centre = (l, up = 0.5) => ({ x: l.x + 0.5, y: l.y + up, z: l.z + 0.5 });
 const sound = (dim, id, at, options) => { try { dim.playSound(id, at, options); } catch (e) { } };
 // variable.direction is what vanilla's soul and electric spark particles read, note_color its note; one that gets none
 // logs a Molang error
-const drift = () => {
+export const drift = () => {
     const vars = new MolangVariableMap(), hue = () => Math.random();
     vars.setVector3("variable.direction", { x: Math.random() - 0.5, y: Math.random() * 0.5, z: Math.random() - 0.5 });
     vars.setColorRGB("variable.note_color", { red: hue(), green: hue(), blue: hue() });
@@ -39,7 +39,7 @@ function takeOne(player, id) {
     if (!stack || (id && stack.typeId !== id)) return;
     if (stack.amount > 1) { stack.amount--; inv.setItem(slot, stack); } else inv.setItem(slot, undefined);
 }
-function give(player, stack) {
+export function give(player, stack) {
     const left = bag(player)?.addItem(stack);
     if (left) try { player.dimension.spawnItem(left, player.location); } catch (e) { }
 }
@@ -49,6 +49,8 @@ const itemText = (id, english) => keyed(`item.${id}.name`, english);
 // the species Cobblemon and its add-ons have, by their name without its marks (chiyu, tinglu)
 let species = new Map();
 export function useSpecies(list) { species = new Map(list.map((s) => [s.name.toLowerCase().replace(/[^a-z0-9]/g, ""), s])); }
+// the species a name stands for, if this world has it (cobblemon:p0891_kubfu)
+export const known = (id) => species.get(id)?.species;
 const nameOf = (id) => { const s = species.get(id); return s ? keyed(`entity.${s.species}.name`, s.name) : id; };
 export const englishName = (typeId) => [...species.values()].find((s) => s.species === typeId)?.name ?? typeId;
 const SHINY = 0.02;   // GameplayConfig.regularShinyChance
@@ -59,22 +61,23 @@ export function threePerfect(ivs, rand = Math.random) {
     return out;
 }
 // { shiny, name, entity }: thrown when the species is not there (MissingMons' Chien-Pao without MissingMons)
-export async function summon(dim, at, id, level, rand = Math.random) {
+export async function summon(dim, at, id, level, rand = Math.random, extra = "") {
     const shiny = rand() < SHINY;
-    const { entity } = await ask("pokemon.spawn", { dimension: dim.id, location: at, properties: `${id} level=${level}${shiny ? " shiny=true" : ""}` });
+    const { entity } = await ask("pokemon.spawn", { dimension: dim.id, location: at, properties: `${id} level=${level}${shiny ? " shiny=true" : ""}${extra}` });
     system.runTimeout(async () => {
         try { await ask("pokemon.edit", { entity, set: { ivs: threePerfect((await ask("pokemon.get", { entity })).ivs ?? {}) } }); } catch (e) { warn(`${id}'s IVs`)(e); }
     }, 4);
     return { shiny, name: nameOf(id), entity };
 }
 const appears = ({ shiny, name }) => (shiny ? tr("cbm.lm.appears_shiny", "A SHINY %1$s appears!", name) : tr("cbm.lm.appears", "%1$s appears!", name));
-const absent = (id) => tr("cbm.lm.absent", "Nothing answers: %1$s is not in this world. It needs another Cobblemon add-on.", nameOf(id));
+export const absent = (id) => tr("cbm.lm.absent", "Nothing answers: %1$s is not in this world. It needs another Cobblemon add-on.", nameOf(id));
 const received = (item) => tr("cbm.lm.received", "You received a %1$s!", item);
 
 // --- the pedestals ------------------------------------------------------------------------------------------------------
 // each pedestal's rites (PedestalBlockEntity.handleSpecialAction): the item, or the two on two pedestals of its kind within
 // ten blocks (DualPedestalBlockEntity), the Pokemon and its level, what is said (its colours, the shiny one's gold), what
 // the player is given
+const BOTTLES = ["mega_showdown:prison_bottle", "mythsandlegends:prison_bottle"], ORBS = ["mega_showdown:griseous_orb", "mythsandlegends:griseous_orb"];
 const RITES = {
     heatran_pedestal: [{ items: ["magma_stone"], call: "heatran", level: 50, colours: ["§c§l", "§4§l"], sounds: [["random.fizz", 0.5], ["random.explode", 0.6]], particle: "minecraft:lava_particle",
         says: (shiny) => (shiny ? tr("cbm.lm.heatran_shiny", "The magma churns violently!") : tr("cbm.lm.heatran", "The magma begins to bubble!")) }],
@@ -108,8 +111,23 @@ const RITES = {
         says: (shiny) => (shiny ? tr("cbm.lm.zacian_shiny", "The Hero Sword glows with brilliant light!") : tr("cbm.lm.zacian", "The Hero Sword resonates with ancient power!")), gives: ["mythsandlegends:rusted_sword", "Rusted Sword", "herosword", "Hero Sword"] }],
     zamazenta_pedestal: [{ items: ["minecraft:totem_of_undying", "heroshield"], call: "zamazenta", level: 60, colours: ["§c§l", "§b§l"], sounds: [["random.anvil_land", 1]], particle: "minecraft:totem_particle",
         says: (shiny) => (shiny ? tr("cbm.lm.zamazenta_shiny", "The Hero Shield glows with brilliant light!") : tr("cbm.lm.zamazenta", "The Hero Shield resonates with ancient power!")), gives: ["mythsandlegends:rusted_shield", "Rusted Shield", "heroshield", "Hero Shield"] }],
+    // the End's, the Distortion World's and the village's. Mega Showdown has the bottle and the orb, or Myths and Legends
+    hoopa_pedestal: [{ items: ["temple_key", BOTTLES], back: "bottle", call: "hoopa", level: 70, colours: ["§d§l", "§5§l"], sounds: [["mob.endermen.portal", 0.7]], particle: "minecraft:endrod",
+        says: (shiny) => (shiny ? tr("cbm.lm.hoopa_shiny", "A powerful dimensional rift appears!") : tr("cbm.lm.hoopa", "A dimensional portal opens!")) }],
+    giratina_pedestal: [{ items: [ORBS], call: "giratina", level: 70, colours: ["§4§l", "§c§l"], sounds: [["mob.wither.spawn", 0.6]], particle: "minecraft:soul_particle", breaks: true,
+        says: (shiny) => (shiny ? tr("cbm.lm.giratina_shiny", "Reality distorts violently!") : tr("cbm.lm.giratina", "Reality distorts!")), gives: ["antimatter_globe", "Antimatter Globe"] }],
+    raikou_pedestal: [{ items: ["raikou_treat"], call: "raikou", level: 40, colours: ["§e§l", "§6§l"], sounds: [["ambient.weather.thunder", 1.2]], particle: "minecraft:electric_spark_particle",
+        says: (shiny) => (shiny ? tr("cbm.lm.raikou_shiny", "Lightning strikes intensely!") : tr("cbm.lm.raikou", "Lightning strikes!")), gives: ["yellow_feather", "Yellow Feather"] }],
+    entei_pedestal: [{ items: ["entei_treat"], call: "entei", level: 40, colours: ["§c§l", "§4§l"], sounds: [["mob.blaze.shoot", 0.7]], particle: "minecraft:lava_particle",
+        says: (shiny) => (shiny ? tr("cbm.lm.entei_shiny", "The flames roar intensely!") : tr("cbm.lm.entei", "The flames ignite!")), gives: ["red_feather", "Red Feather"] }],
+    suicune_pedestal: [{ items: ["suicune_treat"], call: "suicune", level: 40, colours: ["§b§l", "§9§l"], sounds: [["random.splash", 0.8]], particle: "minecraft:water_splash_particle",
+        says: (shiny) => (shiny ? tr("cbm.lm.suicune_shiny", "The waters surge intensely!") : tr("cbm.lm.suicune", "The waters surge!")), gives: ["blue_feather", "Blue Feather"] }],
+    ho_oh_pedestal: [{ items: ["rainbow_feather"], call: "hooh", level: 60, colours: ["§6§l", "§c§l"], sounds: [["random.totem", 1]], particle: "minecraft:totem_particle",
+        says: (shiny) => (shiny ? tr("cbm.lm.ho_oh_shiny", "The rainbow shines with brilliant colors!") : tr("cbm.lm.ho_oh", "A rainbow forms in the sky!")) }],
 };
 const full = (item) => (item.includes(":") ? item : `${NS}:${item}`);
+// an item of a rite may be any of a few
+const wants = (item, id) => [item].flat().some((i) => full(i) === id);
 const HOLDER = "cobblemon:display_case_item", HELD_UP = 0.85, OWN = `${NS}:pedestal`;
 function holderOf(block) { try { return block.dimension.getEntities({ type: HOLDER, tags: [OWN], location: centre(block.location, HELD_UP), maxDistance: 0.4 })[0]; } catch (e) { return undefined; } }
 const heldBy = (holder) => { try { return holder?.getComponent("minecraft:inventory")?.container?.getItem(0); } catch (e) { return undefined; } };
@@ -131,7 +149,7 @@ function partnerOf(block, item) {
     let holders = [];
     try { holders = block.dimension.getEntities({ type: HOLDER, tags: [OWN], location: centre(block.location, HELD_UP), maxDistance: 18 }); } catch (e) { }
     for (const holder of holders) {
-        if (heldBy(holder)?.typeId !== item) continue;
+        if (!wants(item, heldBy(holder)?.typeId)) continue;
         const l = holder.location, other = block.dimension.getBlock({ x: Math.floor(l.x), y: Math.floor(l.y), z: Math.floor(l.z) });
         if (other?.typeId === block.typeId && ["x", "y", "z"].every((k) => Math.abs(other.location[k] - block.location[k]) <= 10)) return { block: other, holder };
     }
@@ -157,10 +175,10 @@ export async function usePedestal(block, player) {
     }
     if (!hand) return "empty";
     const put = () => { stand(block, hand); takeOne(player, hand.typeId); sound(dim, "random.pop", block.location, { pitch: 2 }); return "put"; };
-    const rite = RITES[kind]?.find((r) => r.items.map(full).includes(hand.typeId));
+    const rite = RITES[kind]?.find((r) => r.items.some((i) => wants(i, hand.typeId)));
     if (!rite) return put();
     if (usedBy(block, player)) { player.onScreenDisplay.setActionBar(join("§c", tr("cbm.lm.pedestal_used", "This pedestal has already been used by you."))); return put(); }
-    const other = rite.items.length > 1 ? partnerOf(block, rite.items.map(full).find((i) => i !== hand.typeId)) : undefined;
+    const other = rite.items.length > 1 ? partnerOf(block, rite.items.find((i) => !wants(i, hand.typeId))) : undefined;
     if (rite.items.length > 1 && !other) {
         player.onScreenDisplay.setActionBar(join("§e§o", tr("cbm.lm.pedestal_pair", "You sense that another pedestal must be activated nearby...")));
         return put();
@@ -171,6 +189,7 @@ export async function usePedestal(block, player) {
     try {
         const came = await summon(dim, spot, rite.call, rite.level).catch((e) => { warn(rite.call)(e); return undefined; });
         if (!came) { player.sendMessage(join("§c", absent(rite.call))); return "absent"; }
+        const used = [hand.typeId, other && heldBy(other.holder)?.typeId];
         takeOne(player, hand.typeId);
         markUsed(block, player);
         if (other) { markUsed(other.block, player); other.holder.remove(); }
@@ -178,7 +197,8 @@ export async function usePedestal(block, player) {
         glow(dim, rite.particle, spot, 30, 2);
         const [says, name] = came.shiny ? ["§6§l", "§6§l"] : rite.colours;
         player.sendMessage(join(says, rite.says(came.shiny), " ", name, appears(came)));
-        if (rite.back) give(player, new ItemStack(full(rite.back), 1));
+        if (rite.back) give(player, new ItemStack(rite.back === "bottle" ? used.find((id) => BOTTLES.includes(id)) : full(rite.back), 1));
+        if (rite.breaks) clearAbout(dim, a, [50, 50, 50], ["minecraft:ice", "minecraft:packed_ice"]);   // GiratinaPedestalBlockEntity lets it out of its cage
         if (rite.gives) {
             let [item, english, other, otherEnglish] = rite.gives, stack;
             try { stack = new ItemStack(full(item), 1); } catch (e) { if (!other) throw e; [item, english] = [other, otherEnglish]; stack = new ItemStack(full(item), 1); }
@@ -216,8 +236,22 @@ const LOCKS = {
     temple_lock: { key: "temple_key", opens(block) {
         const side = block.permutation.getState("minecraft:cardinal_direction"), across = side === "north" || side === "south";
         clearAbout(block.dimension, block.location, across ? [3, 3, 0] : [0, 3, 3], ["minecraft:gold_block"]);
+        wakeHoopa(block.dimension, block.location).catch(warn("Hoopa"));
     } },
 };
+// HoopaBossSummonBlock: a lock opened in Hoopa's Pyramid calls the Hoopa that keeps it to the marker in its middle, which no
+// ball catches and whose Temple Key opens the next lock
+async function wakeHoopa(dim, l) {
+    const range = dim.heightRange, marker = `${NS}:hoopa_boss_summon`, marks = [];
+    const volume = new BlockVolume({ x: l.x - 32, y: Math.max(range.min, l.y - 24), z: l.z - 32 }, { x: l.x + 32, y: Math.min(range.max - 1, l.y + 24), z: l.z + 32 });
+    for (const at of dim.getBlocks(volume, { includeTypes: [marker] }, true).getBlockLocationIterator()) marks.push(at);
+    if (!marks.length) return;
+    const mean = (k) => Math.round(marks.reduce((n, m) => n + m[k], 0) / marks.length), spot = centre({ x: mean("x"), y: mean("y"), z: mean("z") }, 0);
+    const { entity } = await ask("pokemon.spawn", { dimension: dim.id, location: spot, properties: `hoopa level=70 shiny=true aspect=unbound uncatchable=true held_item=${NS}:temple_key scale_modifier=0.64` });
+    for (const at of marks) dim.getBlock(at)?.setType("minecraft:air");
+    sound(dim, "mob.enderdragon.growl", spot); glow(dim, "minecraft:totem_particle", spot, 4, 2);
+    ask("pokemon.edit", { entity, set: { nickname: "Hoopa Boss" } }).catch(warn("Hoopa's name"));
+}
 // AreaClearingLockBlock: Snowpoint Temple's, whose doors port.py worked out from the template (LM_GATES), one step from the
 // lock each, for Chipped's blocks stand in for as walls too
 const DOORS = ["minecraft:iron_block", "minecraft:packed_mud", "minecraft:granite", "minecraft:blue_ice", "minecraft:packed_ice", "minecraft:white_concrete", "minecraft:black_concrete",
@@ -353,6 +387,8 @@ export function watchFeet() {
         let block;
         if (y - Math.floor(y) < 0.1) try { block = player.dimension.getBlock({ x: Math.floor(x), y: Math.floor(y), z: Math.floor(z) }); } catch (e) { }
         const id = block?.typeId, here = id === LIGHT || id === PLATE ? placeKey(block) : undefined, was = onPlate.get(player.id);
+        // ShadowIchorBlock withers what stands in it
+        try { if (inIchor(player) && !creative(player) && (player.getEffect("wither")?.duration ?? 0) < 40) player.addEffect("wither", 100); } catch (e) { }
         if (id === LIGHT) { if (onLight.get(player.id) !== here) stepOnLight(block); onLight.set(player.id, here); } else onLight.delete(player.id);
         if (id === PLATE) { if (was?.here !== here) stepOnPlate(block, true); onPlate.set(player.id, { here, block }); } else onPlate.delete(player.id);
         if (was && was.here !== onPlate.get(player.id)?.here) plates.push(was);
@@ -360,6 +396,11 @@ export function watchFeet() {
     for (const [id, was] of onPlate) if (!ids.has(id)) { onPlate.delete(id); plates.push(was); }
     for (const id of onLight.keys()) if (!ids.has(id)) onLight.delete(id);
     for (const { here, block } of plates) try { if (![...onPlate.values()].some((o) => o.here === here) && block.typeId === PLATE) stepOnPlate(block, false); } catch (e) { }
+}
+const ICHOR = `${NS}:shadow_ichor_block`;
+function inIchor(player) {
+    const { x, y, z } = player.location, at = (dy) => player.dimension.getBlock({ x: Math.floor(x), y: Math.floor(y + dy), z: Math.floor(z) })?.typeId;
+    return at(0) === ICHOR || at(1) === ICHOR;
 }
 // SandstonePressurePlateBlock: a player on it, and the TNT under the sand it lies on goes off
 export function stepOnPlate(block, on) {
@@ -403,8 +444,34 @@ const FLOORS = {
         },
     },
 };
+// The Hoopa Pyramid's machines, which Java drives by redstone that Bedrock's runs otherwise: the button at the top clears the
+// way in, and the right lever of each of Hoopa's three questions (the Prison Bottle, Dark, the sixth generation) lets the
+// minecart with the reward fall. Known by what stands about the block, so they need nothing remembered
+const ENTRY = [32, 36, 27], ANSWERS = [[20, 10, 20], [21, 11, 19], [27, 10, 22]];
+const about = (l, [x, y, z]) => from({ x: l.x - x, y: l.y - y, z: l.z - z });
+const every = (dim, spots, type) => spots.every((s) => { try { return dim.getBlock(s)?.typeId === type; } catch (e) { return false; } });
+function pyramidDoor(dim, l) {
+    const at = about(l, ENTRY);
+    if (!every(dim, [at(27, 35, 35), at(32, 35, 35), at(27, 37, 35), at(32, 37, 35)], "minecraft:sticky_piston")) return false;
+    dim.fillBlocks(new BlockVolume(at(28, 35, 35), at(31, 37, 35)), "minecraft:air");
+    sound(dim, "tile.piston.in", at(30, 36, 35));
+    return true;
+}
+export function pullLever(block) {
+    const l = block.location, dim = block.dimension;
+    for (const answer of ANSWERS) {
+        const at = about(l, answer), hatch = [11, 12, 13].flatMap((y) => [at(23, y, 17), at(24, y, 17)]);
+        if (!every(dim, hatch, "minecraft:iron_trapdoor")) continue;
+        if (!ANSWERS.every((a) => dim.getBlock(at(...a))?.permutation.getState("open_bit"))) return "waiting";
+        dim.fillBlocks(new BlockVolume(at(23, 11, 17), at(24, 13, 17)), "minecraft:air");
+        sound(dim, "open.iron_trapdoor", at(23, 11, 17));
+        return "opened";
+    }
+    return undefined;
+}
 export function pushButton(block, player) {
     const l = block.location, dim = block.dimension;
+    if (pyramidDoor(dim, l)) return "opened";
     const temple = temples.find((t) => t.dimId === dim.id && ["x", "y", "z"].every((k) => l[k] >= t.origin[k] && l[k] < t.last[k]));
     if (!temple) return undefined;
     const o = temple.origin, gate = GATES[`${l.x - o.x},${l.y - o.y},${l.z - o.z}`];
@@ -486,6 +553,164 @@ export async function useAuroraX(block, player) {
         player.onScreenDisplay.setActionBar(join("§d§l", tr("cbm.lm.xerneas", "Xerneas answers the aurora.")));
         return "called";
     } finally { calling.delete(key); }
+}
+
+// --- the cocoons ---------------------------------------------------------------------------------------------------------------
+// EternatusCocoonBlock: five hundred Galar Particles, as many at a click as the player carries, wake what lies in it
+const PARTICLES = 500;
+export async function useEternatusCocoon(block, player) {
+    const [x, y, z] = ["x", "y", "z"].map((k) => state(block, k) ?? 1), l = block.location, dim = block.dimension, low = { x: l.x - x, y: l.y - y, z: l.z - z };
+    const place = `${dim.id}:${low.x},${low.y},${low.z}`, key = `lm:particles:${place}`, particle = `${NS}:galar_particle`, inv = bag(player);
+    if (calling.has(place)) return "busy";
+    let have = readWorld(key, 0);
+    if (have < PARTICLES) {
+        const slots = Array.from({ length: inv.size }, (_, i) => i).filter((i) => inv.getItem(i)?.typeId === particle);
+        if (!slots.length) { player.onScreenDisplay.setActionBar(join("§5", tr("cbm.lm.no_particles", "You don't have any galar particles"))); return "needs"; }
+        for (const i of slots) {
+            const stack = inv.getItem(i), taken = Math.min(PARTICLES - have, stack.amount);
+            if (!taken) break;
+            have += taken;
+            if (creative(player)) continue;
+            if (stack.amount > taken) { stack.amount -= taken; inv.setItem(i, stack); } else inv.setItem(i, undefined);
+        }
+        writeWorld(key, have);
+        sound(dim, "respawn_anchor.charge", l, { pitch: 1.5 }); glow(dim, "minecraft:endrod", centre({ x: low.x + 1, y: low.y + 1, z: low.z + 1 }), 20, 4);
+        if (have < PARTICLES) { player.onScreenDisplay.setActionBar(join("§5", tr("cbm.lm.particles", "%1$s/%2$s galar particles consumed", have, PARTICLES))); return "offered"; }
+    }
+    const spot = centre({ x: low.x + 1, y: low.y + 1, z: low.z + 1 }, 0);
+    return hatch(place, dim, spot, "eternatus", player, () => {
+        writeWorld(key, undefined);
+        clearAbout(dim, { x: low.x + 1, y: low.y + 1, z: low.z + 1 }, [1, 1, 1], [block.typeId]);
+    }, (shiny) => (shiny ? join("§6", tr("cbm.lm.eternatus_shiny", "Shiny Eternatus is here, brace yourself for annihilation")) : join("§5", tr("cbm.lm.eternatus", "Eternatus is here, brace yourself for annihilation"))));
+}
+async function hatch(place, dim, spot, call, player, clear, says) {
+    calling.add(place);
+    try {
+        const came = await summon(dim, spot, call, 70).catch((e) => { warn(call)(e); return undefined; });
+        if (!came) { player.sendMessage(join("§c", absent(call))); return "absent"; }
+        clear();
+        sound(dim, "random.explode", spot, { pitch: 0.8 }); glow(dim, "minecraft:totem_particle", spot, 6, 3);
+        player.sendMessage(says(came.shiny));
+        return "called";
+    } finally { calling.delete(place); }
+}
+// a block of two halves, gone; the one that was clicked may be either
+function clearHalves(low) {
+    const id = low.typeId;
+    for (const half of [low.above(), low]) if (half?.typeId === id) half.setType("minecraft:air");
+}
+// YveltalCocoonBlock: sixteen Soul Jars, whose jars come back empty
+export async function useYveltalCocoon(block, player) {
+    const low = state(block, "half") === "upper" ? block.below() : block, dim = block.dimension, l = low.location, place = placeKey(low), key = `lm:souls:${place}`;
+    if (calling.has(place)) return "busy";
+    const hand = inHand(player), jar = `${NS}:soul_jar`;
+    let have = readWorld(key, 0);
+    const offered = () => player.onScreenDisplay.setActionBar(join("§4", tr("cbm.lm.souls", "%1$s/%2$s soul jars offered", have, JARS)));
+    if (have < JARS) {
+        if (hand?.typeId !== jar) { offered(); return "waits"; }
+        const n = Math.min(hand.amount, JARS - have);
+        if (!creative(player)) {
+            const inv = bag(player), slot = player.selectedSlotIndex;
+            if (hand.amount > n) { hand.amount -= n; inv.setItem(slot, hand); } else inv.setItem(slot, undefined);
+            give(player, new ItemStack(`${NS}:jar`, n));
+        }
+        have += n; writeWorld(key, have); offered();
+        sound(dim, "respawn_anchor.charge", l, { pitch: 0.9 + n * 0.02 }); glow(dim, "minecraft:soul_particle", centre(l, 1), 12, 2);
+        if (have < JARS) return "offered";
+    }
+    return hatch(place, dim, centre(l, 1), "yveltal", player, () => {
+        writeWorld(key, undefined);
+        clearHalves(low);
+    }, (shiny) => (shiny ? join("§6", tr("cbm.lm.yveltal_shiny", "Shiny Yveltal has awakened, the harbinger of destruction!")) : join("§c", tr("cbm.lm.yveltal", "Yveltal has awakened, the harbinger of destruction!"))));
+}
+
+// IlexShrineBlock: a GS Ball calls Celebi, and the shrine crumbles
+const GS_BALLS = [`${NS}:gs_ball`, "mythsandlegends:gs_ball"];
+export async function useIlex(block, player) {
+    const low = state(block, "half") === "upper" ? block.below() : block, dim = block.dimension, spot = centre(low.location, 1), place = placeKey(low), hand = inHand(player);
+    if (calling.has(place)) return "busy";
+    if (!GS_BALLS.includes(hand?.typeId)) { player.onScreenDisplay.setActionBar(join("§2", tr("cbm.lm.ilex", "This ancient Ilex Shrine seems to be awaiting a special pokeball..."))); return "waits"; }
+    calling.add(place);
+    try {
+        const came = await summon(dim, centre(low.location, 2.2), "celebi", 40).catch((e) => { warn("celebi")(e); return undefined; });
+        if (!came) { player.sendMessage(join("§c", absent("celebi"))); return "absent"; }
+        clearHalves(low);
+        const left = inHand(player);
+        if (!creative(player) && left?.typeId === hand.typeId) { const n = left.amount - 1; if (n) left.amount = n; bag(player).setItem(player.selectedSlotIndex, n ? left : undefined); }
+        sound(dim, "random.levelup", spot); glow(dim, "minecraft:villager_happy", spot, 50, 1);
+        player.sendMessage(came.shiny ? join("§6", tr("cbm.lm.celebi_shiny", "The Ilex Shrine crumbles as a SHINY Celebi emerges from the flow of time!"))
+            : join("§2", tr("cbm.lm.celebi", "The Ilex Shrine crumbles as Celebi emerges from the flow of time!")));
+        return "called";
+    } finally { calling.delete(place); }
+}
+
+// --- what lies about to be gathered -------------------------------------------------------------------------------------------
+// RestlessSoulBlock: a soul goes into a jar
+export function useSoul(block, player) {
+    if (inHand(player)?.typeId !== `${NS}:jar`) { player.onScreenDisplay.setActionBar(join("§7", tr("cbm.lm.soul_jar", "You need an empty jar to capture this soul."))); return "jar"; }
+    const { dimension: dim, location: l } = block;
+    takeOne(player, `${NS}:jar`); give(player, new ItemStack(`${NS}:soul_jar`, 1));
+    sound(dim, "bottle.fill", l, { pitch: 1.35 }); sound(dim, "particle.soul_escape", l, { pitch: 0.8 });
+    block.setType("minecraft:air");
+    return "filled";
+}
+export function soulDrifts(block) {
+    const l = block.location, near = (spread, up) => ({ x: l.x + 0.5 + (Math.random() - 0.5) * spread, y: l.y + 0.1 + Math.random() * up, z: l.z + 0.5 + (Math.random() - 0.5) * spread });
+    for (const [id, chance, spread, up] of [["minecraft:blue_flame_particle", 0.85, 0.3, 1.8], ["minecraft:sculk_soul_particle", 0.35, 0.5, 1.6], ["minecraft:soul_particle", 0.18, 0.2, 1.2]])
+        if (Math.random() < chance) try { block.dimension.spawnParticle(id, near(spread, up), drift()); } catch (e) { }
+}
+// FootprintTracker: fifty of a kind, and the Pokemon that left them comes, with what Keldeo's curry is cooked from
+const GATHERED = 50, PRINTS = {
+    terrakion: ["Terrakion", ["special_spices", "Special Spices"]], cobalion: ["Cobalion", ["special_meat_chunks", "Special Meat Chunks"]],
+    virizion: ["Virizion", ["special_leafy_greens", "Special Leafy Greens"]],
+};
+const gathered = (player, kind) => { try { return Number(player.getDynamicProperty(`lm:found:${kind}`) ?? 0); } catch (e) { return 0; } };
+async function gather(player, kind, call, level, progress, complete, gives) {
+    const n = Math.min(GATHERED, gathered(player, kind) + 1), dim = player.dimension;
+    player.onScreenDisplay.setActionBar(progress(n));
+    if (n < GATHERED) { player.setDynamicProperty(`lm:found:${kind}`, n); return n; }
+    player.setDynamicProperty(`lm:found:${kind}`, GATHERED - 1);   // until it is here
+    const spot = { ...player.location }, came = await summon(dim, spot, call, level).catch((e) => { warn(call)(e); return undefined; });
+    if (!came) { player.sendMessage(join("§c", absent(call))); return "absent"; }
+    player.setDynamicProperty(`lm:found:${kind}`, 0);
+    glow(dim, "minecraft:totem_particle", spot, 4, 2); sound(dim, "random.levelup", spot);
+    player.sendMessage(complete(came));
+    if (gives) {
+        give(player, new ItemStack(full(gives[0]), 1));
+        player.sendMessage(join("§a", tr("cbm.lm.ingredient", "You received a special ingredient from %1$s!", came.name), " §7", itemText(full(gives[0]), gives[1])));
+    }
+    return "called";
+}
+export function useFootprints(block, player) {
+    const kind = /:(\w+)_footprints$/.exec(block.typeId)[1], [english, gives] = PRINTS[kind], name = nameOf(kind) ?? english;
+    block.setType("minecraft:air");
+    sound(player.dimension, "random.orb", block.location, { pitch: 1.5 });
+    return gather(player, kind, kind, 40, (n) => join("§6", tr("cbm.lm.footprints", "%1$s/%2$s %3$s footprints found", n, GATHERED, name)),
+        (came) => join("§6", tr("cbm.lm.footprints_all", "You have collected all %1$s footprints!", name), " ", came.shiny ? "§e§l" : "§a", appears(came)), gives);
+}
+// CosmicDustBlock: the End's dust, into a Cosmic Catalyst
+export function useDust(block, player) {
+    if (inHand(player)?.typeId !== `${NS}:cosmic_bag`) { player.onScreenDisplay.setActionBar(join("§5", tr("cbm.lm.dust_needs", "You need a Cosmic Catalyst to collect this cosmic dust."))); return "needs"; }
+    const l = block.location;
+    block.setType("minecraft:air");
+    sound(player.dimension, "chime.amethyst_block", l, { pitch: 1.2 }); sound(player.dimension, "random.orb", l, { pitch: 1.5, volume: 0.4 });
+    return gather(player, "cosmic_dust", "cosmog", 5, (n) => join("§d", tr("cbm.lm.dust", "%1$s/%2$s Cosmic Dust particles collected", n, GATHERED)),
+        (came) => join("§d", tr("cbm.lm.dust_all", "You have collected all Cosmic Dust particles! A Cosmog has emerged from the void!"), ...(came.shiny ? [" §e§l", appears(came)] : [])));
+}
+// KeldeoDangoItem: the Curry of Justice, cooked in a Campfire Pot from the three's ingredients
+export const isCurry = (id) => id === `${NS}:curry_of_justice`;
+export async function useCurry(player) {
+    if (pouring.has(player.id)) return undefined;
+    const look = player.getViewDirection(), dim = player.dimension, spot = { x: player.location.x + look.x * 3, y: player.location.y + 1, z: player.location.z + look.z * 3 };
+    pouring.add(player.id);
+    try {
+        const came = await summon(dim, spot, "keldeo", 50, Math.random, " moves=secretsword,calmmind,surf,lowkick").catch((e) => { warn("keldeo")(e); return undefined; });
+        if (!came) { player.sendMessage(join("§c", absent("keldeo"))); return "absent"; }
+        takeOne(player, `${NS}:curry_of_justice`);
+        sound(dim, "random.levelup", spot); glow(dim, "minecraft:water_splash_particle", spot, 30, 2);
+        player.sendMessage(join("§b§l", came.shiny ? tr("cbm.lm.keldeo_shiny", "The Curry of Justice tasted amazingly!") : tr("cbm.lm.keldeo", "The Curry of Justice tasted great!"), came.shiny ? " §6§l" : " §9§l", appears(came)));
+        return "called";
+    } finally { pouring.delete(player.id); }
 }
 
 // --- the Suitcase, which has the trade of Java's Entrepreneur a player needs for the Latias and Latios treats --------------
@@ -721,6 +946,7 @@ export function useMonument(block, player) {
     const id = block.typeId;
     if (id.endsWith("_pedestal")) return usePedestal(block, player);
     if (id.endsWith("_lock")) return useLock(block, player);
+    if (id.endsWith("ilex_shrine")) return useIlex(block, player);
     if (id.endsWith("_shrine")) return useShrine(block, player);
     if (id.endsWith("_stake")) return useStake(block, player);
     if (id.endsWith("jukebox")) return useJukebox(block, player);
@@ -728,5 +954,10 @@ export function useMonument(block, player) {
     if (id.endsWith("aurora_essence")) return useEssence(block, player);
     if (id.includes(":aurora_x_log")) return useAuroraX(block, player);
     if (id.endsWith("suitcase_block")) return useSuitcase(block, player);
+    if (id.endsWith("eternatus_cocoon")) return useEternatusCocoon(block, player);
+    if (id.endsWith("yveltal_cocoon")) return useYveltalCocoon(block, player);
+    if (id.endsWith("restless_soul")) return useSoul(block, player);
+    if (id.endsWith("_footprints")) return useFootprints(block, player);
+    if (id.endsWith("cosmic_dust_block")) return useDust(block, player);
     return undefined;
 }

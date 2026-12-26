@@ -15,13 +15,15 @@ import { LM_SITES, LM_LORE } from "./monuments_data.js";
 import * as sites from "./sites.js";
 import * as M from "./monuments.js";
 import * as T from "./trials.js";
+import * as L from "./lands.js";
+import * as D from "./dojo.js";
 import { tr, join } from "./text.js";
 
 const NS = "legendarymonuments";
 export const api = createAddon({ id: NS, name: "Legendary Monuments", version: "2.0.0" });
 const ns = api.commandNamespace;   // a pack may register commands under one namespace only: in Cobblemon EX, Cobblemon's
 const warn = (what) => (e) => console.warn(`[legendary monuments] ${what}: ${e?.message ?? e}`);
-for (const part of [sites, M, T]) part.setAsk((op, args) => api.request(op, args));
+for (const part of [sites, M, T, D]) part.setAsk((op, args) => api.request(op, args));
 const learn = () => api.request("species.list").then(M.useSpecies).catch(warn("species.list"));
 api.onReady(() => {
     api.request("content.register", CONTENT).catch(warn("content.register"));
@@ -37,13 +39,17 @@ sites.whenBuilt(({ name, dim, origin, site }) => {
     if (name === "snowpoint_temple") M.addTemple(dim, origin, site.size, !recalling);
     if (!recalling) for (const [x, y, z, across, up] of site.sanctuaries ?? []) M.addSanctuary(dim.id, { x: origin.x + x, y: origin.y + y, z: origin.z + z }, across, up);
     T.addTrials(dim.id, origin, site.trials ?? []);
+    L.addPortals(dim, origin, site.portals ?? []);
 });
+sites.whenTrainer(D.place);
+sites.whenBuilding(async (dim, o, { size: [sx, , sz] }) => { if (dim.id === L.DISTORTION) await L.layFor("building", dim, o.x, o.z, o.x + sx - 1, o.z + sz - 1); });
 let recalling = false;   // the buildings of earlier sessions told again, whose Sanctuaries the world remembers itself
 world.afterEvents.worldLoad.subscribe(() => {
     sites.releaseAll();
     recalling = true;
     try { sites.recall(); T.recallPlaced(); } finally { recalling = false; }
     T.startTrials();
+    L.start();
     system.runInterval(() => { if (api.connected) sites.lookAround().catch(warn("looking around")); }, 60);
 });
 
@@ -57,6 +63,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry: blocks, customC
     });
     blocks.registerCustomComponent(`${NS}:two_high`, { onPlace({ block }) { M.tallPlaced(block); } });
     blocks.registerCustomComponent(`${NS}:essence`, { onTick({ block }) { try { block.dimension.spawnParticle(`${NS}:aurora_essence`, block.bottomCenter()); } catch (e) { } } });
+    blocks.registerCustomComponent(`${NS}:soul`, { onTick({ block }) { M.soulDrifts(block); } });
     blocks.registerCustomComponent(`${NS}:seat`, {
         onPlayerInteract({ block, player }) { if (player) M.sit(block, player); },
         onPlace({ block }) { M.fitCouchesAbout(block.dimension, block.location); },
@@ -109,13 +116,17 @@ system.afterEvents.scriptEventReceive.subscribe(({ id, message, sourceEntity }) 
     else if (id === `${NS}:locate`) sites.locate(name, sourceEntity?.location ?? { x: 0, z: 0 }).then((f) => console.warn(`[legendary monuments] ${name}: ${JSON.stringify(f && [f.x, f.z, f.built])}`), warn(`locating ${name}`));
 });
 
+// a trainer takes the click, as in Java: what is in the hand is not used by it too
+world.beforeEvents.playerInteractWithEntity.subscribe((event) => D.takeClick(event));
+api.on("battle.ended", (result) => D.battleEnded(result).catch(warn("the Dojo")));
+world.afterEvents.leverAction.subscribe(({ block }) => { try { M.pullLever(block); } catch (e) { warn("a lever")(e); } });
 world.afterEvents.buttonPush.subscribe(({ block, source }) => { try { M.pushButton(block, source); } catch (e) { warn("a button")(e); } });
 world.afterEvents.playerPlaceBlock.subscribe(({ block }) => { if (block.typeId === `${NS}:pokemon_trial_spawner`) T.trialPlaced(block); });
 world.afterEvents.playerBreakBlock.subscribe(({ block, brokenBlockPermutation, dimension }) => {
     const id = brokenBlockPermutation.type.id;
     if (!id.startsWith(`${NS}:`)) return;
     if (id.endsWith("_pedestal")) M.pedestalGone(block);
-    else if (id.endsWith(":statue") || id.endsWith("regi_statue")) M.tallGone(dimension, block.location, id, brokenBlockPermutation.getState(`${NS}:half`));
+    else if (id.endsWith(":statue") || id.endsWith("regi_statue") || id.endsWith("yveltal_cocoon") || id.endsWith("ilex_shrine")) M.tallGone(dimension, block.location, id, brokenBlockPermutation.getState(`${NS}:half`));
     else if (id.endsWith("trial_spawner")) T.trialGone(dimension.id, block.location);
     else if (id.endsWith("sanctuary_block")) M.sanctuaryGone(dimension, block.location, brokenBlockPermutation.getState(`${NS}:half`));
     else if (id.endsWith("red_couch")) M.fitCouchesAbout(dimension, block.location);
@@ -160,9 +171,12 @@ api.on("pokemon.spawned", ({ entity, cause }) => {
 
 // --- the items ---------------------------------------------------------------------------------------------------------------
 world.afterEvents.itemUse.subscribe(({ source, itemStack }) => {
-    if (source?.typeId !== "minecraft:player") return;
+    if (source?.typeId !== "minecraft:player" || D.spokeNow(source)) return;
     if (M.isUrn(itemStack?.typeId)) M.useUrn(source).catch(warn("urn"));
     else if (M.isProof(itemStack?.typeId)) M.useProof(source).catch(warn("proof"));
+    else if (M.isCurry(itemStack?.typeId)) M.useCurry(source).catch(warn("curry"));
+    else if (itemStack?.typeId === `${NS}:azure_flute`) L.useFlute(source).catch(warn("flute"));
+    else if (itemStack?.typeId === `${NS}:distortion_portal`) Promise.resolve(L.usePortalItem(source)).catch(warn("portal"));
     else if (M.isBrokenChain(itemStack?.typeId)) try { M.mendChain(source); } catch (e) { warn("chain")(e); }
 });
 api.on("pokemon.fainted", ({ side, wild, types, species, entity, players }) => {

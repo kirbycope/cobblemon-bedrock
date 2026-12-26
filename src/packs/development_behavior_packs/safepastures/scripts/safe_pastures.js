@@ -15,7 +15,7 @@
 // Not carried: the config. Its damage type blacklist (off by default) would have to change the damage sensor at run
 // time, and with preventPokemonDamageInPasture off the mixin still cancels the hit (it sets a return value either way),
 // only without clearing the effects.
-import { world } from "@minecraft/server";
+import { DimensionTypes, world } from "@minecraft/server";
 
 export const SAFE_EVENT = "cobblemon:pasture_safe", SAFE_TAG = "cobblemon:pasture_safe", PASTURE_EVENT = "cobblemon:pasture";
 
@@ -48,7 +48,7 @@ export function startSafePastures(api) {
     world.afterEvents.entityLoad.subscribe(({ entity }) => { if (api.connected) protectLoaded(api, entity); });
     // and those already loaded when it connects
     api.onReady(() => {
-        for (const id of ["overworld", "nether", "the_end"]) {
+        for (const { typeId: id } of DimensionTypes.getAll()) {
             try { for (const e of world.getDimension(id).getEntities({ families: ["pokemon", "owned"] })) protectLoaded(api, e); } catch (e) { }
         }
     });

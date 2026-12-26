@@ -12,7 +12,7 @@
 //   pokemon.recall brings back an Emergency Exit, pokemon.edit's staying holds a Pokemon for the Poke Staff,
 //   battle.start's lead and opponent start the forced battles (off by default);
 // - content.register makes the Oran Lucky Egg an item a Pokemon can hold.
-import { world, system } from "@minecraft/server";
+import { DimensionTypes, world, system } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
 import { CONTENT } from "./content.js";
 import * as fof from "./fight_or_flight.js";
@@ -225,7 +225,7 @@ export function ownedTick() {
         if (now > x.until || !e?.isValid || !foe?.isValid) { engagedBy.delete(id); continue; }
         fof.engage(e, foe);
     }
-    for (const dim of ["overworld", "nether", "the_end"]) {
+    for (const { typeId: dim } of DimensionTypes.getAll()) {
         let owned = [];
         try { owned = world.getDimension(dim).getEntities({ families: ["owned"] }); } catch (e) { continue; }
         for (const e of owned) {

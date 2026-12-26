@@ -5,7 +5,7 @@
 // a dynamic property on the player, which a death leaves alone too. main.js wires it to Cobblemon through the
 // cobblemon-api; the items' icons and the League Shopkeeper's stock are port.py's (cobbledollars_data.js).
 import { world, system, BlockVolume, CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus, EntityComponentTypes, ItemStack } from "@minecraft/server";
-import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
+import { ActionFormData, FormCancelationReason, ModalFormData } from "@minecraft/server-ui";
 import { DEFAULT_SHOP, DEFAULT_BANK, POKE_MART_SHOP, LEAGUE_SHOP, ITEM_ICONS } from "./cobbledollars_data.js";
 import { SHOP_LAYOUT, SHOP_ROWS, ROUTE_TITLE_WIDTH } from "./shop_layout.js";
 import { tr, keyed, join } from "./text.js";
@@ -218,7 +218,27 @@ export function affordable(balance, price) {
 // A category or offer past the screen's rows is left out.
 const UI = "textures/ui/cobblemon", NONE = `${UI}/shop/none`;
 const INV = [...Array(27).keys()].map((i) => i + 9).concat([...Array(9).keys()]);   // the inventory's rows, then the hotbar
-const open = new Map();   // player id -> { cat, offer, amount }
+// One shop or bank at a time for each player. A right press held a moment clicks the merchant again and again, and forms
+// shown over one another stack up: a click then falls on one of them, the one under it looks as if nothing happened, and
+// the page asked for never comes since a form is still up
+const open = new Map();   // player id -> the screen open to them
+async function alone(player, name, screen) {
+    if (open.has(player.id)) return;
+    const mine = {};
+    open.set(player.id, mine);
+    try { await screen(); } catch (e) { console.warn(`[cobbledollars] ${name}: ${e?.message ?? e}`); }
+    if (open.get(player.id) === mine) open.delete(player.id);
+}
+world.afterEvents.playerLeave.subscribe(({ playerId }) => open.delete(playerId));
+// a form's answer; where another screen is in the way (the last form still closing, the chat a command was typed in), it
+// is shown again until that is gone
+async function ask(form, player) {
+    for (let tries = 0; ; tries++) {
+        const r = await form.show(player);
+        if (!r.canceled || r.cancelationReason !== FormCancelationReason.UserBusy || tries >= 40 || !player.isValid) return r;
+        await new Promise((next) => system.runTimeout(next, 5));
+    }
+}
 let addonApi;   // the cobblemon-api, for Cobblemon's item icons and names (main.js hands it over)
 export function useApi(a) { addonApi = a; }
 const icons = new Map(), names = new Map();
@@ -227,11 +247,12 @@ async function learn(ids) {
     if (want.length && addonApi) {
         try { Object.entries((await addonApi.request("item.icons", { items: want })).icons ?? {}).forEach(([id, path]) => icons.set(id, path)); } catch (e) { }
     }
-    for (const id of new Set(ids.filter((id) => id && !names.has(id)))) {
+    // all asked for at once: one after another kept the first shop of a session waiting, and a player clicking again
+    await Promise.all([...new Set(ids.filter((id) => id && !names.has(id)))].map(async (id) => {
         let name = api.itemName(id);
         if (addonApi) try { name = String(await addonApi.request("item.name", { item: id })); } catch (e) { }
         names.set(id, name.replace(/§./g, ""));
-    }
+    }));
 }
 const iconOf = (id) => (id ? icons.get(id) ?? api.itemIcon(id) ?? `${UI}/pot/unknown` : NONE);
 function utf8Length(ch) { const c = ch.codePointAt(0); return c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4; }
@@ -267,37 +288,35 @@ export function shopView(shop, st, balance, inventory, hasBank = true) {
 }
 const SHOP_FIRST = SHOP_ROWS.cats + SHOP_ROWS.offers;   // the up arrow; then down, the amount box, Buy, Bank
 // the merchant's shop (CobbleMerchant.mobInteract's ShopMenu), or a Poke Mart clerk's
-export function openShop(player, holder) {
-    open.set(player.id, { cat: 0, offer: 0, amount: 1 });
-    showShop(player, holder).catch((e) => console.warn(`[cobbledollars] shop: ${e?.message ?? e}`));
-}
-async function showShop(player, holder) {
-    const st = open.get(player.id);
-    if (!st) return;
-    const shop = shopOf(holder), inv = inventoryOf(player), balance = balanceOf(player);
-    const items = INV.map((slot) => inv?.getItem(slot));
-    const cat = shop[st.cat] ?? shop[0];
-    await learn([...(cat?.offers ?? []).slice(0, SHOP_ROWS.offers).map((o) => o.item), ...items.map((it) => it?.typeId)]);
-    const view = shopView(shop, st, balance, items, holder?.typeId === MERCHANT);
-    const form = new ActionFormData().title("cbm:shop").body(view.body);
-    for (const [text, texture] of view.buttons) form.button(text, texture);
-    // the routed form's last element (Cobblemon's route_forms): the title padded, then the body, so the client builds
-    // the header route's screens alone
-    form.header(padBytes("cbm:shop", ROUTE_TITLE_WIDTH) + view.body);
-    const r = await form.show(player);
-    if (r.canceled || r.selection === undefined || open.get(player.id) !== st) { if (open.get(player.id) === st) open.delete(player.id); return; }
-    const pick = r.selection, max = view.offer ? Math.max(1, Math.min(affordable(balance, view.offer.price), MAX_AMOUNT)) : 1;
-    if (pick < SHOP_ROWS.cats) { if (shop[pick]) Object.assign(st, { cat: pick, offer: 0, amount: 1 }); }
-    else if (pick < SHOP_FIRST) { if (view.offers[pick - SHOP_ROWS.cats]) Object.assign(st, { offer: pick - SHOP_ROWS.cats, amount: 1 }); }
-    else if (pick === SHOP_FIRST) st.amount = Math.min(st.amount + 1, max);   // AmountButton: up to what can be bought
-    else if (pick === SHOP_FIRST + 1) st.amount = Math.max(1, st.amount - 1);
-    else if (pick === SHOP_FIRST + 2 && view.offer) {   // the amount box, typed into
-        const name = names.get(view.offer.item) ?? api.itemName(view.offer.item);
-        const m = await new ModalFormData().title(name).textField(join(tr("cbm.cd.each", "%1$s, %2$s each.", itemText(view.offer.item, name), formatMoney(view.offer.price)), "\n", tr("cbm.cd.how_many", "How many? (1 to %1$s)", max)), String(st.amount), { defaultValue: String(st.amount) }).show(player);
-        if (!m.canceled && m.formValues) st.amount = Math.min(Math.max(1, Math.floor(Number(m.formValues[0]) || 0)), max);
-    } else if (pick === SHOP_FIRST + 3 && view.offer) buy(player, view.offer, st.amount);
-    else if (pick === SHOP_FIRST + 4) { open.delete(player.id); return openBank(player, holder); }
-    system.run(() => showShop(player, holder).catch((e) => console.warn(`[cobbledollars] shop: ${e?.message ?? e}`)));
+export function openShop(player, holder) { return alone(player, "shop", () => runShop(player, holder)); }
+async function runShop(player, holder) {
+    const st = { cat: 0, offer: 0, amount: 1 };
+    while (player.isValid) {
+        const shop = shopOf(holder), inv = inventoryOf(player), balance = balanceOf(player);
+        const items = INV.map((slot) => inv?.getItem(slot));
+        const cat = shop[st.cat] ?? shop[0];
+        await learn([...(cat?.offers ?? []).slice(0, SHOP_ROWS.offers).map((o) => o.item), ...items.map((it) => it?.typeId)]);
+        const view = shopView(shop, st, balance, items, holder?.typeId === MERCHANT);
+        const form = new ActionFormData().title("cbm:shop").body(view.body);
+        for (const [text, texture] of view.buttons) form.button(text, texture);
+        // the routed form's last element (Cobblemon's route_forms): the title padded, then the body, so the client builds
+        // the header route's screens alone
+        form.header(padBytes("cbm:shop", ROUTE_TITLE_WIDTH) + view.body);
+        const r = await ask(form, player);
+        if (r.canceled || r.selection === undefined) return;
+        const pick = r.selection, max = view.offer ? Math.max(1, Math.min(affordable(balance, view.offer.price), MAX_AMOUNT)) : 1;
+        if (pick < SHOP_ROWS.cats) { if (shop[pick]) Object.assign(st, { cat: pick, offer: 0, amount: 1 }); }
+        else if (pick < SHOP_FIRST) { if (view.offers[pick - SHOP_ROWS.cats]) Object.assign(st, { offer: pick - SHOP_ROWS.cats, amount: 1 }); }
+        else if (pick === SHOP_FIRST) st.amount = Math.min(st.amount + 1, max);   // AmountButton: up to what can be bought
+        else if (pick === SHOP_FIRST + 1) st.amount = Math.max(1, st.amount - 1);
+        else if (pick === SHOP_FIRST + 2 && view.offer) {   // the amount box, typed into
+            const name = names.get(view.offer.item) ?? api.itemName(view.offer.item);
+            const m = await ask(new ModalFormData().title(name).textField(join(tr("cbm.cd.each", "%1$s, %2$s each.", itemText(view.offer.item, name), formatMoney(view.offer.price)), "\n", tr("cbm.cd.how_many", "How many? (1 to %1$s)", max)), String(st.amount), { defaultValue: String(st.amount) }), player);
+            if (!m.canceled && m.formValues) st.amount = Math.min(Math.max(1, Math.floor(Number(m.formValues[0]) || 0)), max);
+        } else if (pick === SHOP_FIRST + 3 && view.offer) buy(player, view.offer, st.amount);
+        else if (pick === SHOP_FIRST + 4) return runBank(player, holder);
+        await new Promise((next) => system.run(next));
+    }
 }
 // BuyHandler: the amount cut to the room in the inventory, the price times it taken if the balance covers it, the items
 // given, and the pickup sound
@@ -355,25 +374,27 @@ export function sell(player, bank, id, count) {
 // the merchant's bank: Shift + Right Click opens it. Java's is a container the player moves items into, its value shown
 // on the Sell button; here each item the bank takes is listed with how many the player has and what they fetch, and
 // Sell All sells every one
-export function openBank(player, holder) {
-    const bank = bankOf(holder), items = bankable(player, bank);
-    const wants = bank.flatMap((o) => ["\n§7", o.item ? itemText(o.item) : o.name ?? keyed("cbm.cd.items", "Items"), `: §2${formatMoney(o.price)}`]);
-    const total = items.reduce((a, b) => a + b.value, 0n);
-    const form = new ActionFormData().title(keyed("gui.cobbledollars.bank", "Bank"))
-        .body(join("§7", tr("cbm.cd.you_have", "You have %1$s.", `§a${formatMoney(balanceOf(player))}§7`), "\n\n§7", keyed("cbm.cd.merchant_buys", "The merchant buys:"), ...wants));
-    for (const b of items) form.button(join(itemText(b.id), ` x${b.count}\n§2+${formatMoney(b.value)}`), api.itemIcon(b.id));
-    if (items.length > 1) form.button(join(keyed("cbm.cd.sell_all", "Sell All"), `\n§2+${formatMoney(total)}`));
-    form.show(player).then((r) => {
+export function openBank(player, holder) { return alone(player, "bank", () => runBank(player, holder)); }
+async function runBank(player, holder) {
+    while (player.isValid) {
+        const bank = bankOf(holder), items = bankable(player, bank);
+        const wants = bank.flatMap((o) => ["\n§7", o.item ? itemText(o.item) : o.name ?? keyed("cbm.cd.items", "Items"), `: §2${formatMoney(o.price)}`]);
+        const total = items.reduce((a, b) => a + b.value, 0n);
+        const form = new ActionFormData().title(keyed("gui.cobbledollars.bank", "Bank"))
+            .body(join("§7", tr("cbm.cd.you_have", "You have %1$s.", `§a${formatMoney(balanceOf(player))}§7`), "\n\n§7", keyed("cbm.cd.merchant_buys", "The merchant buys:"), ...wants));
+        for (const b of items) form.button(join(itemText(b.id), ` x${b.count}\n§2+${formatMoney(b.value)}`), api.itemIcon(b.id));
+        if (items.length > 1) form.button(join(keyed("cbm.cd.sell_all", "Sell All"), `\n§2+${formatMoney(total)}`));
+        const r = await ask(form, player);
         if (r.canceled || r.selection === undefined) return;
-        if (r.selection >= items.length) { for (const b of items) sell(player, bank, b.id, b.count); return openBank(player, holder); }
         const b = items[r.selection];
-        if (b.count === 1) { sell(player, bank, b.id, 1); return openBank(player, holder); }
-        new ModalFormData().title(itemText(b.id)).slider(tr("cbm.cd.sell_how_many", "Sell how many? (%1$s each)", formatMoney(bankPrice(bank, b.id))), 1, b.count, { defaultValue: b.count, valueStep: 1 })
-            .show(player).then((s) => {
-                if (!s.canceled && s.formValues) sell(player, bank, b.id, Math.round(Number(s.formValues[0])));
-                openBank(player, holder);
-            }).catch(() => { });
-    }).catch(() => { });
+        if (!b) { for (const each of items) sell(player, bank, each.id, each.count); }
+        else if (b.count === 1) sell(player, bank, b.id, 1);
+        else {
+            const s = await ask(new ModalFormData().title(itemText(b.id)).slider(tr("cbm.cd.sell_how_many", "Sell how many? (%1$s each)", formatMoney(bankPrice(bank, b.id))), 1, b.count, { defaultValue: b.count, valueStep: 1 }), player);
+            if (!s.canceled && s.formValues) sell(player, bank, b.id, Math.round(Number(s.formValues[0])));
+        }
+        await new Promise((next) => system.run(next));
+    }
 }
 
 // --- the Cobble Merchant -----------------------------------------------------------------------------------------

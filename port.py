@@ -6504,7 +6504,7 @@ def _all(*filters): return {"all_of": list(filters)}
 
 BIOME_FILTERS = {
     "is_overworld": _tag("overworld"),
-    "is_forest": _any(_all(_tag("forest"), _tag("taiga", False), _tag("extreme_hills", False)), _tag("flower_forest"), _tag("cherry_grove"), _tag("grove")),
+    "is_forest": _any(_all(_tag("forest"), _tag("taiga", False), _tag("extreme_hills", False)), _tag("flower_forest"), _tag("cherry_grove"), _tag("grove"), _tag("dyna_plains")),
     "is_taiga": _tag("taiga"),
     "is_snowy_taiga": _any(_all(_tag("taiga"), _tag("cold")), _tag("grove")),
     "is_jungle": _tag("jungle"),
@@ -6546,7 +6546,7 @@ BIOME_FILTERS = {
     "is_floral": _any(_tag("cherry_grove"), _tag("flower_forest"), _tag("meadow"), _all(_tag("plains"), _tag("mutated"))),
     "is_cherry_blossom": _tag("cherry_grove"),
     "is_magical": _tag("roofed"),
-    "is_spooky": _any(_tag("roofed"), _tag("pale_garden")),
+    "is_spooky": _any(_tag("roofed"), _tag("pale_garden"), _tag("plains_of_death")),   # the last is Legendary Monuments' Thalic desert
     "is_mushroom": _any(_tag("roofed"), _tag("mooshroom_island")),
     "is_island": _tag("mooshroom_island"),
     "is_lush": _tag("lush_caves"),
@@ -14173,7 +14173,14 @@ LM_DATA = f"{LM_RES}/data/{LM_NS}"
 LM_SITES = {"amphitheater": "surface", "crown_shrine": "surface", "dragonspiraltower": "surface", "kyuremcave": "surface",
             "outskirt_stand": "surface", "frost_carrot": "floor", "lugia_temple": "floor", "liberty_island": "at",
             "heatran_cave": "at", "firescourge_shrine": "cave", "grasswither_shrine": "cave", "groundblight_shrine": "cave",
-            "icerend_shrine": "cave"}
+            "icerend_shrine": "cave", "hoopa_pyramid": "surface", "eternatus_cocoon": "surface", "yveltal_cocoon": "surface", "thalic_camp": "surface",
+            "thalic_pyramid": "surface", "thalic_well": "surface", "dyna_tree": "surface", "distortion_nexus": "at", "distortion_portal": "at"}
+# the ground an End building needs (HoopaPyramidStructure and EternatusCocoonStructure's checks): how high it is, and how
+# high eight blocks to every side; the outer islands' middles are as high, which Bedrock does not name as biomes
+LM_GROUND = {"hoopa_pyramid": [61, 0], "eternatus_cocoon": [50, 45]}
+# the Distortion World's empty chunks are measured as its floor by Java, -64, which its buildings' heights are counted from
+LM_VOID = -64
+LM_BURIED = ("hoopa_pyramid", "eternatus_cocoon", "yveltal_cocoon", "thalic_pyramid")
 # the buildings joined from pieces (tools/jigsaw_join.py), each placed whole: "ground" is the layer of it the ground meets
 # (a lake's shore, the throne room's own floor over its crypt), "round" the radius of a round one's shore, "about" the part
 # of it that stands on the ground when that is not all of it, "seeds" the layouts of one whose pieces Java draws at random
@@ -14182,7 +14189,9 @@ LM_JOINED = {"lake_acuity": {"where": "surface", "ground": 8, "round": 72}, "lak
              "spear_pillar": {"where": "surface", "ground": 0}, "southern_island": {"where": "surface"}, "final_island": {"where": "at", "seeds": (0, 1, 2)},
              "tree_of_life": {"where": "surface", "ground": 1, "drape": True},
              "throneroom_of_knightly_heroes": {"where": "surface", "ground": 42, "about": "throneroom", "seeds": (2, 3)},
-             "turnback_cave": {"where": "at", "seeds": (6, 3)}}
+             "turnback_cave": {"where": "at", "seeds": (6, 3)}, "giratina_island": {"where": "at"}}
+# the Traditional Village's two kinds and the layouts of each (a third the mod names has no middle in it, so Java never lays it)
+LM_VILLAGES = {"pagoda": (0, 1), "dojo": (0, 1)}
 # the biome tags those structures name, as Bedrock's biomes
 LM_BIOMES = {"#cobblemon:is_desert": ["desert", "desert_hills"], "#cobblemon:is_tundra": ["ice_plains", "ice_plains_spikes"],
              "#cobblemon:is_plains": ["plains", "sunflower_plains", "meadow"],
@@ -14198,7 +14207,10 @@ LM_BIOMES = {"#cobblemon:is_desert": ["desert", "desert_hills"], "#cobblemon:is_
                                         "extreme_hills_plus_trees", "extreme_hills_mutated", "extreme_hills_plus_trees_mutated"],
              "#legendarymonuments:has_tree_of_life": ["forest", "flower_forest", "birch_forest", "birch_forest_mutated"],
              # high over anything but the mountains, and under anything: every biome of the overworld
-             "#legendarymonuments:not_mountain": ["*"], "#cobblemon:is_overworld": ["*"]}
+             "#legendarymonuments:not_mountain": ["*"], "#cobblemon:is_overworld": ["*"],
+             "minecraft:end_highlands": ["the_end"], "minecraft:end_midlands": ["the_end"], "legendarymonuments:plains_of_death": ["legendarymonuments:plains_of_death"],
+             "legendarymonuments:dyna_plains": ["legendarymonuments:dyna_plains"], "legendarymonuments:distortion_world_biome": ["legendarymonuments:distortion_world"],
+             "#legendarymonuments:has_structure/distortion_portal": ["legendarymonuments:distortion_world"]}
 LM_BIOMES["#legendarymonuments:not_mountain"] += [f"!{b}" for b in (*LM_BIOMES["#cobblemon:is_mountain"], "mesa", "mesa_bryce", "mesa_plateau", "mesa_plateau_stone")
                                                    if b not in ("meadow", "cherry_grove")]
 
@@ -14240,14 +14252,26 @@ LM_CHIPPED = {"basalt_bricks": "deepslate_bricks", "massive_basalt_bricks": "dee
               **{e: "glowstone" for e in ("glowstone", "glowstone_lantern", "glowstone_pillar")}, "lantern": "lantern", "end_stone_mini_tiles": "end_stone_bricks",
               **{e: "lapis_block" for e in ("lapis_block_bricks", "lapis_block_tiles", "lapis_block_pillar")}, **{e: "polished_granite" for e in ("bordered_granite", "sanded_granite")},
               "red_sandstone": "red_sandstone", "red_sandstone_bricks": "cut_red_sandstone", "wet_sand": "sand", "sifted_soul_sand": "soul_sand", "cobweb": "cobweb", "cobweb_arch": "cobweb",
-              "lily_pad": "lily_pad", "lily_pads": "lily_pad", **{f"{n}_froglight": f"{n}_froglight" for n in ("ochre", "verdant", "pearlescent")}}
+              "lily_pad": "lily_pad", "lily_pads": "lily_pad", **{f"{n}_froglight": f"{n}_froglight" for n in ("ochre", "verdant", "pearlescent")},
+              # the End's, whose cracked bricks are most of Hoopa's Pyramid
+              "end_stone_bricks": "end_stone_bricks", "end_stone_pillar": "end_stone_bricks", "end_stone": "end_stone", "purpur_block": "purpur_block",
+              "purpur_block_bricks": "purpur_block", "purpur_block_column": "purpur_pillar",
+              # the villages'
+              **{e: "bamboo_mosaic" for e in ("bamboo_planks_fine_mosaic",)}, **{f"{w}_planks": f"{w}_planks" for w in ("oak", "spruce", "jungle", "dark_oak", "acacia", "birch")},
+              **{f"stripped_{w}_log": f"stripped_{w}_log" for w in ("spruce", "mangrove", "acacia")}, **{f"{w}_trapdoor": f"{w}_trapdoor" for w in ("mangrove", "bamboo", "birch", "warped", "jungle")},
+              "oak_trapdoor": "oak_trapdoor", **{f"{w}_door": f"{w}_door" for w in ("mangrove", "spruce", "acacia", "jungle")}, "basalt_carving": "chiseled_deepslate",
+              "alchemy_bench": "brewing_stand", "botanist_workbench": "composter", "carpenters_table": "crafting_table", "loom_table": "loom", "mason_table": "stonecutter",
+              "leaded_glass_pane": "glass_pane", "diamond_glass": "glass", "bookshelf": "bookshelf", "barrel": "barrel", "crate": "barrel", "gold_block": "gold_block", "dirt": "coarse_dirt",
+              **{f"{c}_carpet": f"{c}_carpet" for c in ("yellow", "black", "lime", "white")}, "white_wool": "white_wool",
+              "amethyst_block": "amethyst_block", "cobbled_obsidian": "obsidian", "rough_obsidian": "obsidian", "trodden_obsidian": "obsidian"}
 LM_DYES = "white|orange|magenta|light_blue|yellow|lime|pink|light_gray|gray|cyan|purple|blue|brown|green|red|black"
 # the magma blocks Chipped makes do not burn who stands on them (its ModBlocks.java), as vanilla's would
 LM_MAGMA = f"{LM_NS}:cooled_magma"
 
 # the blocks this part has: name -> what kind of block it is, and its light (ModBlocks.java)
 LM_PEDESTALS = {"heatran_pedestal": 9, "lugia_pedestal": 7, "reshiram_pedestal": 7, "zekrom_pedestal": 7, "kyurem_pedestal": 8, "steed_pedestal": 8,
-                "dialga_pedestal": 7, "palkia_pedestal": 7, "mew_pedestal": 7, "latias_pedestal": 8, "zacian_pedestal": 6, "zamazenta_pedestal": 6}
+                "dialga_pedestal": 7, "palkia_pedestal": 7, "mew_pedestal": 7, "latias_pedestal": 8, "zacian_pedestal": 6, "zamazenta_pedestal": 6,
+                "hoopa_pedestal": 7, "giratina_pedestal": 7, "ho_oh_pedestal": 7, "raikou_pedestal": 6, "entei_pedestal": 6, "suicune_pedestal": 6}
 LM_LOCKS = {"lugia_lock": "lugia_lock_activated", "temple_lock": "temple_lock_activated", "victini_lock": "victini_lock"}
 # Snowpoint Temple's five locks, its statues by the Regi each wakes (ModBlocks.java, RegiStatueBlock), and the golems' metals
 LM_REGI_LOCKS = ("registeel_lock", "regirock_lock", "regice_lock", "elekidrago_lock", "regigigas_lock")
@@ -14259,6 +14283,24 @@ LM_GATES = {"registeel_lock": ("chipped:stacked_iron_block",), "regirock_lock": 
 LM_GOLEMS = ("steel", "rock", "ice", "electric", "dragon")
 LM_SHRINES = ("firescourge", "grasswither", "groundblight", "icerend")
 LM_CROPS = ("iceroot_carrot", "shaderoot_carrot")
+# the blocks of its own biomes and dimensions (lm_world_blocks), by kind: name -> (hardness, sound, light)
+LM_CUBES = {"thalic_dirt": (0.5, "gravel", 0), "thalic_sand": (0.5, "sand", 0), "thalic_sandstone": (0.8, "stone", 0), "chiseled_thalic_sandstone": (0.8, "stone", 0),
+            "cut_thalic_sandstone": (0.8, "stone", 0), "smooth_thalic_sandstone": (2, "stone", 0),
+            "distortion_stone": (1.5, "stone", 0), "distortion_cobblestone": (2, "stone", 0), "distortion_deepslate": (3.5, "deepslate", 0),
+            "distortion_cobblestone_bricks": (3.5, "deepslate_bricks", 0), "distortion_deepslate_bricks": (3.5, "deepslate_bricks", 0),
+            "distortion_crystal_block": (0.3, "glass", 11), "distortion_iron_ore": (2, "stone", 0), "distortion_deepslate_iron_ore": (3.5, "deepslate", 0),
+            "distortion_origin_ore": (4.5, "deepslate", 0), "distortion_planks": (2, "wood", 0), "distortion_leaves": (0.2, "grass", 0),
+            "dyna_planks": (2, "wood", 0), "dyna_leaves": (0.2, "grass", 0), "snowy_dyna_leaves": (0.2, "grass", 0), "dyna_fruit": (1, "wood", 0),
+            "origin_glass": (-1, "glass", 15), "origin_block": (50, "netherite", 0), "galar_particle_ore": (2, "stone", 0),
+            "deepslate_galar_particle_ore": (3.5, "deepslate", 0), "galar_particle_block": (2, "glass", 15)}
+LM_PILLARS = ("dyna_log", "dyna_wood", "stripped_dyna_log")
+LM_SLABS = ("thalic_sandstone_slab", "cut_thalic_sandstone_slab", "smooth_thalic_sandstone_slab", "distortion_cobblestone_bricks_slab",
+            "distortion_deepslate_bricks_slab", "distortion_slab", "dyna_slab", "origin_glass_slab")
+LM_STAIRS = ("thalic_sandstone_stairs", "smooth_thalic_sandstone_stairs", "distortion_cobblestone_bricks_stairs", "distortion_deepslate_bricks_stairs",
+             "distortion_stairs", "dyna_stairs", "origin_glass_stairs")
+LM_WALLS = ("thalic_sandstone_wall", "distortion_cobblestone_bricks_wall", "distortion_deepslate_bricks_wall")
+LM_FENCES = ("distortion_fence", "dyna_fence")
+LM_FOOTPRINTS = ("terrakion_footprints", "cobalion_footprints", "virizion_footprints")
 
 # the items: name -> (its most to a stack, its tooltip's key), as ModItems.java sets them
 LM_ITEMS = {"magma_stone": (64, "magma_stone"), "molten_stone": (64, "molten_stone"), "zap_stone": (64, "zap_stone"), "arctic_stone": (64, "arctic_stone"),
@@ -14277,14 +14319,28 @@ LM_ITEMS = {"magma_stone": (64, "magma_stone"), "molten_stone": (64, "molten_sto
             **{f"{n}_golem_ingot": (64, None) for n in LM_GOLEMS}, **{f"{n}_golem_key": (1, None) for n in LM_GOLEMS},
             "poketreat_box": (64, "poketreat_box"), "latias_treat": (1, "latias_treat"), "latios_treat": (1, "latios_treat"), "old_sea_map": (1, "old_sea_map"),
             "tuft_of_mew_hair": (64, "tuft_of_mew_hair"), "jar": (16, None), "aurora_essence_jar": (16, None), "herosword": (1, "herosword"),
-            "heroshield": (1, "heroshield"), "griseous_key": (64, None)}
+            "heroshield": (1, "heroshield"), "griseous_key": (64, None),
+            # its own biomes' and dimensions'
+            "soul_jar": (16, None), "galar_particle": (64, None), "raw_origin": (64, None), "distortion_portal": (1, None), "antimatter_globe": (64, "antimatter_globe"),
+            "azure_flute": (1, "azure_flute"), "celestica_flute": (1, "celestica_flute"), "dyna_fruit_slice": (64, None),
+            "raikou_treat": (1, "raikou_treat"), "entei_treat": (1, "entei_treat"), "suicune_treat": (1, "suicune_treat"), "red_feather": (64, "red_feather"),
+            "blue_feather": (64, "blue_feather"), "yellow_feather": (64, "yellow_feather"), "rainbow_feather": (64, "rainbow_feather"),
+            "cosmic_bag": (1, None), "special_spices": (64, "special_spices"), "special_meat_chunks": (64, "special_meat_chunks"),
+            "special_leafy_greens": (64, "special_leafy_greens"), "curry_of_justice": (1, f"item.{LM_NS}.curry_of_justice.tooltip.1"), "gs_ball": (64, "gs_ball")}
 # what its buildings hold of Mega Showdown's, whose packs a release cuts from a run of their own (none are there to read)
 LM_MEGA_ITEMS, LM_MEGA_BLOCKS = tuple(f"mega_showdown:{n}" for n in ("dna_splicer", "water_tera_shard", "ice_tera_shard", "normal_tera_shard",
                                 "fire_tera_shard", "grass_tera_shard", "ghost_tera_shard", "fairy_tera_shard", "fighting_tera_shard", "steel_tera_shard", "latiasite",
-                                "latiosite", "mega_meteorid_block")), ("mega_showdown:keystone_ore",)
-LM_RECIPES = ("magma_stone_craft", "vortex_stone_craft", "shards_to_lightstone", "shards_to_darkstone", "disc_of_the_first_song_craft",
+                                "latiosite", "mega_meteorid_block")), tuple(f"mega_showdown:{n}" for n in ("keystone_ore", "mega_meteorid_block", "mega_meteorid_radiated_block", "power_spot"))
+LM_RECIPES = ("gs_ball_craft", "magma_stone_craft", "vortex_stone_craft", "shards_to_lightstone", "shards_to_darkstone", "disc_of_the_first_song_craft",
               "urn_of_embers_craft", "urn_of_storms_craft", "urn_of_frost_craft", "red_couch", "stool", "television", "suitcase_block_craft",
               "red_chain", "jar", "latias_treat_craft", "latios_treat_craft", "titan_key", "statue", "sandstone_pressure_plate", "golem_scrap", "golem_scrap_blasting",
+              "raikou_treat_craft", "entei_treat_craft", "suicune_treat_craft", "rainbow_feather_craft", "cosmic_bag_craft", "azure_flute_recipe", "distortion_portal_craft",
+              "dyna_fruit", "dyna_fruit_block_to_slices", "galar_particle_craft", "galar_particle_block", "raw_origin", "raw_origin_blasting",
+              "origin_ingot", "origin_ingot_blasting", "origin_block", "origin_ingot_from_block",
+              *(f"{n}_{e}" for n in ("distortion_cobblestone_bricks", "distortion_deepslate_bricks") for e in ("slab", "stairs", "wall")),
+              "distortion_cobblestone_bricks", "distortion_deepslate_bricks", "distortion_planks", "distortion_slab", "distortion_stairs", "distortion_fence",
+              "dyna_planks", "dyna_planks_from_stripped", "dyna_slab", "dyna_stairs", "dyna_fence", "dyna_wood_craft",
+              *(f"{h}_distortion_{o}iron_ore" for h in ("smelting", "blasting") for o in ("", "deepslate_")),
               *(f"{n}_golem_{e}" for n in LM_GOLEMS for e in ("ingot_craft", "block", "ingot_from_block", "key")))
 # LootTableModifiers: the Liberty Pass in desert pyramids, Iceroot seeds in igloos, the Old Sea Map in jungle temples
 LM_CHEST_ADDS = {"chests/desert_pyramid": ("liberty_pass", 0.25), "chests/igloo_chest": ("iceroot_carrot_seeds", 0.35), "chests/jungle_temple": ("old_sea_map", 0.5)}
@@ -14309,9 +14365,15 @@ def lm_json(path):
     with open(path, encoding="utf-8-sig") as file: return json.load(file)
 
 
+# what stands in for the other mods' furniture
+LM_FURNITURE = {"bonsai_plant": "flowering_azalea", "mini_topiary": "azalea", "potted_pothos": "flower_pot", "spruce_table": "crafting_table", "spruce_cabinet": "bookshelf",
+                "jungle_chair": "jungle_stairs", "statue_ancient": "mossy_stone_brick_wall", "waystone": "lodestone"}
+
+
 def lm_stand_in(java):
     """The vanilla block a Chipped block of the buildings becomes."""
     name = java.split(":", 1)[1]
+    if not java.startswith("chipped:"): return "minecraft:" + LM_FURNITURE[name]
     if "magma_block" in name: return LM_MAGMA
     if "stained_glass_pane" in name:
         return "minecraft:" + re.search(r"(?:light_)?[a-z]+_stained_glass_pane", re.sub(r"^(arched|small|square)_", "", name)).group(0)
@@ -14328,28 +14390,30 @@ def lm_chest_loot():
     return {table: add for table, add in LM_CHEST_ADDS.items() if loot_slot(LM_NS, table)}
 
 
-def lm_slice(model, x=None, y=None):
-    """The part of a Java model within x and y (pixels), moved to the block's own corner, for a model bigger than the one
+def lm_slice(model, x=None, y=None, z=None):
+    """The part of a Java model within x, y and z (pixels), moved to the block's own corner, for a model bigger than the one
     block Bedrock lets a geometry fill: each cube cut to it, its faces' uv cut the same, the faces of a cut left out."""
     out = []
     for e in model["elements"]:
         (x1, y1, z1), (x2, y2, z2) = e["from"], e["to"]
         if x1 > x2 or y1 > y2 or z1 > z2: continue   # a shell drawn inside out (the shrines' first cube), which Bedrock would draw from outside
         turn = e.get("rotation") or {}
-        if turn.get("angle") and (x is not None or turn.get("axis") != "y"): raise RuntimeError("lm_slice: a tilted cube cannot be cut")
-        lo, hi = [x1, y1], [x2, y2]
-        for axis, span in ((0, x), (1, y)):
+        if turn.get("angle") and (x is not None or z is not None or turn.get("axis") != "y"): raise RuntimeError("lm_slice: a tilted cube cannot be cut")
+        lo, hi = [x1, y1, z1], [x2, y2, z2]
+        for axis, span in ((0, x), (1, y), (2, z)):
             if span: lo[axis], hi[axis] = max(lo[axis], span[0]), min(hi[axis], span[1])
-        if lo[0] > hi[0] or lo[1] > hi[1] or (lo[0] == hi[0] and x1 != x2) or (lo[1] == hi[1] and y1 != y2): continue
-        dx, dy = (x[0] if x else 0), (y[0] if y else 0)
-        cut = {"from": [lo[0] - dx, lo[1] - dy, z1], "to": [hi[0] - dx, hi[1] - dy, z2], "faces": {}}
-        if turn: cut["rotation"] = {**turn, "origin": [turn["origin"][0] - dx, turn["origin"][1] - dy, turn["origin"][2]]}
+        if any(lo[i] > hi[i] or (lo[i] == hi[i] and e["from"][i] != e["to"][i]) for i in range(3)): continue
+        shift = [span[0] if span else 0 for span in (x, y, z)]
+        cut = {"from": [lo[i] - shift[i] for i in range(3)], "to": [hi[i] - shift[i] for i in range(3)], "faces": {}}
+        if turn: cut["rotation"] = {**turn, "origin": [turn["origin"][i] - shift[i] for i in range(3)]}
         def share(a, b, low, high): return (0, 1) if high == low else ((a - low) / (high - low), (b - low) / (high - low))   # a..b of low to high
         for face, info in e["faces"].items():
             if (face == "west" and lo[0] != x1) or (face == "east" and hi[0] != x2) or (face == "down" and lo[1] != y1) or (face == "up" and hi[1] != y2): continue
+            if (face == "north" and lo[2] != z1) or (face == "south" and hi[2] != z2): continue
             # what is left of the face as it is looked at, from its left and from its top, and that part of its texture as it lies turned
-            left, right = share(lo[0], hi[0], x1, x2) if face in ("south", "up", "down") else share(-hi[0], -lo[0], -x2, -x1) if face == "north" else (0, 1)
-            top, foot = share(-hi[1], -lo[1], -y2, -y1) if face not in ("up", "down") else (0, 1)
+            left, right = (share(lo[0], hi[0], x1, x2) if face in ("south", "up", "down") else share(-hi[0], -lo[0], -x2, -x1) if face == "north"
+                           else share(lo[2], hi[2], z1, z2) if face == "west" else share(-hi[2], -lo[2], -z2, -z1))
+            top, foot = share(-hi[1], -lo[1], -y2, -y1) if face not in ("up", "down") else share(lo[2], hi[2], z1, z2) if face == "up" else share(-hi[2], -lo[2], -z2, -z1)
             u0, u9, v0, v9 = {0: (left, right, top, foot), 90: (top, foot, 1 - right, 1 - left), 180: (1 - right, 1 - left, 1 - foot, 1 - top),
                               270: (1 - foot, 1 - top, left, right)}[info.get("rotation", 0)]
             u1, v1, u2, v2 = info["uv"]
@@ -14405,6 +14469,7 @@ def lm_book(item):
     return {"title": raw(content.get("title", "")), "author": content.get("author", "JorgaoMC"), "pages": [raw(p) for p in content.get("pages", [])]}
 
 
+LM_PIECES = {}   # the villages' pieces (lm_village)
 LM_TRIALS = []   # the Pokemon Trial Spawners' waves ([properties, how many] each) and what they give ([item, least, most, chance])
 
 
@@ -14470,7 +14535,7 @@ def lm_fittings(template, known):
     brewing stands' items, its Sanctuaries, its Pokemon Trial Spawners (each its number in LM_TRIALS) and its Pokemon and
     villagers; and the blocks to put in the structure instead."""
     from nbt_to_mcstructure import Tag, INT
-    out = {"chests": [], "cases": [], "fills": [], "sanctuaries": [], "trials": [], "mobs": []}
+    out = {"chests": [], "cases": [], "fills": [], "sanctuaries": [], "trials": [], "mobs": [], "carts": [], "portals": [], "npcs": []}
     overrides, size = {}, template["size"]
     def stacks(items):
         return [[int(i.get("Slot", n)), bedrock_item(i["id"]), int(i.get("count", 1))] for n, i in enumerate(items or [])
@@ -14501,13 +14566,92 @@ def lm_fittings(template, known):
         elif name.endswith("_shrine") and mains:
             main = min(mains, key=lambda m: sum(abs(p - q) for p, q in zip(m, pos)))
             overrides[pos] = (name, {f"{LM_NS}:part": Tag(INT, (pos[1] - main[1] + 1) * 3 + pos[0] - main[0] + 1)})
+        elif name == f"{LM_NS}:eternatus_cocoon":
+            low = next(c["pos"] for c in template["blocks"] if template["palette"][c["state"]]["Name"] == name)   # the first is its lowest corner
+            overrides[pos] = (name, {f"{LM_NS}:{a}": Tag(INT, pos[i] - low[i]) for i, a in enumerate("xyz")})
         elif name == "minecraft:structure_block" or (name == f"{LM_NS}:regi_statue" and "half" not in props): overrides[pos] = ("air", {})   # such a half draws nothing in Java
     for e in template.get("entities", []):
         nbt = e.get("nbt") or {}
         if nbt.get("id") == "cobblemon:pokemon" and nbt.get("Pokemon"):
             out["mobs"].append([*e["blockPos"], f"{nbt['Pokemon']['Species'].split(':')[-1]} level={nbt['Pokemon'].get('Level', 5)}"])
         elif nbt.get("id") == "minecraft:villager": out["mobs"].append([*e["blockPos"], "minecraft:villager_v2"])
+        elif nbt.get("id") in ("minecraft:cat", "minecraft:cow", "minecraft:horse", "minecraft:pig", "minecraft:sheep", "minecraft:iron_golem"): out["mobs"].append([*e["blockPos"], nbt["id"]])
+        elif nbt.get("id") == "cobblemon:npc" and (who := re.fullmatch(r"cobblemon:lm_(\w+)_npc", nbt.get("NPCClass", ""))): out["npcs"].append([*e["blockPos"], who.group(1), round(float(nbt["Rotation"][0]))])
+        elif nbt.get("id") == "minecraft:chest_minecart": out["carts"].append([*e["blockPos"], stacks(nbt.get("Items"))])
+        elif nbt.get("id") == f"{LM_NS}:distortion_portal": out["portals"].append(e["blockPos"])
     return {k: v for k, v in out.items() if v}, overrides
+
+
+# where a block on a wall has the wall, by its facing_direction
+LM_BEHIND = {2: (0, 0, 1), 3: (0, 0, -1), 4: (1, 0, 0), 5: (-1, 0, 0)}
+# what stands for a block Bedrock hangs no ladder on: a lamp as another lamp, glass as a wall, the back of a stair as its block
+LM_LADDER_BACKS = {"glowstone": "ochre_froglight", "sea_lantern": "pearlescent_froglight", "quartz_stairs": "quartz_block"}
+
+
+def lm_settle(template, overrides):
+    """What Java's structures leave standing with nothing to hold it (a piece is laid with no block told of its neighbours,
+    SinglePoolElement's setKnownShape) and Bedrock drops as it lands: a lantern said to stand that hangs, or the other way
+    round, a ladder on a trapdoor or a lamp, half a tall flower, an azalea on planks, a dead bush on the Distortion World's
+    stone. Running water over a slab standing in water ends there in Java and runs on over the crops in Bedrock, which sees
+    only the slab, so water takes the slab's place. Each is put into `overrides` as a block that stays. Answers the lanterns that hang from the piece over this one,
+    for the script to set once that stands, and the walls' blocks as {position: their wall's}."""
+    import nbt_to_mcstructure as nbt
+    from nbt_to_mcstructure import Tag, BYTE
+    said, blocks, late, walls, wet = {}, {}, [], {}, set()
+    for b in template["blocks"]:
+        entry, pos = template["palette"][b["state"]], tuple(b["pos"])
+        if pos in overrides: blocks[pos] = overrides[pos]; continue
+        if entry.get("Properties", {}).get("waterlogged") == "true": wet.add(pos)
+        if b["state"] not in said:
+            java, props = nbt.STAND_INS.get(entry["Name"], entry["Name"]), entry.get("Properties", {})
+            name = None if java in ("minecraft:jigsaw", "minecraft:structure_void") else nbt.bedrock_name(java, props)
+            said[b["state"]] = (name or "air", nbt.convert_states(java, name, props) if name else {})
+        blocks[pos] = said[b["state"]]
+    top = template["size"][1] - 1
+    name = lambda pos: blocks.get(pos, ("air", {}))[0]
+    def put(pos, block, states=None): overrides[pos] = blocks[pos] = (block, states or {})
+    loose = re.compile(r"^(air|water|lava|fire|light_block.*|.*(banner|torch|_sign|carpet|ladder|vine|button|lichen|pouch|rail|_wire|repeater|plate|flower.*|bush|grass|azalea|petals|candle|cobweb|web|trapdoor|door|lantern))$")
+    holds = lambda pos: not loose.match(name(pos).split(":")[-1]) or name(pos) == "sea_lantern"
+    for pos, (block, states) in sorted(blocks.items()):
+        x, y, z = pos
+        under, over = (x, y - 1, z), (x, y + 1, z)
+        if block in ("lantern", "soul_lantern"):
+            hangs = bool(states["hanging"].value) if "hanging" in states else False
+            stands = holds(under) and not (name(under).endswith("_slab") and blocks[under][1].get("minecraft:vertical_half", Tag(BYTE, "")).value == "bottom")
+            if hangs and y == top: late.append([x, y, z, f"minecraft:{block}", {"hanging": True}]); put(pos, "air")
+            elif hangs and not holds(over) and stands: put(pos, block, {"hanging": Tag(BYTE, 0)})
+            elif not hangs and not stands and holds(over): put(pos, block, {"hanging": Tag(BYTE, 1)})
+        elif block in ("ladder", "wall_banner") and "facing_direction" in states and states["facing_direction"].value in LM_BEHIND:
+            back = walls[pos] = tuple(a + b for a, b in zip(pos, LM_BEHIND[states["facing_direction"].value]))
+            if block == "wall_banner": continue
+            wall = name(back)
+            if wall.endswith("trapdoor"): put(back, "oak_planks" if wall == "trapdoor" else wall.replace("trapdoor", "planks"))
+            elif wall.endswith("glass"): put(back, "white_concrete")
+            elif wall in LM_LADDER_BACKS: put(back, LM_LADDER_BACKS[wall])
+        elif block in nbt.TALL_PLANTS and "upper_block_bit" in states:
+            if states["upper_block_bit"].value:
+                if name(under) != block: put(pos, "air")
+            elif over in blocks and name(over) == "air": put(over, block, {**states, "upper_block_bit": Tag(BYTE, 1)})
+            elif name(over) != block: put(pos, "air")
+        elif block in ("azalea", "flowering_azalea") and not re.search("grass_block|dirt|moss_block|podzol|mud|clay|farmland|mycelium", name(under)):
+            put(pos, "azalea_leaves_flowered" if block == "flowering_azalea" else "azalea_leaves", {"persistent_bit": Tag(BYTE, 1)})
+        elif block == "water" and "liquid_depth" in states and under in wet: put(under, "water")
+        elif block == "deadbush" and name(under).startswith(f"{LM_NS}:distortion"): put(pos, f"{LM_NS}:dead_bush")
+        elif block == "pointed_dripstone" and name(over if states["hanging"].value else under) == "air": put(pos, "air")
+    return late, walls
+
+
+def lm_cuts(size, axis, walls):
+    """Where a building is cut along one way so no part of it is over 64 blocks: evenly, or a little beside where that would
+    part a ladder or a banner from its wall, which stands in another part then and may be laid after it."""
+    parts = math.ceil(size / 64)
+    parted = {max(p[axis], w[axis]) for p, w in walls.items() if p[axis] != w[axis]}
+    cuts = [0]
+    for i in range(1, parts):
+        even = round(size * i / parts)
+        fits = [c for c in range(max(cuts[-1] + 1, size - 64 * (parts - i)), min(cuts[-1] + 64, size - 1) + 1) if c not in parted]
+        cuts.append(min(fits, key=lambda c: (abs(c - even), c)) if fits else even)
+    return [*cuts, size]
 
 
 def lm_loot_path(table):
@@ -14558,6 +14702,117 @@ def lm_draped(name, whole, tiles_of, write):
     return out
 
 
+def lm_village(names, known, tiles_of):
+    """The Traditional Village: a Pagoda's or a Dojo's grounds with streets, houses and gardens about them, laid by Java
+    piece by piece, each at its own ground's height. Its pieces, each turned as it stands somewhere: {piece: [its
+    structure, its size, whether its every column lies on the ground (a street), what the script sets in it]}, and each
+    village's layouts: "pieces": [the piece, its corner across (two), and for one that stands level: where the ground is
+    measured for it (two) and how far from that ground's top block its corner is]."""
+    import gzip
+    from jigsaw_join import merged
+    from nbt_to_mcstructure import read_nbt
+    lies = {}
+    for path in glob.glob(f"{LM_DATA}/worldgen/template_pool/traditional_village/**/*.json", recursive=True):
+        for e in lm_json(path)["elements"]:
+            if "location" in e["element"]: lies[e["element"]["location"]] = e["element"]["projection"] == "terrain_matching"
+    table, tags, layouts = {}, {}, {}
+    def piece(ref, turns):
+        if (ref, turns) in tags: return tags[ref, turns]
+        with open(f"{LM_DATA}/structure/{ref.split(':')[-1]}.nbt", "rb") as file: template = read_nbt(gzip.decompress(file.read()))
+        sx, sy, sz = template["size"]
+        wide, deep = (sz, sx) if turns % 2 else (sx, sz)
+        one = merged([{"name": 0, "turns": turns, "corner": [0, 0, 0], "box": [0, 0, 0, wide - 1, sy - 1, deep - 1]}], lambda _: template)
+        # what is a block wide (a flower, a villager's place) stands among another's blocks
+        if wide * deep == 1: one["blocks"] = [b for b in one["blocks"] if one["palette"][b["state"]]["Name"] != "minecraft:air"]
+        tag = tags[ref, turns] = f"{ref.split('/')[-1]}{'_' + str(turns) if turns else ''}"
+        built = tiles_of(f"village_{tag}", one)
+        tiles = built.pop("tiles")
+        for npc in built.get("npcs", []): npc[4] = (npc[4] + 90 * turns) % 360
+        table[tag] = [tiles[0][0] if tiles else 0, built.pop("size"), 1 if lies[ref] else 0, built, tiles[0][1:4] if tiles else [0, 0, 0]]
+        return tag
+    for name, seeds in names.items():
+        layouts[name] = []
+        for seed in seeds:
+            whole, heights, laid = lm_joined(f"traditional_village/{name}", seed), [], []
+            for (ref, turns, (x, y, z)), link in zip(whole["pieces"], whole["links"]):
+                tag, level = piece(ref, turns), not lies[ref]
+                # a level piece on a level one keeps to its height; any other measures its own ground, where the two meet
+                if link and level and not lies[whole["pieces"][link[0]][0]]:
+                    ax, az, up = heights[link[0]]
+                    up += y - whole["pieces"][link[0]][2][1]
+                elif link: ax, az, up = link[1], link[2], 1 - link[3]
+                else: ax, az, up = x, z, 0
+                heights.append((ax, az, up))
+                laid.append([tag, x, z, *((ax, az, up) if level else ())])
+            layouts[name].append({"size": whole["size"], "start": [whole["start"][0], whole["start"][2]], "mid": [whole["start"][0], whole["start"][2]], "pieces": laid})
+    return table, layouts
+
+
+def lm_trainers():
+    """The Dojo's trainers (data/cobblemon/npcs and the molang that makes their parties): the least and most level of their
+    strongest, by the player's own, and each place's Pokemon to draw one from."""
+    out, D = {}, f"{LM_RES}/data/cobblemon/molang/parties"
+    fixed = {"knocckoff": "knockoff", "endeaver": "endeavor"}
+    for who, file, skill in [(f"{k}_{r}", f"lm_{k}_{'kohai' if (k, r) == ('water', 'kouhai') else r}_party", 3) for k in ("water", "darkness") for r in ("kouhai", "senpai", "shihandai")] + [("mustard", "lm_mustard_party", 5)]:
+        with open(f"{D}/{file}.molang", encoding="utf-8") as source: text = source.read()
+        most, least = int(re.search(r"t\.pokemon_level\s*=\s*(\d+)\)\s*:", text).group(1)), int(re.findall(r"t\.pokemon_level\s*=\s*(\d+)\)", text)[-1])
+        mons = {}
+        for n, spec, off in re.findall(r"t\.(\d+) = '([^']+) level='\s*\+\s*\(t\.pokemon_level\s*([+-]\d+)?\)", text):
+            words = spec.split()
+            has = dict(re.split("[=:]", w, maxsplit=1) for w in words[1:] if re.search("[=:]", w))
+            stats = {"hp": "hp", "attack": "atk", "defence": "def", "special_attack": "spa", "special_defence": "spd", "speed": "spe"}
+            mon = {"s": words[0], "up": int(off or 0), "nature": has.get("nature"), "ability": has.get("ability", "").replace("_", "") or None, "moves": [fixed.get(m, m) for m in has["moves"].split(",")],
+                   "ivs": {b: int(has[f"{a}_iv"]) for a, b in stats.items() if f"{a}_iv" in has}, "evs": {b: min(252, int(has[f"{a}_ev"])) for a, b in stats.items() if int(has.get(f"{a}_ev", 0))},
+                   "held": has.get("helditem"), "form": "rapid_strike" if has.get("wushu_style") == "rapid_strike" else None, "perfect": int(has.get("min_perfect_ivs", 0))}
+            mons[n] = {k: v for k, v in mon.items() if v}
+            mons[n]["up"] = mon["up"]
+        team = []
+        for call in re.findall(r"q\.party\.add_by_properties\(t\.(\w+)\)", text):
+            drawn = re.search(rf"t\.{call} = q\.random\(([^)]*)\)", text)
+            team.append([mons[n] for n in (re.findall(r"t\.(\d+)", drawn.group(1)) if drawn else [call]) if n in mons])
+        if not team or not all(team): raise RuntimeError(f"Legendary Monuments: {file} did not parse")
+        out[who] = {"least": least, "most": most, "skill": skill, "team": team}
+    return out
+
+
+def lm_dojo(known):
+    """The Dojo's trainers as entities: the students and Mustard, in the mod's own models, and the faces their dialogue shows."""
+    for folder in ("models/entity", "animations", "textures/entity", "textures/ui/cobblemon/dialogue"): os.makedirs(f"{resourcePack}/{folder}", exist_ok=True)
+    def save(path, data):
+        with open(path, "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(data, separators=(",", ":")) + "\n")
+    bones = lm_json(f"{LM_ASSETS}/bedrock/npcs/animations/lm_legendary_npc.animation.json")["animations"]
+    for who, java in (("student", "lm_dojo_student"), ("mustard", "lm_mustard")):
+        name, model = f"{LM_NS}_{who}", lm_json(f"{LM_ASSETS}/bedrock/npcs/models/{java}.geo.json")
+        shape = model["minecraft:geometry"][0]
+        shape["description"]["identifier"] = f"geometry.{name}"
+        have = {b["name"] for b in shape["bones"]}
+        save(f"{resourcePack}/models/entity/{name}.geo.json", model)
+        # it stands as the mod's own idle has it, blinks, and turns its head to who is near
+        moves = {f"animation.{name}.idle": bones["animation.lm_legendary_npc.idle"], f"animation.{name}.blink": bones["animation.lm_legendary_npc.blink"]}
+        moves = {k: {**v, "bones": {b: d for b, d in v["bones"].items() if b in have}} for k, v in moves.items()}
+        def said(v): return {k: said(x) for k, x in v.items()} if isinstance(v, dict) else [said(x) for x in v] if isinstance(v, list) else fix_molang(v) if isinstance(v, str) else v
+        moves = said(moves)
+        moves[f"animation.{name}.blink"].update(loop=True, animation_length=4.5)
+        moves[f"animation.{name}.look"] = {"loop": True, "bones": {"head": {"rotation": ["query.target_x_rotation", "query.target_y_rotation", 0]}}}
+        save(f"{resourcePack}/animations/{name}.animation.json", {"format_version": "1.8.0", "animations": moves})
+        shutil.copyfile(f"{LM_ASSETS}/textures/npcs/{java}.png", f"{resourcePack}/textures/entity/{name}.png")
+        skin = Image.open(f"{LM_ASSETS}/textures/npcs/{java}.png").convert("RGBA")
+        head = next(c for b in shape["bones"] if b["name"] == "head" for c in b["cubes"])
+        (u, v), (w, h, d) = head["uv"], head["size"]
+        skin.crop((int(u + d), int(v + d), int(u + d + w), int(v + d + h))).resize((64, 64), Image.NEAREST).save(f"{resourcePack}/textures/ui/cobblemon/dialogue/face_lm_{who}.png")
+        save(f"{entitiesBedrock}/{name}.json", {"format_version": "1.21.0", "minecraft:entity": {
+            "description": {"identifier": f"{LM_NS}:{who}", "is_spawnable": False, "is_summonable": True, "is_experimental": False},
+            "components": {"minecraft:type_family": {"family": ["npc", "cobblemon_npc", "lm_trainer"]}, "minecraft:nameable": {"always_show": True, "allow_name_tag_renaming": False},
+                           "minecraft:collision_box": {"width": 0.6, "height": 1.8}, "minecraft:health": {"value": 20, "max": 20}, "minecraft:physics": {}, "minecraft:persistent": {},
+                           "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": False}, "minecraft:knockback_resistance": {"value": 1}, "minecraft:movement": {"value": 0},
+                           "minecraft:damage_sensor": {"triggers": [{"cause": "all", "deals_damage": "no"}]}, "minecraft:behavior.look_at_player": {"priority": 1, "look_distance": 10, "probability": 0.8}}}})
+        save(f"{entityBedrock}/{name}.entity.json", {"format_version": "1.10.0", "minecraft:client_entity": {"description": {
+            "identifier": f"{LM_NS}:{who}", "materials": {"default": "entity_alphatest"}, "textures": {"default": f"textures/entity/{name}"}, "geometry": {"default": f"geometry.{name}"},
+            "animations": {n: f"animation.{name}.{n}" for n in ("idle", "blink", "look")}, "scripts": {"animate": ["idle", "blink", "look"]}, "render_controllers": ["controller.render.default"]}}})
+    for table in ("mustard_rewards", *(f"npc_rewards/{k}" for k in [f"{a}_{b}_rewards" for a in ("water", "darkness") for b in ("kouhai", "senpai", "shihandai")] + ["generic/kouhai", "generic/senpai", "generic/shihandai"])):
+        lm_loot_table(f"loot_tables/{LM_NS}/{table}.json", known)
+
+
 def lm_structures(known, invalid, unmapped):
     """Every building of LM_SITES and LM_JOINED as Bedrock structures of at most 64 blocks a side, and what the script
     places them by."""
@@ -14571,8 +14826,10 @@ def lm_structures(known, invalid, unmapped):
         landed] each, and its fittings."""
         sx, _, sz = template["size"]
         fittings, overrides = lm_fittings(template, known)
-        cut = lambda n: [round(n * i / math.ceil(n / 64)) for i in range(math.ceil(n / 64) + 1)]
-        xs, zs = cut(sx), cut(sz)
+        late, walls = lm_settle(template, overrides)
+        # only a village's pieces stand on one another; a building's top has nothing over it
+        if late and name.startswith("village_"): fittings["hangs"] = late
+        xs, zs = lm_cuts(sx, 0, walls), lm_cuts(sz, 2, walls)
         tiles = []
         for region in ((a, c, b, d) for a, b in zip(xs, xs[1:]) for c, d in zip(zs, zs[1:])):
             part, low = lm_crop(template, region, open_top)
@@ -14586,18 +14843,24 @@ def lm_structures(known, invalid, unmapped):
         """Where a building goes: its set's grid and its biomes."""
         data = lm_json(f"{LM_DATA}/worldgen/structure/{name}.json")
         group, placement = sets[name]
+        named = data["biomes"] if isinstance(data["biomes"], list) else [data["biomes"]]
+        dimension = next((d for part, d in (("nether", "minecraft:nether"), ("minecraft:end_", "minecraft:the_end"), ("distortion", f"{LM_NS}:distortion_world")) if part in named[0]), "minecraft:overworld")
+        own = lambda b: b if b == "*" or ":" in b else f"{b[:b.startswith('!')]}minecraft:{b.lstrip('!')}"
         return data, {"set": group, "salt": placement["salt"], "spacing": placement["spacing"], "separation": placement["separation"],
-                      "triangular": placement.get("spread_type") == "triangular", "dimension": "minecraft:nether" if "nether" in data["biomes"] else "minecraft:overworld",
-                      "biomes": [f"{b[:b.startswith('!')]}minecraft:{b.lstrip('!')}" if b != "*" else b for b in LM_BIOMES[data["biomes"]]]}
+                      "triangular": placement.get("spread_type") == "triangular", "dimension": dimension,
+                      "biomes": list(dict.fromkeys(own(b) for name in named for b in LM_BIOMES[name]))}
     def heights(start): return [start["absolute"]] * 2 if "absolute" in start else [start["min_inclusive"]["absolute"], start["max_inclusive"].get("absolute", 128 - start["max_inclusive"].get("below_top", 40))]
     for name, where in LM_SITES.items():
         data, grid = placed(name)
         built = tiles_of(name, read_template(f"{LM_DATA}/structure/{'frost_carrot/frost_carrot_seed' if name == 'frost_carrot' else name}.nbt"))
         low, high = heights(data["start_height"])
         sx, _, sz = built["size"]
+        if where == "at" and "project_start_to_heightmap" in data: low, high = low + LM_VOID, high + LM_VOID
         # JigsawPlacement sets the piece's bottom layer one under the height it finds (getGroundLevelDelta)
         sites[name] = {"where": where, "y": [low - 1, high - 1], **grid, **built,
-                       **({"fit": {"box": [0, 0, sx - 1, sz - 1], "base": 0, "floor": 1}} if where not in ("cave", "at") else {})}
+                       # (one that stands deep in the ground is left as it lies there, and in the End no ground is raised)
+                       **({"fit": {"box": [0, 0, sx - 1, sz - 1], "base": 0, "floor": 1}} if where not in ("cave", "at") and name not in LM_BURIED else {}),
+                       **({"ground": LM_GROUND[name]} if name in LM_GROUND else {})}
     for name, how in LM_JOINED.items():
         data, grid = placed(name)
         low, high = heights(data["start_height"])
@@ -14619,13 +14882,22 @@ def lm_structures(known, invalid, unmapped):
                 # "first": its tiles hold every block of it, so the ground is made ready before they are placed
                 one["fit"] = {"box": box, "base": base, "floor": ground + 1, "first": True, **({"round": how["round"]} if "round" in how else {})}
                 one["y"] = [-ground - 1, -ground - 1]
-            else: one["y"] = [low - 1 - start, high - 1 - start]
+            else:
+                if grid["dimension"].endswith("distortion_world") and "project_start_to_heightmap" in data: low, high = low + LM_VOID, high + LM_VOID
+                one["y"] = [low - 1 - start, high - 1 - start]
             # the corner its first piece has in it, which Java puts at the spot, and where the ground is measured
             across = one["fit"]["box"] if ground is not None else [0, 0, whole["size"][0] - 1, whole["size"][2] - 1]
             one["start"] = [whole["start"][0], whole["start"][2]]
             one["mid"] = [(across[0] + across[2]) // 2, (across[1] + across[3]) // 2]
             layouts.append(one)
         sites[name] = {"where": how["where"], **grid, **layouts[0], **({"layouts": layouts[1:]} if len(layouts) > 1 else {})}
+    # the villages, whose pieces are placed each at its own ground's height; what they share is LM_SITES' own "village" entry
+    if LM_VILLAGES:
+        table, villages = lm_village(LM_VILLAGES, known, tiles_of)
+        for name, layouts in villages.items():
+            data, grid = placed(f"traditional_village/{name}")
+            sites[f"{name}_village"] = {"where": "surface", "y": [-1, -1], "village": 1, "tiles": [], **grid, **layouts[0], **({"layouts": layouts[1:]} if len(layouts) > 1 else {})}
+        LM_PIECES.update(table)
     # the Frost Carrot's garden: up to three path pieces, each at one of the garden's jigsaws, turned to meet it
     paths = []
     for entry in lm_json(f"{LM_DATA}/worldgen/template_pool/frost_carrot/frost_carrot_path.json")["elements"]:
@@ -14636,7 +14908,7 @@ def lm_structures(known, invalid, unmapped):
         paths.append({"id": f"cobblemon:lm_{piece}", "weight": entry["weight"], "size": template["size"], "at": joint["pos"],
                       "to": template["palette"][joint["state"]]["Properties"]["orientation"].split("_")[0]})
     seed = read_template(f"{LM_DATA}/structure/frost_carrot/frost_carrot_seed.nbt")
-    sites["frost_carrot"].update(paths=paths, joints=[[*b["pos"], seed["palette"][b["state"]]["Properties"]["orientation"].split("_")[0]] for b in seed["blocks"]
+    if "frost_carrot" in sites: sites["frost_carrot"].update(paths=paths, joints=[[*b["pos"], seed["palette"][b["state"]]["Properties"]["orientation"].split("_")[0]] for b in seed["blocks"]
                                                       if seed["palette"][b["state"]]["Name"] == "minecraft:jigsaw"])
     return sites
 
@@ -14798,8 +15070,9 @@ def lm_blocks(defined):
                      "cobblemon:grows": {}, "minecraft:placement_filter": {"conditions": [{"allowed_faces": ["up"], "block_filter": ["minecraft:farmland"]}]},
                      **({f"{LM_NS}:snowy": {}} if name == "iceroot_carrot" else {})},
               {"cobblemon:age": list(range(8))}, None, permutations, "none")
+    world = lm_world_blocks(write, shaped, facing, turned, unbreakable, clicks, defined)
     # which sound each breaks, steps and is placed with (ModBlocks.java)
-    sounds = {**{n: "stone" for n in (*LM_PEDESTALS, *LM_LOCKS, "cooled_magma", *(f"{k}_{w}" for k in LM_SHRINES for w in ("shrine", "stake")))},
+    sounds = {**world, **{n: "stone" for n in (*LM_PEDESTALS, *LM_LOCKS, "cooled_magma", *(f"{k}_{w}" for k in LM_SHRINES for w in ("shrine", "stake")))},
               "meloetta_jukebox": "wood", "sanctuary_block": "amethyst_block", "red_couch": "cloth", "stool": "wood", "television": "wood", "suitcase_block": "cloth",
               **{n: "stone" for n in (*LM_REGI_LOCKS, "statue", "regi_statue", "correct_regi_light", "sandstone_pressure_plate")}, "pokemon_trial_spawner": "trial_spawner",
               **{n: "wood" for n in ("aurora_log", "aurora_wood", "aurora_x_log", "aurora_x_log_activated", "aurora_essence")}, "ancient_rubble_ore": "ancient_debris",
@@ -14807,6 +15080,196 @@ def lm_blocks(defined):
     with open(f"{resourcePack}/blocks.json", "w", encoding="utf-8", newline="\n") as file:
         file.write(json.dumps({"format_version": [1, 1, 0], **{f"{LM_NS}:{n}": {"sound": s} for n, s in sorted(sounds.items())}}, indent=2) + "\n")
     return sounds
+
+
+def lm_loot(name, defined, state=None, silk=False):
+    """The loot table of one of its blocks, as Java's without Silk Touch, or None where the block drops itself."""
+    path = f"{LM_DATA}/loot_table/blocks/{name}.json"
+    if not os.path.exists(path): return "loot_tables/empty.json"
+    table = convert_loot_table(lm_json(path), defined, state or {}, silk)
+    items = [e.get("name") for p in table.get("pools", []) for e in p.get("entries", [])]
+    if items == [f"{LM_NS}:{name}"]: return None
+    os.makedirs(f"{behaviorPack}/loot_tables/{LM_NS}/blocks", exist_ok=True)
+    with open(f"{behaviorPack}/loot_tables/{LM_NS}/blocks/{name}.json", "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(table, indent=2) + "\n")
+    return f"loot_tables/{LM_NS}/blocks/{name}.json"
+
+
+def lm_faces(name):
+    """The texture of each face of a full cube, {Bedrock's face or "*": its key}: Java's parents by their texture names, and a
+    cube whose faces are parts of one picture with each part cut out to a picture of its own."""
+    model = lm_json(f"{LM_ASSETS}/models/block/{name}.json")
+    own = model["textures"]
+    if not model.get("elements"):
+        side = own.get("all") or own.get("side")
+        return {"*": java_texture(side), **{f: java_texture(own[k]) for f, k in (("up", "top"), ("down", "bottom")) if k in own},
+                **({f: java_texture(own["end"]) for f in ("up", "down")} if "end" in own else {})}
+    picture = Image.open(f"{LM_ASSETS}/textures/block/{own['0'].split('/')[-1]}.png").convert("RGBA")
+    per, out, seen = picture.width / 16, {}, {}
+    for face, info in model["elements"][0]["faces"].items():
+        u1, v1, u2, v2 = info["uv"]
+        part = picture.crop([round(n * per) for n in (min(u1, u2), min(v1, v2), max(u1, u2), max(v1, v2))])
+        if u1 > u2: part = part.transpose(Image.FLIP_LEFT_RIGHT)
+        if v1 > v2: part = part.transpose(Image.FLIP_TOP_BOTTOM)
+        key = seen.setdefault(part.tobytes(), f"{LM_NS}_{name}_{face}")
+        if key.endswith(f"_{face}"):
+            os.makedirs(f"{resourcePack}/textures/blocks/{LM_NS}/faces", exist_ok=True)
+            part.save(f"{resourcePack}/textures/blocks/{LM_NS}/faces/{name}_{face}.png")
+            terrain_textures[key] = {"textures": f"textures/blocks/{LM_NS}/faces/{name}_{face}"}
+        out[face] = key
+    return {"*": out["north"], **out}
+
+
+def lm_world_blocks(write, shaped, facing, turned, unbreakable, clicks, defined):
+    """The blocks of the mod's own biomes and dimensions: the Thalic desert's, the Distortion World's, the Dyna trees' and the
+    Hall of Origin's, the two cocoons, the souls, the footprints, the cosmic dust and the scrolls. Answers each one's sound."""
+    sounds = {}
+    geo = lambda name: f"geometry.{LM_NS}_{name}"
+    clear = lambda name: "blend" if name.startswith("origin_glass") else "alpha_test_single_sided" if name.endswith("leaves") else "opaque"
+    def worn(hardness): return unbreakable if hardness < 0 else {"minecraft:destructible_by_mining": {"seconds_to_destroy": hardness * 1.5},
+                                                                 **({"minecraft:destructible_by_explosion": {"explosion_resistance": 1200}} if hardness >= 50 else {})}
+    def drops(name): loot = lm_loot(name, defined); return {"minecraft:loot": loot} if loot else {}
+    def burns(sound, name): return {"minecraft:flammable": {"catch_chance_modifier": 5, "destroy_chance_modifier": 20}} if sound == "wood" and name.startswith("dyna") else {}
+    def full(name): return "minecraft:geometry.full_block", {f: {"texture": t, "render_method": clear(name)} for f, t in lm_faces(name).items()}
+    for name, (hardness, sound, light) in LM_CUBES.items():
+        shape, look = full(name)
+        see_through = clear(name) != "opaque"
+        write(name, {"minecraft:geometry": shape, "minecraft:material_instances": look, **worn(hardness), **drops(name), **burns(sound, name),
+                     **({"minecraft:light_emission": light} if light else {}), **({"minecraft:light_dampening": 1 if name.endswith("leaves") else 0} if see_through else {})},
+              category="nature" if re.search("ore$|leaves|dirt|sand$|fruit|stone$", name) and "sandstone" not in name else "construction")
+        sounds[name] = sound
+    lying = [{"condition": f"q.block_state('minecraft:block_face') == '{a}' || q.block_state('minecraft:block_face') == '{b}'", "components": {"minecraft:transformation": {"rotation": turn}}}
+             for a, b, turn in (("north", "south", [90, 0, 0]), ("east", "west", [0, 0, 90]))]
+    for name in LM_PILLARS:
+        shape, look = full(name)
+        write(name, {"minecraft:geometry": shape, "minecraft:material_instances": look, **worn(2), **burns("wood", name)}, None, {"minecraft:placement_position": {"enabled_states": ["minecraft:block_face"]}}, lying, "construction")
+        sounds[name] = "wood"
+    look, box = shaped(f"{LM_NS}_distortion_log", java_model(f"{LM_NS}:block/distortion_log"))
+    write("distortion_log", {**look, **worn(2), "minecraft:light_dampening": 0, "minecraft:collision_box": {"origin": [-5, 0, -5], "size": [10, 16, 10]}, "minecraft:selection_box": {"origin": [-5, 0, -5], "size": [10, 16, 10]}}, category="nature")
+    sounds["distortion_log"] = "wood"
+    # what a shaped block is cut from, whose hardness and sound it has
+    def whole(name):
+        base = re.sub("_(slab|stairs|wall|fence)$", "", name)
+        return base if base in LM_CUBES else f"{base}_planks"
+    def cut(name):
+        own = lm_json(f"{LM_ASSETS}/models/block/{name}.json")["textures"]
+        side, top, bottom = java_texture(own["side"]), java_texture(own["top"]), java_texture(own["bottom"])
+        return {f: {"texture": t, "render_method": clear(name)} for f, t in (("*", side), ("side", side), ("top", top), ("bottom", bottom))}
+    def plain(name):
+        hardness, sound, light = LM_CUBES[whole(name)]
+        sounds[name] = sound
+        return {**worn(hardness), **({"minecraft:light_emission": light} if light else {}), "minecraft:light_dampening": 0, **burns(sound, name)}
+    sided = lambda o, size: {"origin": o, "size": size, "uv": {f: {"uv": uv, "uv_size": wide, "material_instance": m} for f, uv, wide, m in (
+        *((f, [o[0] + 8, 16 - o[1] - size[1]], [size[0], size[1]], "side") for f in ("north", "south")), *((f, [o[2] + 8, 16 - o[1] - size[1]], [size[2], size[1]], "side") for f in ("east", "west")),
+        ("up", [o[0] + 8, o[2] + 8], [size[0], size[2]], "top"), ("down", [o[0] + 8, o[2] + 8], [size[0], size[2]], "bottom"))}}
+    halves = {half: {"origin": [-8, y, -8], "size": [16, 8, 16]} for half, y in (("bottom", 0), ("top", 8))}
+    for half, box in halves.items(): write_block_geometry(geo(f"slab_{half}"), [sided(box["origin"], box["size"])])
+    write_block_geometry(geo("stairs"), [sided([-8, 0, -8], [16, 8, 16]), sided([-8, 8, 0], [16, 8, 8])])
+    upright = {"minecraft:placement_position": {"enabled_states": ["minecraft:vertical_half"]}}
+    boxed = lambda box: {"minecraft:collision_box": box, "minecraft:selection_box": box}
+    for name in LM_SLABS:
+        write(name, {"minecraft:geometry": geo("slab_bottom"), "minecraft:material_instances": cut(name), **boxed(halves["bottom"]), **plain(name)}, None, upright,
+              [{"condition": "q.block_state('minecraft:vertical_half') == 'top'", "components": {"minecraft:geometry": geo("slab_top"), **boxed(halves["top"])}}], "construction")
+    steps = [halves["bottom"], {"origin": [-8, 8, 0], "size": [16, 8, 8]}]
+    for name in LM_STAIRS:
+        write(name, {"minecraft:geometry": geo("stairs"), "minecraft:material_instances": cut(name), "minecraft:collision_box": steps, **plain(name)}, None, {**facing(), **upright},
+              [{"condition": f"q.block_state('minecraft:cardinal_direction') == '{d}' && q.block_state('minecraft:vertical_half') == '{h}'",
+                "components": {"minecraft:transformation": {"rotation": [180 if h == "top" else 0, r, 0]}}} for d, r in (("north", 180), ("south", 0), ("east", 90), ("west", 270)) for h in ("bottom", "top")],
+              "construction", "1.26.30")
+    # the walls and fences, whose arms the connection trait finds
+    wall = {"post": [([-4, 0, -4], [8, 16, 8])], "north": [([-3, 0, -8], [6, 14, 4])], "east": [([4, 0, -3], [4, 14, 6])], "south": [([-3, 0, 4], [6, 14, 4])], "west": [([-8, 0, -3], [4, 14, 6])]}
+    fence = {"post": [([-2, 0, -2], [4, 16, 4])], **{d: [(at(6), size), (at(12), size)] for d, at, size in (("north", lambda y: [-1, y, -8], [2, 3, 6]), ("east", lambda y: [2, y, -1], [6, 3, 2]),
+             ("south", lambda y: [-1, y, 2], [2, 3, 6]), ("west", lambda y: [-8, y, -1], [6, 3, 2]))}}
+    for kind, bones, names in (("wall", wall, LM_WALLS), ("fence", fence, LM_FENCES)):
+        write_bone_geometry(geo(kind), bones)
+        post = union_box(bones["post"])
+        for name in names:
+            own = lm_json(f"{LM_ASSETS}/models/block/{name}_post.json")["textures"]
+            arms = lambda mask: {**union_box(bones["post"] + [b for i, d in enumerate(SIDES) if mask >> i & 1 for b in bones[d]])}
+            write(name, {"minecraft:geometry": {"identifier": geo(kind), "bone_visibility": {d: f"q.block_state('minecraft:connection_{d}')" for d in SIDES}},
+                         "minecraft:material_instances": {"*": {"texture": java_texture(next(iter(own.values()))), "render_method": "opaque"}}, **boxed(post), **plain(name)}, None,
+                  {"minecraft:connection": {"enabled_states": ["minecraft:cardinal_connections"]}},
+                  [{"condition": " && ".join(f"q.block_state('minecraft:connection_{d}') == {'true' if mask >> i & 1 else 'false'}" for i, d in enumerate(SIDES)),
+                    "components": boxed(arms(mask))} for mask in range(1, 16)], "construction", "1.26.30")
+    # a crystal grows from the face it is on
+    cross = lambda name: {"minecraft:geometry": "minecraft:geometry.cross", "minecraft:material_instances": {"*": {"texture": java_texture(f"{LM_NS}:block/{name}"), "render_method": "alpha_test", "face_dimming": False, "ambient_occlusion": False}},
+                          "minecraft:collision_box": False, "minecraft:selection_box": {"origin": [-6, 0, -6], "size": [12, 13, 12]}, "minecraft:light_dampening": 0}
+    write("distortion_crystal", {**cross("distortion_crystal"), **worn(0.3), "minecraft:light_emission": 9}, None, {"minecraft:placement_position": {"enabled_states": ["minecraft:block_face"]}},
+          [{"condition": f"q.block_state('minecraft:block_face') == '{f}'", "components": {"minecraft:transformation": {"rotation": turn}}}
+           for f, turn in (("down", [180, 0, 0]), ("north", [-90, 0, 0]), ("south", [90, 0, 0]), ("west", [0, 0, 90]), ("east", [0, 0, -90]))], "nature")
+    write("thalic_dead_bush", {**cross("thalic_dead_bush"), **worn(0), "minecraft:replaceable": {}, **drops("thalic_dead_bush"),
+                               "minecraft:placement_filter": {"conditions": [{"allowed_faces": ["up"], "block_filter": [f"{LM_NS}:{n}" for n in ("thalic_sand", "thalic_dirt")] + ["minecraft:sand", "minecraft:dirt", "minecraft:hardened_clay"]}]}}, category="nature")
+    # Minecraft's own dead bush, on the stone of Giratina's Island, where Bedrock's breaks at once
+    write("dead_bush", {**cross("thalic_dead_bush"), "minecraft:material_instances": {"*": {"texture": "deadbush", "render_method": "alpha_test", "face_dimming": False, "ambient_occlusion": False}},
+                        **worn(0), "minecraft:replaceable": {}, **drops("thalic_dead_bush")}, category="none")
+    sounds.update(distortion_crystal="glass", thalic_dead_bush="grass", dead_bush="grass")
+    # the marks a player looks for: thin, and walked through
+    mark = {"origin": [-8, 0, -8], "size": [16, 1, 16]}
+    for name in (*LM_FOOTPRINTS, "cosmic_dust_block"):
+        look, _ = shaped(f"{LM_NS}_{name}", java_model(f"{LM_NS}:block/{name}"))
+        write(name, {**look, **clicks, **(worn(0.1) if name == "cosmic_dust_block" else unbreakable), "minecraft:loot": "loot_tables/empty.json", "minecraft:collision_box": False, "minecraft:selection_box": mark, "minecraft:light_dampening": 0}, category="nature")
+        sounds[name] = "stone" if name in LM_FOOTPRINTS else "amethyst_block"
+    # the soul, which is only its glow (RestlessSoulBlock)
+    write("restless_soul", {"minecraft:geometry": geo("nothing"), "minecraft:material_instances": {"*": {"texture": f"{LM_NS}_nothing", "render_method": "alpha_test"}}, **clicks,
+                            f"{LM_NS}:soul": {}, "minecraft:tick": {"interval_range": [20, 20], "looping": True}, "minecraft:collision_box": False, "minecraft:selection_box": {"origin": [-5, 0, -5], "size": [10, 16, 10]},
+                            "minecraft:light_dampening": 0, "minecraft:replaceable": {}, **worn(0.1), "minecraft:loot": "loot_tables/empty.json"}, category="nature")
+    # Shadow Ichor, a fluid of Java's: what stands in it withers (monuments.js, watchFeet)
+    write("shadow_ichor_block", {"minecraft:geometry": "minecraft:geometry.full_block", "minecraft:material_instances": {"*": {"texture": java_texture(f"{LM_NS}:block/shadow_ichor_still"), "render_method": "opaque"}},
+                                 "minecraft:collision_box": False, **unbreakable}, category="nature")
+    sounds.update(restless_soul="stone", shadow_ichor_block="stone")
+    # the marker of Hoopa's Pyramid, which nothing shows, and the scrolls on a wall
+    write("hoopa_boss_summon", {"minecraft:geometry": geo("nothing"), "minecraft:material_instances": {"*": {"texture": f"{LM_NS}_nothing", "render_method": "alpha_test"}}, "minecraft:collision_box": False,
+                                "minecraft:selection_box": False, "minecraft:light_dampening": 0, **unbreakable}, category="none")
+    for name in ("scroll_of_darkness", "scroll_of_water"):
+        look, _ = shaped(f"{LM_NS}_{name}", lm_shrunk(java_model(f"{LM_NS}:block/{name}"), 0.6, [8, 8, 16]))
+        write(name, {**look, **worn(0.5), "minecraft:collision_box": False, "minecraft:selection_box": {"origin": [-8, 0, 6], "size": [16, 16, 2]}, "minecraft:light_dampening": 0}, None, facing(), turned())
+        sounds[name] = "wood"
+    sounds["hoopa_boss_summon"] = "stone"
+    # Yveltal's cocoon, two blocks high, drawn from its upper one as the statues are
+    m = java_model(f"{LM_NS}:block/yveltal_cocoon")
+    low = {n for n, e in enumerate(m["elements"]) if e["from"][1] + e["to"][1] < 14}
+    parts = [{"condition": f"q.block_state('{LM_NS}:half') == '{half}'", "components": {**lm_half(f"{LM_NS}_yveltal_cocoon_{half}", m, lambda n: (n in low) == (half == "lower"), half, 0.95),
+                                                                                        "minecraft:light_emission": 6 if half == "upper" else 0}} for half in ("lower", "upper")]
+    write("yveltal_cocoon", {**parts[0]["components"], **worn(50), **clicks, "minecraft:light_dampening": 0, "minecraft:loot": "loot_tables/empty.json"}, {f"{LM_NS}:half": ["lower", "upper"]}, facing(), parts + turned())
+    # the Ilex Shrine, drawn from its lower block in Java: each half its own cubes here
+    m = java_model(f"{LM_NS}:block/ilex_shrine_lower")
+    low = {n for n, e in enumerate(m["elements"]) if e["from"][1] + e["to"][1] < 32}
+    def down(e): return {**e, **{k: [e[k][0], e[k][1] - 16, e[k][2]] for k in ("from", "to")}, **({"rotation": {**e["rotation"], "origin": [e["rotation"]["origin"][0], e["rotation"]["origin"][1] - 16, e["rotation"]["origin"][2]]}} if "rotation" in e else {})}
+    m = {**m, "elements": [down(e) for e in m["elements"]]}
+    parts = [{"condition": f"q.block_state('{LM_NS}:half') == '{half}'", "components": lm_half(f"{LM_NS}_ilex_shrine_{half}", m, lambda n: (n in low) == (half == "lower"), half, 1)} for half in ("lower", "upper")]
+    write("ilex_shrine", {**parts[0]["components"], **worn(4), **clicks, f"{LM_NS}:two_high": {}, "minecraft:light_dampening": 0, "minecraft:light_emission": 5}, {f"{LM_NS}:half": ["lower", "upper"]}, facing(), parts + turned())
+    sounds["ilex_shrine"] = "stone"
+    # Eternatus' is three blocks every way: each of the 27 draws the part of the model that is in it, as it faces south there
+    whole_one, parts = lm_about(java_model(f"{LM_NS}:block/eternatus_cocoon")), []
+    for x, y, z in itertools.product(range(3), repeat=3):
+        span = [((i - 1) * 16, i * 16) for i in (x, y, z)]
+        piece = lm_slice(whole_one, *span)
+        if not piece["elements"]: raise RuntimeError(f"Eternatus' cocoon has nothing at {x} {y} {z}")
+        # the middle one is all inside, where no face shows
+        look = shaped(f"{LM_NS}_eternatus_cocoon_{x}{y}{z}", piece)[0] if any(e["faces"] for e in piece["elements"]) else {
+            "minecraft:geometry": geo("nothing"), "minecraft:material_instances": {"*": {"texture": f"{LM_NS}_nothing", "render_method": "alpha_test"}}}
+        parts.append({"condition": f"q.block_state('{LM_NS}:x') == {x} && q.block_state('{LM_NS}:y') == {y} && q.block_state('{LM_NS}:z') == {z}", "components": look})
+    write("eternatus_cocoon", {**parts[0]["components"], **worn(50), **clicks, "minecraft:light_dampening": 0, "minecraft:light_emission": 6, "minecraft:loot": "loot_tables/empty.json"},
+          {f"{LM_NS}:{a}": [0, 1, 2] for a in "xyz"}, None, parts)
+    sounds.update(yveltal_cocoon="stone", eternatus_cocoon="stone")
+    return sounds
+
+
+def lm_shrunk(model, scale, about):
+    """A Java model scaled about a point, for one bigger than a block may draw."""
+    spot = lambda p: [about[i] + (p[i] - about[i]) * scale for i in range(3)]
+    return {"textures": model["textures"], "elements": [{**e, "from": spot(e["from"]), "to": spot(e["to"]), **({"rotation": {**e["rotation"], "origin": spot(e["rotation"]["origin"])}} if e.get("rotation") else {})}
+                                                         for e in model["elements"]]}
+
+
+def lm_about(model):
+    """A Java model of upright cubes turned half round."""
+    swap = {"north": "south", "south": "north", "east": "west", "west": "east"}
+    out = []
+    for e in model["elements"]:
+        (x1, y1, z1), (x2, y2, z2) = e["from"], e["to"]
+        faces = {swap.get(f, f): info if f in swap else {**info, "uv": [info["uv"][i] for i in (2, 3, 0, 1)]} for f, info in e["faces"].items()}
+        out.append({"from": [16 - x2, y1, 16 - z2], "to": [16 - x1, y2, 16 - z1], "faces": faces})
+    return {"textures": model["textures"], "elements": out}
 
 
 def create_legendary_monuments(slots):
@@ -14820,7 +15283,8 @@ def create_legendary_monuments(slots):
     text = lm_json(f"{lm_source()}/assets/{LM_NS}/lang/en_us.json")
     bp, rp = addon_packs(LM_NS)
     for generated in (f"{bp}/structures", f"{bp}/blocks", f"{bp}/items", f"{bp}/recipes", f"{bp}/features", f"{bp}/feature_rules", f"{bp}/loot_tables",
-                      f"{bp}/entities", f"{rp}/textures", f"{rp}/models", f"{rp}/particles", f"{rp}/entity", f"{rp}/texts"):
+                      f"{bp}/entities", f"{bp}/biomes", f"{bp}/dimensions", f"{rp}/textures", f"{rp}/models", f"{rp}/particles", f"{rp}/entity", f"{rp}/texts",
+                      f"{rp}/biomes", f"{rp}/fogs", f"{rp}/animations", f"{rp}/render_controllers"):
         if os.path.isdir(generated): shutil.rmtree(generated)
     # Cobblemon's and Mega Showdown's items and blocks, read before the paths point at the add-on's packs
     core, mega = defined_items(), addon_packs("mega_showdown")[0]
@@ -14850,7 +15314,14 @@ def create_legendary_monuments(slots):
                            f"{LM_NS}:regi_statue": {**face, "half": f"{LM_NS}:half", "regi_type": f"{LM_NS}:regi", "activation": (f"{LM_NS}:activated", {"inactive": False, "activated": True})},
                            f"{LM_NS}:correct_regi_light": {"lit": f"{LM_NS}:lit"}, f"{LM_NS}:sandstone_pressure_plate": {}, f"{LM_NS}:pokemon_trial_spawner": {},
                            **{f"{LM_NS}:{n}": {"axis": ("minecraft:block_face", {"y": "up", "x": "east", "z": "north"})} for n in ("aurora_log", "aurora_wood")},
-                           f"{LM_NS}:aurora_x_log": face, f"{LM_NS}:aurora_x_log_activated": face})
+                           f"{LM_NS}:aurora_x_log": face, f"{LM_NS}:aurora_x_log_activated": face,
+                           **{f"{LM_NS}:{n}": {} for n in (*LM_CUBES, "distortion_log", "thalic_dead_bush", "dead_bush", *LM_FOOTPRINTS, "cosmic_dust_block", "restless_soul", "shadow_ichor_block", "hoopa_boss_summon", "eternatus_cocoon")},
+                           **{f"{LM_NS}:{n}": {"axis": ("minecraft:block_face", {"y": "up", "x": "east", "z": "north"})} for n in LM_PILLARS},
+                           **{f"{LM_NS}:{n}": {"type": ("minecraft:vertical_half", {"top": "top", "bottom": "bottom", "double": "bottom"})} for n in LM_SLABS},
+                           **{f"{LM_NS}:{n}": {**face, "half": "minecraft:vertical_half"} for n in LM_STAIRS},
+                           **{f"{LM_NS}:{n}": {d: (f"minecraft:connection_{d}", {"none": False, "false": False, "low": True, "tall": True, "true": True}) for d in SIDES} for n in LM_WALLS + LM_FENCES},
+                           f"{LM_NS}:distortion_crystal": {"facing": "minecraft:block_face"}, f"{LM_NS}:scroll_of_darkness": face,
+                           f"{LM_NS}:yveltal_cocoon": {**face, "main": (f"{LM_NS}:half", {"true": "upper", "false": "lower"})}})
     with into_addon(LM_NS):
         for folder in (structuresBedrock, blocksBedrock, itemsBedrock, featuresBedrock, featureRulesBedrock, scriptsBedrock, texturesItemsBedrock, textsBedrock,
                        entitiesBedrock, entityBedrock, f"{behaviorPack}/recipes", f"{resourcePack}/textures"): os.makedirs(folder, exist_ok=True)
@@ -14861,8 +15332,11 @@ def create_legendary_monuments(slots):
             palettes |= {e["Name"] for e in nbt.read_template(path)["palette"]}
         for name, how in LM_JOINED.items():
             for seed in how.get("seeds", (0,)): palettes |= {e["Name"] for e in lm_joined(name, seed)["palette"]}
-        nbt.STAND_INS.update({java: lm_stand_in(java) for java in palettes if java.startswith("chipped:")})
-        nbt.STAND_INS["cobblemon:energy_root"] = "cobblemon:energy_root_block"   # the root as it grows, whose name the item has
+        if LM_VILLAGES:
+            for path in glob.glob(f"{LM_DATA}/structure/traditional_village/**/*.nbt", recursive=True): palettes |= {e["Name"] for e in nbt.read_template(path)["palette"]}
+        nbt.STAND_INS.update({java: lm_stand_in(java) for java in palettes if java.startswith(("chipped:", "cobblefurnies:", "waystones:"))})
+        # crops whose names their items have
+        nbt.STAND_INS.update({f"cobblemon:{n}": f"cobblemon:{n}_block" for n in ("energy_root", "medicinal_leek")})
         # a pot holds one roll of its table, made here
         pots, nbt.POT_LOOT_PATH = nbt.POT_LOOT_PATH, lambda name: f"{behaviorPack}/{lm_loot_path(name)}"
         lm_loot_table(f"loot_tables/{LM_NS}/chests/turnback_cave_chest.json", known)
@@ -14887,8 +15361,9 @@ def create_legendary_monuments(slots):
             if tip: lore[f"{LM_NS}:{name}"] = [text[tip if "." in tip else f"tooltip.{LM_NS}.{tip}"]]
         with open(f"{resourcePack}/textures/item_texture.json", "w", encoding="utf-8", newline="\n") as file:
             file.write(json.dumps({"resource_pack_name": LM_NS, "texture_name": "atlas.items", "texture_data": itemTextures}, indent=2) + "\n")
-        for name in named: lang[f"tile.{LM_NS}:{name}.name"] = "Magma Block" if name == "cooled_magma" else text[f"block.{LM_NS}.{name}"]
+        for name in named: lang[f"tile.{LM_NS}:{name}.name"] = "Magma Block" if name == "cooled_magma" else text.get(f"block.{LM_NS}.{name}") or name.replace("_", " ").title()
         lang[f"entity.{LM_NS}:seat.name"] = "Seat"
+        lang[f"entity.{LM_NS}:distortion_portal.name"] = text[f"item.{LM_NS}.distortion_portal"]
         lang[f"action.hint.exit.{LM_NS}:seat"] = "Sneak to stand up"
         with open(f"{textsBedrock}/en_US.lang", "w", encoding="utf-8", newline="\n") as file: file.write("".join(f"{k}={v}\n" for k, v in lang.items()))
         # the recipes
@@ -14967,6 +15442,9 @@ def create_legendary_monuments(slots):
                 "identifier": f"{LM_NS}:seat", "materials": {"default": "entity_alphatest"}, "textures": {"default": f"textures/entity/{LM_NS}_seat"},
                 "geometry": {"default": f"geometry.{LM_NS}_seat"}, "render_controllers": ["controller.render.default"]}}}, indent=2) + "\n")
         Image.new("RGBA", (16, 16)).save(f"{resourcePack}/textures/entity/{LM_NS}_seat.png")   # nothing to draw
+        lm_portal()
+        lm_dojo(known)
+        hall, isles = lm_lands(invalid, unmapped, known)
         # the shards the dragons drop (cobblemon_drops/species_additions), each at its chance
         shards = {}
         for path in sorted(glob.glob(f"{LM_RES}/data/cobblemon_drops/species_additions/*.json")):
@@ -14975,9 +15453,13 @@ def create_legendary_monuments(slots):
             if its: shards[os.path.basename(path)[:-len(".json")]] = its
         with open(f"{scriptsBedrock}/monuments_data.js", "w", encoding="utf-8", newline="\n") as file:
             file.write("// generated by port.py from Legendary Monuments (JorgaoMC): where its buildings go, the structures each is placed from (id, its\n"
-                       "// corner in the building, a block that tells it landed) and what the script sets in it; the shards the dragons drop;\n"
+                       "// corner in the building, a block that tells it landed) and what the script sets in it; the villages' pieces, the Dojo's trainers; the Hall of Origin's; the Distortion World's islands; the shards the dragons drop;\n"
                        "// the Pokemon Trial Spawners' waves and gifts; what each of Snowpoint Temple's locks opens; and the items' tooltips\n")
             file.write("export const LM_SITES = {\n" + ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False, separators=(',', ':'))}" for k, v in sites.items()) + "\n};\n")
+            file.write("export const LM_PIECES = {\n" + ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False, separators=(',', ':'))}" for k, v in LM_PIECES.items()) + "\n};\n")
+            file.write("export const LM_TRAINERS = " + json.dumps(lm_trainers(), separators=(",", ":")) + ";\n")
+            file.write("export const LM_HALL = " + json.dumps(hall, separators=(",", ":")) + ";\n")
+            file.write("export const LM_ISLES = " + json.dumps(isles, separators=(",", ":")) + ";\n")
             file.write("export const LM_SHARDS = " + json.dumps(shards, separators=(",", ":")) + ";\n")
             file.write("export const LM_TRIALS = " + json.dumps(LM_TRIALS, separators=(",", ":")) + ";\n")
             file.write("export const LM_GATES = " + json.dumps(lm_gates(), separators=(",", ":")) + ";\n")
@@ -14993,6 +15475,179 @@ def create_legendary_monuments(slots):
     version = lm_json(f"{resourcePack}/manifest.json")["header"]["version"]
     write_addon_manifests(LM_NS, version)
     write_addon_content(LM_NS, tables={"DISPLAY_INDEX": lm_display()})
+
+
+# The mod's own lands: its two overworld biomes, which take a share of the deserts and the plains (lithostitched's
+# biome_injector), and its two dimensions, which are empty but for what the features and the scripts put there. Each biome's
+# tags (what vanilla's mobs and growth and Cobblemon's spawns go by), its ground (top, middle and under), the biome it takes
+# from and how much of it, and its climate
+LM_LANDS = {"plains_of_death": {"tags": ["overworld", "monster", "plains_of_death"], "ground": ("thalic_sand", "thalic_sandstone", "thalic_dirt"), "from": "minecraft:desert", "share": 0.2},
+            "dyna_plains": {"tags": ["animal", "bee_habitat", "monster", "overworld", "plains", "dyna_plains"], "ground": ("minecraft:grass_block", "minecraft:dirt", "minecraft:stone"),
+                            "from": "minecraft:plains", "share": 0.18},
+            "distortion_world_biome": {"tags": ["distortion_world"], "music": "end"}, "hall_of_origin_world_biome": {"tags": ["hall_of_origin"]}}
+LM_DIMENSIONS = {"distortion_world": ("distortion_world_biome", -64, 384), "hall_of_origin_world": ("hall_of_origin_world_biome", 0, 384)}
+# the Distortion World's islands (tools/distortion_islands.py): each a kind, a reach and a seed. The large ones stand one to a
+# square of 16 chunks, 62 squares in 100: [the island, its heights, its share of the squares (from, to)]. scripts/lands.js lays them
+LM_ISLETS = [("layer", r, r) for r in (8, 10, 12, 14, 16, 18)]
+LM_ISLANDS = [("medium", 14, 3), ("medium", 18, 5), ("medium", 21, 7), ("medium", 24, 9)]
+LM_LARGE = [(("large", 34, 1), (60, 180), (0, 0.21)), (("large", 40, 2), (60, 180), (0.21, 0.42)), (("large", 46, 3), (60, 180), (0.42, 0.62)),
+            (("large", 34, 1), (20, 60), (0.3, 0.55)), (("large", 40, 2), (180, 220), (0.1, 0.35))]
+
+
+def lm_lands(invalid, unmapped, known):
+    """The mod's biomes, dimensions and what grows and lies in them, and the Hall of Origin's structures."""
+    import distortion_islands as islands
+    from nbt_to_mcstructure import convert, read_template
+    for folder in (f"{behaviorPack}/biomes", f"{behaviorPack}/dimensions", f"{resourcePack}/biomes", f"{resourcePack}/fogs"): os.makedirs(folder, exist_ok=True)
+    def save(path, data):
+        with open(path, "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(data, indent=2) + "\n")
+    colour = lambda n: f"#{n:06X}"
+    for name, land in LM_LANDS.items():
+        java = lm_json(f"{LM_DATA}/worldgen/biome/{name}.json")
+        parts = {"minecraft:climate": {"downfall": java["downfall"], "snow_accumulation": [0, 0], "temperature": java["temperature"]}, "minecraft:tags": {"tags": land["tags"]}}
+        if "ground" in land:
+            top, middle, under = (b if ":" in b else f"{LM_NS}:{b}" for b in land["ground"])
+            parts["minecraft:overworld_height"] = {"noise_type": "default"}
+            parts["minecraft:surface_builder"] = {"builder": {"type": "minecraft:overworld", "sea_floor_depth": 7, "sea_floor_material": "minecraft:gravel", "foundation_material": under,
+                                                              "mid_material": middle, "top_material": top, "sea_material": "minecraft:water"}}
+            parts["minecraft:replace_biomes"] = {"replacements": [{"dimension": "minecraft:overworld", "amount": land["share"], "noise_frequency_scale": 1.0, "targets": [land["from"]]}]}
+        save(f"{behaviorPack}/biomes/{name}.json", {"format_version": "1.21.110", "minecraft:biome": {"description": {"identifier": f"{LM_NS}:{name}"}, "components": parts}})
+        fx = java["effects"]
+        save(f"{resourcePack}/fogs/{LM_NS}_{name}.json", {"format_version": "1.21.90", "minecraft:fog_settings": {
+            "description": {"identifier": f"{LM_NS}:fog_{name}"},
+            "distance": {"air": {"fog_start": 0.92, "fog_end": 1.0, "fog_color": colour(fx["fog_color"]), "render_distance_type": "render"},
+                         "water": {"fog_start": 0.0, "fog_end": 60.0, "fog_color": "#44AFF5", "render_distance_type": "fixed"}}}})
+        save(f"{resourcePack}/biomes/{LM_NS}_{name}.client_biome.json", {"format_version": "1.21.120", "minecraft:client_biome": {
+            "description": {"identifier": f"{LM_NS}:{name}"},
+            "components": {"minecraft:sky_color": {"sky_color": colour(fx["sky_color"])}, "minecraft:fog_appearance": {"fog_identifier": f"{LM_NS}:fog_{name}"},
+                           "minecraft:water_appearance": {"surface_color": "#44AFF5"},
+                           **({"minecraft:grass_appearance": {"color": colour(fx["grass_color"])}} if "grass_color" in fx else {}),
+                           **({"minecraft:biome_music": {"music_definition": land["music"]}} if "music" in land else {})}}})
+    for name, (biome, low, high) in LM_DIMENSIONS.items():
+        save(f"{behaviorPack}/dimensions/{name}.json", {"format_version": "1.26.50", "minecraft:dimension": {"description": {"identifier": f"{LM_NS}:{name}"}, "components": {
+            "minecraft:dimension_height": {"min_y": low, "height_range": high}, "minecraft:generation": {"generator_type": "void"}, "minecraft:default_biome": {"biome": f"{LM_NS}:{biome}"}}}})
+    tag = lambda name: {"test": "has_biome_tag", "operator": "==", "value": name}
+    ground, desert, plains = "query.heightmap(variable.worldx, variable.worldz)", tag("plains_of_death"), tag("dyna_plains")
+    def single(name, block, under, over=("minecraft:air",)):
+        write_feature(name, "minecraft:single_block_feature", {"places_block": block, "enforce_placement_rules": False, "enforce_survivability_rules": False,
+                                                               **({"may_attach_to": {"bottom": under}} if under else {}), "may_replace": list(over)})
+    def scatter(name, places, count, spread, y={"distribution": "uniform", "extent": [-2, 2]}):
+        write_feature(name, "minecraft:scatter_feature", {"places_feature": f"cobblemon:{places}", "iterations": count, "x": {"distribution": "gaussian", "extent": [-spread, spread]},
+                                                          "z": {"distribution": "gaussian", "extent": [-spread, spread]}, "y": y})
+    # the three's footprints, one in ten chunks of the overworld (footprint_placed), and the cosmic dust, one in twenty of the End's
+    soil = [f"minecraft:{b}" for b in ("grass_block", "dirt", "coarse_dirt", "podzol", "mycelium", "sand", "red_sand", "gravel", "stone", "andesite", "diorite", "granite", "snow", "moss_block",
+                                       "mud", "hardened_clay", "orange_terracotta", "calcite", "packed_ice", "sandstone")] + [f"{LM_NS}:thalic_sand"]
+    for name in LM_FOOTPRINTS: single(f"lm_{name}", f"{LM_NS}:{name}", soil, ("minecraft:air", "minecraft:short_grass"))
+    write_feature("lm_footprints", "minecraft:weighted_random_feature", {"features": [[f"cobblemon:lm_{n}", 1] for n in LM_FOOTPRINTS]})
+    feature_rule("lm_footprints", "cobblemon:lm_footprints", biome_filter_for(["#cobblemon:is_overworld"]), 1, ground, chance=10, placement="after_surface_pass")
+    single("lm_cosmic_dust", f"{LM_NS}:cosmic_dust_block", ["minecraft:end_stone", "minecraft:obsidian"])
+    feature_rule("lm_cosmic_dust", "cobblemon:lm_cosmic_dust", tag("the_end"), 1, ground, chance=20, placement="after_surface_pass")
+    # the Ilex Shrine, one in 150 of a forest's chunks (its placed feature's one in 30, and one in five of IlexShrineFeature),
+    # on the ground under the trees: its two halves, the upper only where the lower went
+    earth = [f"minecraft:{b}" for b in ("grass_block", "dirt", "coarse_dirt", "podzol", "dirt_with_roots", "mycelium", "moss_block", "pale_moss_block", "mud", "stone")]
+    single("lm_ilex_lower", {"name": f"{LM_NS}:ilex_shrine", "states": {f"{LM_NS}:half": "lower"}}, earth, ("minecraft:air", "minecraft:short_grass", "minecraft:fern", "minecraft:leaf_litter"))
+    single("lm_ilex_upper", {"name": f"{LM_NS}:ilex_shrine", "states": {f"{LM_NS}:half": "upper"}}, None, ("minecraft:air", "minecraft:tall_grass"))
+    write_feature("lm_ilex_over", "minecraft:scatter_feature", {"places_feature": "cobblemon:lm_ilex_upper", "iterations": 1, "x": 0, "y": 1, "z": 0})
+    write_feature("lm_ilex_shrine", "minecraft:aggregate_feature", {"features": ["cobblemon:lm_ilex_lower", "cobblemon:lm_ilex_over"], "early_out": "first_failure"})
+    write_feature("lm_ilex_shrine_near", "minecraft:search_feature", {"places_feature": "cobblemon:lm_ilex_shrine", "search_volume": {"min": [-6, -16, -6], "max": [6, 3, 6]}, "search_axis": "-y", "required_successes": 1})
+    feature_rule("lm_ilex_shrine", "cobblemon:lm_ilex_shrine_near", _any(_all(_any(tag("forest"), tag("roofed")), {**tag("taiga"), "operator": "!="}), *(tag(n) for n in ("flower_forest", "grove", "pale_garden"))), 1, ground, chance=150, placement="after_surface_pass")
+    # Galar Particles in the stone, ten veins of nine a chunk
+    write_feature("lm_galar_particle_ore", "minecraft:ore_feature", {"count": 9, "replace_rules": [
+        {"places_block": f"{LM_NS}:{pre}galar_particle_ore", "may_replace": REPLACEABLE_TAGS.get(f"minecraft:{kind}_ore_replaceables", [f"minecraft:{kind}"])}
+        for pre, kind in (("", "stone"), ("deepslate_", "deepslate"))]})
+    feature_rule("lm_galar_particle_ore", "cobblemon:lm_galar_particle_ore", biome_filter_for(["#cobblemon:is_overworld"]), 10, {"distribution": "triangle", "extent": [-24, 56]}, placement="underground_pass")
+    # the Thalic desert's souls, dead bushes and heaps of dirt. query.heightmap passes over a custom block, so each looks for
+    # the sand's top from the height of the highest dunes down
+    sand, dunes = [f"{LM_NS}:thalic_sand"], 130
+    def on_sand(name, block, under=sand):
+        single(f"{name}_block", block, under)
+        write_feature(name, "minecraft:search_feature", {"places_feature": f"cobblemon:{name}_block", "search_volume": {"min": [0, -75, 0], "max": [0, 0, 0]}, "search_axis": "-y", "required_successes": 1})
+    on_sand("lm_restless_soul", f"{LM_NS}:restless_soul")
+    feature_rule("lm_restless_soul", "cobblemon:lm_restless_soul", desert, 1, dunes, chance=13, placement="after_surface_pass")
+    on_sand("lm_thalic_dead_bush", f"{LM_NS}:thalic_dead_bush")
+    scatter("lm_thalic_dead_bushes", "lm_thalic_dead_bush", 4, 7, 0)
+    feature_rule("lm_thalic_dead_bush", "cobblemon:lm_thalic_dead_bushes", desert, 2, dunes, placement="after_surface_pass")
+    on_sand("lm_thalic_dirt", f"{LM_NS}:thalic_dirt", sand + [f"{LM_NS}:thalic_dirt"])
+    scatter("lm_thalic_dirt_patch", "lm_thalic_dirt", 14, 2, 0)
+    feature_rule("lm_thalic_dirt_patch", "cobblemon:lm_thalic_dirt_patch", desert, 1, dunes, chance=15, placement="after_surface_pass")
+    # the Dyna plains' petals and trees: four kinds of oak, one in twenty of them snowy (DynaTreeFeature)
+    for n in range(4): single(f"lm_pink_petals_{n}", {"name": "minecraft:pink_petals", "states": {"growth": n}}, ["minecraft:grass_block", "minecraft:dirt"])
+    write_feature("lm_pink_petals", "minecraft:weighted_random_feature", {"features": [[f"cobblemon:lm_pink_petals_{n}", 1] for n in range(4)]})
+    scatter("lm_pink_petals_patch", "lm_pink_petals", 48, 7)
+    feature_rule("lm_pink_petals", "cobblemon:lm_pink_petals_patch", plains, 1, ground, chance=2, placement="after_surface_pass")
+    def structure(name, template, constraints, facing="random", adjust=0):
+        convert(template, f"{structuresBedrock}/{name}.mcstructure", invalid, unmapped)
+        write_feature(name, "minecraft:structure_template_feature", {"structure_name": f"cobblemon:{name}", "adjustment_radius": adjust, "facing_direction": facing, "constraints": constraints})
+    oaks, clear = [], {"grounded": {}, "unburied": {}, "block_intersection": {"block_allowlist": ["minecraft:air", "minecraft:short_grass", "minecraft:tall_grass", "minecraft:pink_petals",
+                                                                                                f"{LM_NS}:dyna_leaves", f"{LM_NS}:snowy_dyna_leaves"]}}
+    for kind, (heights, _) in islands.DYNA_TREES.items():
+        for height in heights:
+            structure(f"lm_dyna_{kind}_{height}", islands.dyna_tree(kind, height), clear, adjust=2); oaks.append([f"cobblemon:lm_dyna_{kind}_{height}", 57 // len(heights)])
+        structure(f"lm_dyna_{kind}_snowy", islands.dyna_tree(kind, heights[0], True), clear, adjust=2); oaks.append([f"cobblemon:lm_dyna_{kind}_snowy", 3])
+    write_feature("lm_dyna_oaks", "minecraft:weighted_random_feature", {"features": oaks})
+    feature_rule("lm_dyna_oaks", "cobblemon:lm_dyna_oaks", plains, 1, ground, chance=2)
+    # the Thalic desert's great bones, one to sixteen chunks (the thalic_nether_fossils set): where the first bone finds sand
+    kinds = []
+    for n, kind in enumerate(islands.BONES):
+        structure(f"lm_thalic_bones_{n}", islands.bones(*kind), {"block_intersection": {"block_allowlist": ["minecraft:air", "minecraft:bone_block", f"{LM_NS}:thalic_sand", f"{LM_NS}:thalic_dirt", f"{LM_NS}:thalic_dead_bush"]}})
+        kinds.append([f"cobblemon:lm_thalic_bones_{n}", 1])
+    write_feature("lm_thalic_bones", "minecraft:weighted_random_feature", {"features": kinds})
+    # the spot is tried by putting its sand down as sand again, which leaves nothing behind where the bones then find no room
+    write_feature("lm_thalic_bones_spot", "minecraft:single_block_feature", {"places_block": f"{LM_NS}:thalic_sand", "enforce_placement_rules": False, "enforce_survivability_rules": False,
+                                                                             "may_attach_to": {"top": ["minecraft:air"]}, "may_replace": [f"{LM_NS}:thalic_sand"]})
+    write_feature("lm_thalic_bones_over", "minecraft:scatter_feature", {"places_feature": "cobblemon:lm_thalic_bones", "iterations": 1, "x": 0, "y": 1, "z": 0})
+    write_feature("lm_thalic_fossil_here", "minecraft:aggregate_feature", {"features": ["cobblemon:lm_thalic_bones_spot", "cobblemon:lm_thalic_bones_over"], "early_out": "first_failure"})
+    write_feature("lm_thalic_fossil", "minecraft:search_feature", {"places_feature": "cobblemon:lm_thalic_fossil_here", "search_volume": {"min": [0, -75, 0], "max": [0, 0, 0]}, "search_axis": "-y", "required_successes": 1})
+    feature_rule("lm_thalic_fossil", "cobblemon:lm_thalic_fossil", desert, 1, dunes, chance=16, placement="after_surface_pass")
+    # the Distortion World's islands, which scripts/lands.js lays (a void dimension runs no features): the small ones whole, the
+    # large ones a chunk of one at a time
+    isles = {"islets": [], "islands": [], "large": []}
+    for group, them in (("islets", LM_ISLETS), ("islands", LM_ISLANDS)):
+        for one in them:
+            part, name = islands.template(islands.island(*one))[0], f"lm_{group}_{len(isles[group])}"
+            convert(part, f"{structuresBedrock}/{name}.mcstructure", invalid, unmapped); isles[group].append([f"cobblemon:{name}", *part["size"]])
+    done = {}
+    for one, (low, high), (since, until) in LM_LARGE:
+        if one not in done:
+            done[one] = [[cx, cz, y, f"cobblemon:lm_island_{len(done)}_{i}", part["size"][1], part] for i, ((cx, cz), y, part) in enumerate(islands.slices(islands.island(*one)))]
+            for *_, name, _, part in done[one]: convert(part, f"{structuresBedrock}/{name.split(':')[1]}.mcstructure", invalid, unmapped)
+        isles["large"].append({"low": low, "high": high, "since": since, "until": until, "parts": [p[:5] for p in done[one]]})
+    # the Hall of Origin, which its first visitor finds built (HallOfOriginTeleporter): its tiles, and where Arceus stands
+    whole = read_template(f"{LM_DATA}/structure/hall_of_origin.nbt")
+    sx, _, sz = whole["size"]
+    tiles, arceus = [], next(e["blockPos"] for e in whole["entities"] if "arceus" in json.dumps(str(e["nbt"].get("CustomName"))).lower())
+    for low, high in ((0, sz // 2), (sz // 2, sz)):
+        part, corner = lm_crop(whole, (0, low, sx, high), False)
+        convert(part, f"{structuresBedrock}/lm_hall_of_origin_{len(tiles)}.mcstructure", invalid, unmapped)
+        tiles.append([f"cobblemon:lm_hall_of_origin_{len(tiles)}", *corner, part["size"][0], part["size"][2], lm_probe(whole, (0, low, sx, high), {})])
+    return {"size": whole["size"], "tiles": tiles, "arceus": arceus}, isles
+
+
+def lm_portal():
+    """The Distortion Portal (DistortionPortalModel and its renderer): two discs a block over the floor, the upper turning."""
+    for folder in ("models/entity", "animations", "render_controllers", "textures/entity"): os.makedirs(f"{resourcePack}/{folder}", exist_ok=True)
+    def save(path, data):
+        with open(path, "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(data, indent=2) + "\n")
+    name = f"{LM_NS}_distortion_portal"
+    save(f"{entitiesBedrock}/{name}.json", {"format_version": "1.21.50", "minecraft:entity": {
+        "description": {"identifier": f"{LM_NS}:distortion_portal", "is_spawnable": False, "is_summonable": True, "is_experimental": False},
+        "components": {"minecraft:type_family": {"family": ["distortion_portal", "inanimate"]}, "minecraft:collision_box": {"width": 0.01, "height": 0.01},
+                       "minecraft:physics": {"has_gravity": False, "has_collision": False}, "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": False},
+                       "minecraft:damage_sensor": {"triggers": [{"cause": "all", "deals_damage": "no"}]}, "minecraft:health": {"value": 1, "max": 1}}}})
+    face = lambda u, v: {"up": {"uv": [u, v], "uv_size": [48, 48]}, "down": {"uv": [u + 48, v], "uv_size": [48, 48]}}
+    save(f"{resourcePack}/models/entity/{name}.geo.json", {"format_version": "1.12.0", "minecraft:geometry": [{
+        "description": {"identifier": f"geometry.{name}", "texture_width": 256, "texture_height": 256, "visible_bounds_width": 4, "visible_bounds_height": 3, "visible_bounds_offset": [0, 1, 0]},
+        "bones": [{"name": "still", "pivot": [0, 0, 0], "cubes": [{"origin": [-24, 16, -24], "size": [48, 0, 48], "uv": face(48, 0)}]},
+                  {"name": "turning", "pivot": [0, 0, 0], "cubes": [{"origin": [-24, 16.1, -24], "size": [48, 0, 48], "uv": face(48, 48)}]}]}]})
+    save(f"{resourcePack}/animations/{name}.animation.json", {"format_version": "1.8.0", "animations": {f"animation.{name}.turn": {
+        "loop": True, "bones": {"turning": {"rotation": [0, "query.life_time * 36", 0]}}}}})
+    save(f"{resourcePack}/render_controllers/{name}.render_controllers.json", {"format_version": "1.8.0", "render_controllers": {f"controller.render.{name}": {
+        "geometry": "geometry.default", "materials": [{"*": "material.default"}], "textures": ["texture.default"], "ignore_lighting": True}}})
+    save(f"{entityBedrock}/{name}.entity.json", {"format_version": "1.10.0", "minecraft:client_entity": {"description": {
+        "identifier": f"{LM_NS}:distortion_portal", "materials": {"default": "entity_alphablend"}, "textures": {"default": f"textures/entity/{name}"},
+        "geometry": {"default": f"geometry.{name}"}, "animations": {"turn": f"animation.{name}.turn"}, "scripts": {"animate": ["turn"]},
+        "render_controllers": [f"controller.render.{name}"]}}})
+    shutil.copyfile(f"{LM_ASSETS}/textures/entity/distortion_portal.png", f"{resourcePack}/textures/entity/{name}.png")
 
 
 def lm_essence_particle():
@@ -24371,7 +25026,9 @@ def cooking_recipes(cc=False):
                       "cat": r.get("category", "misc"), "grp": r.get("group", ""), "tag": r.get("seasoningTag", "cobblemon:empty"),
                       "proc": r.get("seasoningProcessors", []), "ing": [accepts(i) for i in r.get("ingredients", [])]})
     msd_pot = [f"{msdResources}/data/mega_showdown/recipe/cooking_pot/{n}.json" for n in ("max_honey", "max_soup")] if part_on("mega_showdown") else []
-    for path in sorted(glob.glob(f"{cobblemonData}/recipe/campfire_pot/*.json")) + msd_pot + cc_pot:
+    # and Legendary Monuments' Curry of Justice
+    lm_pot = glob.glob(f"{LM_DATA}/recipe/campfire_pot/*.json") if part_on("legendarymonuments") else []
+    for path in sorted(glob.glob(f"{cobblemonData}/recipe/campfire_pot/*.json")) + msd_pot + lm_pot + cc_pot:
         with open(path, encoding="utf-8") as file: r = json.load(file)
         result = r.get("result", {})
         prefix = "mega_showdown_" if "mega_showdown" in path else "cobblecuisine_" if path.startswith(CC_FOLDER) else ""
@@ -25400,8 +26057,11 @@ def create_battle_ui():
     # a double battle's condensed tiles (their texture's top half; the bottom is the hovered one), the role strip's
     # top frame that marks the Pokemon choosing, the target tiles (normal and hovered, and the disabled one) and the
     # arrows that point at a hovered target, drawn at half size
-    # each named after a gender field (m, f, o), which the layout appends: a slot left empty has a blank field, so no
-    # texture and no frame
+    # each named after a gender field (m, f, o), which the layout appends: a slot left empty has an x there, whose
+    # pictures are clear
+    for name in ("battle/info_base_condensed_x", "battle/info_base_flipped_condensed_x", "battle/info_underlay_x", "battle/owned_x", "summary/gx"):
+        os.makedirs(os.path.dirname(f"{uiTextures}/{name}"), exist_ok=True)
+        Image.new("RGBA", (1, 1), (0, 0, 0, 0)).save(f"{uiTextures}/{name}.png")
     for name in ("battle_info_base_condensed", "battle_info_base_flipped_condensed"):
         for g in "mfo": frames(name, 28)[0].save(f"{uiTextures}/battle/{name[len('battle_'):]}_{g}.png")
     for g in "mfo": shutil.copyfile(f"{guiMain}/battle/battle_info_underlay.png", f"{uiTextures}/battle/info_underlay_{g}.png")
