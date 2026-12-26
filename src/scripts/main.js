@@ -8558,6 +8558,10 @@ function pcInfo(v, rec, entity) {
     for (let i = 0; i < 6; i++) { v[`mark${i}`] = "n"; v[`sv${i}`] = ""; }   // no Pokemon chosen, no markings or stats shown
     if (!info) { Object.assign(v, { portrait: "i----", gender: "o", ball: "b--", type1: "t--", type2: "t--", shiny: "n", status: "non", tera: "x--" }); return; }
     const kept = (key) => (rec ? rec.k?.[key] : prop(entity, key));
+    // A record can be stored before its nature is rolled. Reading this panel must not roll or change its stats.
+    const validNature = (id) => typeof id === "string" && Object.prototype.hasOwnProperty.call(NATURES, id);
+    const mint = kept("cobblemon:mint"), nature = kept("cobblemon:nature");
+    const shownNature = validNature(mint) ? mint : validNature(nature) ? nature : null;
     const marks = String(kept(MARKINGS) ?? "000000");
     for (let i = 0; i < 6; i++) v[`mark${i}`] = marks[i] ?? "0";
     // the info box's IV and EV pages
@@ -8578,7 +8582,7 @@ function pcInfo(v, rec, entity) {
         status: kept(FAINTED) ? "fnt" : (() => { try { const st = JSON.parse(kept(STATUS) ?? "null"); return st && st.left > 0 ? st.s : "non"; } catch (e) { return "non"; } })(),
         gender: { male: "m", female: "f" }[kept("cobblemon:gender")] ?? "o", ball: `b${String(Math.max(0, ball)).padStart(2, "0")}`,
         type1: typeCode(form.types[0]), type2: typeCode(form.types[1]),
-        nature: natureText(kept("cobblemon:mint") ?? kept("cobblemon:nature")), ability: abilityText(kept("cobblemon:ability") ?? form.ability),
+        nature: shownNature ? natureText(shownNature) : "-", ability: abilityText(kept("cobblemon:ability") ?? form.ability),
         tera: teraCode(kept(TERA_TYPE) ?? form.types[0]),   // Mega Showdown's PCGUIMixin draws it; one never seen yet shows its first type
     });
     moves.slice(0, 4).forEach((id, n) => { v[`move${n}`] = MOVES[id] ? moveText(id) : ""; });

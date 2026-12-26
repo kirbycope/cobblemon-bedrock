@@ -71,6 +71,30 @@ check("a shiny shows the shiny icon, a fainted one the fnt bar", shinyV !== unde
 const nv = { page: "i" };
 M.pcInfo(nv, null, null);
 check("no Pokemon chosen, no status and no shiny icon", nv.status === "non" && nv.shiny === "n");
+// Command-granted Pokemon can be stored before rolling a nature. The PC must not invent or roll one just to show a label.
+const given = M.recordFor(pikachu, { shiny: false });
+given.mv = JSON.stringify(["thunderbolt"]);
+const before = JSON.stringify(given), missing = { page: "i" };
+M.pcInfo(missing, given, null);
+check("a command-granted Pokemon with no saved nature shows a dash", missing.nature === "-", JSON.stringify(missing.nature));
+check("reading the PC does not assign a nature or alter the record", JSON.stringify(given) === before);
+check("the move still uses its full translation key", missing.move0?.translate === "cobblemon.move.thunderbolt");
+const { PC_LAYOUT, PC_KEYS, PC_SLOT_LAYOUT, PC_SLOT_KEYS } = await mod("pc_layout.js");
+for (const [layout, keys] of [[PC_LAYOUT, PC_KEYS], [PC_SLOT_LAYOUT, PC_SLOT_KEYS]]) {
+    const body = M.layoutBody(layout, keys, missing);
+    check("both PC layouts omit the undefined nature key and preserve the move key",
+          !body.includes("cobblemon.nature.undefined") && body.includes("cobblemon.move.thunderbolt"), body);
+}
+const natureLabel = (k) => {
+    const view = { page: "i" };
+    M.pcInfo(view, { ...given, k }, null);
+    return view.nature;
+};
+check("the PC keeps the saved nature's translation", natureLabel({ "cobblemon:nature": "jolly" })?.translate === "cobblemon.nature.jolly");
+check("a valid mint takes precedence over the saved nature", natureLabel({ "cobblemon:nature": "jolly", "cobblemon:mint": "modest" })?.translate === "cobblemon.nature.modest");
+check("an invalid mint falls back to the valid saved nature", natureLabel({ "cobblemon:nature": "jolly", "cobblemon:mint": "invalid" })?.translate === "cobblemon.nature.jolly");
+check("invalid stored values, including inherited names, show a dash", natureLabel({ "cobblemon:nature": "constructor", "cobblemon:mint": "toString" }) === "-");
+
 
 // PokedexScannerRenderer's name frame
 const closed = M.scanRecord({ open: false });
