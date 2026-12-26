@@ -8,7 +8,7 @@ const { PC_SLOT_LAYOUT } = await mod("pc_layout.js");
 const player = { id: "preview-tester" };
 const ivs = { hp: 31, atk: 20, def: 10, spa: 5, spd: 1, spe: 0 };
 const rec = { t: "cobblemon:p0001_bulbasaur", v: 0, lv: 17, xp: 0, mv: JSON.stringify(["tackle", "vinewhip"]), f: false, hp: 1, n: "Bulby",
-              k: { "cobblemon:ivs": JSON.stringify(ivs), "cobblemon:evs": JSON.stringify({ hp: 4, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }), "cobblemon:nature": "modest" } };
+              k: { "cobblemon:ivs": JSON.stringify(ivs), "cobblemon:evs": JSON.stringify({ hp: 4, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }), "cobblemon:nature": "modest", "cobblemon:gender": "male" } };
 
 // the text read back field by field as the screen reads it: each field its width in bytes, the item what is left
 function decode(text) {
@@ -32,13 +32,17 @@ check("the held item's texture comes last, unpadded", info.item.startsWith("text
 // a Pokemon stored before it rolled its IVs and nature (caught and never battled with) rolls them as the box is shown
 const old = [{ t: "cobblemon:p0004_charmander", v: 0, lv: 5, k: {} }, null, rec];
 const rolled = M.rollMissing(old), first = JSON.stringify(old);
-check("a stored Pokemon without IVs or a nature rolls them once and keeps them", rolled && JSON.parse(old[0].k["cobblemon:ivs"]).hp >= 0
-      && D.NATURES[old[0].k["cobblemon:nature"]] && !M.rollMissing(old) && JSON.stringify(old) === first, first);
+check("a stored Pokemon without IVs, a nature or a gender rolls them once and keeps them", rolled && JSON.parse(old[0].k["cobblemon:ivs"]).hp >= 0
+      && ["male", "female"].includes(old[0].k["cobblemon:gender"]) && D.NATURES[old[0].k["cobblemon:nature"]] && !M.rollMissing(old) && JSON.stringify(old) === first, first);
 check("and shows that nature", decode(M.pcSlotText(player, old[0], null, "i")).nature === `cobblemon.nature.${old[0].k["cobblemon:nature"]}`);
 check("one with IVs and no nature rolls only the nature, and a nature it has stays", (() => {
     const half = { ...rec, k: { ...rec.k } }; delete half.k["cobblemon:nature"];
     return M.rollMissing([half]) && D.NATURES[half.k["cobblemon:nature"]] && half.k["cobblemon:ivs"] === rec.k["cobblemon:ivs"] && rec.k["cobblemon:nature"] === "modest";
 })());
+const stored = (t, k) => { const r = { t, v: 0, lv: 5, k }; M.rollMissing([r]); return r.k; };
+check("one a command stored as cobblemon:jolly is Jolly", stored("cobblemon:p0004_charmander", { "cobblemon:nature": "cobblemon:jolly" })["cobblemon:nature"] === "jolly");
+check("one of no gender is genderless, and a gender it has stays", stored("cobblemon:p0081_magnemite", {})["cobblemon:gender"] === "genderless"
+      && stored("cobblemon:p0004_charmander", { "cobblemon:gender": "female" })["cobblemon:gender"] === "female");
 const out = { t: "cobblemon:p0004_charmander", v: 0, lv: 5, p: "pasture", k: { "cobblemon:ivs": JSON.stringify(ivs) } };
 check("one out in a pasture is left the nature it has itself", !M.rollMissing([out]) && out.k["cobblemon:nature"] === undefined);
 

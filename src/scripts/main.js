@@ -334,7 +334,7 @@ function evsOf(entity) { return storedObject(entity, "cobblemon:evs", () => Obje
 function rollNature() { const all = Object.keys(NATURES); return all[Math.floor(Math.random() * all.length)]; }
 function natureOf(entity) {
     let nature = prop(entity, "cobblemon:nature");
-    if (!NATURES[nature]) { nature = rollNature(); setProp(entity, "cobblemon:nature", nature); }
+    if (!NATURES[nature]) { nature = natureNamed(nature) ?? rollNature(); setProp(entity, "cobblemon:nature", nature); }
     return nature;
 }
 function effectiveNature(entity) { const minted = prop(entity, "cobblemon:mint"); return NATURES[minted] ? minted : natureOf(entity); }
@@ -8579,7 +8579,7 @@ function pcInfo(v, rec, entity) {
         // PCGUI's shiny icon and status bar for the chosen Pokemon
         shiny: (SHINY_VARIANTS[typeId] ?? []).includes(variant) ? "y" : "n",
         status: kept(FAINTED) ? "fnt" : (() => { try { const st = JSON.parse(kept(STATUS) ?? "null"); return st && st.left > 0 ? st.s : "non"; } catch (e) { return "non"; } })(),
-        gender: { male: "m", female: "f" }[kept("cobblemon:gender")] ?? "o", ball: `b${String(Math.max(0, ball)).padStart(2, "0")}`,
+        gender: { male: "m", female: "f" }[rec ? kept("cobblemon:gender") : genderOf(entity)] ?? "o", ball: `b${String(Math.max(0, ball)).padStart(2, "0")}`,
         type1: typeCode(form.types[0]), type2: typeCode(form.types[1]),
         nature: nature ? natureText(nature) : "-", ability: abilityText(kept("cobblemon:ability") ?? form.ability),
         tera: teraCode(kept(TERA_TYPE) ?? form.types[0]),   // Mega Showdown's PCGUIMixin draws it; one never seen yet shows its first type
@@ -9283,12 +9283,15 @@ function pcSlotText(player, rec, entity, page) {
     itemSlot(v, v.held, v.cosmetic, player, `${PC_UI}/summary/blank`);
     return layoutBody(PC_SLOT_LAYOUT, PC_SLOT_KEYS, v);
 }
-// every Cobblemon Pokemon has IVs and a nature: one stored before it rolled them (caught and never battled with) rolls
-// them now and keeps them (true if any did). One out in a pasture keeps the nature the Pokemon itself has
+// every Cobblemon Pokemon has IVs, a nature and a gender: one stored before it rolled them (caught and never battled
+// with) rolls them now and keeps them (true if any did). One out in a pasture keeps those the Pokemon itself has
 function rollMissing(contents) {
     let rolled = false;
     for (const rec of contents) {
-        if (rec && !rec.p && !NATURES[rec.k?.["cobblemon:nature"]]) { rec.k = { ...(rec.k ?? {}), "cobblemon:nature": rollNature() }; rolled = true; }
+        if (rec && !rec.p && !(NATURES[rec.k?.["cobblemon:nature"]] && rec.k["cobblemon:gender"])) {
+            rec.k = { ...rec.k, "cobblemon:nature": natureNamed(rec.k?.["cobblemon:nature"]) ?? rollNature(), "cobblemon:gender": rec.k?.["cobblemon:gender"] ?? rollGender(rec.t, rec.v ?? 0) };
+            rolled = true;
+        }
         if (!rec || rec.k?.["cobblemon:ivs"]) continue;
         rec.k = { ...(rec.k ?? {}), "cobblemon:ivs": JSON.stringify(Object.fromEntries(STAT_KEYS.map((k) => [k, Math.floor(Math.random() * 32)]))) };
         if (!rec.k["cobblemon:evs"]) rec.k["cobblemon:evs"] = JSON.stringify(Object.fromEntries(STAT_KEYS.map((k) => [k, 0])));
@@ -9315,7 +9318,7 @@ function openPc(block, player, state) {
         if (rec?.p) {
             let out;
             try { out = player.dimension.getEntities({ families: ["owned"] }).find((e) => prop(e, OWNER) === player.id && prop(e, PASTURE_SLOT) === `${sel.box}:${sel.slot}`); } catch (e) { }
-            if (out) { ivsOf(out); evsOf(out); rec.k = { ...(rec.k ?? {}), "cobblemon:ivs": prop(out, "cobblemon:ivs"), "cobblemon:evs": prop(out, "cobblemon:evs"), "cobblemon:nature": natureOf(out) }; saveBox(player, sel.box, contents); }
+            if (out) { ivsOf(out); evsOf(out); rec.k = { ...(rec.k ?? {}), "cobblemon:ivs": prop(out, "cobblemon:ivs"), "cobblemon:evs": prop(out, "cobblemon:evs"), "cobblemon:nature": natureOf(out), "cobblemon:gender": genderOf(out) }; saveBox(player, sel.box, contents); }
         }
         if (rollMissing([rec])) saveBox(player, sel.box, contents);
         pcInfo(v, rec, null);
@@ -13004,14 +13007,17 @@ system.runInterval(() => {
 
 // Level-up evolution, as Cobblemon's LevelUpEvolution: when a Pokemon levels up and meets an evolution's
 // requirements, its trainer is asked, and a yes transforms it. An Everstone keeps it from evolving.
+// a species with female looks rolled its gender with its look at spawn (add_variants, by maleRatio), so the gender is
+// the look's; others roll it here
+function rollGender(typeId, variant) {
+    const ratio = POKEMON[typeId]?.maleRatio ?? 0.5, looks = VARIANT_LOOKS[typeId];
+    const look = looks?.some((l) => l[1]) ? looks[variant] : undefined;
+    return ratio < 0 ? "genderless" : look ? (look[1] ? "female" : "male") : Math.random() < ratio ? "male" : "female";
+}
 function genderOf(entity) {
     let g = prop(entity, "cobblemon:gender");
     if (!g) {
-        // a species with female looks rolled its gender with its look at spawn (add_variants, by maleRatio), so the
-        // gender is the look's; others roll it here
-        const ratio = POKEMON[entity.typeId]?.maleRatio ?? 0.5, looks = VARIANT_LOOKS[entity.typeId];
-        const look = looks?.some((l) => l[1]) ? looks[variantOf(entity)] : undefined;
-        g = ratio < 0 ? "genderless" : look ? (look[1] ? "female" : "male") : Math.random() < ratio ? "male" : "female";
+        g = rollGender(entity.typeId, variantOf(entity));
         setProp(entity, "cobblemon:gender", g);
     }
     return g;
