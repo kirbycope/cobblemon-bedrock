@@ -14582,6 +14582,75 @@ def lm_fittings(template, known):
     return {k: v for k, v in out.items() if v}, overrides
 
 
+# where a block on a wall has the wall, by its facing_direction
+LM_BEHIND = {2: (0, 0, 1), 3: (0, 0, -1), 4: (1, 0, 0), 5: (-1, 0, 0)}
+# what stands for a block Bedrock hangs no ladder on: a lamp as another lamp, glass as a wall, the back of a stair as its block
+LM_LADDER_BACKS = {"glowstone": "ochre_froglight", "sea_lantern": "pearlescent_froglight", "quartz_stairs": "quartz_block"}
+
+
+def lm_settle(template, overrides):
+    """What Java's structures leave standing with nothing to hold it (a piece is laid with no block told of its neighbours,
+    SinglePoolElement's setKnownShape) and Bedrock drops as it lands: a lantern said to stand that hangs, or the other way
+    round, a ladder on a trapdoor or a lamp, half a tall flower, an azalea on planks, a dead bush on the Distortion World's
+    stone. Each is put into `overrides` as a block that stays. Answers the lanterns that hang from the piece over this one,
+    for the script to set once that stands, and the walls' blocks as {position: their wall's}."""
+    import nbt_to_mcstructure as nbt
+    from nbt_to_mcstructure import Tag, BYTE
+    said, blocks, late, walls = {}, {}, [], {}
+    for b in template["blocks"]:
+        entry, pos = template["palette"][b["state"]], tuple(b["pos"])
+        if pos in overrides: blocks[pos] = overrides[pos]; continue
+        if b["state"] not in said:
+            java, props = nbt.STAND_INS.get(entry["Name"], entry["Name"]), entry.get("Properties", {})
+            name = None if java in ("minecraft:jigsaw", "minecraft:structure_void") else nbt.bedrock_name(java, props)
+            said[b["state"]] = (name or "air", nbt.convert_states(java, name, props) if name else {})
+        blocks[pos] = said[b["state"]]
+    top = template["size"][1] - 1
+    name = lambda pos: blocks.get(pos, ("air", {}))[0]
+    def put(pos, block, states=None): overrides[pos] = blocks[pos] = (block, states or {})
+    loose = re.compile(r"^(air|water|lava|fire|light_block.*|.*(banner|torch|_sign|carpet|ladder|vine|button|lichen|pouch|rail|_wire|repeater|plate|flower.*|bush|grass|azalea|petals|candle|cobweb|web|trapdoor|door|lantern))$")
+    holds = lambda pos: not loose.match(name(pos).split(":")[-1]) or name(pos) == "sea_lantern"
+    for pos, (block, states) in sorted(blocks.items()):
+        x, y, z = pos
+        under, over = (x, y - 1, z), (x, y + 1, z)
+        if block in ("lantern", "soul_lantern"):
+            hangs = bool(states["hanging"].value) if "hanging" in states else False
+            stands = holds(under) and not (name(under).endswith("_slab") and blocks[under][1].get("minecraft:vertical_half", Tag(BYTE, "")).value == "bottom")
+            if hangs and y == top: late.append([x, y, z, f"minecraft:{block}", {"hanging": True}]); put(pos, "air")
+            elif hangs and not holds(over) and stands: put(pos, block, {"hanging": Tag(BYTE, 0)})
+            elif not hangs and not stands and holds(over): put(pos, block, {"hanging": Tag(BYTE, 1)})
+        elif block in ("ladder", "wall_banner") and "facing_direction" in states and states["facing_direction"].value in LM_BEHIND:
+            back = walls[pos] = tuple(a + b for a, b in zip(pos, LM_BEHIND[states["facing_direction"].value]))
+            if block == "wall_banner": continue
+            wall = name(back)
+            if wall.endswith("trapdoor"): put(back, "oak_planks" if wall == "trapdoor" else wall.replace("trapdoor", "planks"))
+            elif wall.endswith("glass"): put(back, "white_concrete")
+            elif wall in LM_LADDER_BACKS: put(back, LM_LADDER_BACKS[wall])
+        elif block in nbt.TALL_PLANTS and "upper_block_bit" in states:
+            if states["upper_block_bit"].value:
+                if name(under) != block: put(pos, "air")
+            elif over in blocks and name(over) == "air": put(over, block, {**states, "upper_block_bit": Tag(BYTE, 1)})
+            elif name(over) != block: put(pos, "air")
+        elif block in ("azalea", "flowering_azalea") and not re.search("grass_block|dirt|moss_block|podzol|mud|clay|farmland|mycelium", name(under)):
+            put(pos, "azalea_leaves_flowered" if block == "flowering_azalea" else "azalea_leaves", {"persistent_bit": Tag(BYTE, 1)})
+        elif block == "deadbush" and name(under).startswith(f"{LM_NS}:distortion"): put(pos, f"{LM_NS}:dead_bush")
+        elif block == "pointed_dripstone" and name(over if states["hanging"].value else under) == "air": put(pos, "air")
+    return late, walls
+
+
+def lm_cuts(size, axis, walls):
+    """Where a building is cut along one way so no part of it is over 64 blocks: evenly, or a little beside where that would
+    part a ladder or a banner from its wall, which stands in another part then and may be laid after it."""
+    parts = math.ceil(size / 64)
+    parted = {max(p[axis], w[axis]) for p, w in walls.items() if p[axis] != w[axis]}
+    cuts = [0]
+    for i in range(1, parts):
+        even = round(size * i / parts)
+        fits = [c for c in range(max(cuts[-1] + 1, size - 64 * (parts - i)), min(cuts[-1] + 64, size - 1) + 1) if c not in parted]
+        cuts.append(min(fits, key=lambda c: (abs(c - even), c)) if fits else even)
+    return [*cuts, size]
+
+
 def lm_loot_path(table):
     """A Java loot table's place in the packs: the mod's own under its name, Minecraft's where it is."""
     ns, _, path = table.partition(":")
@@ -14754,8 +14823,10 @@ def lm_structures(known, invalid, unmapped):
         landed] each, and its fittings."""
         sx, _, sz = template["size"]
         fittings, overrides = lm_fittings(template, known)
-        cut = lambda n: [round(n * i / math.ceil(n / 64)) for i in range(math.ceil(n / 64) + 1)]
-        xs, zs = cut(sx), cut(sz)
+        late, walls = lm_settle(template, overrides)
+        # only a village's pieces stand on one another; a building's top has nothing over it
+        if late and name.startswith("village_"): fittings["hangs"] = late
+        xs, zs = lm_cuts(sx, 0, walls), lm_cuts(sz, 2, walls)
         tiles = []
         for region in ((a, c, b, d) for a, b in zip(xs, xs[1:]) for c, d in zip(zs, zs[1:])):
             part, low = lm_crop(template, region, open_top)
@@ -15124,7 +15195,10 @@ def lm_world_blocks(write, shaped, facing, turned, unbreakable, clicks, defined)
            for f, turn in (("down", [180, 0, 0]), ("north", [-90, 0, 0]), ("south", [90, 0, 0]), ("west", [0, 0, 90]), ("east", [0, 0, -90]))], "nature")
     write("thalic_dead_bush", {**cross("thalic_dead_bush"), **worn(0), "minecraft:replaceable": {}, **drops("thalic_dead_bush"),
                                "minecraft:placement_filter": {"conditions": [{"allowed_faces": ["up"], "block_filter": [f"{LM_NS}:{n}" for n in ("thalic_sand", "thalic_dirt")] + ["minecraft:sand", "minecraft:dirt", "minecraft:hardened_clay"]}]}}, category="nature")
-    sounds.update(distortion_crystal="glass", thalic_dead_bush="grass")
+    # Minecraft's own dead bush, on the stone of Giratina's Island, where Bedrock's breaks at once
+    write("dead_bush", {**cross("thalic_dead_bush"), "minecraft:material_instances": {"*": {"texture": "deadbush", "render_method": "alpha_test", "face_dimming": False, "ambient_occlusion": False}},
+                        **worn(0), "minecraft:replaceable": {}, **drops("thalic_dead_bush")}, category="none")
+    sounds.update(distortion_crystal="glass", thalic_dead_bush="grass", dead_bush="grass")
     # the marks a player looks for: thin, and walked through
     mark = {"origin": [-8, 0, -8], "size": [16, 1, 16]}
     for name in (*LM_FOOTPRINTS, "cosmic_dust_block"):
@@ -15238,7 +15312,7 @@ def create_legendary_monuments(slots):
                            f"{LM_NS}:correct_regi_light": {"lit": f"{LM_NS}:lit"}, f"{LM_NS}:sandstone_pressure_plate": {}, f"{LM_NS}:pokemon_trial_spawner": {},
                            **{f"{LM_NS}:{n}": {"axis": ("minecraft:block_face", {"y": "up", "x": "east", "z": "north"})} for n in ("aurora_log", "aurora_wood")},
                            f"{LM_NS}:aurora_x_log": face, f"{LM_NS}:aurora_x_log_activated": face,
-                           **{f"{LM_NS}:{n}": {} for n in (*LM_CUBES, "distortion_log", "thalic_dead_bush", *LM_FOOTPRINTS, "cosmic_dust_block", "restless_soul", "shadow_ichor_block", "hoopa_boss_summon", "eternatus_cocoon")},
+                           **{f"{LM_NS}:{n}": {} for n in (*LM_CUBES, "distortion_log", "thalic_dead_bush", "dead_bush", *LM_FOOTPRINTS, "cosmic_dust_block", "restless_soul", "shadow_ichor_block", "hoopa_boss_summon", "eternatus_cocoon")},
                            **{f"{LM_NS}:{n}": {"axis": ("minecraft:block_face", {"y": "up", "x": "east", "z": "north"})} for n in LM_PILLARS},
                            **{f"{LM_NS}:{n}": {"type": ("minecraft:vertical_half", {"top": "top", "bottom": "bottom", "double": "bottom"})} for n in LM_SLABS},
                            **{f"{LM_NS}:{n}": {**face, "half": "minecraft:vertical_half"} for n in LM_STAIRS},

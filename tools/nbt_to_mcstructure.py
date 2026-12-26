@@ -156,8 +156,8 @@ FACED = set()         # Cobblemon's blocks that turn with minecraft:cardinal_dir
 # a mod's block that stands as another: Java name to Java name, its properties kept (Chipped's variants, whose art may not
 # be used, as the vanilla block each is a variant of)
 STAND_INS = {}
-# the finer states (detail_states) and the water a waterlogged block stands in: off for Cobblemon's own structures, which
-# were converted and checked without them
+# the finer states of the mods' own blocks (detail_states), the water a waterlogged block stands in and the item frames:
+# off for Cobblemon's own structures, which were converted and checked without them
 DETAILED = False
 
 
@@ -235,8 +235,9 @@ def mod_states(mapping, props):
 
 
 def detail_states(java_name, name, props):
-    """The states Cobblemon's own structures go without (DETAILED): which way a door, a trapdoor, a ladder, a chest or a
-    bed faces, a wall's arms, the faces a vine or lichen is on, and the shaped blocks of Cobblemon's own."""
+    """The states that say how a block stands: which way a door, a trapdoor, a ladder, a chest or a bed faces (Bedrock
+    drops a ladder that faces nowhere), a wall's arms, the faces a vine or lichen is on; and, where DETAILED asks for them,
+    the shaped blocks of Cobblemon's own."""
     states, facing = {}, props.get("facing")
     on = lambda key: Tag(BYTE, 1 if props.get(key) == "true" else 0)
     if name.startswith("cobblemon:"):
@@ -301,6 +302,9 @@ def detail_states(java_name, name, props):
     elif name.endswith("_wall_fan"): states["coral_direction"] = Tag(INT, CORAL_WALL.get(facing, 0))
     elif name == "sea_pickle": states["cluster_count"] = Tag(INT, int(props.get("pickles", 1)) - 1); states["dead_bit"] = Tag(BYTE, 1 if props.get("waterlogged") == "false" else 0)
     elif name.endswith("copper_bulb"): states["lit"] = on("lit")
+    elif name == "mangrove_propagule": states["hanging"] = on("hanging"); states["propagule_stage"] = Tag(INT, int(props.get("age", 0)))
+    elif name == "big_dripleaf":
+        states["minecraft:cardinal_direction"] = Tag(STRING, facing or "north"); states["big_dripleaf_head"] = Tag(BYTE, 0 if java_name.endswith("_stem") else 1)
     elif name == "farmland": states["moisturized_amount"] = Tag(INT, int(props.get("moisture", 0)))
     elif name == "sweet_berry_bush": states["growth"] = Tag(INT, int(props.get("age", 0)))
     elif name in ("loom", "bee_nest", "beehive"):
@@ -320,10 +324,10 @@ def detail_states(java_name, name, props):
 
 
 def convert_states(java_name, name, props):
-    """The Bedrock states of a block: shape_states', and detail_states' where they are asked for (DETAILED)."""
+    """The Bedrock states of a block: shape_states' and detail_states', a mod's block's only where they are asked for (DETAILED)."""
     if java_name in MOD_BLOCKS: return mod_states(MOD_BLOCKS[java_name], props)
     states = shape_states(java_name, name, props)
-    if DETAILED: states.update(detail_states(java_name, name, props))
+    if DETAILED or ":" not in name: states.update(detail_states(java_name, name, props))
     return states
 
 
@@ -770,7 +774,7 @@ def convert(src, dst, invalid=None, unmapped=None, processors=None, air_as_void=
         if key[0] == "trial_spawner" and loot_path and nbt.get("normal_config"): position_data[str(index)] = trial_spawner(nbt, loot_path)
         elif key[0] == "vault" and loot_path and (locked := vault(nbt, loot_path)): position_data[str(index)] = locked
         elif key[0] == "mob_spawner" and (spawner := mob_spawner(nbt)): position_data[str(index)] = spawner
-        elif DETAILED and key[0] in ("bed", "wall_banner", "standing_banner") and (colour := dyed(java_name, key[0])): position_data[str(index)] = colour
+        elif key[0] in ("bed", "wall_banner", "standing_banner") and (colour := dyed(java_name, key[0])): position_data[str(index)] = colour
         elif key[0] in ("bee_nest", "beehive") and nbt.get("Bees"): position_data[str(index)] = beehive()
         elif key[0] in ("dispenser", "dropper") and nbt.get("Items"): position_data[str(index)] = dispenser(key[0], nbt["Items"])
         elif key[0] == "decorated_pot" and (nbt.get("sherds") or nbt.get("item") or loot): position_data[str(index)] = decorated_pot(nbt, loot, rng)

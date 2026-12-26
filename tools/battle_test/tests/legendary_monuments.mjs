@@ -55,6 +55,8 @@ check("lm: a shrine at the top of its range does too", Object.values(LM_SITES).f
         return piece && x >= 0 && z >= 0 && x + piece[1][0] <= v.size[0] && z + piece[1][2] <= v.size[2] && (piece[2] ? ax === undefined : [ax, az, up].every(Number.isInteger) && ax >= 0 && az >= 0 && ax < v.size[0] && az < v.size[2]);
     })));
     const who = (v) => v.pieces.flatMap(([tag]) => (LM_PIECES[tag][3].npcs ?? []).map((n) => n[3])).sort().join();
+    const hung = pieces.filter(([, p]) => p[3].hangs);
+    check("lm: a piece whose lanterns hang from the one over it has them set by the script", hung.length === 2 && hung.every(([tag, [, size, , { hangs }]]) => tag.startsWith("bell_tower_") && hangs.every(([x, y, z, id, states]) => y === size[1] - 1 && x < size[0] && z < size[2] && id === "minecraft:lantern" && states.hanging)), hung.map(([tag]) => tag).join());
     check("lm: each Dojo has its six students and Mustard", VILLAGES.filter(([name]) => name === "dojo_village").every(([, v]) => who(v) === Object.keys(LM_TRAINERS).sort().join()) && Object.keys(LM_TRAINERS).length === 7);
 }
 // the Distortion World's islands, the same each time a chunk is asked, none reaching past the two chunks held about it

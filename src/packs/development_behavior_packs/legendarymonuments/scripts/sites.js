@@ -8,7 +8,7 @@
 //
 // The bigger ones Java joins from pieces come joined already (port.py's LM_JOINED); one Java joins anew at each spot (a
 // cave, a crypt) has a few layouts to pick from.
-import { world, system, BlockVolume, ItemStack } from "@minecraft/server";
+import { world, system, BlockPermutation, BlockVolume, ItemStack } from "@minecraft/server";
 import { LM_SITES, LM_PIECES } from "./monuments_data.js";
 import { fitGround, CROWN, FIT_SKIRT } from "./ground_fit.js";
 
@@ -354,6 +354,14 @@ async function raiseVillage(dim, origin, site, ground) {
             if (id) { try { world.structureManager.place(id, dim, at(corner, ox, oy, oz), { includeEntities: false }); } catch (e) { warn(id)(e); } if (size[0] * size[2] > 9) await work(footing(dim, corner, size)); }
             if (Object.keys(holds).length) { await wait(1); await furnish(dim, corner, { size, ...holds }); }
         }
+    }
+    // the lanterns that hang from the piece over theirs (the bell tower's floors), now that it stands
+    for (const { px, pz, y, piece: [, [sx, , sz], , { hangs }] } of pieces) if (hangs) {
+        await hold("build", dim, x + px, z + pz, x + px + sx - 1, z + pz + sz - 1);
+        for (const [hx, hy, hz, id, states] of hangs) try {
+            const spot = dim.getBlock({ x: x + px + hx, y: y + hy, z: z + pz + hz });
+            if (spot?.isAir && !spot.above()?.isAir) spot.setPermutation(BlockPermutation.resolve(id, states));
+        } catch (e) { warn(id)(e); }
     }
 }
 const sizeOf = (id) => { const { x, y, z } = world.structureManager.get(id).size; return [x, y, z]; };

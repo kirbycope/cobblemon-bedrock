@@ -5,6 +5,7 @@ import json
 import os
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -81,10 +82,18 @@ class Converter(unittest.TestCase):
         wall = states("minecraft:cobblestone_wall", {"north": "low", "east": "tall", "south": "none", "west": "none", "up": "true"})
         self.assertEqual([wall[f"wall_connection_type_{s}"] for s in ("north", "east", "south", "west")] + [wall["wall_post_bit"]], ["short", "tall", "none", "none", 1])
 
-    def test_the_finer_states_stay_out_of_cobblemons_own_structures(self):
+    def test_cobblemons_own_structures_say_how_a_vanilla_block_stands_too(self):
+        """a ladder that faced nowhere fell off every Gimmighoul tower"""
         nbt.DETAILED = False
-        self.assertNotIn("wall_connection_type_north", states("minecraft:cobblestone_wall", {"north": "low"}))
-        self.assertNotIn("vine_direction_bits", states("minecraft:vine", {"south": "true"}))
+        self.assertEqual(states("minecraft:ladder", {"facing": "east"}), {"facing_direction": 5})
+        self.assertEqual(states("minecraft:cobblestone_wall", {"north": "low"})["wall_connection_type_north"], "short")
+        self.assertEqual(states("minecraft:vine", {"south": "true"})["vine_direction_bits"], 1)
+        self.assertEqual(states("minecraft:mangrove_propagule", {"hanging": "true", "age": "4"}), {"hanging": 1, "propagule_stage": 4})
+        self.assertEqual(states("minecraft:big_dripleaf_stem", {"facing": "west"}), {"minecraft:cardinal_direction": "west", "big_dripleaf_head": 0})
+
+    def test_the_mods_own_blocks_go_without_them_there(self):
+        nbt.DETAILED = False
+        self.assertNotIn("minecraft:cardinal_direction", nbt.convert_states("cobblemon:apricorn_stairs", "cobblemon:apricorn_stairs", {"facing": "east", "half": "top"}))
 
     def test_an_item_frame_is_a_block_that_holds_its_item(self):
         nbt.MOD_ITEMS.add("legendarymonuments:lugia_key")
@@ -151,6 +160,51 @@ class Fittings(unittest.TestCase):
         book = port.lm_book({"components": {"minecraft:written_book_content": {"title": {"raw": "Log"}, "author": "A", "pages": [{"raw": json.dumps("one")}, {"raw": json.dumps({"text": "two"})}]}}})
         self.assertEqual(book, {"title": "Log", "author": "A", "pages": ["one", "two"]})
         self.assertIsNone(port.lm_book({"id": "minecraft:stone"}))
+
+
+class Settled(unittest.TestCase):
+    """what Java leaves standing with nothing to hold it stays up in Bedrock"""
+    def settle(self, *blocks, height=9):
+        palette = [{"Name": name if ":" in name else f"minecraft:{name}", "Properties": props} for _, name, props in blocks]
+        overrides = {}
+        with mock.patch.object(nbt, "DETAILED", True):
+            late, walls = port.lm_settle({"size": [9, height, 9], "palette": palette, "blocks": [{"pos": list(pos), "state": n} for n, (pos, _, _) in enumerate(blocks)]}, overrides)
+        return {pos: (name, {k: t.value for k, t in states.items()}) for pos, (name, states) in overrides.items()}, late, walls
+
+    def test_a_lantern_hangs_or_stands_by_what_holds_it(self):
+        lantern = lambda hangs: ("lantern", {"hanging": hangs} if hangs else {})
+        self.assertEqual(self.settle(((1, 1, 1), *lantern("false")), ((1, 2, 1), "stone", {}))[0], {(1, 1, 1): ("lantern", {"hanging": 1})})
+        self.assertEqual(self.settle(((1, 1, 1), *lantern(None)), ((1, 2, 1), "mangrove_fence", {}))[0], {(1, 1, 1): ("lantern", {"hanging": 1})})
+        self.assertEqual(self.settle(((1, 1, 1), *lantern("true")), ((1, 0, 1), "stone", {}))[0], {(1, 1, 1): ("lantern", {"hanging": 0})})
+        self.assertEqual(self.settle(((1, 1, 1), *lantern("true")), ((1, 2, 1), "stone", {}), ((1, 0, 1), "stone", {}))[0], {})
+        self.assertEqual(self.settle(((1, 1, 1), *lantern("false")), ((1, 0, 1), "stone", {}))[0], {})
+
+    def test_a_lantern_at_the_top_waits_for_the_piece_over_it(self):
+        out, late, _ = self.settle(((1, 4, 1), "lantern", {"hanging": "true"}), height=5)
+        self.assertEqual((out, late), ({(1, 4, 1): ("air", {})}, [[1, 4, 1, "minecraft:lantern", {"hanging": True}]]))
+
+    def test_a_ladder_has_a_wall_bedrock_hangs_it_on(self):
+        for back, stays in (("oak_trapdoor", "oak_planks"), ("dark_oak_trapdoor", "dark_oak_planks"), ("glowstone", "ochre_froglight"), ("white_stained_glass", "white_concrete")):
+            out, _, walls = self.settle(((3, 1, 3), "ladder", {"facing": "east"}), ((2, 1, 3), back, {}))
+            self.assertEqual((out, walls), ({(2, 1, 3): (stays, {})}, {(3, 1, 3): (2, 1, 3)}))
+        self.assertEqual(self.settle(((3, 1, 3), "ladder", {"facing": "north"}), ((3, 1, 4), "stone", {}))[0], {})
+
+    def test_plants_with_nothing_to_grow_on_stay(self):
+        half = self.settle(((1, 1, 1), "lilac", {"half": "lower"}), ((1, 2, 1), "air", {}))[0]
+        self.assertEqual(half, {(1, 2, 1): ("lilac", {"upper_block_bit": 1})})
+        self.assertEqual(self.settle(((1, 1, 1), "flowering_azalea", {}), ((1, 0, 1), "jungle_planks", {}))[0], {(1, 1, 1): ("azalea_leaves_flowered", {"persistent_bit": 1})})
+        self.assertEqual(self.settle(((1, 1, 1), "azalea", {}), ((1, 0, 1), "moss_block", {}))[0], {})
+        self.assertEqual(self.settle(((1, 1, 1), "dead_bush", {}), ((1, 0, 1), "sand", {}))[0], {})
+        with mock.patch.dict(nbt.MOD_BLOCKS, {"legendarymonuments:distortion_cobblestone": {}}):
+            self.assertEqual(self.settle(((1, 1, 1), "dead_bush", {}), ((1, 0, 1), "legendarymonuments:distortion_cobblestone", {}))[0], {(1, 1, 1): ("legendarymonuments:dead_bush", {})})
+
+    def test_a_cut_never_parts_a_ladder_from_its_wall(self):
+        self.assertEqual(port.lm_cuts(100, 0, {}), [0, 50, 100])
+        self.assertEqual(port.lm_cuts(64, 0, {}), [0, 64])
+        cuts = port.lm_cuts(100, 0, {(50, 1, 1): (49, 1, 1), (48, 2, 1): (49, 2, 1)})
+        self.assertEqual(cuts, [0, 51, 100])
+        self.assertEqual(port.lm_cuts(100, 2, {(50, 1, 1): (49, 1, 1)}), [0, 50, 100])
+        self.assertEqual(port.lm_cuts(128, 0, {(64, 1, 1): (63, 1, 1)}), [0, 64, 128])   # no room to move it
 
 
 class Joined(unittest.TestCase):
