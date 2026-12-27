@@ -19,6 +19,7 @@ import { canTera, teraEffects, teraLook, clearTeraLook, rechargeTeraOrb, teraSha
     isTeraPouch, openTeraPouch, TERA_SHARD_IDS, TERAPAGOS } from "./tera.js";
 import * as fusion from "./fusion.js";
 import { registerPedestal, sweepPedestals, useIcons } from "./pedestal.js";
+import { watchMegaroids } from "./megaroid.js";
 import { playerOf, entityOf, sound } from "./util.js";
 import { tr, keyed, join, pokemonText } from "./text.js";
 
@@ -157,6 +158,7 @@ system.runInterval(() => {
 }, 20);
 useIcons((item) => api.request("display.icon", { item }));
 system.runInterval(sweepPedestals, 10);
+watchMegaroids();
 
 // testing: "/execute as <pokemon> run scriptevent mega_showdown:tera_look <type>" plays Terastallization's look in that
 // Tera Type (the crystals, then the hat and tint), outside a battle; with no type it takes the look off
