@@ -2233,10 +2233,20 @@ MEGA_REPLACEABLE = [f"minecraft:{n}" for n in (
     "amethyst_cluster", "dripstone_block", "pointed_dripstone", "moss_block", "moss_carpet", "glow_lichen", "cave_vines",
     "cave_vines_body_with_berries", "cave_vines_head_with_berries", "spore_blossom", "azalea", "flowering_azalea",
     "big_dripleaf", "small_dripleaf_block", "hanging_roots", "sculk", "sculk_vein", "sculk_sensor", "sculk_catalyst",
-    "sculk_shrieker", "obsidian", "magma", "bubble_column")]
+    "sculk_shrieker", "obsidian", "magma", "bubble_column", "ice", "packed_ice", "blue_ice", "red_sand", "red_sandstone")]
 MEGA_STRUCTURES = {"megaroid": {"y": [-32, -20], "spacing": 38, "frequency": 0.5},
                    "mega_site": {"y": [-19, 5], "spacing": 32, "frequency": 0.5}}
+# The Megaroid is one of the game's own structures (worldgen/), which /locate and an explorer map can find; a feature
+# rule's cannot be found. What the script that fills it in where the land is older (scripts/megaroid.js) never builds over:
+MEGAROID_HOME = [f"minecraft:{n}" for n in ("bed", "crafting_table", "furnace", "lit_furnace", "blast_furnace", "smoker", "chest",
+    "trapped_chest", "ender_chest", "barrel", "hopper", "enchanting_table", "anvil", "brewing_stand", "beacon", "lodestone",
+    "respawn_anchor", "bookshelf")] + ["cobblemon:pc", "cobblemon:healing_machine", "cobblemon:pasture"]
 MEGA_ORES = ("dawn", "dusk", "fire", "ice", "leaf", "moon", "shiny", "sun", "thunder", "water")
+# and Cobblemon's own ores and tumblestone, which are in the ground the same (an iceberg's packed ice, down to y -24, and
+# these refused a spot until the Megaroid's script was tried in old land, 26 December 2026)
+MEGA_REPLACEABLE += [f"cobblemon:{rock}{o}_stone_ore" for rock in ("", "deepslate_") for o in MEGA_ORES] + [
+    "cobblemon:dripstone_moon_stone_ore", "cobblemon:terracotta_sun_stone_ore"] + [f"cobblemon:{size}{colour}tumblestone{end}"
+    for colour in ("", "black_", "sky_") for size, end in (("small_budding_", ""), ("medium_budding_", ""), ("large_budding_", ""), ("", "_cluster"))]
 DYNAMAX_BLOCKS = ["power_spot", "max_mushroom", "wishing_star_crystal"]
 MEGA_BLOCKS = ["mega_meteorid_block", "mega_meteorid_radiated_block", "keystone_block", "keystone_ore", *[f"mega_meteorid_{o}_ore" for o in MEGA_ORES]]
 
@@ -2301,8 +2311,9 @@ def create_mega_blocks():
 
 def create_mega_structures():
     """The Megaroid and the Mega site as Bedrock structures (their pieces converted, their processors' elemental ores
-    rolled in), each placed underground in the Overworld at its own heights by a feature rule, about as often as its
-    structure_set spreads it (frequency over spacing squared, a chunk at a time)."""
+    rolled in), each placed underground in the Overworld at its own heights about as often as its structure_set spreads
+    it: the Megaroid by a structure_set of the game's own (create_megaroid), the Mega site by a feature rule (frequency
+    over spacing squared, a chunk at a time)."""
     print("Creating Mega Showdown's structures...")
     from nbt_to_mcstructure import convert, load_invalid, parse_processors
     invalid, unmapped = load_invalid(), {}
@@ -2314,6 +2325,9 @@ def create_mega_structures():
             with open(path, encoding="utf-8") as file: processors = json.load(file)
         piece = f"mega_showdown_{name}"
         convert(f"{root}/structure/{name}.nbt", f"{structuresBedrock}/{piece}.mcstructure", invalid, unmapped, parse_processors(processors.get("processors", [])))
+        if name == "megaroid":
+            create_megaroid(root, piece)
+            continue
         with open(f"{featuresBedrock}/{piece}_piece.json", "w", encoding="utf-8") as file:
             file.write(json.dumps({"format_version": "1.13.0", "minecraft:structure_template_feature": {
                 "description": {"identifier": f"cobblemon:{piece}_piece"}, "structure_name": f"cobblemon:{piece}",
@@ -2326,8 +2340,66 @@ def create_mega_structures():
                 "distribution": {"iterations": 1, "scatter_chance": {"numerator": 1, "denominator": round(info["spacing"] ** 2 / info["frequency"])},
                                  "x": {"distribution": "uniform", "extent": [0, 15]}, "y": {"distribution": "uniform", "extent": info["y"]},
                                  "z": {"distribution": "uniform", "extent": [0, 15]}}}}, indent=4))
+    create_megaroid_map()
     if unmapped: print(f"  unmapped: {dict(sorted(unmapped.items(), key=lambda kv: -kv[1])[:8])}")
     print(f"Create Mega structures complete: {len(MEGA_STRUCTURES)} structures.")
+
+
+def create_megaroid(root, piece):
+    """The Megaroid as mega_showdown:megaroid, a data-driven jigsaw structure of one piece, and what the script needs to
+    work out where the game puts it (scripts/megaroid_data.js). Bedrock's structure_set has no frequency, and wants a
+    separation under half the spacing, so Java's one in two of every 38 chunks each way becomes one in every 54."""
+    from collections import Counter
+    from nbt_to_mcstructure import read_nbt
+    with open(f"{root}/worldgen/structure/megaroid.json", encoding="utf-8") as file: java = json.load(file)
+    with open(f"{root}/worldgen/structure_set/megaroid.json", encoding="utf-8") as file: spread = json.load(file)["placement"]
+    low, high = java["start_height"]["min_inclusive"]["absolute"], java["start_height"]["max_inclusive"]["absolute"]
+    spacing, ident = round(spread["spacing"] / math.sqrt(spread["frequency"])), "mega_showdown:megaroid"
+    for folder, data in {
+        "template_pools": {"minecraft:template_pool": {"description": {"identifier": ident}, "elements": [
+            {"element": {"element_type": "minecraft:single_pool_element", "location": f"cobblemon/{piece}"}, "weight": 1}]}},
+        "structures": {"minecraft:jigsaw": {"description": {"identifier": ident}, "step": java["step"],
+            "terrain_adaptation": java["terrain_adaptation"], "start_pool": ident, "max_depth": java["size"],
+            "start_height": {"type": "uniform", "min": {"absolute": low}, "max": {"absolute": high}},
+            "biome_filters": [{"test": "has_biome_tag", "operator": "==", "value": "overworld"}]}},
+        "structure_sets": {"minecraft:structure_set": {"description": {"identifier": ident}, "placement": {
+            "type": "minecraft:random_spread", "salt": spread["salt"], "separation": spread["separation"], "spacing": spacing,
+            "spread_type": "linear"}, "structures": [{"structure": ident, "weight": 1}]}}}.items():
+        os.makedirs(f"{behaviorPack}/worldgen/{folder}", exist_ok=True)
+        with open(f"{behaviorPack}/worldgen/{folder}/megaroid.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.21.120", **data}, indent=2) + "\n")
+    with open(f"{structuresBedrock}/{piece}.mcstructure", "rb") as file: structure = read_nbt(file.read(), little=True)
+    palette = [block["name"] for block in structure["structure"]["palette"]["default"]["block_palette"]]
+    held = Counter(palette[i] for i in structure["structure"]["block_indices"][0] if i >= 0)
+    ours = sorted(name for name in held if name.startswith("mega_showdown:"))
+    data = {"structure": f"cobblemon:{piece}", "size": structure["size"], "spacing": spacing,
+            "separation": spread["separation"], "salt": spread["salt"], "y": [low, high],
+            "blocks": ours, "count": sum(held[name] for name in ours), "natural": MEGA_REPLACEABLE + [f"mega_showdown:{b}" for b in MEGA_BLOCKS],
+            "home": MEGAROID_HOME}
+    with open(f"{scriptsBedrock}/megaroid_data.js", "w", encoding="utf-8", newline="\n") as file:
+        file.write("// generated by port.py: the Megaroid's structure and where the game puts it (worldgen/structure_sets/megaroid.json),\n"
+                   "// the blocks it is made of, what it may be put through and what it is never put over (megaroid.js)\n"
+                   "export const MEGAROID = " + json.dumps(data) + ";\n")
+
+
+def create_megaroid_map():
+    """The cartographer's map to the nearest Megaroid. The mod sold it from 4.4.0 (its ModEvents.addCustomTrades at c04eeaf24,
+    2 March 2025) and had dropped it by the version ported here, which keeps only its words: a raw Mega Stone for a
+    "Lost map", once a cartographer, 6 experience, among the trades of its third level, two of which a cartographer has
+    (in Java as in Bedrock's table)."""
+    table = newest_vanilla_file("trading/economy_trades/cartographer_trades.json")
+    group = next(g for g in table["tiers"][2]["groups"] if any("exploration_map" in json.dumps(t) for t in g["trades"]))
+    group["trades"].append({
+        "wants": [{"item": "mega_showdown:mega_stone", "quantity": 1, "price_multiplier": 0.05}],
+        "gives": [{"item": "minecraft:map", "quantity": 1, "functions": [
+            {"function": "exploration_map", "destination": "mega_showdown:megaroid"},
+            {"function": "set_name", "name": "Lost map"},
+            {"function": "set_lore", "lore": ["This map leads you to the lost stone"]}],
+            "filters": {"test": "in_overworld", "subject": "self", "value": True, "operator": "="}}],
+        "trader_exp": 6, "max_uses": 1, "reward_exp": True})
+    os.makedirs(f"{behaviorPack}/trading/economy_trades", exist_ok=True)
+    with open(f"{behaviorPack}/trading/economy_trades/cartographer_trades.json", "w", encoding="utf-8", newline="\n") as file:
+        file.write(json.dumps(table, indent=2) + "\n")
 
 
 # Mega Showdown's Dynamax phase: its items (the Dynamax Band, which counts anywhere in the inventory, Bedrock having no

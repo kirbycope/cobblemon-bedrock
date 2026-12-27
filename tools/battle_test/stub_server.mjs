@@ -82,7 +82,7 @@ export const EquipmentSlot = anything(), BlockVolume = class { constructor(from,
 export const CommandPermissionLevel = anything(), CustomCommandParamType = anything(), CustomCommandStatus = anything();
 // BlockTypes.get: the block ids a test names, as a set it fills
 export const blockIds = new Set();
-export const BlockTypes = { get: (id) => (blockIds.has(id) ? { id } : undefined) };
+export const BlockTypes = { get: (id) => (blockIds.has(id) ? { id } : undefined), getAll: () => [...blockIds].map((id) => ({ id })) };
 // ItemTypes.get: every item id is one
 export const ItemTypes = { get: (id) => ({ id }) };
 export const DimensionTypes = { getAll: () => ["minecraft:overworld", "minecraft:nether", "minecraft:the_end", "test:another_world"].map((typeId) => ({ typeId })) };

@@ -11,6 +11,7 @@
 import { world, system, BlockPermutation, BlockVolume, ItemStack } from "@minecraft/server";
 import { LM_SITES, LM_PIECES } from "./monuments_data.js";
 import { fitGround, CROWN, FIT_SKIRT } from "./ground_fit.js";
+import { LegacyRandom, spotOf } from "./java_random.js";
 
 let ask = () => Promise.reject(new Error("not connected"));
 // Java runs two of the names together: kyuremcave, dragonspiraltower
@@ -42,25 +43,8 @@ function work(job) {
 }
 
 // --- the grid ---------------------------------------------------------------------------------------------------------
-// java.util.Random, as LegacyRandomSource has it
-const MASK = (1n << 48n) - 1n, MULT = 0x5DEECE66Dn;
-export class LegacyRandom {
-    constructor(seed) { this.seed = (BigInt.asUintN(64, seed) ^ MULT) & MASK; }
-    next(bits) { this.seed = (this.seed * MULT + 11n) & MASK; return Number(BigInt.asIntN(32, this.seed >> BigInt(48 - bits))); }
-    nextInt(bound) {
-        if ((bound & -bound) === bound) return Number((BigInt(bound) * BigInt(this.next(31))) >> 31n);
-        for (;;) { const bits = this.next(31), value = bits % bound; if (bits - value + (bound - 1) <= 0x7fffffff) return value; }
-    }
-}
+export { LegacyRandom, spotOf };
 const floorDiv = (a, b) => Math.floor(a / b);
-// the one chunk of a cell of the grid a set's building may stand in (RandomSpreadStructurePlacement.getPotentialStructureChunk)
-export function spotOf(seed, site, cellX, cellZ) {
-    const random = new LegacyRandom(BigInt(cellX) * 341873128712n + BigInt(cellZ) * 132897987541n + seed + BigInt(site.salt));
-    const room = site.spacing - site.separation;
-    const roll = () => (site.triangular ? Math.floor((random.nextInt(room) + random.nextInt(room)) / 2) : random.nextInt(room));
-    const x = roll(), z = roll();
-    return { x: cellX * site.spacing + x, z: cellZ * site.spacing + z, random };
-}
 // a number in [0, 1) of a place's own, the same each time: the world's seed, two coordinates and which of them it is
 export function hashOf(x, z, n) {
     let h = Number(BigInt.asIntN(32, seed() ^ (seed() >> 32n)));

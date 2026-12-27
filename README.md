@@ -431,7 +431,22 @@ Mega Showdown's Megaroid and Mega site are placed underground, between y -32 and
 they meet. Their Bedrock features had allowed only plain stone, deepslate, tuff, granite, diorite, andesite, dirt,
 gravel and air, so one ore, aquifer, lava or sculk block among a meteorite's 1,100 blocks refused the spot, and a
 player found 2 in an hour against 23 trial chambers (issue 107). `MEGA_REPLACEABLE` in `port.py` lets them overwrite
-everything natural at those depths, and still keeps them off what other structures are built of.
+everything natural at those depths, ice and Cobblemon's own ores included, and still keeps them off what other
+structures are built of.
+
+A level 3 cartographer can sell a **Lost map** to the nearest Megaroid for a raw Mega Stone, once per villager. Mega
+Showdown sold it from 4.4.0 and has since dropped it; the trade is the one in its commit c04eeaf24. A villager who was
+already level 3 before the update keeps the trades it had. Bedrock's explorer maps and `/locate` only find structures the
+game itself places, so the Megaroid is one now, `mega_showdown:megaroid` (`create_megaroid` in `port.py` writes it under
+`worldgen/`), and only the Mega site is still a feature. Bedrock has no `frequency` and wants a separation under half the
+spacing, so Java's one in two of every 38 chunks became one in every 54.
+
+The map also points to land that was explored before the update, where the game places nothing new. Bedrock works out a
+structure's chunk, height and turn with Java's own random numbers ([src/shared/java_random.js](src/shared/java_random.js),
+checked against 59 spots from `/locate` over three seeds). When a player comes near such a spot,
+[megaroid.js](src/packs/development_behavior_packs/mega_showdown/scripts/megaroid.js) looks for the meteorite once and
+puts it there if it is missing, or a chunk to a side if something built is in the way. Megaroids an older version placed
+stay where they are, but no map leads to them.
 
 The script API names a block's structure only under the Beta APIs, so the spawner tells a vanilla structure by its
 biome and blocks (`VANILLA_STRUCTURE_SIGNS` in `port.py`). A pillager outpost needs birch planks and dark oak logs
