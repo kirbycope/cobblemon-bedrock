@@ -12,6 +12,7 @@
 // in no series, or another one ("wrong_series").
 import { DimensionTypes, world, system, ItemStack, EntityComponentTypes, EquipmentSlot, BlockVolume } from "@minecraft/server";
 import { ActionFormData, MessageFormData } from "@minecraft/server-ui";
+import { makeSettings } from "./settings.js";
 import { RCT_TRAINER_IDS, RCT_TRAINERS, RCT_INITIAL_CAP, RCT_SERIES_DATA, RCT_TEXT, RCT_LOOT, RCT_DIALOG, RCT_TYPES } from "./rct_trainers.js";
 import { initRctWorld, TRAINER, trainerOf, typeOf, rctLine, speak, record, addRecord, spawnTrainer } from "./rct_world.js";
 import * as ai from "./rct_ai.js";
@@ -89,24 +90,36 @@ export function rctSeriesDone(player) {
     const d = rctDefeats(player), graph = rctGraph(sid);
     return graph.length > 0 && graph.every((id) => rctDoneIn(d, id));
 }
+// RCT's server config, as far as it is ported (IServerConfig), a world setting: "/scriptevent rctmod:config
+// <setting> [value]". initialLevelCap (1 to 100) is the cap before a series and the least it is in one; allowOverLeveling
+// lets Pokemon gain experience past the cap, while RCT's trainers still refuse a party over it
+const CONFIG = makeSettings("Radical Cobblemon Trainers", "rctmod:settings", { initialLevelCap: RCT_INITIAL_CAP, allowOverLeveling: false });
+export const loadSettings = CONFIG.load;
+export function configure(message) {
+    const said = CONFIG.configure(message);
+    for (const player of world.getPlayers()) rctSyncCap(player);
+    return said;
+}
+export const rctInitialCap = () => Math.max(1, Math.min(100, Math.trunc(CONFIG.values.initialLevelCap)));
 // LevelUtils.levelCap: the lowest level among the trainers next in line, never under the initial cap (15), 100 once none
 // are left; with no series yet (RCT's empty series, its initialSeries) the initial cap, and 100 in Freeroam
 export function rctLevelCap(player) {
     const sid = rctSeries(player);
-    if (!sid) return RCT_INITIAL_CAP;
+    if (!sid) return rctInitialCap();
     if (sid === "freeroam") return 100;
     const next = rctNext(player);
-    return next.length ? Math.max(RCT_INITIAL_CAP, Math.min(...next.map((id) => RCT_TRAINERS[id].level))) : 100;
+    return next.length ? Math.max(rctInitialCap(), Math.min(...next.map((id) => RCT_TRAINERS[id].level))) : 100;
 }
 // the cap as the cobblemon_api.level_cap score, which Cobblemon reads as it adds experience: set whenever the series or
 // its defeats change, as a player joins, and every few seconds in case another pack reset it. getScore throws for a
-// player with no score yet (a new player, or one reset), which is read as no score so the cap is still set
+// player with no score yet (a new player, or one reset), which is read as no score so the cap is still set. With
+// allowOverLeveling the score is 100, no cap (ModServer checks the setting before it holds experience back)
 export const LEVEL_CAP_OBJECTIVE = "cobblemon_api.level_cap";
 export function rctSyncCap(player) {
     try {
         const board = world.scoreboard;
         const objective = board.getObjective(LEVEL_CAP_OBJECTIVE) ?? board.addObjective(LEVEL_CAP_OBJECTIVE, "Level cap");
-        const cap = rctLevelCap(player);
+        const cap = CONFIG.values.allowOverLeveling ? 100 : rctLevelCap(player);
         let score;
         try { score = objective.getScore(player); } catch (e) { }
         if (score !== cap) objective.setScore(player, cap);
@@ -572,7 +585,7 @@ export function cardList(player, view) {
 export async function cardInfo(player, id, isNext) {
     const t = RCT_TRAINERS[id], sid = rctSeries(player), beaten = (rctDefeats(player)[id] ?? 0) > 0;
     const later = rctOrder(player).filter((x) => RCT_TRAINERS[x].requires.some((g) => g.includes(id))).map((x) => RCT_TRAINERS[x].level);
-    const cap = Math.max(RCT_INITIAL_CAP, t.level), reward = later.length ? Math.max(cap, Math.min(...later)) : 100;
+    const cap = Math.max(rctInitialCap(), t.level), reward = later.length ? Math.max(cap, Math.min(...later)) : 100;
     const missing = t.requires.filter((g) => !g.some((x) => !RCT_TRAINERS[x] || !rctInSeries(x, sid) || rctDone(player, x)));
     const line = (left, right) => cardRow(typeof left === "string" ? `  ${left}` : join("  ", left), right);
     const pages = [["overview", [line(join(TYPE, ":"), rctType(id)), line(join(LEVEL_CAP, ":"), `${cap} -> ${reward}`),
@@ -658,7 +671,7 @@ function scriptEvent(id, source, message) {
     } else if (what === "gym_reset") {
         source.setDynamicProperty(RCT_DEFEATS, undefined); source.setDynamicProperty(RCT_SERIES, undefined); source.setDynamicProperty(RCT_PREVIOUS, undefined);
         rctSyncCap(source);
-        source.sendMessage(`§7Your gym challenge is reset: no trainers beaten, level cap back to ${RCT_INITIAL_CAP}.`);
+        source.sendMessage(`§7Your gym challenge is reset: no trainers beaten, level cap back to ${rctInitialCap()}.`);
     }
 }
 
@@ -668,6 +681,7 @@ export function initRct(connection) {
     api = connection;
     if (started) return;
     started = true;
+    loadSettings();
     initRctWorld({ level: partyLevel, series: rctSeries, levelCap: rctLevelCap, unlocked: rctUnlocked, next: rctNext,
         canBattle: (player, npc) => gymCanBattle(player, npc), startBattle: startGymBattle, inBattle: (npc) => trainerBusy(npc) });
     api.on("battle.started", ({ players }) => { for (const id of players ?? []) inBattle.add(String(id)); });
@@ -686,6 +700,12 @@ export function initRct(connection) {
         if (isCard(itemStack?.typeId) && source?.typeId === "minecraft:player") showTrainerCard(source).catch((e) => console.warn(`[rctmod] the Trainer Card: ${e?.message ?? e}`));
     });
     system.afterEvents.scriptEventReceive.subscribe(({ id, sourceEntity, message }) => {
+        if (id === "rctmod:config") {
+            const said = configure(message);
+            try { sourceEntity?.sendMessage?.(said); } catch (e) { }
+            console.warn(`[rctmod] ${said}`);
+            return;
+        }
         if (["rctmod:gym", "rctmod:gym_reset", "cobblemon:gym", "cobblemon:gym_reset"].includes(id)) scriptEvent(id, sourceEntity, message ?? "");
     });
     // the Associations: one near a village, or one sent to a player with a card and no series to play

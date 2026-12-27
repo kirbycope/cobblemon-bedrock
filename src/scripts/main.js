@@ -5300,7 +5300,10 @@ function gainExperience(battle, f, foe, amount) {
     const levelCap = levelCapOf(battle.player);
     if (levelCap < 100 && exp > expFor(group, levelCap)) {
         exp = Math.max(expFor(group, levelCap), before);
-        say(battle, join("§e", tr("cbm.battle.x_can_t_gain_experience_past_the", "%1$s can't gain experience past the level cap (Lv. %2$s).", battlerName(f), levelCap)));
+        // a battle pays foe by foe: said once for each Pokemon, not once for each foe of a trainer's team
+        const said = battle.capSaid ??= new Set();
+        if (!said.has(f.entity.id)) say(battle, join("§e", tr("cbm.battle.x_can_t_gain_experience_past_the", "%1$s can't gain experience past the level cap (Lv. %2$s).", battlerName(f), levelCap)));
+        said.add(f.entity.id);
         if (exp <= before) { setProp(f.entity, EXP, exp); return; }
         gain = exp - before;
     }

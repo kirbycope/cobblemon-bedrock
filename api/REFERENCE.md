@@ -127,7 +127,7 @@ Shared state the core reads synchronously. Any pack may set these.
 | `cobblemon:small` | entity event | the Display Case's item holder (`cobblemon:display_case_item`) | it draws its item at three quarters the size | Cobbleloots |
 | `cobblemon:scripted_combat` | entity property (bool) | a wild Pokemon | an add-on fights or runs for it from a script: the species' own panic and retaliation (Cobblemon's willFlee and willDefendSelf, and an alpha's) are taken away whenever an event gives them back, and the entity events `cobblemon:fof_flee` and `cobblemon:fof_calm` start and end the add-on's run (the `cobblemon:fof_fleeing` group: away from players, 9 blocks, for up to 30 seconds) | Fight or Flight |
 | `cobblemon:no_legendary_spawns` | tag | a player | no legendary or mythical Pokemon spawns about them: the core's spawner cancels one it draws for them (a `PLAYER_SPAWNS` one with `legend` is not drawn at all) and takes back a natural one whose nearest player they are; a player's `/mal legendary false` from before the split becomes this tag on their next join | Myths and Legends |
-| `cobblemon_api.level_cap` | score | a player | their Pokemon gain no experience past this level, and the battle log says so; a score outside 1 to 99, or none, is no cap. The objective is made by whichever pack sets a score first | RCT |
+| `cobblemon_api.level_cap` | score | a player | their Pokemon gain no experience past this level, and the battle log says so; a score outside 1 to 99, or none, is no cap (RCT sets 100 while its `allowOverLeveling` setting is on). The objective is made by whichever pack sets a score first | RCT |
 
 ## Screens
 

@@ -311,6 +311,13 @@ frame it is back, the median of six reopens, release 2.0.4 against this change: 
 and 1.10 s, Pokedex 2.62 s and 1.59 s, battle menu 2.05 s and 0.95 s (`captures/menutime`, recorded with
 `screenrecord`).
 
+On that phone a battle menu sometimes opens as an empty screen: no menu, no hotbar, and taps do nothing. The phone's
+Back button closes it and sneaking brings the battle back. On 26 December 2026 it happened 6 times in 319 openings, with
+EX at its full textures and the phone's swap full. Marks drawn at each layer showed the game's own form screen open with
+its factory (`server_form_factory`) given no form at all, so Cobblemon's layout is never reached. Waiting 4 or 10 ticks
+before the next form and giving the screen back an exit animation did not stop it. The cause is not known, and it has
+not been looked for on a device with more memory.
+
 Every Pokemon has a nature, a gender and IVs, as in Java. One given by a command gets its nature with it (`nature=jolly` or
 `nature=cobblemon:jolly`, else a roll), and one stored before it had rolled them, caught and never battled with, rolls them
 when its PC box or pasture is first opened and keeps them.
@@ -331,6 +338,16 @@ five minutes (12-minute runs, `captures/memory/phone_faces_*.csv`), the client p
 graphics with their faces, 2,888 MB and 779 MB with the same build and no faces, and 2,882 MB and 779 MB with release
 2.0.7. With a face for every Pokemon the same run peaked at 2,910 MB and 781 MB, and the client was never killed.
 That is one run each, so a gap of 28 MB is not shown to be real.
+
+Radical Cobblemon Trainers holds a player's Pokemon at a level cap, 15 before a series, and two of the mod's settings
+change that. An operator (cheats on) types them in chat, or puts them in a command block; they are kept with the world:
+
+| Command | What it does |
+| --- | --- |
+| `/scriptevent rctmod:config allowOverLeveling true` | Pokemon level past the cap. The trainers of a series still refuse a party over it, as in Java; gym leader tickets do not care |
+| `/scriptevent rctmod:config initialLevelCap 100` | The cap itself starts at 100 (any level from 1 to 100), so the trainers take the party too |
+| `/scriptevent rctmod:config` | Lists what was changed. A setting's name alone shows it |
+| `/scriptevent rctmod:config reset` | Puts both back: a cap of 15, held to |
 
 The Trainer Card (`cbm:trainer_card`, `create_trainer_card_ui`) is Radical Cobblemon Trainers' own card with everything at
 Java's places, drawn half as large again so its list can be read and tapped on a phone: the player's own face, the level

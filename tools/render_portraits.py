@@ -228,7 +228,7 @@ def find_animations(folder, species, portrait=False, model=None):
     ExeggutorModel.kt rather than exeggutor_alolan.json, the only JSON there. The full body is framed to fit whatever
     poser it gets, so the PROFILE choice is left as it was."""
     anims = {}
-    for f in glob.glob(os.path.join(PACK, "animations", folder, "*.animation.json")):
+    for f in sorted(glob.glob(os.path.join(PACK, "animations", folder, "*.animation.json"))):
         try:
             anims.update(load_json(f).get("animations", {}))
         except Exception:
@@ -251,7 +251,7 @@ def find_animations(folder, species, portrait=False, model=None):
     info = {"poser": poser, "clips": [], "portraitScale": 1.0, "portraitTranslation": [0, 0, 0], "profileScale": 1.0,
             "profileTranslation": [0, 0, 0], "portrait": portrait}
     if not poser:
-        return kotlin_poser(kotlin_name, anims, info)
+        return kotlin_poser(kotlin_name, anims, info, (model or "").split(".", 1)[-1])
     pj = load_json(poser)
     info["profileScale"] = pj.get("profileScale", 1.0)
     info["profileTranslation"] = pj.get("profileTranslation", [0, 0, 0])
@@ -271,7 +271,8 @@ def find_animations(folder, species, portrait=False, model=None):
     for a in (chosen or {}).get("animations", []):
         if not isinstance(a, str):
             continue  # conditional entries (hold_item and the like)
-        m = re.match(r"\s*q\.bedrock\(\s*'([^']+)'\s*,\s*'([^']+)'", a)
+        # Cobblemon writes q.bedrock('ogerpon', 'ground_idle'), MissingMons and Mega Showdown bedrock(ogerpon, ground_idle)
+        m = re.match(r"\s*(?:q\.)?bedrock\(\s*'?([^',()]+?)'?\s*,\s*'?([^',()]+?)'?\s*[,)]", a)
         if m:
             key = "animation.%s.%s" % (m.group(1), m.group(2))
             if key in anims:
@@ -293,7 +294,15 @@ def kotlin_file(species):
     return _KT.get(species.replace("_", "").lower())
 
 
-def kotlin_poser(species, anims, info):
+def own_idle(anims, names):
+    """The idle clip for a species without a poser: the first of names (its model's, its own) that has one, else the first
+    there is. Ogerpon has one per mask, and taking whichever the disk listed first drew its icon with the Teal Mask in
+    one release and without it in the next."""
+    idles = [tuple(key.split(".")[1:3]) for key in sorted(anims) if key.endswith(".ground_idle")]
+    return next((clip for name in names for clip in idles if clip[0] == name), idles[0] if idles else None)
+
+
+def kotlin_poser(species, anims, info, model=""):
     """Older species keep their poser as a Kotlin class (gen1/ParasModel.kt)."""
     f = kotlin_file(species)
     chosen = []
@@ -321,10 +330,8 @@ def kotlin_poser(species, anims, info):
             if chosen:
                 break
     if not chosen:  # no poser at all: fall back to the pack's own idle clip
-        for key in anims:
-            if key.endswith(".ground_idle"):
-                chosen = [tuple(key.split(".")[1:3])]
-                break
+        idle = own_idle(anims, (model, species))
+        chosen = [idle] if idle else []
     for a, b in chosen:
         key = "animation.%s.%s" % (a, b)
         if key in anims:
