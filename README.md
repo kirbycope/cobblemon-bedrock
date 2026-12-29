@@ -210,6 +210,28 @@ cannot, so each cell shows the portrait Cobblemon's own screens use. Clicking a 
 
 ## Building
 
+The plain release job fetches the Mega Showdown and MissingMons species sources before generating shared add-on
+tables. A fresh checkout needs access to both downloads even when building Vanilla. This lets the same TMCraft and
+Radical Cobblemon Trainers downloads support the additional species and forms when installed. The release workflow
+checks the composed EX trainer teams and learnsets before publishing.
+
+The EX archive groups animations, animation controllers and render controllers by format version after removing
+unused animations. Files with duplicate definition names stay separate. The editable packs, individual downloads
+and the Small and Full texture choices keep their existing layouts. The builder warns with fewer than 2,000 ZIP
+entries to spare and stops before writing a 65,536th entry.
+
+Generated Pokémon now share `loot_tables/entities/cobblemon_empty.json` in the base behavior pack. The battle
+and wild fainting scripts still roll the species-specific drops. Rebuild the base and species add-ons together
+and use matching versions. Wild type gems generated on deepslate and tuff now face up and start fully grown.
+Explore newly generated cave chunks to see the change. Existing clusters keep their saved orientation, and
+crystal cores still grow buds on other faces.
+
+When a phone hosts a world, each spawn selection reads inventory and party contents at most once per player.
+Spawn searches reuse light readings at the same spot and read each height once while checking a column.
+Nearby players share pose updates. Structure searches limit attempts even in unloaded
+chunks, so a building can take another scan to appear. Party data stays in memory after a failed write until a retry
+succeeds. A departing player's cached party is released after a successful save.
+
 Nothing generated is committed. [port.py](port.py) writes every pack from the Java sources, which it clones or downloads
 into git-ignored `java*/` folders, and from the hand-written files under [src/](src); [tools/build_addon.py](tools/build_addon.py)
 zips the packs into the downloads. A release is [release.yml](.github/workflows/release.yml), started by pushing a
@@ -245,6 +267,48 @@ source itself (`tools/test_mixer_ui.py`).
 packs' Czech Fire type (vanilla's fire block, Oheň) disagreed with Cobblemon's (Ohnivý).
 
 ## Testing
+
+### First playthrough with Cobblemon EX
+
+Use `python tools/ftue_ex.py captures/ftue/ex-run` to start or resume a checklist on PC or with screenshots from a
+phone. The route covers all 37 EX add-ons. It starts with storing a Great Ball in the Trainer's Bag and trying on an
+Applin Hat and a Kanto Ash Cap. It continues through a wild catch, training, the first gym and a Legendary hunt.
+Each check in `ex-report.md` says what to try and what to look for. Keep separate folders for different devices or builds.
+
+Save screenshots or logs in that folder, then record one result at a time. For example, after checking the bag twice,
+run the following with your own capture names.
+
+```powershell
+python tools/ftue_ex.py captures/ftue/ex-run --record trainersbag --status pass --observed "Great Ball x3 after reopening" --evidence stored.png reopened.png
+```
+
+Pass and fail need an observation and evidence. Use `--status blocked` with a reason when a prerequisite is missing.
+Untried checks stay untested. The next command reads the results from `ex-results.json`. A key-item encounter counts
+for Myths and Legends. Legendary Encounters still needs a natural spawn.
+
+For a Windows controller run, reserve the Minecraft client and local Bedrock server first. The shared FTUE runner
+closes and relaunches the client, moves existing packs aside during installation and prepares a fresh server world.
+Set `FTUE_EX=1` to test the latest EX release or also set `FTUE_ADDON` to a local EX archive. The runner checks the
+bundled scripts against the route before installing. It supplies test items, checks the reopened bag and the head
+slot, and captures the front view so you can inspect each model. The other add-ons need hands-on checks.
+
+```powershell
+$env:FTUE_EX = "1"
+& ../.agents/skills/watchdog/watchdog.ps1 -Timeout 10800 -Name ftue-ex -- python3.11 ../.agents/skills/ftue/ftue.py tools/ftue_playbook.py --out captures/ftue/ex-pc
+```
+
+For a guided session, also set `$env:FTUE_GUIDED = "1"` before starting. After the starter and equipment checks, take
+the controls and follow the prompts in chat in place of automatic battle and gym navigation. Use the record command
+in another terminal with the same output folder to advance. The guided portion ends after an hour. Continue from the
+saved checklist if there are checks left. Clear the environment variables after the run. The standalone checklist
+works without starting Minecraft or a server. `python -m unittest tools.test_ftue_ex tools.test_ftue_join` covers the
+route, evidence, controller checks and LAN tile selection.
+
+### Script and content tests
+
+Run `python -m unittest tools.test_release_species tools.test_build_addon tools.test_structure_ground` for the source
+and archive checks. After building EX, run `node tools/battle_test/run.mjs --ex spawn_performance` for engine call
+counts, chunk retries and party persistence, and use `--ex tmcraft` and `--ex missingmons` for the release checks.
 
 `node tools/battle_test/run.mjs` runs Cobblemon's scripts and every add-on's in Node, with stand-ins for Minecraft's
 script modules, so a battle, a catch or a spawn can be checked without the game. `--ex` runs the same tests on Cobblemon

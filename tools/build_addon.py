@@ -295,6 +295,55 @@ def half_size(data: bytes) -> bytes | None:
     return out.getvalue()
 
 
+GROUPABLE = ("animations", "animation_controllers", "render_controllers")
+GROUP_FILES = 64
+GROUP_BYTES = 1024 * 1024
+
+
+def group_definitions(kind, files):
+    """Pack unique definitions together under the first file's original path.
+
+    Keep every file participating in a name collision separate. A single file
+    can contain both shared and unique IDs. Bedrock's load order still matters.
+    """
+    rows, seen, repeated = [], set(), set()
+    for path, data in files:
+        try:
+            obj = json.loads(data)
+        except ValueError:
+            # A commented file could define any of the same names.
+            yield from files
+            return
+        defs = obj.get(kind) if isinstance(obj, dict) else None
+        if not isinstance(defs, dict):
+            yield from files
+            return
+        keys = [key.casefold() for key in defs]
+        for key in keys:
+            if key in seen: repeated.add(key)
+            seen.add(key)
+        rows.append((path, data, obj, keys))
+
+    groups = {}
+    for path, data, obj, keys in rows:
+        version = obj.get("format_version")
+        if (not isinstance(version, str) or set(obj) != {"format_version", kind}
+                or not keys or any(key in repeated for key in keys)):
+            yield path, data
+            continue
+        batches = groups.setdefault(version, [])
+        if not batches or len(batches[-1]) >= GROUP_FILES or sum(len(d) for _, d, _ in batches[-1]) + len(data) > GROUP_BYTES:
+            batches.append([])
+        batches[-1].append((path, data, obj[kind]))
+    for version, batches in groups.items():
+        for batch in batches:
+            path, data, _ = batch[0]
+            if len(batch) > 1:
+                entries = {key: value for _, _, defs in batch for key, value in defs.items()}
+                data = json.dumps({"format_version": version, kind: entries}, separators=(",", ":"), ensure_ascii=False).encode()
+            yield path, data
+
+
 def build(packs: dict[str, str] = PACKS, names_from: dict[str, list[str]] | None = None,
           elsewhere: dict[str, list[str]] | None = None, small_textures: bool = False) -> bytes:
     """The archive of packs (folder in the archive to pack folder). A texture is kept when the packs, or names_from (the
@@ -302,6 +351,8 @@ def build(packs: dict[str, str] = PACKS, names_from: dict[str, list[str]] | None
     name it. A texture names_from or elsewhere (every other download's packs) names is never folded into a copy, since
     an entity in another download names it by its path. With small_textures the resource pack gets SUBPACKS."""
     def add(path: str, data: bytes) -> None:
+        if len(archive.filelist) >= zipfile.ZIP_FILECOUNT_LIMIT:
+            raise ValueError(f"Classic ZIP entry limit exceeded at {path}. Reduce the packaged file count.")
         info = zipfile.ZipInfo(path, STAMP)
         info.external_attr = 0o666 << 16
         info.compress_type = zipfile.ZIP_STORED if os.path.splitext(path)[1].lower() in STORED else zipfile.ZIP_DEFLATED
@@ -320,6 +371,7 @@ def build(packs: dict[str, str] = PACKS, names_from: dict[str, list[str]] | None
         for folder, pack in packs.items():
             files = listed[pack]
             resource = "resource_packs" in pack.replace(os.sep, "/")
+            groups = {k: [] for k in GROUPABLE} if folder == "cobblemon_ex_resource_pack" else {}
             for relative in files:
                 if unused_texture(relative, names, starts) or relative[:-4] in folds: continue
                 with open(os.path.join(SOURCE, pack, relative), "rb") as handle: data = handle.read()
@@ -331,10 +383,17 @@ def build(packs: dict[str, str] = PACKS, names_from: dict[str, list[str]] | None
                 elif relative.lower().endswith(".png"): data = smaller_png(data)
                 if small_textures and resource and relative == "manifest.json":
                     data = compact_json(json.dumps({**json.loads(data), "subpacks": SUBPACKS}).encode())
+                kind = relative.partition("/")[0]
+                if kind in groups and relative.endswith(".json"):
+                    groups[kind].append((relative, data))
+                    continue
                 add(f"{folder}/{relative}", data)
                 if small_textures and relative.startswith((ENTITY_TEXTURES, BLOCK_TEXTURES)) and relative.endswith(".png"):
                     small = half_size(data) if relative.startswith(ENTITY_TEXTURES) else small_block(data)
                     if small: add(f"{folder}/subpacks/small/{relative}", small)
+            for kind, candidates in groups.items():
+                for path, data in group_definitions(kind, candidates):
+                    add(f"{folder}/{path}", data)
             if small_textures and resource: add(f"{folder}/subpacks/full/readme.txt", b"The full textures are the pack's own files.")
     return buffer.getvalue()
 
@@ -351,6 +410,8 @@ def write(data: bytes, output: str, packs: dict[str, str], check: bool) -> bool:
         versions = {f: json.loads(archive.read(f"{f}/manifest.json"))["header"]["version"] for f in packs}
     print(f"wrote {os.path.relpath(output, ROOT)}: {len(files)} files, {len(data) / 1024 / 1024:.1f} MB, "
           + ", ".join(f"{f} {'.'.join(map(str, v))}" for f, v in versions.items()))
+    remaining = zipfile.ZIP_FILECOUNT_LIMIT - len(files)
+    if remaining < 2000: print(f"warning: only {remaining} classic ZIP entries left")
     if len(data) > LIMIT: print(f"warning: over GitHub's {LIMIT // 1024 // 1024} MB file limit")
     return True
 

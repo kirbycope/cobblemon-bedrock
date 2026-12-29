@@ -47,7 +47,12 @@ check("missingmons: its species' spawn eggs have their icons in its own list", [
 // --- its species -------------------------------------------------------------------------------------------------------
 const OWN = ["0251_celebi", "0385_jirachi", "0492_shaymin", "0649_genesect", "0801_magearna", "0809_melmetal", "0891_kubfu", "0923_pawmot", "0987_fluttermane", "1025_pecharunt"];
 check("missingmons: 26 species of its own, each an entity with its spawn egg item, its drops and its ball", Object.keys(CONTENT.tables.DEX_INFO).length === 26
-    && OWN.every((s) => has(`${BP}/entities/${s}.behavior.json`) && has(`${RP}/entity/${s}.entity.json`) && has(`${BP}/items/balls/${s}.json`) && has(`${BP}/loot_tables/entities/${s}.json`)));
+    && OWN.every((s) => {
+        const entity = `${EX ? CORE_BP : BP}/entities/${s}.behavior.json`;
+        if (!has(entity) || !has(`${RP}/entity/${s}.entity.json`) || !has(`${BP}/items/balls/${s}.json`)) return false;
+        const path = json(entity)["minecraft:entity"].components["minecraft:loot"]?.table;
+        return !!path && [CORE_BP, BP].some((pack) => has(`${pack}/${path}`) && json(`${pack}/${path}`).pools?.length === 0);
+    }));
 check("missingmons: content.register brings its species into the core's tables", ["cobblemon:p0251_celebi", "cobblemon:p0923_pawmot", "cobblemon:p1025_pecharunt"].every((t) => !!POKEMON[t]));
 check("missingmons: its natural spawns join the core's spawn details", WORLD_SPAWNS.some((sp) => sp.entity === "cobblemon:p0923_pawmot") && SNACK_SPAWNS.some((sp) => sp.entity === "cobblemon:p0251_celebi"));
 const lyc = CONTENT.lists.WORLD_SPAWNS.find((sp) => sp.id === "lycanroc-midday-1");
@@ -106,7 +111,8 @@ const { RCT_TRAINERS } = await other("rctmod", "rct_trainers.js");
 const rct = await other("rctmod", "rct.js");
 const gian = RCT_TRAINERS["dumbass_gian_0023"], full = gian.team.map((m) => m.t);
 const mm = ["cobblemon:p0801_magearna", "cobblemon:p0492_shaymin"];
-check("missingmons: an RCT trainer's team names its species", gian.team.some((m) => m.t === "cobblemon:p0801_magearna") && gian.level === 93, JSON.stringify(gian.team.map((m) => m.t)));
+check("missingmons: Gian has all six teammates including Magearna and Shaymin",
+    full.length === 6 && mm.every((id) => full.includes(id)) && gian.level === 93, JSON.stringify(full));
 rct.keepSpecies(new Set(Object.keys(POKEMON).filter((t) => !mm.includes(t))));
 check("missingmons: without its species, an RCT trainer leaves them out and takes the highest level left", gian.team.length === full.filter((t) => !mm.includes(t)).length && gian.level === 92
     && gian.team.every((m) => m.t !== "cobblemon:p0801_magearna"), JSON.stringify({ level: gian.level, team: gian.team.map((m) => m.t) }));

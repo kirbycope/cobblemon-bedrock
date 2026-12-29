@@ -2691,11 +2691,14 @@ function swimOrFly(e, under) {
 // touches water, so the server looks at the block at each Pokemon's eyes, four times a second, near players; and
 // whether it holds an item, which the client cannot read from a dynamic property.
 system.runInterval(() => {
+    const seen = new Set();
     for (const player of world.getPlayers()) {
         let near;
         try { near = player.dimension.getEntities({ families: ["pokemon"], location: player.location, maxDistance: 96 }); } catch (e) { continue; }
         for (const e of near) {
             try {
+                if (seen.has(e.id)) continue;
+                seen.add(e.id);
                 const block = e.dimension.getBlock(e.getHeadLocation());
                 const under = !!block && (block.typeId === "minecraft:water" || block.typeId === "minecraft:flowing_water" || block.isWaterlogged);
                 if (e.getProperty("cobblemon:submerged") !== under) e.setProperty("cobblemon:submerged", under);
@@ -7725,6 +7728,11 @@ function rolledFeatureLook(from, to) {
 // Evolution by item transforms a Pokemon into a new entity, which comes out wild. The old one's owner is
 // noted as it is removed, and the transformed entity that appears in its place is tamed back to them.
 const evolving = [], notEvolving = new Set();   // removed for other reasons (a trade), so not taken for an evolution
+system.runInterval(() => {
+    let expired = 0;
+    while (expired < evolving.length && system.currentTick - evolving[expired].tick >= 40) expired++;
+    if (expired) evolving.splice(0, expired);
+}, 40);
 world.beforeEvents.entityRemove.subscribe((event) => {
     const e = event.removedEntity;
     if (!POKEMON[e.typeId] || notEvolving.delete(e.id)) return;
@@ -7733,11 +7741,12 @@ world.beforeEvents.entityRemove.subscribe((event) => {
         owner = e.getDynamicProperty(OWNER);
         for (const id of e.getDynamicPropertyIds()) kept[id] = e.getDynamicProperty(id);
     } catch (err) { }
-    if (owner) evolving.push({ owner, kept, from: e.typeId, variant: variantOf(e), location: { ...e.location }, tick: system.currentTick });
+    if (owner) evolving.push({ owner, kept, from: e.typeId, variant: variantOf(e), dimension: e.dimension?.id, location: { ...e.location }, tick: system.currentTick });
 });
 world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
     if (cause !== EntityInitializationCause.Transformed || !POKEMON[entity.typeId]) return;
-    const i = evolving.findIndex((p) => system.currentTick - p.tick < 40 && Math.hypot(p.location.x - entity.location.x, p.location.z - entity.location.z) < 3);
+    const i = evolving.findIndex((p) => system.currentTick - p.tick < 40 && p.dimension === entity.dimension?.id &&
+        Math.hypot(p.location.x - entity.location.x, p.location.z - entity.location.z) < 3);
     if (i < 0) return;
     const { owner, kept, from, variant } = evolving.splice(i, 1)[0];
     const player = world.getPlayers().find((p) => p.id === owner);
@@ -8224,27 +8233,8 @@ function growJigsaw(block) {
 let jigsawLog = false;
 // a start block world generation placed gets no scheduled tick, so each chunk within 4 of a player (the simulation
 // distance) is looked through once for one, a few chunks a second
-const JIGSAW_SCAN_REACH = 4, jigsawScanned = new Set();
-function scanForJigsaws(player) {
-    const dim = player.dimension, cx = Math.floor(player.location.x / 16), cz = Math.floor(player.location.z / 16);
-    let budget = 3;
-    for (let r = 0; r <= JIGSAW_SCAN_REACH && budget > 0; r++) {
-        for (let dx = -r; dx <= r && budget > 0; dx++) for (let dz = -r; dz <= r && budget > 0; dz++) {
-            if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
-            const key = `${dim.id}:${cx + dx}:${cz + dz}`;
-            if (jigsawScanned.has(key)) continue;
-            const x0 = (cx + dx) * 16, z0 = (cz + dz) * 16;
-            const volume = new BlockVolume({ x: x0, y: dim.heightRange.min, z: z0 }, { x: x0 + 15, y: dim.heightRange.max - 1, z: z0 + 15 });
-            let found = false;
-            try { found = dim.containsBlock(volume, { includeTypes: ["cobblemon:jigsaw_start"] }, false); } catch (e) { continue; }   // not loaded yet
-            jigsawScanned.add(key); budget--;
-            if (!found) continue;
-            // one that waits for its neighbours to load has its chunk looked through again
-            try { for (const at of dim.getBlocks(volume, { includeTypes: ["cobblemon:jigsaw_start"] }, false).getBlockLocationIterator()) if (growJigsaw(dim.getBlock(at)) === false) jigsawScanned.delete(key); } catch (e) { }
-        }
-    }
-}
-system.runInterval(() => { for (const player of world.getPlayers()) scanForJigsaws(player); }, 20);
+import { watchBlocks } from "./chunk_scan.js";
+watchBlocks(["cobblemon:jigsaw_start"], growJigsaw, 4, 3);
 const JIGSAW_PENDING = "cobblemon:jigsaw_pending";
 function jigsawPending() { try { return JSON.parse(world.getDynamicProperty(JIGSAW_PENDING) ?? "[]"); } catch (e) { return []; } }
 // how a piece meets the ground (the pending list's last field): a rigid piece of a structure Java adapts the terrain to
@@ -10147,7 +10137,7 @@ function lureLevel(item) {
 
 // Cobblemon's time ranges, in ticks of the day, are TIME_RANGES from data.js (TimeRange.kt)
 
-function spawnAllowed(spawn, cast, bobber, tags) {
+function spawnAllowed(spawn, cast, bobber, tags, lightAtSpot) {
     const at = bobber.location;
     if (!filterPasses(spawn.biome, tags) || (spawn.notBiome && filterPasses(spawn.notBiome, tags))) return false;
     if (spawn.minLureLevel !== undefined && cast.lure < spawn.minLureLevel) return false;
@@ -10158,12 +10148,20 @@ function spawnAllowed(spawn, cast, bobber, tags) {
     if ((spawn.minX !== undefined || spawn.maxX !== undefined) && !inBounds(at.x, [spawn.minX, spawn.maxX])) return false;
     if (spawn.minLight !== undefined || spawn.maxLight !== undefined) {
         let light;
-        try { light = bobber.dimension.getLightLevel({ x: Math.floor(at.x), y: Math.floor(at.y), z: Math.floor(at.z) }); } catch (e) { }
+        if (lightAtSpot && "block" in lightAtSpot) light = lightAtSpot.block;
+        else {
+            try { light = bobber.dimension.getLightLevel({ x: Math.floor(at.x), y: Math.floor(at.y), z: Math.floor(at.z) }); } catch (e) { }
+            if (lightAtSpot) lightAtSpot.block = light;
+        }
         if (light !== undefined && !inBounds(light, [spawn.minLight, spawn.maxLight])) return false;
     }
     if (spawn.minSkyLight !== undefined || spawn.maxSkyLight !== undefined) {
         let sky;
-        try { sky = bobber.dimension.getSkyLightLevel(at); } catch (e) { }
+        if (lightAtSpot && "sky" in lightAtSpot) sky = lightAtSpot.sky;
+        else {
+            try { sky = bobber.dimension.getSkyLightLevel(at); } catch (e) { }
+            if (lightAtSpot) lightAtSpot.sky = sky;
+        }
         if (sky !== undefined && (sky < (spawn.minSkyLight ?? 0) || sky > (spawn.maxSkyLight ?? 15))) return false;
     }
     if (spawn.bait && cast.bait?.id !== spawn.bait && cast.bait?.id !== `cobblemon:${spawn.bait}`) return false;
@@ -10282,9 +10280,21 @@ function spawnSpot(dim, c, radius, pos = "grounded", ok) {
     for (let n = 0; n < 12; n++) {
         const x = c.x + ri(-radius, radius), z = c.z + ri(-radius, radius);
         if (x === c.x && z === c.z) continue;
+        // Descending one block makes the previous ground and feet the next
+        // feet and head. Keep them only for this synchronous column search.
+        let ground, feet, head;
         for (let y = c.y + radius; y >= c.y - radius; y--) {
-            let ground, feet, head;
-            try { ground = dim.getBlock({ x, y, z }); feet = dim.getBlock({ x, y: y + 1, z }); head = dim.getBlock({ x, y: y + 2, z }); } catch (e) { break; }
+            try {
+                if (ground) {
+                    head = feet;
+                    feet = ground;
+                    ground = dim.getBlock({ x, y, z });
+                } else {
+                    ground = dim.getBlock({ x, y, z });
+                    feet = dim.getBlock({ x, y: y + 1, z });
+                    head = dim.getBlock({ x, y: y + 2, z });
+                }
+            } catch (e) { break; }
             if (!ground || !feet || !head) break;
             if (!fits(ground, feet, head)) continue;
             const spot = { x: x + 0.5, y: y + 1, z: z + 0.5 };
@@ -10700,7 +10710,8 @@ function spawnsAt(dim, where, naturalToo, extra = []) {
     let tags = [];
     try { tags = BIOME_TAGS[dim.getBiome(spot).id] ?? []; } catch (e) { return null; }
     const at = { dimension: dim, location: spot, sky: where.sky }, cast = { effects: [], luck: 0, lure: 0 };
-    const allowed = (sp) => (sp.pos ?? "grounded") === pos && spawnAllowed(sp, cast, at, tags);
+    const lightAtSpot = {};
+    const allowed = (sp) => (sp.pos ?? "grounded") === pos && spawnAllowed(sp, cast, at, tags, lightAtSpot);
     // and an add-on's spawns this player meets the items and party of (extra: playerSpawnsFor)
     const special = (extra.length ? SPECIAL_SPAWNS.concat(extra) : SPECIAL_SPAWNS).filter(allowed);
     if (!special.length && !naturalToo) return null;
@@ -10774,33 +10785,42 @@ function spawnDrawn(dim, drawn, spot) {
 const PLAYER_SPAWNS = {};
 const NO_LEGENDS = "cobblemon:no_legendary_spawns";   // the player's own: no legendary or mythical spawns about them
 const spawnSpecies = (id) => id.slice(id.indexOf("_") + 1).replace(/_/g, "");   // cobblemon:p0144_articuno -> articuno
-function carriedCount(player, id) {
-    let n = 0;
+// One synchronous spawn selection, never shared between players or ticks.
+function carriedItems(player) {
+    const counts = new Map();
+    const add = (it) => { if (it) counts.set(it.typeId, (counts.get(it.typeId) ?? 0) + it.amount); };
     try {
         const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
-        for (let i = 0; inv && i < inv.size; i++) { const it = inv.getItem(i); if (it?.typeId === id) n += it.amount; }
-        const off = player.getComponent(EntityComponentTypes.Equippable)?.getEquipment(EquipmentSlot.Offhand);
-        if (off?.typeId === id) n += off.amount;
-    } catch (e) { }
-    return n;
+        const size = inv?.size ?? 0;
+        for (let i = 0; i < size; i++) add(inv.getItem(i));
+        add(player.getComponent(EntityComponentTypes.Equippable)?.getEquipment(EquipmentSlot.Offhand));
+    } catch (e) { }   // keep only items read before a container became unavailable
+    return counts;
 }
-function fitsPlayer(player, sp) {
+function fitsPlayer(player, sp, pass = {}) {
     if (sp.legend && player.hasTag(NO_LEGENDS)) return false;
     if (sp.thunder !== undefined && (weatherIn(player.dimension) === "Thunder") !== sp.thunder) return false;
     if (Array.isArray(sp.items) && sp.items.length) {
         const need = new Map();
         for (const [id, n] of sp.items) need.set(id, (need.get(id) ?? 0) + (Number(n) || 1));
-        for (const [id, n] of need) if (carriedCount(player, id) < n) return false;
+        pass.items ??= carriedItems(player);
+        for (const [id, n] of need) if ((pass.items.get(id) ?? 0) < n) return false;
     }
     if (Array.isArray(sp.party) && sp.party.length) {
-        const names = partyOf(player.id).map((s) => spawnSpecies(s.rec.t));
-        if (!sp.party.every(([species, n]) => names.filter((x) => x === species).length >= (Number(n) || 1))) return false;
+        if (!pass.party) {
+            pass.party = new Map();
+            for (const slot of partyOf(player.id)) {
+                const species = spawnSpecies(slot.rec.t);
+                pass.party.set(species, (pass.party.get(species) ?? 0) + 1);
+            }
+        }
+        if (!sp.party.every(([species, n]) => (pass.party.get(species) ?? 0) >= (Number(n) || 1))) return false;
     }
     return true;
 }
 function playerSpawnsFor(player) {
-    const out = [];
-    for (const sp of Object.values(PLAYER_SPAWNS)) if (sp?.entity && POKEMON[sp.entity] && fitsPlayer(player, sp)) out.push(sp);
+    const out = [], pass = {};
+    for (const sp of Object.values(PLAYER_SPAWNS)) if (sp?.entity && POKEMON[sp.entity] && fitsPlayer(player, sp, pass)) out.push(sp);
     return out;
 }
 const isLegendForm = (typeId, variant) => (formInfo(typeId, variant ?? 0)?.labels ?? []).some((l) => l === "legendary" || l === "mythical");
@@ -10820,7 +10840,8 @@ function refusesWildLegend(entity) {
 function apiSpawnForce({ player, spawns, width, height }) {
     const p = apiPlayer(player);
     if (!Array.isArray(spawns) || !spawns.length) throw apiError("bad_args", "spawns: spawn ids");
-    const fitting = [...new Set(spawns.map(String))].map(spawnById).filter((sp) => sp?.entity && POKEMON[sp.entity] && fitsPlayer(p, sp) && !refusesLegend(p, sp));
+    const pass = {};
+    const fitting = [...new Set(spawns.map(String))].map(spawnById).filter((sp) => sp?.entity && POKEMON[sp.entity] && fitsPlayer(p, sp, pass) && !refusesLegend(p, sp));
     if (!fitting.length) return { entity: null, reason: "no_match" };
     const half = Math.max(1, Math.floor((Number(width) || 100) / 2)), tall = Number(height) || 50, dim = p.dimension, at = p.location;
     for (let n = 0; n < 64; n++) {
@@ -13748,10 +13769,24 @@ function saveParty(playerId) { if (!partyLocked.has(playerId)) partyDirty.add(pl
 // battle.start's party (Trainer Battle's rental and flat-level battles): the player's own party saved and put aside, clones
 // in its place for the battle, and nothing saved while they are; then the party put back as it was
 const partyLocked = new Set();
+const partyRetry = new Map(), partyDeparted = new Set();
+function persistParty(id) {
+    try {
+        world.setDynamicProperty(`cobblemon:party_${id}`, JSON.stringify(partyOf(id)));
+        partyDirty.delete(id);
+        partyRetry.delete(id);
+        if (partyDeparted.delete(id)) partyCache.delete(id);
+    } catch (e) {
+        // Keep the last unsaved copy, including after disconnect. Never write
+        // a temporary rental party while waiting for the next retry.
+        if (!partyRetry.has(id)) console.warn(`[cobblemon] party save: ${e}`);
+        partyDirty.add(id);
+        partyRetry.set(id, system.currentTick + 40);
+    }
+}
 function swapParty(playerId, slots) {
-    try { world.setDynamicProperty(`cobblemon:party_${playerId}`, JSON.stringify(partyOf(playerId))); } catch (e) { console.warn(`[cobblemon] party save: ${e}`); }
-    partyDirty.delete(playerId);
     const own = partyOf(playerId);
+    persistParty(playerId);
     partyLocked.add(playerId); partyCache.set(playerId, slots);
     return own;
 }
@@ -13783,10 +13818,13 @@ function swapPartyOut(playerId) {
     }
     restoreParty(playerId, own);
 }
-system.runInterval(() => {
-    for (const id of partyDirty) { if (partyLocked.has(id)) continue; try { world.setDynamicProperty(`cobblemon:party_${id}`, JSON.stringify(partyCache.get(id) ?? [])); } catch (e) { console.warn(`[cobblemon] party save: ${e}`); } }
-    partyDirty.clear();
-}, 1);
+function flushParties() {
+    for (const id of partyDirty) {
+        if (partyLocked.has(id) || system.currentTick < (partyRetry.get(id) ?? 0)) continue;
+        persistParty(id);
+    }
+}
+system.runInterval(flushParties, 1);
 const newPid = () => `${Date.now().toString(36)}${Math.floor(Math.random() * 36 ** 6).toString(36).padStart(6, "0")}`;
 // what a battle or a trade keys a party member by: its slot's id, which an entity sent out carries, a trainer's Pokemon
 // its party member's key (spawnGymPokemon), else the entity's own (a wild foe, which never switches)
@@ -14095,6 +14133,7 @@ function partyItem() {
     return item;
 }
 world.afterEvents.playerSpawn.subscribe(({ player }) => {
+    partyDeparted.delete(player.id);
     system.runTimeout(() => {
         if (!player.isValid) return;
         const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
@@ -14172,6 +14211,7 @@ world.afterEvents.playerLeave.subscribe(({ playerId }) => {
         if (e) { slot.rec = partySnapshot(e); removeEntityQuietly(e); }
         slot.out = null;
     }
+    partyDeparted.add(playerId);
     saveParty(playerId);
 });
 
@@ -15475,6 +15515,10 @@ const HURT_MEMORY = 40;   // HurtBySensor's HURT_BY lasts while getLastDamageSou
 // wants no ANGRY_AT, and go_to_sleep is an idle task the panic activity lacks. Once it lapses the Pokemon calms
 // (cobblemon:calm takes port.py's cobblemon:fleeing away)
 const attackerOf = new Map();   // wild Pokemon id -> the id of the entity that last hurt it
+world.afterEvents.entityDie.subscribe(({ deadEntity }) => {
+    const id = deadEntity.id;
+    hurtAt.delete(id); attackerOf.delete(id); drowsy.delete(id); waterMode.delete(id);
+});
 function calmIfAttackerGone(e, attacker) {
     if (isAlive(attacker) && attacker.dimension?.id === e.dimension?.id) return true;
     attackerOf.delete(e.id);
@@ -15483,6 +15527,7 @@ function calmIfAttackerGone(e, attacker) {
 }
 system.runInterval(() => {
     const now = system.currentTick;
+    for (const [id, tick] of hurtAt) if (now - tick >= HURT_MEMORY) hurtAt.delete(id);
     for (const { typeId: id } of DimensionTypes.getAll()) {
         let list = [];
         try { list = world.getDimension(id).getEntities({ families: ["pokemon"] }); } catch (e) { continue; }
@@ -16270,6 +16315,7 @@ system.runInterval(() => {
         if (top === undefined) { try { raft.remove(); } catch (err) { } rafts.delete(id); continue; }
         try { e.teleport({ x: raft.location.x, y: top + 0.25, z: raft.location.z }, { keepVelocity: false }); } catch (err) { }
     }
+    if (!battles.size) return;
     for (const { typeId: dim } of DimensionTypes.getAll()) {
         let owned = [];
         try { owned = world.getDimension(dim).getEntities({ families: ["owned"] }); } catch (e) { continue; }
