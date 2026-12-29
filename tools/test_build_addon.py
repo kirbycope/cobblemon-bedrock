@@ -33,6 +33,32 @@ class Names(unittest.TestCase):
 
 
 
+class DefinitionGroups(unittest.TestCase):
+    def test_group_only_unambiguous_files_and_matching_versions(self):
+        import json
+        for kind in build_addon.GROUPABLE:
+            def source(name, ids, version="1.8.0", **extra):
+                return name, json.dumps({"format_version": version, kind: {i: {"name": name} for i in ids}, **extra}).encode()
+            files = [source("one", ["a"]), source("two", ["b"]), source("three", ["c"], "1.10.0"),
+                     source("four", ["d", "shared"]), source("five", ["SHARED"]), source("six", ["e"], extra=True)]
+            result = dict(build_addon.group_definitions(kind, files))
+            self.assertEqual(set(result), {"one", "three", "four", "five", "six"})
+            self.assertEqual(json.loads(result["one"])[kind], {"a": {"name": "one"}, "b": {"name": "two"}})
+            for name, data in files[2:]:
+                self.assertEqual(result[name], data)
+            self.assertEqual(result, dict(build_addon.group_definitions(kind, files)))
+            files.append(("bad", b"// unparsed"))
+            self.assertEqual(files, list(build_addon.group_definitions(kind, files)))
+
+    def test_groups_have_both_file_and_byte_limits(self):
+        from unittest.mock import patch
+        files = [(str(n), ('{"format_version":"1","animations":{"entry%s":{}}}' % n).encode()) for n in range(5)]
+        with patch.object(build_addon, "GROUP_FILES", 2):
+            self.assertEqual(len(list(build_addon.group_definitions("animations", files))), 3)
+        with patch.object(build_addon, "GROUP_BYTES", 64):
+            self.assertEqual(list(build_addon.group_definitions("animations", files)), files)
+
+
 class FakePacks(unittest.TestCase):
     """Packs written into a temporary root, which build_addon reads instead of the repository."""
 
@@ -57,6 +83,20 @@ class FakePacks(unittest.TestCase):
         out = io.BytesIO()
         Image.new("RGBA", (4, 4), colour).save(out, "PNG")
         self.write(pack, f"{name}.png", out.getvalue())
+
+    def test_group_in_ex_only_and_enforce_classic_limit(self):
+        import io
+        import zipfile
+        from unittest.mock import patch
+        rp = "development_resource_packs/cobblemon"
+        for name in ("one", "two"):
+            self.write(rp, f"render_controllers/{name}.json",
+                       ('{"format_version":"1.8.0","render_controllers":{"controller.render.%s":{}}}' % name).encode())
+        for folder, count in (("cobblemon_resource_pack", 2), ("cobblemon_ex_resource_pack", 1)):
+            with zipfile.ZipFile(io.BytesIO(build_addon.build({folder: rp}))) as z:
+                self.assertEqual(len(z.namelist()), count)
+        with patch.object(zipfile, "ZIP_FILECOUNT_LIMIT", 1), self.assertRaisesRegex(ValueError, "two.json"):
+            build_addon.build({"cobblemon_resource_pack": rp})
 
     def entity(self, pack, name, textures):
         import json

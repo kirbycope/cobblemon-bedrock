@@ -1746,8 +1746,8 @@ _mm_merged = set()
 os.environ.setdefault("PORT_MAIN_PID", str(os.getpid()))
 
 
-def get_missingmons():
-    """MissingMons' datapack, unpacked into java_missingmons/res, and its licence text."""
+def fetch_missingmons():
+    """Fetch inputs without registering posers or changing this run's spawn pools."""
     os.makedirs(MM_FOLDER, exist_ok=True)
     if not os.path.isdir(f"{MM_RES}/assets"):
         print("Downloading MissingMons...")
@@ -1759,6 +1759,10 @@ def get_missingmons():
     if not os.path.exists(f"{MM_FOLDER}/LICENSE.txt"):
         request = urllib.request.Request(MM_LICENCE_URL, headers={"User-Agent": "cobblemon-bedrock-port"})
         with urllib.request.urlopen(request) as response, open(f"{MM_FOLDER}/LICENSE.txt", "wb") as file: file.write(response.read())
+
+
+def get_missingmons():
+    fetch_missingmons()
     poses.POSER_FOLDERS.update({p: species_folder("posers", p) for p in mm_species("posers")})
     # its spawn pools as Cobblemon's Gson reads them: a number written as a string (Jirachi's "maxY": "0") is that number
     def gson(value):
@@ -5522,6 +5526,9 @@ def water_movement(swim_speed, can_walk):
     }
 
 
+POKEMON_LOOT_TABLE = "loot_tables/entities/cobblemon_empty.json"
+
+
 def create_behavior_entities():
     print("Creating behavior entities...")
     fresh(entitiesBedrock)
@@ -5553,7 +5560,7 @@ def create_behavior_entities():
             "minecraft:scale": {"value": scale},
             "minecraft:health": {"value": health, "max": health},
             "minecraft:attack": {"damage": attack_damage(stat_at(stats.get("attack", 40), level))},
-            "minecraft:loot": {"table": f"loot_tables/entities/{pokemon}.json"},
+            "minecraft:loot": {"table": POKEMON_LOOT_TABLE},
             # the hands only show the held item (create_held_display), which is the script's cobblemon:held: never dropped
             "minecraft:equipment": {"slot_drop_chance": [{"slot": "slot.weapon.mainhand", "drop_chance": 0}, {"slot": "slot.weapon.offhand", "drop_chance": 0}]},
             "minecraft:despawn": WILD_DESPAWN,
@@ -5645,13 +5652,13 @@ def create_behavior_entities():
 
 
 def create_loot_tables():
-    """Each species' loot table is left empty: scripts/main.js drops what Cobblemon's DropTable gives (the species'
+    """All species share one empty table. scripts/main.js drops what Cobblemon's DropTable gives (the species'
     drops, written to data.js by species_drops), when a wild Pokemon dies or is beaten in battle, since a Bedrock loot
     table cannot take the first entry whose chance passes, attempt by attempt, as getDrops does."""
     print("Creating loot tables...")
     fresh(lootTablesBedrock)
-    for pokemon in pokemons:
-        with open(f"{lootTablesBedrock}/{pokemon}.json", "w") as file: file.write(json.dumps({"pools": []}, indent=4))
+    with open(os.path.join(lootTablesBedrock, os.path.basename(POKEMON_LOOT_TABLE)), "w") as file:
+        json.dump({"pools": []}, file)
     print("Create loot tables complete.")
 
 
@@ -12950,14 +12957,21 @@ def every_species():
     laid over Cobblemon's and their resolvers in reach for as long as the block runs. A separate add-on that reads species
     (TMCraft's learnsets) is one download for every world, so it carries them all; the run's own state is put back after."""
     global PARTS, MSD_SPECIES, _msd_resolvers
+    # The plain release job starts without either checkout. Its cross-pack tables
+    # ship in every download, even when neither species pack is being generated.
+    get_mega_showdown()
+    fetch_missingmons()
+    for path in (msdData, mmData, f"{msdPokemon}/resolvers", f"{mmPokemon}/resolvers"):
+        if not os.path.isdir(path):
+            raise FileNotFoundError(f"Incomplete species sources for shared add-on tables: {path}")
     saved = (PARTS, MSD_SPECIES, _msd_resolvers, copy.deepcopy(species_by_number), dict(_variation_cache), dict(_layer_features))
     _msd_resolvers = None   # worked out again with Mega Showdown's files, and put back after
     msd_had, mm_had = part_on("mega_showdown"), part_on("missingmons")
     try:
         PARTS = None   # every part on: species_folder and resolver_variations reach Mega Showdown's and MissingMons' files
         MSD_SPECIES = MSD_OWN_SPECIES
-        if not msd_had and os.path.isdir(msdData): merge_msd_species()
-        if not mm_had and os.path.isdir(mmData): merge_mm_additions()
+        if not msd_had: merge_msd_species()
+        if not mm_had: merge_mm_additions()
         if not (msd_had and mm_had): _variation_cache.clear()   # looks worked out without those mods' resolvers
         extra = set(MSD_OWN_SPECIES) | set(mm_species())
         yield sorted(set(pokemons) | {p for p in extra if species_for(p)})
@@ -18684,6 +18698,17 @@ def saccharine_tree(rng, nests=None):
     return blocks
 
 
+def write_wild_gem_cluster(gem):
+    # A feature has no player placement face. Bedrock's default points down,
+    # which inverts the cross and leaves the bud hanging above the cave floor.
+    write_feature(f"gem_cluster_{gem}_wild", "minecraft:single_block_feature", {
+        "places_block": {"name": f"cobblemon:{gem}_gem_cluster",
+                         "states": {"minecraft:block_face": "up", "cobblemon:stage": 3}},
+        "enforce_placement_rules": False, "enforce_survivability_rules": False,
+        "may_attach_to": {"min_sides_must_attach": 1, "auto_rotate": False, "bottom": DEEPSLATE_REPLACEABLES},
+        "may_replace": ["minecraft:air"]})
+
+
 def create_wild_features():
     world = f"{cobblemonData}/worldgen"
     def tag_filter(tag):
@@ -18776,12 +18801,10 @@ def create_wild_features():
         biomes = biome_filter_for([f"#cobblemon:is_{kind}"])
         if biomes: feature_rule(f"hearty_grains_{kind}", "cobblemon:hearty_grains_patch", biomes, 1, 62, chance=chance)
     # type gems (TypeGemFeature): two tries a chunk one chunk in three, from -64 to 0, a gem cluster of a type at random
-    # on the deepslate of a cave; the core and the clusters' growth are not carried, so a cluster here is a grown one
-    gems = [os.path.basename(f)[:-len("_gem_cluster.json")] for f in glob.glob(f"{blocksBedrock}/*_gem_cluster.json")]
+    # on the deepslate of a cave. Wild clusters are mature. Core-grown buds advance separately in main.js.
+    gems = sorted(os.path.basename(f)[:-len("_gem_cluster.json")] for f in glob.glob(f"{blocksBedrock}/*_gem_cluster.json"))
     for gem in gems:
-        write_feature(f"gem_cluster_{gem}_wild", "minecraft:single_block_feature", {
-            "places_block": f"cobblemon:{gem}_gem_cluster", "enforce_placement_rules": False, "enforce_survivability_rules": False,
-            "may_attach_to": {"min_sides_must_attach": 1, "auto_rotate": False, "bottom": DEEPSLATE_REPLACEABLES}, "may_replace": ["minecraft:air"]})
+        write_wild_gem_cluster(gem)
     if gems:
         write_feature("gem_cluster_wild", "minecraft:weighted_random_feature", {"features": [[f"cobblemon:gem_cluster_{g}_wild", 1] for g in gems]})
         write_feature("gem_cluster_snap", "minecraft:snap_to_surface_feature", {"feature_to_snap": "cobblemon:gem_cluster_wild", "vertical_search_range": 12, "surface": "floor"})
@@ -28532,6 +28555,8 @@ def lay_sources(missing_only=False):
     for scripts in glob.glob(f"{pwd}/development_behavior_packs/*/scripts"):
         own = [js for js in glob.glob(f"{scripts}/*.js") if os.path.basename(js) not in shared]
         text = "".join(open(js, encoding="utf-8").read() for js in own)
+        if "./ground_fit.js" in text:
+            shutil.copyfile(f"{pwd}/src/scripts/chunk_scan.js", f"{scripts}/chunk_scan.js")
         for name, source in shared.items():
             if f"./{name}" in text:
                 shutil.copyfile(source, f"{scripts}/{name}")

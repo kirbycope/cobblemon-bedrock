@@ -3,7 +3,7 @@
 // battle.gimmicks and done through battle.before_moves, the orb's charge, the shards, the drops and what port.py built.
 // Cobblemon's part (scripts/gimmicks.js and main.js): the Tera Type itself (rolled once, kept), what it does (the one
 // type, STAB by battle-actions.ts' modifySTAB, the 60 power floor, Tera Blast, Stellar) and what it stops (type changes)
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { M, mon, battle as plainBattle, move, check, flush, mod, addonMod, startAddon, damage } from "../harness.mjs";
 import { world } from "@minecraft/server";
 
@@ -15,6 +15,25 @@ const BP = packs("behavior"), RP = packs("resource");
 const where = (bases, path) => bases.map((b) => new URL(path, b)).find((u) => existsSync(u)) ?? new URL(path, bases[0]);
 const json = (bases, path) => JSON.parse(readFileSync(where(bases, path), "utf-8"));
 const built = (bases, path) => existsSync(where(bases, path));
+function teraController(kind) {
+    const id = "controller.render.cobblemon_tera_" + kind;
+    const path = "render_controllers/tera.render_controllers.json";
+    if (!process.env.COBBLEMON_EX) return json(RP, path).render_controllers[id];
+    // Packaged EX groups controllers by version. Look up the ID in the
+    // composed pack even when the loose add-on is available locally.
+    if (built([RP[1]], path)) {
+        const controller = json([RP[1]], path).render_controllers[id];
+        if (controller) return controller;
+    }
+    const dir = new URL("render_controllers/", RP[1]);
+    for (const file of readdirSync(dir, { recursive: true })) {
+        if (!file.endsWith(".json")) continue;
+        const source = readFileSync(new URL(file.replaceAll("\\", "/"), dir), "utf8");
+        if (!source.includes(id)) continue;
+        const controller = JSON.parse(source).render_controllers?.[id];
+        if (controller) return controller;
+    }
+}
 const TERA_TYPE = "cobblemon:tera_type";   // Pokemon.teraType, the core's own
 const ORB = "mega_showdown:tera_orb", RING = "mega_showdown:omni_ring";
 
@@ -182,7 +201,7 @@ check("Cobblemon's battle line", TD.TERA_TEXT.terastallize === "%1$s has Terasta
 // what port.py built
 check("the Tera Orb has durability 100", json(BP, "items/mega_showdown/tera_orb.json")["minecraft:item"].components["minecraft:durability"]?.max_durability === 100);
 check("a hat for each Tera Type, the crystals, their render controllers", TD.TERA_TYPES.every((t) => built(RP, `models/entity/tera_hat_${t}.geo.json`) && built(RP, `textures/entity/tera/${t}_tera_hat.png`))
-    && built(RP, "models/entity/terastal_transformation.geo.json") && !!json(RP, "render_controllers/tera.render_controllers.json").render_controllers["controller.render.cobblemon_tera_hat"]);
+    && built(RP, "models/entity/terastal_transformation.geo.json") && !!teraController("hat"));
 check("each Tera Type's Summary icon", TD.TERA_TYPES.every((_, i) => built(RP, `textures/ui/cobblemon/summary/tera_x${String(i).padStart(2, "0")}.png`)));
 check("the tera_init particles", TD.TERA_TYPES.every((t) => built(RP, `particles/tera_event_${t}.particle.json`)));
 {
@@ -198,7 +217,7 @@ check("the tera_init particles", TD.TERA_TYPES.every((t) => built(RP, `particles
     const bones = [...TD.TERA_TYPES.map((t) => `models/entity/tera_hat_${t}.geo.json`), "models/entity/terastal_transformation.geo.json"]
         .flatMap((p) => json(RP, p)["minecraft:geometry"][0].bones);
     check("every hat and crystal bone is tera_ prefixed", bones.every((b) => b.name.startsWith("tera_")));
-    check("the crystals are drawn translucent", json(RP, "render_controllers/tera.render_controllers.json").render_controllers["controller.render.cobblemon_tera_crystal"].materials[0]["*"] === "Material.translucent");
+    check("the crystals are drawn translucent", teraController("crystal")?.materials[0]["*"] === "Material.translucent");
 }
 {
     const props = json(BP, "entities/0006_charizard.behavior.json")["minecraft:entity"].description.properties;

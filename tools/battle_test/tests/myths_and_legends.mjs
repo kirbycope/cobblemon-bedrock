@@ -89,7 +89,7 @@ check("mal: an old custom item only when it says so under mode 1", !L.consumes(o
 check("mal: its spawns are the core's PLAYER_SPAWNS, by id", M.spawnById("mythsandlegends-articuno-1")?.entity === ARTICUNO && M.spawnById("mythsandlegends-regigigas-3") === M.spawnById("mythsandlegends-regigigas-3"));
 check("mal: spawn.ids knows them", (await ask("spawn.ids", { species: "articuno" })).includes("mythsandlegends-articuno-1"));
 const ready = player([["mythsandlegends:tidal_bell", 1], ["cobblemon:ice_stone", 2]], { off: ["cobblemon:ice_stone", 1] });
-check("mal: the off hand counts", L.countOf(ready, "cobblemon:ice_stone") === 3 && M.carriedCount(ready, "cobblemon:ice_stone") === 3);
+check("mal: the off hand counts", L.countOf(ready, "cobblemon:ice_stone") === 3 && M.carriedItems(ready).get("cobblemon:ice_stone") === 3);
 check("mal: the Tidal Bell and three Ice Stones meet Articuno's", forPlayer(ready).some((e) => e.entity === ARTICUNO));
 check("mal: two Ice Stones do not", !forPlayer(player([["mythsandlegends:tidal_bell", 1], ["cobblemon:ice_stone", 2]])).some((e) => e.entity === ARTICUNO));
 check("mal: nothing without items", forPlayer(player()).length === 0);

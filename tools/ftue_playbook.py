@@ -1,6 +1,9 @@
 """Cobblemon's First Time User Experience, for the ftue skill (C:\\GitHub\\.claude\\skills\\ftue\\ftue.py):
 
-    python ../.claude/skills/ftue/ftue.py tools/ftue_playbook.py
+    python ../.agents/skills/ftue/ftue.py tools/ftue_playbook.py
+
+FTUE_EX=1 selects the EX release and its extra controller checks. FTUE_GUIDED=1
+selects EX and hands the remaining add-on checks to the player after those checks.
 
 A new player's first session, as the add-on's README, its in-game Getting Started book, the Cobblemon wiki and
 First Play videos have it: download the release's .mcaddon, import it, make a new world with the behavior pack on,
@@ -16,12 +19,19 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+from functools import wraps
+from pathlib import Path
 
 import pyautogui
 
 from ftue import check, matches, step
+import ftue_ex
 
-RELEASE = "https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/cobblemon-bedrock.mcaddon"
+GUIDED = os.environ.get("FTUE_GUIDED") == "1"
+EX = GUIDED or os.environ.get("FTUE_EX") == "1" or Path(os.environ.get("FTUE_ADDON", "")).name == "cobblemon-ex.mcaddon"
+ARCHIVE = "cobblemon-ex.mcaddon" if EX else "cobblemon-bedrock.mcaddon"
+PACK_NAME = "Cobblemon EX" if EX else "Cobblemon"
+RELEASE = "https://github.com/kirbycope/cobblemon-bedrock/releases/latest/download/" + ARCHIVE
 WORLD = "FTUE Cobblemon"
 
 
@@ -29,7 +39,7 @@ WORLD = "FTUE Cobblemon"
 def download(t):
     """The release's .mcaddon, or with FTUE_ADDON set, that local build (python tools/build_addon.py --output ...) to
     try a change the way a new player meets it before it is released."""
-    path = os.path.join(t.dir, "cobblemon-bedrock.mcaddon")
+    path = os.path.join(t.dir, ARCHIVE)
     if os.environ.get("FTUE_ADDON"):
         shutil.copyfile(os.environ["FTUE_ADDON"], path)
         t.note(f"local build {os.environ['FTUE_ADDON']}, not the release")
@@ -44,6 +54,10 @@ def download(t):
     t.data["addon"] = path
     t.data["packs"] = t.store.manifests_in_addon(path)
     check(len(t.data["packs"]) == 2, f"expected a behavior and a resource pack in the .mcaddon, found {t.data['packs']}")
+    if EX:
+        ftue_ex.check_archive(Path(path))
+        folder = Path(t.dir)
+        ftue_ex.write(folder, ftue_ex.recorded(folder))
     return f"{os.path.getsize(path) // 1024 // 1024} MB, packs {[(p[3], p[1]) for p in t.data['packs']]}"
 
 
@@ -85,15 +99,15 @@ def create_world(t):
         c.select("create new world", then=("behavior packs", "world name", "game mode"))
     c.shot("create_world")
     c.select("behavior packs", then=("available", "activate", "my packs"))
-    check(c.find("cobblemon", timeout=10), "Cobblemon is not in the world's behavior pack list after the import")
+    check(c.find(PACK_NAME, timeout=10), f"{PACK_NAME} is not in the world's behavior pack list after the import")
     c.shot("behavior_packs")
-    c.beside("cobblemon", "activate", then=("cobblemon activated", "deactivate"))
+    c.beside(PACK_NAME, "activate", then=(f"{PACK_NAME} activated", "deactivate"))
     c.shot("activated")
     # the behavior pack names its resource pack as a dependency, so the game should have turned that on too
     c.select("resource packs", then=("active", "available"))
-    if not c.find("active", timeout=2) or not c.find("cobblemon", timeout=4):
+    if not c.find("active", timeout=2) or not c.find(PACK_NAME, timeout=4):
         t.pad.press("lb")   # the Active tab
-        if not c.find("cobblemon", timeout=4): t.finding("Activating the behavior pack did not add the Cobblemon resource pack.")
+        if not c.find(PACK_NAME, timeout=4): t.finding(f"Activating the behavior pack did not add the {PACK_NAME} resource pack.")
     c.shot("resource_packs")
     c.select("create", then=("create anyway", "creating", "loading", "generating", "building terrain"))
     if c.find("create anyway", timeout=2):   # activating a behavior pack turns achievements off, and the game asks
@@ -1154,9 +1168,158 @@ def every_gym(t):
     return "; ".join(found)
 
 
+def ex_check(key):
+    """Keep the controller result with the rest of the EX evidence, including failures."""
+    def decorate(fn):
+        @wraps(fn)
+        def run(t):
+            folder = Path(t.dir)
+            before = len(t.current_shots)
+            try:
+                detail = fn(t)
+            except Exception as error:
+                t.client.shot(key + "_problem")
+                ftue_ex.record(folder, key, "fail", str(error) or type(error).__name__, t.current_shots[before:])
+                raise
+            ftue_ex.record(folder, key, "pass", detail, t.current_shots[before:])
+            return detail
+        return run
+    return decorate
+
+
+def ex_supply(t, item):
+    """Supply one prop in the test world. Never replace the player's held item."""
+    bridge = t.connect_bridge()
+    who = t.data.get("player") or bridge.player()["name"]
+    if hotbar_slot(t, item) is None:
+        bridge.command(f'give "{who}" {item} 1')
+        t.note(f"Test supply {item}")
+        time.sleep(0.6)
+    check(hotbar_slot(t, item) is not None, f"No room in hotbar for {item}")
+    for _ in range(9):
+        held = held_item(t)
+        if held is None:
+            check(hold(t, item.split(":")[1].replace("_", " ")), f"Could not select {item} by name")
+            return
+        if held == item:
+            return
+        t.connect_pad().press("rb", gap=0.2)
+    check(False, f"Could not select {item}")
+
+
+def ex_wear(t, item):
+    ex_supply(t, item)
+    t.client.shot(item.split(":")[1] + "_held")
+    pad = t.connect_pad()
+    pad.press("lt")
+    time.sleep(0.7)
+    who = t.data.get("player") or t.connect_bridge().player()["name"]
+    result = t.connect_bridge().command(
+        f'testfor @a[name="{who}",hasitem={{item={item},location=slot.armor.head}}]')
+    check(re.search(r"success_?count\W+[1-9]", str(result), re.I) or "found " + who.lower() in str(result).lower(),
+          f"Could not verify {item} in the head slot: {result}")
+    t.client.key("f5")
+    try:
+        time.sleep(0.6)
+        t.client.key("f5")
+        time.sleep(0.8)
+        t.client.shot(item.split(":")[1])
+    finally:
+        t.client.key("f5")
+    return f"Equipped {item} in the head slot. Check the front view for its model."
+
+
+@step("CobbleHats: wear an Applin Hat", blocking=False)
+@ex_check("cobblehats")
+def ex_hat(t):
+    return ex_wear(t, "cobblehats:applin_hat")
+
+
+@step("Poke Clothing: wear a Kanto Ash Cap", blocking=False)
+@ex_check("pokeclothing")
+def ex_cap(t):
+    result = ex_wear(t, "pokeclothing:kanto_ash_cap")
+    check(hotbar_slot(t, "cobblehats:applin_hat") is not None, "The Applin Hat did not return to the hotbar")
+    return result + " Applin Hat returned to the hotbar."
+
+
+def bag_row(client):
+    """Locate the first stack using the title and footer at the current GUI scale."""
+    lines = client.ocr()
+    # Match the heading, never a chat or inventory line mentioning the item.
+    title = next(((x + w // 2, y + h // 2) for x, y, w, h, text in lines
+                  if re.match(r"^trainer['’]?s\s*ba[g9](?![:_])", text.strip(), re.I)), None)
+    bottom = next((y + h // 2 for x, y, w, h, text in lines if matches("settings", text)), None)
+    if title and bottom and bottom > title[1]:
+        return title[0], title[1] + (bottom - title[1]) // 4
+    return None
+
+
+@step("Trainer's Bag: stow a Great Ball and reopen the pocket", blocking=False)
+@ex_check("trainersbag")
+def ex_bag(t):
+    ball = "cobblemon:great_ball"
+    pad = t.connect_pad()
+    ex_supply(t, ball)
+    ex_supply(t, "trainersbag:trainers_bag")
+    t.client.shot("before_storing")
+    pad.press("b+lt:0.3")
+    time.sleep(1)
+    check(hotbar_slot(t, ball) is None, "Great Ball still in the hotbar after sneak-use")
+    t.client.shot("bag_stored")
+    for attempt in ("opened", "reopened"):
+        pad.press("lt")
+        time.sleep(1)
+        row = bag_row(t.client)
+        # Toggle sneak stays on after B+LT. Another use stores again instead of
+        # opening the bag. The bridge doesn't reliably expose the sneak state.
+        if attempt == "opened" and not row:
+            pad.press("b", "lt")
+            time.sleep(1)
+            row = bag_row(t.client)
+            t.note("Retried after toggling sneak off")
+        try:
+            check(row, f"Bag did not open ({attempt})")
+            if not t.client.find("great ball"):
+                # The item name can be too dark for OCR until its row is highlighted.
+                pyautogui.moveTo(*row, duration=0.15)
+                t.note("Highlighted the first pocket row with the mouse for OCR")
+                time.sleep(0.4)
+            t.client.shot("bag_" + attempt)
+            check(t.client.find("great ball", timeout=4), f"Great Ball not visible in the {attempt} bag")
+        finally:
+            t.client.park_mouse()
+            pad.press("b")
+            time.sleep(0.7)
+    return "Great Ball left the hotbar and was visible both times the bag opened"
+
+
+@step("EX guided playthrough: one action per add-on")
+def ex_guided(t):
+    """The player controls the game. Accept only evidence recorded for the current check."""
+    folder = Path(t.dir)
+    deadline = time.monotonic() + 3600
+    for key, row in ftue_ex.plan().items():
+        if key in ftue_ex.recorded(folder):
+            continue
+        t.say(f"{row['name']} · {row['action']} {row['expect']}")
+        print(f'  Record in another terminal: python tools/ftue_ex.py "{folder}" --record {key} '
+              '--status pass --observed "..." --evidence ...', flush=True)
+        while key not in ftue_ex.recorded(folder):
+            check(time.monotonic() < deadline, f"Guided hour ended at {key}. See ex-report.md for unfinished checks.")
+            time.sleep(2)
+    counts = ftue_ex.write(folder, ftue_ex.recorded(folder))
+    check(counts["fail"] + counts["blocked"] == 0, f"See ex-report.md for results {counts}")
+    return f"{counts['pass']} EX actions verified. See ex-report.md."
+
+
 STEPS = [download, install, create_world, starter_screen, pick_starter, no_tm_message,
-         server_world, join_server, server_starter, send_out, first_battle,
-         card_craft, card_at_spawn, start_series, seek_gym, follow_arrow, every_gym]
+         server_world, join_server, server_starter, send_out]
+if not GUIDED:
+    STEPS.extend([first_battle, card_craft, card_at_spawn, start_series])
+if EX:
+    STEPS.extend([ex_bag, ex_hat, ex_cap])
+STEPS.extend([ex_guided] if GUIDED else [seek_gym, follow_arrow, every_gym])
 
 
 def cleanup(t):

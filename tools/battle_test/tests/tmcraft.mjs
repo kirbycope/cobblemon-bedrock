@@ -83,8 +83,13 @@ check("the recorders name their family", T.recorderOf("tmcraft:tutor_move_record
     check("a learnset entry for every species, Mega Showdown's and MissingMons' among them", species.length > 900 && species.every((id) => TC_SPECIES[id])
         && others.every((id) => TC_SPECIES[id]) && Object.keys(TC_SPECIES).length === 996,
         `${Object.keys(TC_SPECIES).length}; missing: ${[...species, ...others].filter((id) => !TC_SPECIES[id]).slice(0, 12).join(", ")}`);
-    check("a fusion form's own learnset, by its form aspect (Kyurem, Calyrex)", TC_SPECIES["cobblemon:p0646_kyurem"].v?.["black-fusion"] > 0
-        && TC_SPECIES["cobblemon:p0898_calyrex"].v?.["shadow-rider"] > 0);
+    for (const [id, forms] of [["cobblemon:p0646_kyurem", ["black-fusion", "white-fusion"]],
+                               ["cobblemon:p0898_calyrex", ["ice-rider", "shadow-rider"]]]) {
+        const entry = TC_SPECIES[id];
+        check("both fusion forms have distinct learnsets for " + id,
+            forms.every((form) => entry?.v?.[form] > 0 && entry.f?.[entry.v[form]])
+            && entry.v[forms[0]] !== entry.v[forms[1]]);
+    }
 }
 
 // --- status and the party list (useOnBlock) --------------------------------------------------------------------------------

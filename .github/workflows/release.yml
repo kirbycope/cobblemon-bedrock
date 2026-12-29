@@ -154,6 +154,12 @@ jobs:
       - name: Build every .mcaddon (Cobblemon, Cobblemon EX and each add-on)
         run: python3 tools/build_addon.py --all
 
+      - name: Verify trainers, learnsets and script budgets in the composed EX build
+        run: |
+          node tools/battle_test/run.mjs --ex missingmons
+          node tools/battle_test/run.mjs --ex tmcraft
+          node tools/battle_test/run.mjs --ex spawn_performance
+
       - name: Keep the archives (dry run)
         if: github.event_name == 'workflow_dispatch' && !inputs.publish
         uses: actions/upload-artifact@v4

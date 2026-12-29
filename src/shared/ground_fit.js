@@ -137,33 +137,8 @@ export function fitSite(marker, sites) {
     return null;
 }
 
-// each chunk within reach of a player looked through once for blocks of these types, a few chunks a second; found(block)
-// returns false for one to be looked for again (its building's other half not loaded yet)
-export function watchBlocks(types, found, reach = 4) {
-    const scanned = new Set();
-    system.runInterval(() => {
-        for (const player of world.getPlayers()) {
-            const dim = player.dimension, cx = Math.floor(player.location.x / 16), cz = Math.floor(player.location.z / 16);
-            let budget = 2;
-            for (let r = 0; r <= reach && budget > 0; r++) for (let dx = -r; dx <= r && budget > 0; dx++) for (let dz = -r; dz <= r && budget > 0; dz++) {
-                if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
-                const key = `${dim.id}:${cx + dx}:${cz + dz}`;
-                if (scanned.has(key)) continue;
-                const x0 = (cx + dx) * 16, z0 = (cz + dz) * 16;
-                const volume = new BlockVolume({ x: x0, y: dim.heightRange.min, z: z0 }, { x: x0 + 15, y: dim.heightRange.max - 1, z: z0 + 15 });
-                let any = false;
-                try { any = dim.containsBlock(volume, { includeTypes: types }, false); } catch (e) { continue; }   // not loaded yet
-                scanned.add(key); budget--;
-                if (!any) continue;
-                try {
-                    for (const at of dim.getBlocks(volume, { includeTypes: types }, false).getBlockLocationIterator()) {
-                        if (found(dim.getBlock(at)) === false) scanned.delete(key);
-                    }
-                } catch (e) { }
-            }
-        }
-    }, 20);
-}
+import { watchBlocks } from "./chunk_scan.js";
+export { watchBlocks };
 
 // the fit markers of a pack's buildings: each building fitted once both its markers are loaded
 export function watchFits(type, sites, log = () => { }) {
