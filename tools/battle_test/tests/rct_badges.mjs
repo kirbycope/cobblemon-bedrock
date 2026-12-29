@@ -57,6 +57,9 @@ const has = (path) => existsSync(new URL(path, root));
     await won(first, "leader_brock_019e");
     check("rct_badges: Brock beaten once gives the Boulder Badge, kept on death, and says so", first.got.length === 1 && first.got[0].typeId === "cobblemonpokemonbadges:boulder_badge"
         && first.got[0].keepOnDeath === true && first.got[0].nameTag === undefined && /received the Boulder Badge/.test(first.said[0] ?? ""), JSON.stringify(first.said));
+    // the badge mod's items hold their names as plain text, so no pack has a line for an item.<badge>.name key
+    const sent = JSON.stringify(first.said[0] ?? null);
+    check("rct_badges: the message sent to the client holds the badge's name, not an item key", sent.includes('"Boulder Badge"') && !sent.includes("item.cobblemonpokemonbadges"), sent);
     const again = fakePlayer("p2", { leader_brock_019e: 2 });
     players.push(again);
     await won(again, "leader_brock_019e");
