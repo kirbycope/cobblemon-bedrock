@@ -398,8 +398,9 @@ back, and what a player picks up can go straight in. The bag's contents belong t
 nothing. It holds plain items by count; one with an enchantment or a record of its own (a rod with bait, a Zygarde Cube)
 stays in the inventory. The relic coins in it are counted at the top, with the CobbleDollars balance beside them where
 that add-on is installed. Its screen has a slot of its own, on a third route: a form that ends with a divider element.
-`port.py`'s `create_trainers_bag` sorts the items of every add-on into the pockets by the mod's own tags, and the script is
-`trainers_bag.js`.
+`port.py`'s `write_bag_data` sorts the items of every add-on into the pockets by the mod's own tags, and the script is
+`trainers_bag.js`. A release writes the pockets a second time in `port.after_cuts()`, since Mega Showdown's items are only
+there once its packs are cut; `tools/test_bag_data.py` checks that.
 
 Two add-ons put hats on the player. CobbleHats has 32 Pokemon hats, 23 of them with a shiny version, and they come out of a
 Mystery Pokebag: craft one from red wool, iron nuggets and white wool, or now and then fish one up. Collecting 1, 10 and
