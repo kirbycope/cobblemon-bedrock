@@ -112,6 +112,9 @@ def _aprijuice(java, code, quality, juice):
 
 # a compound the port builds: its pattern, and how the translated parts make the language's text; "port:" names a
 # template in port_text.json (with %s for the part), anything else is a function of (java, code, *translated parts)
+# CobbleHats' hats are named for a Pokemon ("Goomy Hat"), and only those take the templates below: a move is a Scary Face
+HAT_POKEMON = ("(?:Alolan |Galarian )?(?:Ampharos|Applin|Blaziken|Breloom|Buizel|Buneary|Chinchou|Diglett|Dratini|Flygon|Goomy|Haxorus|Hoothoot|Hoppip|"
+               "Ludicolo|Magnemite|Meowth|Morelull|Nickit|Paras|Pinsir|Scorbunny|Staryu|Sylveon|Toedscool|Umbreon|Weedle|Wiglett)")
 COMPOUNDS = [
     (re.compile(r"^(§.)(.+?)(§r)?$"), lambda t, colour, name, end: f"{colour}{name}{end or ''}"),
     (re.compile(r"^Spawn (.+)$"), "port:Spawn %s"),
@@ -119,6 +122,8 @@ COMPOUNDS = [
     (re.compile(r"^(.+ Berry) Bush$"), "port:%s Bush"),
     (re.compile(r"^(.+) Leaf Litter$"), "port:%s Leaf Litter"),
     (re.compile(r"^(.+) Plushie$"), "port:%s Plushie"),
+    (re.compile(r"^(.+) Shiny$"), "port:%s (Shiny)"),
+    *((re.compile(f"^({HAT_POKEMON}) {word}$"), f"port:%s {word}") for word in ("Hat", "Ears", "Shroom", "Cap", "Glasses", "Clip", "Buoy", "Face")),
     (re.compile(r"^(.+) Rod$"), "rod"),
     (re.compile(r"^Tier (\d+) to (\d+)$"), "tier"),
     (re.compile(r"^Box (\d+)$"), "box"),

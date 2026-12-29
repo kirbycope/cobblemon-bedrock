@@ -87,8 +87,8 @@ LIMIT = 100 * 1024 * 1024   # GitHub refuses a file over 100 MB
 
 def slug(name: str) -> str:
     """An add-on's archive name from its parts.json name: "Mega Showdown" is mega-showdown, "Cobblemon Pokemon Badges"
-    pokemon-badges."""
-    words = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    pokemon-badges, "Trainer's Bag" trainers-bag."""
+    words = re.sub(r"[^a-z0-9]+", "-", name.lower().replace("'", "")).strip("-")
     return words[len("cobblemon-"):] if words.startswith("cobblemon-") else words
 
 

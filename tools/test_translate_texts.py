@@ -5,6 +5,7 @@ import json
 import os
 import sys
 import tempfile
+import unicodedata
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -347,6 +348,39 @@ class CorePack(unittest.TestCase):
             other = lang(f"{CORE_TEXTS}/{code}.lang")
             share = sum(other[k] != english[k] for k in english) / len(english)
             self.assertGreater(share, least, code)
+
+
+class BagFooter(unittest.TestCase):
+    """The Trainer's Bag's four footer buttons are 63 font pixels wide and end a longer text in "..."; seen in Spanish on
+    a phone, where "Guardar todo" read "Guardar..."."""
+    KEYS = ("cbm.bag.store", "cbm.bag.search", "screen.trainersbag.settings", "screen.trainersbag.sort.default",
+            "screen.trainersbag.sort.name", "screen.trainersbag.sort.count")
+
+    @staticmethod
+    def width(text):
+        """Minecraft's font: 6 pixels a letter with the gap after it, but for the thin ones and the CJK ones."""
+        thin = {**dict.fromkeys("i!,.:;|'", 2), "l": 3, **dict.fromkeys("It ()", 4), "f": 5, "k": 5}
+        return sum(9 if unicodedata.east_asian_width(c) in "WF" else thin.get(c, 6) for c in text)
+
+    def test_every_language_fits_the_buttons(self):
+        files = glob.glob(os.path.join(ROOT, "development_resource_packs", "trainersbag", "texts", "*.lang"))
+        if not files: self.skipTest("the packs are not generated")
+        wide = [(os.path.basename(f), text) for f in files for text in map(lang(f).get, self.KEYS) if self.width(text) > 62]
+        self.assertEqual(wide, [])
+
+    def test_the_title_fits_with_every_pocket(self):
+        """The header gives the title 150 pixels: "Bolsa de Entrenador -..." lost the pocket's name in Spanish."""
+        files = glob.glob(os.path.join(ROOT, "development_resource_packs", "trainersbag", "texts", "*.lang"))
+        if not files: self.skipTest("the packs are not generated")
+        titles = [(os.path.basename(f), texts["cbm.bag.title"].replace("%s", name)) for f in files for texts in [lang(f)]
+                  for key, name in texts.items() if key.startswith("pocket.trainersbag.")]
+        self.assertEqual([(f, title) for f, title in titles if self.width(title) > 150], [])
+
+    def test_the_hint_names_the_button(self):
+        """An empty bag's hint tells the player which button to press, by the text that button has."""
+        for f in glob.glob(os.path.join(ROOT, "development_resource_packs", "trainersbag", "texts", "*.lang")):
+            texts = lang(f)
+            self.assertIn(texts["cbm.bag.store"], texts["cbm.bag.empty"], os.path.basename(f))
 
 
 if __name__ == "__main__":

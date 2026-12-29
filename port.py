@@ -39,6 +39,9 @@ import urllib.request
 import numpy
 from PIL import Image, ImageChops, ImageDraw
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools"))
+import java_item   # Java's item and block model rules, and how Bedrock writes a tilt and a face's UV
+
 import poses
 
 pokemons = None
@@ -162,6 +165,14 @@ def slot_block(kind, items):
         else: Image.new("RGBA", (1, 1), (0, 0, 0, 0)).save(f"{resourcePack}/{path}.png")
         out.append((item if source else None, path))
     return out + [(item, item_icon_path(item)) for item in rest]
+
+
+# The creative menu lists each thing once: an item that is one of a thing's copies, one a move or one a Pokemon, stays
+# out of it. Java keeps the move or the Pokemon in the item's data; Bedrock needs an item for each, and the inventory
+# freezes by the number of items the menu lists, over 4 seconds on every open on the Moto G with all 7,200 of them in
+# (December 2026). Such an item still drops, trades, crafts and comes from scripts, but the recipe book and the game's
+# commands do not know it (MCPE-177866), so /cobblemon:give hands one out. UNLISTED in scripts/rules.js names the same.
+UNLISTED = {"category": "none"}
 
 
 def addon_packs(pid):
@@ -1217,7 +1228,6 @@ def create_texts():
         file.write("item.cobblemon:poke_ball.name=Poké Ball\n")
         for info in poke_balls():
             if info["name"] != "poke_ball": file.write(f"item.{info['item']}.name={info['display']}\n")
-        file.write("itemGroup.name.cobblemon_balls=Poké Balls\n")
         file.write("itemGroup.name.cobblemon_tms=TMs\n")
         for pokemon in pokemons:
             if ride_behaviours(species_for(pokemon)): file.write(f"action.hint.exit.{entity_id(pokemon)}=Sneak to dismount\n")
@@ -5387,11 +5397,17 @@ def attack_damage(attack):
     return 1 if attack < 10 else max(1, math.ceil(math.sqrt((attack - 10) ** 0.875)))
 
 
+LOOK_AROUND_PRIORITY = 10   # below every goal that walks, flies or swims
+
+
 def look_around(word=False):
     """looks_around.json (pokemon_core.json, for moving.canLook): look_at_entities, SetEntityLookTarget with no type filter,
     looks at the nearest living entity of any kind (player or mob) within see_distance 15, held by look_at_target for 80
-    to 160 ticks. The 1.21.90 format spells look_time as a range."""
-    return {"priority": 6, "look_distance": 15, "probability": 1.0, "look_time": {"min": 4, "max": 8} if word else [4, 8],
+    to 160 ticks. The 1.21.90 format spells look_time as a range. Java looks and walks at once; in Bedrock a look goal
+    that is running keeps every goal below it from starting, and this one runs whenever anything is near, so it ranks
+    below all the wandering goals (random_stroll 8 or 9, random_fly and random_hover 8, random_swim 3 or 7) and
+    follow_mob 7. At 6 a Pokemon with a player or another mob within 15 blocks never took a step."""
+    return {"priority": LOOK_AROUND_PRIORITY, "look_distance": 15, "probability": 1.0, "look_time": {"min": 4, "max": 8} if word else [4, 8],
             "filters": {"any_of": [{"test": "is_family", "subject": "other", "value": "mob"},
                                    {"test": "is_family", "subject": "other", "value": "player"}]}}
 
@@ -8320,7 +8336,7 @@ def create_items():
             "minecraft:max_stack_size": 64,   # PokeBallItem keeps Item.Properties' default stack
             "minecraft:throwable": {"do_swing_animation": True, "launch_power_scale": 1.0, "max_launch_power": 1.0},
             "minecraft:projectile": {"projectile_entity": "cobblemon:ball_poke_ball"},
-            "minecraft:tags": {"tags": ["minecraft:transform_materials"]}
+            "minecraft:tags": {"tags": ["minecraft:transform_materials", "cobblemon:poke_balls"]}
         }}}
     with open(f"{itemsBedrock}/poke_ball.json", "w") as file: file.write(json.dumps(ball, indent=4))
     # every other ball: the same throwable with its own icon and projectile
@@ -8346,7 +8362,7 @@ def create_items():
     for pokemon in pokemons:
         if not species_for(pokemon): continue
         filled = {"format_version": "1.20.50", "minecraft:item": {
-            "description": {"identifier": f"cobblemon:poke_ball_{pokemon}", "menu_category": {"category": "items", "group": "itemGroup.name.cobblemon_balls"}},
+            "description": {"identifier": f"cobblemon:poke_ball_{pokemon}", "menu_category": UNLISTED},
             "components": {
                 "minecraft:icon": "poke_ball",
                 "minecraft:display_name": {"value": f"item.cobblemon:poke_ball_{pokemon}.name"},
@@ -12677,20 +12693,20 @@ def create_simpletms():
         folder = f"{itemsBedrock}/simpletms"
         fresh(folder)
         use = {"minecraft:use_modifiers": {"use_duration": 0.05, "movement_modifier": 1.0}, "minecraft:use_animation": "none"}
-        def item(ident, icon, stack, extra=None):
+        def item(ident, icon, stack, extra=None, copy=False):
             components = {"minecraft:icon": icon, "minecraft:display_name": {"value": f"item.simpletms:{ident}.name"}, "minecraft:max_stack_size": stack, **use, **(extra or {})}
             if tags.get(ident): components["minecraft:tags"] = {"tags": tags[ident]}
             with open(f"{folder}/{ident}.json", "w", encoding="utf-8", newline="\n") as file:
                 file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
-                    "description": {"identifier": f"simpletms:{ident}", "menu_category": {"category": "items"}}, "components": components}}, indent=1) + "\n")
+                    "description": {"identifier": f"simpletms:{ident}", "menu_category": UNLISTED if copy else {"category": "items"}}, "components": components}}, indent=1) + "\n")
         texts = {}
         for m in moves:
             item(f"tm_{m}", f"simpletms_tm_{kind[m]}", 1, {
                 "minecraft:durability": {"max_durability": 32},
                 "minecraft:repairable": {"repair_items": [
                     {"items": ["minecraft:diamond_block"], "repair_amount": "q.max_durability * 0.25"},
-                    {"items": [f"simpletms:tm_{m}"], "repair_amount": "context.other->q.remaining_durability + 0.12 * context.other->q.max_durability"}]}})
-            item(f"tr_{m}", f"simpletms_tr_{kind[m]}", 16)
+                    {"items": [f"simpletms:tm_{m}"], "repair_amount": "context.other->q.remaining_durability + 0.12 * context.other->q.max_durability"}]}}, copy=True)
+            item(f"tr_{m}", f"simpletms_tr_{kind[m]}", 16, copy=True)
             texts[f"item.simpletms:tm_{m}.name"] = f"TM: {names[m]}"
             texts[f"item.simpletms:tr_{m}.name"] = f"TR: {names[m]}"
         item("tm_blank", "simpletms_tm_blank", 1); item("tr_blank", "simpletms_tr_blank", 16)
@@ -12971,18 +12987,18 @@ def make_tmcraft(res, assets, data, tag, moves, kind, nums, battle, names, tl, c
     for name in ("blank_discs", "blank_eggs", "blank_books", "blank_stars") + tuple(f"{f}_moves" for f in TMC_FAMILIES):
         for ident in tag(name): tags.setdefault(ident, []).append(f"tmcraft:{name}")
     use = {"minecraft:use_modifiers": {"use_duration": 0.05, "movement_modifier": 1.0}, "minecraft:use_animation": "none"}
-    def item(ident, icon, used_in_air=False):
+    def item(ident, icon, used_in_air=False, copy=False):
         components = {"minecraft:icon": f"tmcraft_{icon}", "minecraft:display_name": {"value": f"item.tmcraft:{ident}.name"}, "minecraft:max_stack_size": 64}
         if used_in_air: components.update(use)
         if tags.get(ident): components["minecraft:tags"] = {"tags": tags[ident]}
         with open(f"{folder}/{ident}.json", "w", encoding="utf-8", newline="\n") as file:
             file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
-                "description": {"identifier": f"tmcraft:{ident}", "menu_category": {"category": "items"}}, "components": components}}, indent=1) + "\n")
+                "description": {"identifier": f"tmcraft:{ident}", "menu_category": UNLISTED if copy else {"category": "items"}}, "components": components}}, indent=1) + "\n")
     texts = {}
     for family in TMC_FAMILIES:
         form = tl[f"item.tmcraft.{family}_move_item"].replace("%1$d", "{0}").replace("%2$s", "{1}")   # TM-%1$d: %2$s
         for m in moves:
-            item(f"{family}_{m}", f"{family}_{kind[m]}_type")
+            item(f"{family}_{m}", f"{family}_{kind[m]}_type", copy=True)
             texts[f"item.tmcraft:{family}_{m}.name"] = form.format(nums.get(m, 0), names[m])
     for metal in TMC_METALS:
         for b in ("disc", "egg", "book", "star"):
@@ -14095,12 +14111,13 @@ def mal_chest_loot():
 def after_cuts():
     """What a release does once Mega Showdown's and MissingMons' packs are cut from their runs (release.yml,
     tools/release_local.py): their manifests, which the cut leaves alone and an empty tree lacks, at Cobblemon's version;
-    then Myths and Legends again."""
+    then Myths and Legends again, and the Trainer's Bag's pockets, which take Mega Showdown's items by their packs."""
     with open(f"{behaviorPack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
     for pid, part in json.load(open(f"{pwd}/tools/split/parts.json", encoding="utf-8"))["parts"].items():
         if part.get("cut") and os.path.isdir(addon_packs(pid)[0]): write_addon_manifests(pid, version)
     myths_and_legends_after_cuts()
     create_languages(only={"mythsandlegends"})   # its en_US.lang written again; the cut packs carry their runs' languages
+    write_bag_data()
 
 
 def create_languages(only=None):
@@ -16425,6 +16442,9 @@ ADDON_SCREENS_NAV = "cobblemon_addon_screens_nav"
 # and a third for Radical Cobblemon Trainers' Trainer Card
 ADDON_SCREENS_CARD = "cobblemon_addon_screens_card"
 ADDON_SCREEN_SLOTS = (ADDON_SCREENS, ADDON_SCREENS_NAV, ADDON_SCREENS_CARD)
+# and one on a route of its own, for the Trainer's Bag: a form ending with a divider builds this slot's screen and no other
+# (create_bag_ui)
+ADDON_SCREENS_BAG = "cobblemon_addon_screens_bag"
 
 
 def write_addon_screens(header, definitions=None, listed=True, namespace=ADDON_SCREENS):
@@ -16432,12 +16452,12 @@ def write_addon_screens(header, definitions=None, listed=True, namespace=ADDON_S
     beside it; Cobblemon's own copy (listed) writes every slot empty and names them in ui/_ui_defs.json, which an add-on's
     copy does not need."""
     os.makedirs(f"{resourcePack}/ui", exist_ok=True)
-    for slot in ADDON_SCREEN_SLOTS if listed else (namespace,):
+    for slot in (*ADDON_SCREEN_SLOTS, ADDON_SCREENS_BAG) if listed else (namespace,):
         with open(f"{resourcePack}/ui/{slot}.json", "w", encoding="utf-8", newline="\n") as file:
             file.write(json.dumps({"namespace": slot, "header": header, **(definitions or {})}, indent=2) + "\n")
     if listed:
         with open(f"{resourcePack}/ui/_ui_defs.json", "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps({"ui_defs": [f"ui/{slot}.json" for slot in ADDON_SCREEN_SLOTS]}, indent=2) + "\n")
+            file.write(json.dumps({"ui_defs": [f"ui/{slot}.json" for slot in (*ADDON_SCREEN_SLOTS, ADDON_SCREENS_BAG)]}, indent=2) + "\n")
 
 
 def create_shop_ui(rows):
@@ -16600,6 +16620,516 @@ def create_shop_ui(rows):
         file.write("export const SHOP_ROWS = " + json.dumps({"cats": SHOP_CATS, "offers": rows, "inventory": SHOP_INV}) + ";\n")
         file.write(f"export const ROUTE_TITLE_WIDTH = {ROUTE_TITLE_WIDTH};\n")
     print(f"  shop screen: {SHOP_CATS} category rows, {rows} offer rows, the inventory's {SHOP_INV} slots")
+
+
+# Trainer's Bag by HammaLlama (https://www.curseforge.com/minecraft/mc-mods/cobblemon-trainer-bag): one bag with twelve
+# pockets, its own add-on (development_*_packs/trainersbag). Read from its NeoForge jar in the git-ignored
+# java_trainersbag/: the item's texture and recipe, the texts, and the pockets, which are item tags. MIT (the jar's
+# neoforge.mods.toml), no LICENSE file.
+BAG_NS = "trainersbag"
+BAG_JAR = "https://mediafilez.forgecdn.net/files/9111/482/trainersbag-neoforge-1.21.1-0.4.0.jar"
+BAG_FOLDER = f"{pwd}/java_trainersbag"
+# Pocket.java's order, each with the item its tab shows
+BAG_POCKETS = [("medicine", "cobblemon:potion"), ("poke_balls", "cobblemon:poke_ball"), ("battle_items", "cobblemon:x_attack"),
+               ("held_items", "cobblemon:leftovers"), ("berries", "cobblemon:oran_berry"), ("tms", "cobblemon:blank_tm"),
+               ("mega", "mega_showdown:keystone"), ("evolution", "cobblemon:fire_stone"), ("ingredients", "cobblemon:red_apricorn"),
+               ("treasures", "cobblemon:relic_coin"), ("other", "cobblemon:rare_candy"), ("key_items", "cobblemon:pokedex_red")]
+# the move items, one a move here: Java's technical_machine, and TMCraft's beside SimpleTMs', which the mod's tags name
+BAG_PATTERNS = {"tms": [r"^cobblemon:tm_(?!machine$)", r"^simpletms:t[mr]_", r"^tmcraft:(tm|egg|tutor|star|legacy)_(?!move_recorder$)"]}
+# items their add-on writes data on that no other pack can read, with a name or a tooltip that shows it: in the bag only
+# without one (the rods' bait, the Pokemon in a fusion item, a pendant's time, the urns' and the chain's progress, the
+# Zygarde Cube's cells); and one with data that nothing shows, never in it (the Azure Flute's own number)
+BAG_KEEPS_DATA = ["mega_showdown:dna_splicer", "mega_showdown:n_solarizer", "mega_showdown:n_lunarizer", "mega_showdown:reins_of_unity",
+                  "mega_showdown:likos_pendant", "mythsandlegends:zygarde_cube", "legendarymonuments:urn_of_embers", "legendarymonuments:urn_of_frost",
+                  "legendarymonuments:urn_of_storms", "legendarymonuments:fragmented_red_chain", "legendarymonuments:red_chain"]
+BAG_NEVER = ["legendarymonuments:azure_flute"]
+BAG_ROWS = 40   # the most rows one form holds; the last turns the page when a pocket has more
+# where the bag's buttons start in the form: the gate, the title, the coins and the balance, then these
+BAG_FIRST = {"tabs": 4, "foot": 16, "note": 20, "rows": 21}
+
+
+def bag_source():
+    """The jar's texts, tags, recipe and textures, extracted into java_trainersbag/x."""
+    import urllib.request, zipfile
+    if not os.path.isdir(f"{BAG_FOLDER}/x/data"):
+        print("Fetching Trainer's Bag...")
+        os.makedirs(BAG_FOLDER, exist_ok=True)
+        jar = f"{BAG_FOLDER}/trainersbag.jar"
+        if not os.path.exists(jar):
+            with urllib.request.urlopen(urllib.request.Request(BAG_JAR, headers={"User-Agent": "cobblemon-bedrock"}), timeout=60) as reply, open(jar, "wb") as file:
+                file.write(reply.read())
+        with zipfile.ZipFile(jar) as archive: archive.extractall(f"{BAG_FOLDER}/x")
+    return f"{BAG_FOLDER}/x"
+
+
+def every_pack_item_ids():
+    """The identifier of every item and block the built behavior packs define."""
+    found = set()
+    for path in glob.glob(f"{pwd}/development_behavior_packs/*/items/**/*.json", recursive=True) + glob.glob(f"{pwd}/development_behavior_packs/*/blocks/**/*.json", recursive=True):
+        with open(path, encoding="utf-8") as file: head = re.search(r'"identifier"\s*:\s*"([^"]+)"', file.read())
+        if head: found.add(head.group(1))
+    return found
+
+
+def bag_pockets(source):
+    """Each pocket's items: its tag (data/trainersbag/tags/item/pockets), the tags it names read from the mods they belong
+    to, as this port's ids. An item the port keeps under another add-on's name (the Counter, Myths and Legends' orbs) is
+    found by the rest of its id; one the port does not have is left out, and an item goes in the first pocket that names it."""
+    ids = every_pack_item_ids()
+    by_path = {}
+    for i in sorted(ids, key=lambda i: (i.split(":")[0] not in ("cobblemon", "mythsandlegends", "legendarymonuments", "mega_showdown"), i)): by_path.setdefault(i.split(":", 1)[1], i)
+    roots = [f"{cobblemonResources}/data",
+             f"{pwd}/java_megashowdown/common/src/generated/data", f"{pwd}/java_megashowdown/common/src/main/resources/data",
+             f"{pwd}/java_simpletms/common/src/main/resources/data", f"{pwd}/java_pokenav/common/src/main/resources/data"]
+    for root in roots: assert os.path.isdir(root), f"the bag's pockets are read from {root}, which is not here"
+    def tag(name, seen):
+        if name in seen: return []
+        seen.add(name)
+        space, path = name.split(":")
+        out = []
+        for root in roots:
+            if not os.path.exists(f"{root}/{space}/tags/item/{path}.json"): continue
+            with open(f"{root}/{space}/tags/item/{path}.json", encoding="utf-8") as file: values = json.load(file)["values"]
+            out += members(values, seen)
+        return out
+    def members(values, seen):
+        out = []
+        for v in values:
+            v = v if isinstance(v, str) else v["id"]
+            out += tag(v[1:], seen) if v.startswith("#") else [v]
+        return out
+    pockets, taken = {}, set()
+    for pocket, _ in BAG_POCKETS:
+        with open(f"{source}/data/{BAG_NS}/tags/item/pockets/{pocket}.json", encoding="utf-8") as file: named = members(json.load(file)["values"], set())
+        # the badges are another mod's (pokebadges) in the tag, Cobblemon Pokemon Badges' here
+        if pocket == "key_items": named += sorted(i for i in ids if i.startswith("cobblemonpokemonbadges:") and i.endswith("_badge"))
+        found = []
+        for i in named:
+            if any(re.search(p, i) for ps in BAG_PATTERNS.values() for p in ps): continue
+            i = i if i in ids else by_path.get(i.split(":", 1)[1])
+            if i and i not in taken: taken.add(i); found.append(i)
+        assert found or pocket in BAG_PATTERNS, f"the bag's {pocket} pocket has no items"
+        pockets[pocket] = found
+    return pockets, ids
+
+
+def create_bag_ui():
+    """BagScreen as the form cbm:bag, 276 by 208: the red header with the pocket's name, the Relic Coins, the balance and a
+    close button, the twelve pocket tabs, six rows in view of a list that scrolls, and the footer. Java's screen has a
+    search box, a right-click and a shift-click a form cannot take, so each row carries a star and an arrow button and the
+    footer a Search one. The faces are drawn here in the mod's own colours (BagScreen's constants).
+    It stands on the divider route (route_forms): a form ending with a divider builds this screen alone, some 600 controls in
+    place of the header route's 5,000, so another pocket opens without the wait of the PC's. A divider has no text to carry
+    the title and the body, so the form's first buttons do: the gate (cbm:bag), the title, the coins and the balance."""
+    S = f"{uiTextures}/bag"
+    fresh(S)
+    def colour(n): n &= 0xffffffff; return (n >> 16 & 255, n >> 8 & 255, n & 255, 255)
+    BORDER, PANEL, RED, STRIP, SELECTED, DIM, GOLD = map(colour, (-15724010, -13749184, -4708821, -14341581, -12366754, -6248264, -10138))
+    ROW, SIDE, WHITE, GREY = (56, 60, 74, 255), (70, 75, 92, 255), (255, 255, 255, 255), (150, 155, 170, 255)
+    wash = lambda image: Image.alpha_composite(image, Image.new("RGBA", image.size, FOCUS_WASH))
+    def save(name, image, hover=True):
+        image.save(f"{S}/{name}.png")
+        if hover: wash(image).save(f"{S}/{name}_hover.png")
+    def rect(image, box, fill): image.paste(fill, box)
+    base = Image.new("RGBA", (276, 208), BORDER)
+    for box, fill in (((2, 2, 274, 206), PANEL), ((2, 2, 274, 24), RED), ((2, 24, 274, 46), STRIP), ((2, 182, 274, 206), STRIP)): rect(base, box, fill)
+    save("base", base, False)
+    save("row", Image.new("RGBA", (210, 21), ROW))
+    star = ["....#....", "....#....", "...###...", "#########", ".#######.", "..#####..", "..#####..", ".###.###.", ".#.....#."]
+    arrow = ["...#...", "...#...", "...#...", ".#####.", "..###..", "...#...", "#######"]
+    def side(rows, at, fill, edge=False):
+        image = Image.new("RGBA", (23, 21), SIDE)
+        dark = lambda i, j: not (0 <= j < len(rows) and 0 <= i < len(rows[j])) or rows[j][i] == "."
+        for j, line in enumerate(rows):
+            for i, c in enumerate(line):
+                if c == "#" and (not edge or any(dark(i + x, j + y) for x, y in ((1, 0), (-1, 0), (0, 1), (0, -1)))): image.putpixel((at[0] + i, at[1] + j), fill)
+        return image
+    save("star_on", side(star, (7, 6), GOLD)); save("star_off", side(star, (7, 6), GREY, True)); save("arrow", side(arrow, (8, 7), WHITE))
+    foot = Image.new("RGBA", (63, 18), (92, 96, 112, 255)); rect(foot, (0, 0, 63, 1), (130, 134, 150, 255)); rect(foot, (0, 17, 63, 18), (52, 55, 68, 255))
+    save("foot", foot)
+    tab = Image.new("RGBA", (22, 21)); save("tab", tab)
+    chosen = Image.new("RGBA", (22, 21), SELECTED); rect(chosen, (0, 19, 22, 21), RED); save("tab_s", chosen, False)
+    close = Image.new("RGBA", (16, 16))
+    for i in range(7):
+        for x in (i, 6 - i): close.putpixel((4 + x, 4 + i), WHITE)
+    save("close", close)
+    more = Image.new("RGBA", (16, 16))
+    for i in range(4): rect(more, (4 + i, 6 + i, 12 - i, 7 + i), WHITE)
+    save("more", more, False)
+    save("none", Image.new("RGBA", (1, 1)))
+
+    T = "textures/ui/cobblemon/bag"
+    text = {"binding_name": "#form_button_text", "binding_type": "collection", "binding_collection_name": "form_buttons"}
+    texture = {"binding_name": "#form_button_texture", "binding_type": "collection", "binding_collection_name": "form_buttons"}
+    top = {"anchor_from": "top_left", "anchor_to": "top_left"}
+    def at(offset, size): return {"offset": list(offset), "size": list(size), **top}
+    def view(source, target): return {"binding_type": "view", "source_property_name": source, "target_property_name": target}
+    def tint(c): return [round(v / 255, 3) for v in c[:3]]
+    def collection(name, size, controls, **more_): return {name: {"type": "collection_panel", "size": list(size), "collection_name": "form_buttons", **top, **more_, "controls": controls}}
+    def fixed_faces(face, size):
+        return [{state: {"type": "image", "texture": f"{T}/{face}{suffix}", "size": list(size), **top}} for state, suffix in (("default", ""), ("hover", "_hover"), ("pressed", "_hover"))]
+    def own_faces(size):   # the face is the button's own texture
+        return [{state: {"type": "image", "size": list(size), **top, "bindings": [texture, view(f"(#form_button_texture + '{suffix}')", "#texture")]}}
+                for state, suffix in (("default", ""), ("hover", "_hover"), ("pressed", "_hover"))]
+    def button(name, index, offset, size, faces):
+        return {name: {"type": "button", **at(offset, size), "collection_index": index, "layer": 2, **FORM_BUTTON,
+                       "bindings": [{"binding_type": "collection_details", "binding_collection_name": "form_buttons"}, *FOCUS_BINDINGS], "controls": faces}}
+    def label(source, size, colour_=WHITE, align="left", shadow=True, **more_):
+        return {"type": "label", "text": "#form_button_text" if source is None else "#value", "color": tint(colour_), "text_alignment": align, "shadow": shadow, "layer": 4, "size": list(size),
+                "bindings": [text] if source is None else [text, view(source, "#value")], **more_}
+    def shown(index, offset, size, controls, **more_): return {"type": "panel", **at(offset, size), "collection_index": index, "layer": 3, **more_, "controls": controls}
+    icon = {"type": "image", "size": [16, 16], "keep_ratio": False, "layer": 4, "bindings": [texture, view("#form_button_texture", "#texture")]}
+
+    # the header: the title, then from the right the close button, the balance and the coins
+    wallet = {"wallet": {"type": "stack_panel", "orientation": "horizontal", "size": ["100%c", 16], "anchor_from": "top_right", "anchor_to": "top_right", "offset": [-22, 5], "layer": 3,
+                         "collection_name": "form_buttons", "controls": [
+        {"coin": {"type": "panel", "size": [18, 16], "collection_index": 2, "bindings": [text, view("(not (#form_button_text = ''))", "#visible")], "controls": [{"icon": {**icon, **top}}]}},
+        {"coins": {"type": "panel", "size": ["100%c", 16], "collection_index": 2, "controls": [{"value": label(None, ("default", 10), GOLD, offset=[0, 4], **top)}]}},
+        {"gap": {"type": "panel", "size": [8, 16]}},
+        {"balance": {"type": "panel", "size": ["100%c", 16], "collection_index": 3, "controls": [{"value": label(None, ("default", 10), GOLD, offset=[0, 4], **top)}]}}]}}
+    header = collection("header", (276, 24), [{"title": shown(1, (10, 9), (150, 10), [{"value": label(None, ("100%", 10), **top)}])}])
+    close_button = {"close": {"type": "button", "size": [16, 16], "anchor_from": "top_right", "anchor_to": "top_right", "offset": [-5, 5], "layer": 5, **FORM_BUTTON,
+                              "button_mappings": [{"from_button_id": "button.menu_select", "to_button_id": "button.menu_exit", "mapping_type": "pressed"},
+                                                  {"from_button_id": "button.menu_ok", "to_button_id": "button.menu_exit", "mapping_type": "focused"}],
+                              "controls": fixed_faces("close", (16, 16))}}
+    tabs, looks = [], []
+    for n in range(len(BAG_POCKETS)):
+        x, index = 6 + 22 * n, BAG_FIRST["tabs"] + n
+        tabs.append(button(f"tab_{n}", index, (x, 25), (22, 21), fixed_faces("tab", (22, 21))))
+        looks.append({f"tab_look_{n}": shown(index, (x, 25), (22, 21), [
+            {"chosen": {"type": "image", "texture": f"{T}/tab_s", "size": [22, 21], "layer": 0, **top, "bindings": [text, view("(#form_button_text = 's')", "#visible")]}},
+            {"icon": {**icon, **at((3, 2), (16, 16))}}], layer=1)})
+    foots, names = [], []
+    for n in range(4):
+        x, index = 7 + 66 * n, BAG_FIRST["foot"] + n
+        foots.append(button(f"foot_{n}", index, (x, 185), (63, 18), own_faces((63, 18))))
+        names.append({f"foot_name_{n}": shown(index, (x, 190), (63, 10), [{"value": label(None, ("100%", 10), align="center", **top)}])})
+    note = {"note": shown(BAG_FIRST["note"], (24, 100), (228, 40), [{"value": label(None, ("100%", "default"), DIM, "center", **top)}])}
+    # a row: the item with its name and count, its star, its arrow. Its text is the count in twelve bytes, then the name
+    rows = []
+    for n in range(BAG_ROWS):
+        index = BAG_FIRST["rows"] + 3 * n
+        rows.append({f"row_{n}": {"type": "panel", "size": [258, 22], "collection_index": index, "bindings": [text, view("(not (#form_button_text = ''))", "#visible")], "controls": [
+            collection("buttons", (258, 22), [button("item", index, (0, 0), (210, 21), fixed_faces("row", (210, 21))),
+                                              button("star", index + 1, (211, 0), (23, 21), own_faces((23, 21))),
+                                              button("arrow", index + 2, (235, 0), (23, 21), own_faces((23, 21)))]),
+            {"icon": {**icon, **at((2, 2), (16, 16))}},
+            {"name": label("(#form_button_text - ('%.12s' * #form_button_text))", (136, 10), **{**top, "offset": [22, 7]})},
+            {"count": label("(('%.12s' * #form_button_text) - ' ')", (46, 10), GOLD, "right", **{**top, "offset": [159, 7]})}]}})
+    scroll = {"rows": {"type": "panel", **at((8, 49), (264, 132)), "layer": 3, "controls": [
+        {"scroll@common.scrolling_panel": {"size": ["100%", "100%"], "$show_background": False, "$scrolling_content": f"{ADDON_SCREENS_BAG}.cobblemon_bag_rows",
+                                             "$scroll_size": [3, "100% - 2px"], "$scrolling_pane_size": ["100%", "100%"], "$scrolling_pane_offset": [0, 0],
+                                             "$scroll_bar_right_padding_size": [0, 0]}}]}}
+    screen = {"type": "panel", "size": [276, 208], "anchor_from": "center", "anchor_to": "center", "controls": [
+        {"base": {"type": "image", "texture": f"{T}/base", "size": ["100%", "100%"], "layer": 0}}, header, wallet, close_button,
+        collection("tabs", (276, 208), tabs, layer=2), collection("tab_looks", (276, 208), looks, layer=1),
+        collection("foot", (276, 208), foots, layer=2), collection("foot_names", (276, 208), names + [note], layer=3), scroll]}
+    ui = {"cobblemon_bag": screen,
+          "cobblemon_bag_rows": {"type": "stack_panel", "orientation": "vertical", "size": [258, "100%c"], **top, "collection_name": "form_buttons", "controls": rows}}
+    add_focus_links(ui)
+    share_pressed_faces(ui)
+    # shown for a form whose first button names it: any other add-on's form may end with a divider of its own
+    gate = {"type": "panel", "size": ["100%", "100%"], "collection_index": 0, "bindings": [text, view("(not ((#form_button_text - 'cbm:bag') = #form_button_text))", "#visible")],
+            "controls": [{f"bag@{ADDON_SCREENS_BAG}.cobblemon_bag": {}}]}
+    write_addon_screens({"type": "collection_panel", "size": ["100%", "100%"], "collection_name": "form_buttons", "controls": [{"gate": gate}]}, ui, listed=False, namespace=ADDON_SCREENS_BAG)
+    print(f"  bag screen: {len(BAG_POCKETS)} tabs, {BAG_ROWS} rows")
+
+
+def write_bag_data():
+    """The bag's scripts/bag_data.js, from the items the packs have and the tags of the mods they belong to, each fetched if
+    it is not here. create_trainers_bag writes it, and after_cuts again: a release's plain run has no Mega Showdown packs,
+    and without their items the bag had no pocket for a Mega Stone and did not know which items keep data."""
+    source = bag_source()
+    get_mega_showdown()
+    st_source()
+    pn_source()
+    with open(f"{source}/assets/{BAG_NS}/lang/en_us.json", encoding="utf-8") as file: texts = json.load(file)
+    pockets, ids = bag_pockets(source)
+    ident = f"{BAG_NS}:trainers_bag"
+    with open(f"{addon_packs(BAG_NS)[0]}/scripts/bag_data.js", "w", encoding="utf-8", newline="\n") as file:
+        table = [{"id": p, "name": texts[f"pocket.{BAG_NS}.{p}"], "icon": icon if icon in ids else (pockets[p] or [ident])[0], "items": pockets[p]} for p, icon in BAG_POCKETS]
+        order = [p for p, _ in BAG_POCKETS]
+        file.write("// generated by port.py (write_bag_data): the pockets in the mod's order with the items its tags give them, the move\n"
+                   "// items by pattern, the items whose add-on keeps data on them, and the screen's rows and button places\n"
+                   "export const POCKETS = [\n" + "".join(f"    {json.dumps(p, ensure_ascii=False)},\n" for p in table) + "];\n"
+                   f"export const PATTERNS = {json.dumps([[order.index(p), r] for p, rs in BAG_PATTERNS.items() for r in rs])};\n"
+                   f"export const KEEPS_DATA = {json.dumps([i for i in BAG_KEEPS_DATA if i in ids] + sorted(i for i in pockets['key_items'] if i.endswith('_rod')))};\n"
+                   f"export const NEVER = {json.dumps([i for i in BAG_NEVER if i in ids])};\n"
+                   f"export const BAG_ROWS = {BAG_ROWS}, BAG_FIRST = {json.dumps(BAG_FIRST)}, UI = \"textures/ui/cobblemon/bag\";\n")
+    print(f"  {sum(len(p) for p in pockets.values())} items in {len(pockets)} pockets, and the move items")
+    return pockets
+
+
+def create_trainers_bag():
+    """Trainer's Bag, in its own packs (development_*_packs/trainersbag; tools/split/parts.json marks it extracted): the bag
+    with its icon and recipe, the pockets' items (scripts/bag_data.js), the screen, the texts, the MIT notice and the
+    manifests. Its scripts (scripts/main.js, trainers_bag.js) are written by hand and kept. Runs once every other item is
+    written, since a pocket takes only the ids the packs have."""
+    print("Creating Trainer's Bag...")
+    source = bag_source()
+    with open(f"{source}/assets/{BAG_NS}/lang/en_us.json", encoding="utf-8") as file: texts = json.load(file)
+    ident = f"{BAG_NS}:trainers_bag"
+    with into_addon(BAG_NS) as (bp, rp):
+        for folder in (f"{bp}/items", f"{bp}/recipes", f"{rp}/textures", f"{rp}/ui", f"{rp}/texts"): fresh(folder)
+        os.makedirs(f"{rp}/textures/items", exist_ok=True)
+        shutil.copyfile(f"{source}/assets/{BAG_NS}/textures/item/trainers_bag.png", f"{rp}/textures/items/trainers_bag.png")
+        with open(f"{rp}/textures/item_texture.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"resource_pack_name": BAG_NS, "texture_name": "atlas.items", "texture_data": {f"{BAG_NS}_trainers_bag": {"textures": "textures/items/trainers_bag"}}}, indent=2) + "\n")
+        with open(f"{bp}/items/trainers_bag.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
+                "description": {"identifier": ident, "menu_category": {"category": "equipment"}},
+                "components": {"minecraft:icon": f"{BAG_NS}_trainers_bag", "minecraft:display_name": {"value": f"item.{ident}.name"}, "minecraft:max_stack_size": 1,
+                               "minecraft:use_modifiers": {"use_duration": 0.05, "movement_modifier": 1.0}, "minecraft:use_animation": "none"}}}, indent=2) + "\n")
+        with open(glob.glob(f"{source}/data/{BAG_NS}/recipe/*.json")[0], encoding="utf-8") as file: recipe = json.load(file)
+        with open(f"{bp}/recipes/trainers_bag.json", "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps({"format_version": "1.20.10", "minecraft:recipe_shaped": {
+                "description": {"identifier": ident}, "tags": ["crafting_table"], "pattern": recipe["pattern"], "key": recipe["key"],
+                "result": {"item": recipe["result"]["id"]}, "unlock": [{"item": "minecraft:leather"}]}}, indent=2) + "\n")
+        with open(f"{rp}/texts/en_US.lang", "w", encoding="utf-8", newline="\n") as file:
+            file.write(f"item.{ident}.name={texts['item.trainersbag.trainers_bag']}\n" + "".join(f"pocket.{BAG_NS}.{p}={texts[f'pocket.{BAG_NS}.{p}']}\n" for p, _ in BAG_POCKETS))
+        create_bag_ui()
+        write_bag_data()
+        write_mit_notice("TRAINERS_BAG_LICENSE.txt",
+                         "scripts/main.js, scripts/trainers_bag.js and scripts/bag_data.js in this behavior pack, the Trainer's Bag's recipe,\n"
+                         "texture and texts, and its screen are a modified version of Trainer's Bag 0.4.0 by HammaLlama, ported from Java to\n"
+                         "Bedrock. Official source: https://www.curseforge.com/minecraft/mc-mods/cobblemon-trainer-bag", "HammaLlama")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests(BAG_NS, version)
+    write_addon_content(BAG_NS)   # reads the packs through their manifests
+
+
+# CobbleHats & More by Lenar (https://modrinth.com/mod/cobblehats, MIT): 55 hats to wear, 23 of them shiny, out of mystery
+# bags. A Java resource pack and data pack, unpacked into the git-ignored java_cobblehats/: the hats and their texts are
+# version 2.0's (for 26.x, which has 13 hats more), the bag's recipe version 2.0's for 1.21, the one Java's Cobblemon runs
+# on. Its five weapon skins are left out.
+HATS_NS = "cobblehats"
+HATS_FOLDER = f"{pwd}/java_cobblehats"
+HATS_ZIPS = {"26": "https://cdn.modrinth.com/data/frGHdTp1/versions/DljqmCzJ/cobblehats_2.0_mc26.%2B.zip",
+             "1.21": "https://cdn.modrinth.com/data/frGHdTp1/versions/fQfBKYHe/cobblehats_2.0_mc1.21.zip"}
+# Poke Clothing by daGoncs (https://modrinth.com/project/enyi2m8u, Apache License 2.0): the 17 caps, bandanas and hats of
+# its trainer outfits, and the cloth they are made of. Its jar's resources are unpacked into java_pokeclothing/x
+CAPS_NS = "pokeclothing"
+CAPS_FOLDER = f"{pwd}/java_pokeclothing"
+CAPS_JAR = "https://cdn.modrinth.com/data/enyi2m8u/versions/bmLnQ5iN/poke-clothing-1.2.2.jar"
+
+
+def unpacked(url, archive, folder):
+    """A mod's archive, fetched once, and unpacked into folder."""
+    import urllib.request, zipfile
+    if not os.path.isdir(folder):
+        os.makedirs(os.path.dirname(folder), exist_ok=True)
+        if not os.path.exists(archive):
+            print(f"Fetching {os.path.basename(archive)}...")
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "cobblemon-bedrock"}), timeout=60) as reply: body = reply.read()
+            with open(archive, "wb") as file: file.write(body)
+        with zipfile.ZipFile(archive) as packed: packed.extractall(folder)
+    return folder
+
+
+def write_json(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as file: file.write(json.dumps(data, indent=2) + "\n")
+
+
+def write_item_textures(rp, pid, icons):
+    """An add-on's item_texture.json: {icon name: its path in the pack}."""
+    write_json(f"{rp}/textures/item_texture.json", {"resource_pack_name": pid, "texture_name": "atlas.items", "texture_data": {k: {"textures": v} for k, v in icons.items()}})
+
+
+def glowing_sheet(sheet, glow):
+    """The texture for entity_emissive_alpha: the hat's own with the parts that glow, Java's _e texture (Continuity's
+    emissive suffix), over it, each texel glowing by how solid the glow is there; that material reads alpha 255 as lit as
+    usual and 0 as full glow, and drops a texel that is all zero."""
+    under, top = (numpy.asarray(i.convert("RGBA").resize(sheet.size, Image.NEAREST), dtype=numpy.float32) for i in (sheet, glow))
+    t = top[..., 3:4] / 255
+    rgb = numpy.maximum(under[..., :3] * (1 - t) + top[..., :3] * t, 1)
+    out = numpy.where(under[..., 3:4] < 26, 0, numpy.concatenate([rgb, 255 * (1 - t)], axis=2))
+    return Image.fromarray(numpy.round(out).astype(numpy.uint8), "RGBA")
+
+
+def create_cobblehats():
+    """CobbleHats & More, in its own packs (development_*_packs/cobblehats; tools/split/parts.json marks it extracted): each hat
+    an item for the head with its icon, geometry, texture and attachable (tools/java_item.py), the two mystery bags, the
+    bag's recipe and its slot in the fishing table, scripts/hats_data.js (what a bag holds), the texts and the notice. Its
+    scripts (scripts/main.js, cobble_hats.js) are written by hand and kept."""
+    print("Creating CobbleHats...")
+    new, old = (unpacked(url, f"{HATS_FOLDER}/cobblehats_{v}.zip", f"{HATS_FOLDER}/{v}") for v, url in HATS_ZIPS.items())
+    assets = f"{new}/assets/{HATS_NS}"
+    with open(f"{assets}/lang/en_us.json", encoding="utf-8") as file: texts = json.load(file)
+    def rolled(table):   # the hats of a bag's loot table, all as likely
+        with open(f"{new}/data/{HATS_NS}/loot_table/bag/{table}.json", encoding="utf-8") as file: entries = json.load(file)["pools"][0]["entries"]
+        return [e["functions"][0]["components"]["minecraft:item_model"].split(":")[1] for e in entries]
+    plain, shiny = rolled("classic"), rolled("shiny")
+    # a second pool on every catch, a Mystery Pokebag at the mod's 3% (predicate/fishing_chance)
+    loot_slot(HATS_NS, "gameplay/fishing")
+    with open(f"{new}/data/{HATS_NS}/predicate/fishing_chance.json", encoding="utf-8") as file: chance = json.load(file)["chance"]
+    opened = lambda ref: Image.open(f"{assets}/textures/{ref.split(':', 1)[1]}.png")
+    with into_addon(HATS_NS) as (bp, rp):
+        for folder in (f"{bp}/items", f"{bp}/recipes", f"{bp}/loot_tables", f"{rp}/textures", f"{rp}/models", f"{rp}/attachables", f"{rp}/animations",
+                       f"{rp}/animation_controllers", f"{rp}/render_controllers", f"{rp}/texts"): fresh(folder)
+        os.makedirs(f"{rp}/textures/items"); os.makedirs(f"{rp}/textures/entity/{HATS_NS}")
+        icons, lines, worn, moving = {}, [], {}, {}
+        for name in plain + shiny:
+            with open(f"{assets}/models/hat/{name}.json", encoding="utf-8") as file: model = json.load(file)
+            sheet, places, frames = java_item.sheet_of(model, opened)
+            key, texture = f"{HATS_NS}_{name}", f"textures/entity/{HATS_NS}/{name}"
+            still = sheet.crop((0, 0, sheet.width, sheet.height // frames))
+            java_item.gui_icon(model, still, places).save(f"{rp}/textures/items/{key}.png")
+            icons[key] = f"textures/items/{key}"
+            geometry, worn[name] = java_item.hat_geometry(f"geometry.{HATS_NS}.{name}", model, places)
+            write_json(f"{rp}/models/entity/{name}.geo.json", geometry)
+            # a texture that glows (its _e beside it) has a material of its own; Hoppip's, which moves, a texture a frame
+            source = next(v for k, v in model["textures"].items() if k != "particle")
+            glow = f"{assets}/textures/{source.split(':', 1)[1]}_e.png"
+            textures, material, controller = {"default": texture}, "entity_alphatest", "controller.render.item_default"
+            # glass thinner than half (Flygon's goggles) is blended: an alpha test leaves it out
+            if ((alpha := numpy.asarray(still)[..., 3]) > 25).any() and (alpha[alpha > 25] < 128).any(): material = "entity_alphablend"
+            if os.path.exists(glow):
+                still, material = glowing_sheet(still, Image.open(glow)), "entity_emissive_alpha"
+            if frames > 1:
+                with open(f"{assets}/textures/{source.split(':', 1)[1]}.png.mcmeta", encoding="utf-8") as file: frame = json.load(file)["animation"]["frames"]
+                controller, step = f"controller.render.{HATS_NS}.{name}", sheet.height // frames
+                moving[controller] = (len(frame), frame[0]["time"])
+                for n, f in enumerate(frame):
+                    sheet.crop((0, step * f["index"], sheet.width, step * (f["index"] + 1))).save(f"{rp}/{texture}_{n}.png")
+                textures = {"default": f"{texture}_0", **{f"frame_{n}": f"{texture}_{n}" for n in range(len(frame))}}
+            else: still.save(f"{rp}/{texture}.png")
+            write_json(f"{rp}/attachables/{name}.json", {"format_version": "1.10.0", "minecraft:attachable": {"description": {
+                "identifier": f"{HATS_NS}:{name}", "materials": {"default": material, "enchanted": "entity_alphatest_glint"},
+                "textures": {**textures, "enchanted": "textures/misc/enchanted_item_glint"}, "geometry": {"default": f"geometry.{HATS_NS}.{name}"},
+                "animations": {"worn": f"animation.{HATS_NS}.worn.{name}", "first": f"animation.{HATS_NS}.held_first_person",
+                               "third": f"animation.{HATS_NS}.held_third_person", "slot": f"controller.animation.{HATS_NS}.slot"},
+                "scripts": {"animate": ["slot"]}, "render_controllers": [controller]}}})
+            write_json(f"{bp}/items/{name}.json", {"format_version": "1.21.90", "minecraft:item": {
+                "description": {"identifier": f"{HATS_NS}:{name}", "menu_category": {"category": "equipment"}},
+                "components": {"minecraft:icon": key, "minecraft:display_name": {"value": f"item.{HATS_NS}:{name}.name"},
+                               "minecraft:max_stack_size": 64, "minecraft:wearable": {"slot": "slot.armor.head"}}}})
+            lines.append(f"item.{HATS_NS}:{name}.name={texts[f'item.{HATS_NS}.{name}']}")
+        away = {"scale": 0}
+        write_json(f"{rp}/animations/hats.animation.json", {"format_version": "1.8.0", "animations": {
+            f"animation.{HATS_NS}.held_first_person": {"loop": True, "bones": {"held": {**HELD_FIRST_PERSON, "scale": 1}, "hat_model": away}},
+            f"animation.{HATS_NS}.held_third_person": {"loop": True, "bones": {"held": {**HELD_THIRD_PERSON, "scale": 1}, "hat_model": away}},
+            **{f"animation.{HATS_NS}.worn.{name}": {"loop": True, "bones": {"held": away, "hat_model": {"scale": scale}}} for name, scale in worn.items()}}})
+        to = lambda here: [{k: v} for k, v in (("worn", "c.item_slot == 'head'"), ("first", "c.item_slot != 'head' && c.is_first_person"),
+                                               ("third", "c.item_slot != 'head' && !c.is_first_person")) if k != here]
+        write_json(f"{rp}/animation_controllers/hats.animation_controllers.json", {"format_version": "1.10.0", "animation_controllers": {
+            f"controller.animation.{HATS_NS}.slot": {"initial_state": "worn", "states": {k: {"animations": [k], "transitions": to(k)} for k in ("worn", "first", "third")}}}})
+        write_json(f"{rp}/render_controllers/hats.render_controllers.json", {"format_version": "1.8.0", "render_controllers": {
+            controller: {"arrays": {"textures": {"Array.frames": [f"Texture.frame_{n}" for n in range(count)]}}, "geometry": "Geometry.default",
+                         "materials": [{"*": "Material.default"}], "textures": [f"Array.frames[math.mod(math.floor(q.life_time * 20 / {ticks}), {count})]"]}
+            for controller, (count, ticks) in moving.items()}})
+        for bag in ("mystery_pokebag", "mystery_masterbag"):   # used for a second, with no show of eating, as the mod's consumable
+            key = f"{HATS_NS}_{bag}"
+            shutil.copyfile(f"{assets}/textures/item/{bag}.png", f"{rp}/textures/items/{key}.png")
+            icons[key] = f"textures/items/{key}"
+            write_json(f"{bp}/items/{bag}.json", {"format_version": "1.21.90", "minecraft:item": {
+                "description": {"identifier": f"{HATS_NS}:{bag}", "menu_category": {"category": "equipment"}},
+                "components": {"minecraft:icon": key, "minecraft:display_name": {"value": f"item.{HATS_NS}:{bag}.name"}, "minecraft:max_stack_size": 64,
+                               "minecraft:food": {"nutrition": 0, "saturation_modifier": 0, "can_always_eat": True},
+                               "minecraft:use_modifiers": {"use_duration": 1.0, "movement_modifier": 1.0}, "minecraft:use_animation": "none"}}})
+            lines.append(f"item.{HATS_NS}:{bag}.name={texts[f'item.{HATS_NS}.{bag}']}")
+        write_item_textures(rp, HATS_NS, icons)
+        with open(f"{old}/data/{HATS_NS}/recipe/mystery_pokebag.json", encoding="utf-8") as file: recipe = json.load(file)
+        write_json(f"{bp}/recipes/mystery_pokebag.json", {"format_version": "1.20.10", "minecraft:recipe_shaped": {
+            "description": {"identifier": f"{HATS_NS}:mystery_pokebag"}, "tags": ["crafting_table"], "pattern": recipe["pattern"], "key": recipe["key"],
+            "result": {"item": f"{HATS_NS}:mystery_pokebag"}, "unlock": [{"item": "minecraft:red_wool"}]}})
+        write_json(f"{bp}/loot_tables/slots/{HATS_NS}/gameplay/fishing.json", {"pools": [{"rolls": 1, "conditions": [{"condition": "random_chance", "chance": chance}],
+                                                                                          "entries": [{"type": "item", "name": f"{HATS_NS}:mystery_pokebag", "weight": 1}]}]})
+        with open(f"{rp}/texts/en_US.lang", "w", encoding="utf-8", newline="\n") as file: file.write("\n".join(lines) + "\n")
+        with open(f"{new}/data/{HATS_NS}/loot_table/bag/roll.json", encoding="utf-8") as file: odds = json.load(file)["pools"][0]["entries"]
+        share = next(e["weight"] for e in odds if e["value"].endswith("shiny")) / sum(e["weight"] for e in odds)
+        os.makedirs(f"{bp}/scripts", exist_ok=True)
+        with open(f"{bp}/scripts/hats_data.js", "w", encoding="utf-8", newline="\n") as file:
+            named = lambda names: "[\n" + "".join(f"    {json.dumps([f'{HATS_NS}:{n}', texts[f'item.{HATS_NS}.{n}']], ensure_ascii=False)},\n" for n in names) + "]"
+            file.write("// generated by port.py (create_cobblehats) from the mod's loot tables: the hats a bag may hold as [item, name], the shiny\n"
+                       "// ones, a Mystery Pokebag's odds of a shiny one, and a catch's odds of a bag\n"
+                       f"export const HATS = {named(plain)};\nexport const SHINY = {named(shiny)};\nexport const SHINY_CHANCE = {share}, FISHING_CHANCE = {chance};\n")
+        write_mit_notice("COBBLEHATS_LICENSE.txt",
+                         "The hats, their models, textures and names, the mystery bags and what they hold are from CobbleHats & More by\n"
+                         "Lenar, version 2.0, ported from Java to Bedrock. scripts/cobble_hats.js re-implements its data pack. Official\n"
+                         "source: https://modrinth.com/mod/cobblehats", "Lenar")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests(HATS_NS, version)
+    write_addon_content(HATS_NS)
+    print(f"  {len(plain)} hats and {len(shiny)} shiny ones")
+
+
+def create_pokeclothing():
+    """Poke Clothing's headwear, in its own packs (development_*_packs/pokeclothing; tools/split/parts.json marks it
+    extracted): the caps, bandanas and hats, armor for the head worth a leather cap (ArmorMaterialInit: 1 point, 50 times the
+    head's 11 uses, enchantability 15, mended with cloth), drawn from the mod's own armor textures on Java's helmet model, and
+    the sixteen cloths with their recipes. The mod sews its clothes at a tailoring station; here the crafting table does,
+    from the same cloths. No scripts but the pack's icons for Cobblemon's screens (scripts/main.js)."""
+    print("Creating Poke Clothing...")
+    source = unpacked(CAPS_JAR, f"{CAPS_FOLDER}/poke-clothing.jar", f"{CAPS_FOLDER}/x")
+    assets, recipes = f"{source}/assets/poke-clothing", f"{source}/data/poke-clothing/recipe"
+    with open(f"{assets}/lang/en_us.json", encoding="utf-8") as file: texts = json.load(file)
+    names = [k[len("item.poke-clothing."):] for k in texts if k.startswith("item.poke-clothing.") and k.endswith("_helmet")]
+    cloths = [k[len("item.poke-clothing."):] for k in texts if k.startswith("item.poke-clothing.") and k.endswith("_cloth")]
+    own = lambda ref: ref.replace("poke-clothing:", f"{CAPS_NS}:").replace("_helmet", "_cap")
+    with into_addon(CAPS_NS) as (bp, rp):
+        for folder in (f"{bp}/items", f"{bp}/recipes", f"{rp}/textures", f"{rp}/models", f"{rp}/attachables", f"{rp}/texts"): fresh(folder)
+        os.makedirs(f"{rp}/textures/items"); os.makedirs(f"{rp}/textures/models/armor")
+        icons, lines = {}, []
+        def item(name, java, components):
+            key = f"{CAPS_NS}_{name}"
+            shutil.copyfile(f"{assets}/textures/item/{java}.png", f"{rp}/textures/items/{key}.png")
+            icons[key] = f"textures/items/{key}"
+            write_json(f"{bp}/items/{name}.json", {"format_version": "1.21.90", "minecraft:item": {
+                "description": {"identifier": f"{CAPS_NS}:{name}", "menu_category": {"category": "equipment" if name.endswith("_cap") else "items"}},
+                "components": {"minecraft:icon": key, "minecraft:display_name": {"value": f"item.{CAPS_NS}:{name}.name"}, **components}}})
+            lines.append(f"item.{CAPS_NS}:{name}.name={texts[f'item.poke-clothing.{java}']}")
+        made = {}   # the cloths of a cap: the cap
+        for java in names:
+            name, texture = java.replace("_helmet", "_cap"), java.replace("_helmet", "")
+            item(name, java, {"minecraft:max_stack_size": 1, "minecraft:wearable": {"slot": "slot.armor.head", "protection": 1},
+                              "minecraft:durability": {"max_durability": 550}, "minecraft:enchantable": {"slot": "armor_head", "value": 15},
+                              "minecraft:repairable": {"repair_items": [{"items": [f"{CAPS_NS}:{c}" for c in cloths], "repair_amount": "q.max_durability * 0.25"}]},
+                              "minecraft:tags": {"tags": ["minecraft:is_armor"]}})
+            shutil.copyfile(f"{assets}/textures/models/armor/{texture}_layer_1.png", f"{rp}/textures/models/armor/{CAPS_NS}_{texture}.png")
+            write_json(f"{rp}/attachables/{name}.json", {"format_version": "1.10.0", "minecraft:attachable": {"description": {
+                "identifier": f"{CAPS_NS}:{name}", "materials": {"default": "armor", "enchanted": "armor_enchanted"},
+                "textures": {"default": f"textures/models/armor/{CAPS_NS}_{texture}", "enchanted": "textures/misc/enchanted_item_glint"},
+                "geometry": {"default": f"geometry.{CAPS_NS}.cap"}, "scripts": {"parent_setup": "v.helmet_layer_visible = 0.0;"},
+                "render_controllers": ["controller.render.armor"]}}})
+            with open(f"{recipes}/{java}.json", encoding="utf-8") as file: recipe = json.load(file)
+            needs = [own(i["item"]) for i in recipe["ingredients"]]
+            # Kalos Ash's cap and Red's take the same five cloths, and the mod's station makes whichever it finds first: his here
+            # takes a black one, as the cap has, for one of the white
+            if tuple(sorted(needs)) in made: needs[needs.index(f"{CAPS_NS}:white_cloth")] = f"{CAPS_NS}:black_cloth"
+            made[tuple(sorted(needs))] = name
+            write_shapeless(f"{bp}/recipes/{name}.json", f"{CAPS_NS}:{name}", needs, 1)
+        assert len(made) == len(names), "two caps take the same cloths"
+        for cloth in cloths:
+            item(cloth, cloth, {"minecraft:max_stack_size": 64})
+            with open(f"{recipes}/{cloth}.json", encoding="utf-8") as file: recipe = json.load(file)
+            write_shapeless(f"{bp}/recipes/{cloth}.json", f"{CAPS_NS}:{cloth}", [i["item"] for i in recipe["ingredients"]], recipe["result"]["count"])
+        # HumanoidModel's head and hat layer, an armor's size out from the head's own: 1 pixel, and half a pixel more
+        box = lambda u, out: {"origin": [-4, 24, -4], "size": [8, 8, 8], "uv": [u, 0], "inflate": out}
+        write_json(f"{rp}/models/entity/cap.geo.json", {"format_version": "1.12.0", "minecraft:geometry": [{
+            "description": {"identifier": f"geometry.{CAPS_NS}.cap", "texture_width": 64, "texture_height": 32,
+                            "visible_bounds_width": 2, "visible_bounds_height": 3, "visible_bounds_offset": [0, 1.5, 0]},
+            "bones": [{"name": "head", "pivot": [0, 24, 0], "cubes": [box(0, 1), box(32, 1.5)]}]}]})
+        write_item_textures(rp, CAPS_NS, icons)
+        with open(f"{rp}/texts/en_US.lang", "w", encoding="utf-8", newline="\n") as file: file.write("\n".join(lines) + "\n")
+        with open(f"{source}/LICENSE_poke-clothing", encoding="utf-8") as file: licence = file.read()
+        with open(f"{bp}/POKE_CLOTHING_LICENSE.txt", "w", encoding="utf-8", newline="\n") as file:
+            file.write("The caps, bandanas and hats, their textures, names and recipes, and the cloths are from Poke Clothing by daGoncs\n"
+                       "(https://modrinth.com/project/enyi2m8u, https://github.com/daGoncs/Poke-Clothing), version 1.2.2, changed for\n"
+                       "Bedrock: the headwear alone, sewn at the crafting table, with Kalos Ash's cap taking a black cloth for a white one.\n"
+                       "It is not the official mod. Its licence follows.\n\n" + licence.strip("\n") + "\n")
+    with open(f"{resourcePack}/manifest.json", encoding="utf-8") as file: version = json.load(file)["header"]["version"]
+    write_addon_manifests(CAPS_NS, version)
+    write_addon_content(CAPS_NS)
+    print(f"  {len(names)} caps, bandanas and hats, {len(cloths)} cloths")
+
+
+def write_shapeless(path, result, needs, count):
+    """A shapeless recipe, each ingredient once with how many."""
+    write_json(path, {"format_version": "1.20.10", "minecraft:recipe_shapeless": {
+        "description": {"identifier": result}, "tags": ["crafting_table"],
+        "ingredients": [{"item": i, "count": n} for i, n in collections.Counter(needs).items()],
+        "result": {"item": result, "count": count}, "unlock": [{"item": needs[0]}]}})
 
 
 def get_rgs():
@@ -17494,12 +18024,8 @@ def java_model_cubes(model):
         if y2 <= 0: continue
         y1 = max(y1, 0)   # Bedrock block geometry stops at the block's floor
         cube = {"origin": [8 - x2, y1, z1 - 8], "size": [x2 - x1, y2 - y1, z2 - z1], "uv": {}}
-        rotation = element.get("rotation")
-        if rotation and rotation.get("angle"):
-            axis = rotation.get("axis", "y"); angle = rotation["angle"]
-            # Bedrock turns about x the other way from Java (the lectern's slope, the bottles' necks stood the wrong way)
-            cube["rotation"] = [-angle if axis == "x" else 0, -angle if axis == "y" else 0, -angle if axis == "z" else 0]
-            ox, oy, oz = rotation.get("origin", [8, 8, 8])
+        if java_item.tilt(element):
+            cube["rotation"], (ox, oy, oz) = java_item.tilt(element), element["rotation"].get("origin", [8, 8, 8])
             cube["pivot"] = [8 - ox, oy, oz - 8]
         for face, info in element.get("faces", {}).items():
             texture = resolve(info.get("texture"))
@@ -17508,10 +18034,8 @@ def java_model_cubes(model):
                 key = java_texture(texture)
                 if not key: continue
                 instances[texture] = (f"t{len(instances)}", key)
-            default = {"north": [x1, 16 - y2, x2, 16 - y1], "south": [x1, 16 - y2, x2, 16 - y1], "east": [z1, 16 - y2, z2, 16 - y1],
-                       "west": [z1, 16 - y2, z2, 16 - y1], "up": [x1, z1, x2, z2], "down": [x1, z1, x2, z2]}[face]
-            u1, v1, u2, v2 = info.get("uv", default)
-            cube["uv"][face] = {"uv": [u1, v1], "uv_size": [u2 - u1, v2 - v1], "material_instance": instances[texture][0]}
+            uv, size = java_item.face_uv(face, info, (x1, y1, z1), (x2, y2, z2))
+            cube["uv"][face] = {"uv": uv, "uv_size": size, "material_instance": instances[texture][0]}
             if info.get("rotation"): cube["uv"][face]["uv_rotation"] = info["rotation"] % 360
         if cube["uv"]: cubes.append(cube)
     spread_flush_planes(cubes)
@@ -19716,16 +20240,13 @@ def create_pokedex_attachables():
                 if is_screen != (screen_at is not None): continue
                 (x1, y1, z1), (x2, y2, z2) = element["from"], element["to"]
                 cube = {"origin": [8 - x2, y1 - 8, z1 - 8], "size": [x2 - x1, y2 - y1, z2 - z1], "uv": {}}
-                rotation = element.get("rotation")
-                if rotation and rotation.get("angle"):
-                    axis, angle = rotation.get("axis", "y"), rotation["angle"]
-                    cube["rotation"] = [angle if axis == "x" else 0, -angle if axis == "y" else 0, -angle if axis == "z" else 0]
-                    ox, oy, oz = rotation.get("origin", [8, 8, 8])
+                if java_item.tilt(element):
+                    cube["rotation"], (ox, oy, oz) = java_item.tilt(element), element["rotation"].get("origin", [8, 8, 8])
                     cube["pivot"] = [8 - ox, oy - 8, oz - 8]
                 for face, info in faces.items():
-                    u1, v1, u2, v2 = info.get("uv", [0, 0, 16, 16])
-                    if screen_at is None: uv, size = [2 * u1, 2 * v1], [2 * (u2 - u1), 2 * (v2 - v1)]
-                    else: uv, size = [screen_at[0] + u1, screen_at[1] + v1], [u2 - u1, v2 - v1]
+                    uv, size = java_item.face_uv(face, info, (x1, y1, z1), (x2, y2, z2))
+                    if screen_at is None: uv, size = [2 * v for v in uv], [2 * v for v in size]
+                    else: uv = [screen_at[0] + uv[0], screen_at[1] + uv[1]]
                     cube["uv"][face] = {"uv": uv, "uv_size": size}
                 out_cubes.append(cube)
             return out_cubes
@@ -20655,7 +21176,7 @@ def create_tms():
         icon = f"tm_{kind}_tm" if os.path.exists(f"{texturesItemsBedrock}/tms/{kind}_tm.png") else "tm_normal_tm"
         with open(f"{itemsBedrock}/tms/tm_{move}.json", "w") as file:
             file.write(json.dumps({"format_version": "1.21.90", "minecraft:item": {
-                "description": {"identifier": f"cobblemon:tm_{move}", "menu_category": {"category": "items"}},
+                "description": {"identifier": f"cobblemon:tm_{move}", "menu_category": UNLISTED},
                 "components": {"minecraft:icon": icon, "minecraft:display_name": {"value": "item.cobblemon:technical_machine.name"}, "minecraft:max_stack_size": 64}}}, indent=2))
         tms.append([move, kind, method, recipe])
     with open(itemTexturePath, "w", encoding="utf-8") as file: file.write(json.dumps(itemTextureData, indent=4))
@@ -20732,17 +21253,12 @@ def create_wearables():
             for element in model["elements"]:
                 (x1, y1, z1), (x2, y2, z2) = element["from"], element["to"]
                 cube = {"origin": place(8 - x2, y1 - 8, z1 - 8), "size": [k * (x2 - x1), k * (y2 - y1), k * (z2 - z1)], "uv": {}}
-                rotation = element.get("rotation")
-                if rotation and rotation.get("angle"):
-                    axis, angle = rotation.get("axis", "y"), rotation["angle"]
-                    cube["rotation"] = [angle if axis == "x" else 0, -angle if axis == "y" else 0, -angle if axis == "z" else 0]
-                    ox, oy, oz = rotation.get("origin", [8, 8, 8])
+                if java_item.tilt(element):
+                    cube["rotation"], (ox, oy, oz) = java_item.tilt(element), element["rotation"].get("origin", [8, 8, 8])
                     cube["pivot"] = place(8 - ox, oy - 8, oz - 8)
                 for face, info in element.get("faces", {}).items():
-                    default = {"north": [x1, 16 - y2, x2, 16 - y1], "south": [x1, 16 - y2, x2, 16 - y1], "east": [z1, 16 - y2, z2, 16 - y1],
-                               "west": [z1, 16 - y2, z2, 16 - y1], "up": [x1, z1, x2, z2], "down": [x1, z1, x2, z2]}[face]
-                    u1, v1, u2, v2 = info.get("uv", default)
-                    cube["uv"][face] = {"uv": [u1, v1], "uv_size": [u2 - u1, v2 - v1]}
+                    uv, size = java_item.face_uv(face, info, (x1, y1, z1), (x2, y2, z2))
+                    cube["uv"][face] = {"uv": uv, "uv_size": size}
                 out.append(cube)
             return out
         bones = [{"name": "head", "pivot": [0, 24, 0], "cubes": cubes(worn, 0.625 * scale)},
@@ -26595,6 +27111,9 @@ def create_battle_ui():
         route_forms(form)
         # an add-on's own screens on the header route (ADDON_SCREENS)
         form["cobblemon_route_header"]["controls"] += [{f"addons{n or ''}@{slot}.header": {}} for n, slot in enumerate(ADDON_SCREEN_SLOTS)]
+        # and on the divider route, a slot alone (ADDON_SCREENS_BAG)
+        form["cobblemon_route_divider"] = {"type": "panel", "size": ["100%", "100%"], "controls": [{f"addon@{ADDON_SCREENS_BAG}.header": {}}]}
+        next(c["routes"] for c in form["cobblemon_forms"]["controls"] if "routes" in c)["factory"]["control_ids"]["divider"] = "@server_form.cobblemon_route_divider"
         os.makedirs(f"{folder}/ui", exist_ok=True)
         with open(f"{folder}/ui/server_form.json", "w", encoding="utf-8") as file: file.write(json.dumps(form, indent=2))
     write_addon_screens({"type": "panel", "size": ["100%", "100%"]})
@@ -27209,12 +27728,8 @@ def java_cubes(elements, textures, instances):
     for element in elements:
         (x1, y1, z1), (x2, y2, z2) = element["from"], element["to"]
         cube = {"origin": [8 - x2, y1, z1 - 8], "size": [x2 - x1, y2 - y1, z2 - z1], "uv": {}}
-        rotation = element.get("rotation")
-        if rotation and rotation.get("angle"):
-            axis = rotation.get("axis", "y"); angle = rotation["angle"]
-            # Bedrock turns about x the other way from Java: the lectern's slope stood the wrong way round
-            cube["rotation"] = [-angle if axis == "x" else 0, -angle if axis == "y" else 0, -angle if axis == "z" else 0]
-            ox, oy, oz = rotation.get("origin", [8, 8, 8])
+        if java_item.tilt(element):
+            cube["rotation"], (ox, oy, oz) = java_item.tilt(element), element["rotation"].get("origin", [8, 8, 8])
             cube["pivot"] = [8 - ox, oy, oz - 8]
         for face, info in element.get("faces", {}).items():
             texture = resolve(info.get("texture"))
@@ -27223,10 +27738,8 @@ def java_cubes(elements, textures, instances):
                 key = java_texture(texture)
                 if not key: continue
                 instances[texture] = (f"t{len(instances)}", key)
-            default = {"north": [x1, 16 - y2, x2, 16 - y1], "south": [x1, 16 - y2, x2, 16 - y1], "east": [z1, 16 - y2, z2, 16 - y1],
-                       "west": [z1, 16 - y2, z2, 16 - y1], "up": [x1, z1, x2, z2], "down": [x1, z1, x2, z2]}[face]
-            u1, v1, u2, v2 = info.get("uv", default)
-            cube["uv"][face] = {"uv": [u1, v1], "uv_size": [u2 - u1, v2 - v1], "material_instance": instances[texture][0]}
+            uv, size = java_item.face_uv(face, info, (x1, y1, z1), (x2, y2, z2))
+            cube["uv"][face] = {"uv": uv, "uv_size": size, "material_instance": instances[texture][0]}
             if info.get("rotation"): cube["uv"][face]["uv_rotation"] = info["rotation"] % 360
         if cube["uv"]: cubes.append(cube)
     return cubes
@@ -27240,8 +27753,9 @@ def create_lectern():
     instances = {}
     cubes = java_cubes(lectern["elements"], lectern["textures"], instances)
     # the Pokedex for a lectern facing north (the model's own way): its flat model about its centre through the GROUND
-    # display, 0.13 blocks along, turned about y by the renderer's -yRot (180 for north, so x and z change sides and north
-    # and south faces swap) and then tilted 22.5 degrees about x, about the point 1.17 blocks over the block's centre
+    # display, 0.13 blocks along, turned about y by the renderer's -yRot (180 for north, so x and z change sides, north and
+    # south faces swap and the top's texture turns with it) and then tilted 22.5 degrees about x, about the point 1.17
+    # blocks over the block's centre
     with open(f"{cobblemon}/models/item/pokedex_red_model_flat.json", encoding="utf-8") as file: dex = json.load(file)
     (gx, gy, gz), (sx, sy, sz) = [0, 3, 0], [0.75, 0.6, 0.75]
     gx, gy, gz = (dex.get("display", {}).get("ground", {}).get("translation") or [gx, gy, gz])
@@ -27249,13 +27763,14 @@ def create_lectern():
     centre_y, along = 1.17 * 16, 0.13 * 16
     swap = {"north": "south", "south": "north", "east": "west", "west": "east", "up": "up", "down": "down"}
     turned = []
+    def turned_face(face, info): return {**info, "uv": info["uv"][2:] + info["uv"][:2]} if face in ("up", "down") else info
     for element in dex["elements"]:
         (x1, y1, z1), (x2, y2, z2) = element["from"], element["to"]
         m = lambda x, y, z: ((x - 8) * sx + gx, (y - 8) * sy + gy, (z - 8) * sz + gz + along)
         (ax, ay, az), (bx, by, bz) = m(x1, y1, z1), m(x2, y2, z2)
         turned.append({"from": [8 - bx, centre_y + ay, 8 - bz], "to": [8 - ax, centre_y + by, 8 - az],
                        "rotation": {"angle": -22.5, "axis": "x", "origin": [8, centre_y, 8]},
-                       "faces": {swap[f]: info for f, info in element["faces"].items()}})
+                       "faces": {swap[f]: turned_face(f, info) for f, info in element["faces"].items()}})
     dex_textures = {"all": "cobblemon:item/pokedexes/models/pokedex_red", "screen": "cobblemon:item/pokedexes/models/pokedex_screen_off"}
     cubes += java_cubes(turned, dex_textures, instances)
     body = instances["cobblemon:item/pokedexes/models/pokedex_red"][0]
@@ -28231,6 +28746,12 @@ def main():
         create_rct()   # after every item is written, whose ids the teams and the loot are checked against
     if "rct_badges" in EXTRACTED:
         create_rct_badges()
+    if HATS_NS in EXTRACTED:
+        create_cobblehats()   # after the loot injections: the fishing table takes its slot
+    if CAPS_NS in EXTRACTED:
+        create_pokeclothing()
+    if BAG_NS in EXTRACTED:
+        create_trainers_bag()   # after every item is written, whose ids its pockets take
     create_battle_data()
     write_pot_data()   # every item's icon again, the add-ons' items made since among them (the pot and the Mixer show '?' without)
     create_block_sounds()   # after the blocks and sounds, whose ids it pairs

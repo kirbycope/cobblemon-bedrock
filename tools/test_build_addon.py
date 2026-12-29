@@ -12,6 +12,7 @@ class Names(unittest.TestCase):
         self.assertEqual(build_addon.slug("Cobblemon Pokemon Badges"), "pokemon-badges")
         self.assertEqual(build_addon.slug("Mega Showdown"), "mega-showdown")
         self.assertEqual(build_addon.slug("Radical Gyms & Structures"), "radical-gyms-structures")
+        self.assertEqual(build_addon.slug("Trainer's Bag"), "trainers-bag")
 
     def test_every_part_has_one_download(self):
         found = build_addon.archives()

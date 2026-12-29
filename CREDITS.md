@@ -31,6 +31,7 @@ this repository's own. Its licence or credits file ships in its behavior pack, a
 | [CobbleCuisine](https://modrinth.com/mod/cobblecuisine) | Fyre520, tredevelops and EasyMochi | MIT |
 | [CobbleDollars](https://modrinth.com/mod/cobbledollars) | Harmex | All Rights Reserved (ported with credit) |
 | [CobbleFurnies](https://modrinth.com/mod/cobblefurnies) | LunazStudios | MIT (art All Rights Reserved, ported with credit) |
+| [CobbleHats & More](https://modrinth.com/mod/cobblehats) | Lenar | MIT |
 | [Cobbleloots](https://modrinth.com/mod/cobbleloots) | Ripio (ResistorCat) | MIT |
 | [Cobblemon Pokemon Badges](https://modrinth.com/mod/cobblemon-pokemon-badges) | Jamesssssssssssssss (designs by SireSolo) | All Rights Reserved (ported with credit) |
 | [Counter](https://modrinth.com/mod/cobblemon-counter) | timinc (Timothy Metcalfe) | MIT |
@@ -43,6 +44,7 @@ this repository's own. Its licence or credits file ships in its behavior pack, a
 | [Pasture Loot](https://modrinth.com/mod/cobblemon-pasture-loot) | DrEmixam | DrEmixam's Lab License |
 | [Pasture Breeding](docs/pasture_breeding.md) | Kirbycope (this repository's own; written from how Cobbreeding plays, none of its code) | MIT |
 | [PlayerXP](https://modrinth.com/mod/cobblemon-playerxp) | chadlymasterson | MIT |
+| [Poke Clothing](https://modrinth.com/mod/poke-clothing) | daGoncs | Apache-2.0 |
 | [PokeNav](https://modrinth.com/mod/cobblemon-pokenav) | gatekeep06 | MPL-2.0 |
 | [Pokerus](https://modrinth.com/mod/pokerus) | timinc (Timothy Metcalfe) | MIT |
 | [Radical Cobblemon Trainers](https://gitlab.com/srcmc/rct/mod) | HDainester | MCOML |
@@ -57,5 +59,6 @@ this repository's own. Its licence or credits file ships in its behavior pack, a
 | [Spawn Notification](https://modrinth.com/mod/cobblemon-spawn-notification) | timinc (Timothy Metcalfe) | MIT |
 | [Tim Core](https://modrinth.com/mod/cobblemon-tim-core) | timinc (Timothy Metcalfe) | MIT |
 | [TMCraft](https://github.com/KiwiFlavoredApollo/tm-craft) | KiwiFlavoredApollo | GPL-3.0 (assets CC BY-NC-SA 4.0) |
+| [Trainer's Bag](https://www.curseforge.com/minecraft/mc-mods/cobblemon-trainer-bag) | HammaLlama | MIT |
 | [Trainer Battle](https://modrinth.com/mod/cobblemon-trainer-battle) | KiwiFlavoredApollo | GPL-3.0 |
 | [Unchained](https://modrinth.com/mod/cobblemon-unchained) | timinc (Timothy Metcalfe) | MIT |
