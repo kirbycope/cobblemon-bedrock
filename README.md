@@ -84,8 +84,8 @@ keyed hints the next time its player spawns). The add-on packs' scripts use the 
 and `keyed()` calls, through a copy of `text.js` that port.py puts in each add-on that imports it: PokeNav, Research
 Tasks, Raid Dens, Mega Showdown, SimpleTMs, TM Craft, Fight or Flight, CobbleDollars, CobbleCuisine, Radical Trainers'
 Trainer Card and Trainer Association, Repel, Pokerus, Catch Rate Display, pasture breeding, Radical Gyms, the badges,
-Size Variations, CobbleLoots and CobbleFurnies, each on its Java mod's own keys where it has them. Still in English:
-regional form names (Alolan Vulpix, also on the battle tiles), the spectator's Leave button, Radical Trainers'
+Size Variations, the Trainer's Bag, CobbleHats, CobbleLoots and CobbleFurnies, each on its Java mod's own keys where it
+has them. Still in English: regional form names (Alolan Vulpix, also on the battle tiles), the spectator's Leave button, Radical Trainers'
 dialogue and trainer names, research task titles, the Aprijuice and seasoned bait lore, the add-ons' admin screens and
 command output.
 
@@ -197,8 +197,9 @@ whistles, the Arc Phone, the wood sets' doors, signs and gates).
 An add-on draws a screen of its own the way Cobblemon's are drawn: an action form whose title starts `cbm:`, ending with
 a header element that carries the title padded to 32 bytes, so the client builds only the screens on the header route.
 The screen lives in a slot file the add-on's resource pack replaces: `ui/cobblemon_addon_screens.json` holds
-CobbleDollars' shop, `ui/cobblemon_addon_screens_nav.json` holds PokeNav's Location screen, and
-`ui/cobblemon_addon_screens_card.json` holds Radical Cobblemon Trainers' Trainer Card. Cobblemon ships all three empty,
+CobbleDollars' shop, `ui/cobblemon_addon_screens_nav.json` holds PokeNav's Location screen,
+`ui/cobblemon_addon_screens_card.json` holds Radical Cobblemon Trainers' Trainer Card, and
+`ui/cobblemon_addon_screens_bag.json` holds the Trainer's Bag. Cobblemon ships all four empty,
 so each add-on works alone or beside the others.
 
 PokeNav's Location screen (`cbm:pokenav`, `create_pokenav_ui`) is drawn from the mod's own GUI textures at Java's places:
@@ -249,6 +250,29 @@ packs' Czech Fire type (vanilla's fire block, Oheň) disagreed with Cobblemon's 
 script modules, so a battle, a catch or a spawn can be checked without the game. `--ex` runs the same tests on Cobblemon
 EX in `build/ex`. `python tools/deploy.py` puts EX on the local Bedrock Dedicated Server's world, and
 `python tools/deploy.py --vanilla` puts Cobblemon and every add-on there as separate packs.
+
+`python -m unittest tools/test_wild_roaming.py` checks that looking around ranks below walking, flying, swimming and
+following a herd leader in every Pokemon's entity. In Bedrock a look goal that is running keeps the goals below it from
+starting, so with looking on top a wild Pokemon stood still whenever a player or another mob was within 15 blocks.
+
+`python -m unittest tools/test_creative_menu.py` fails when an item that is one of a set of copies is listed in the
+creative menu.
+
+`python -m unittest tools/test_recipe_tags.py` fails when a recipe asks for a tag no item or block has. Bedrock drops such
+a recipe with one line in the content log, and the item can never be crafted.
+
+`python -m unittest tools/test_java_item.py` checks `tools/java_item.py`, which turns a Java hat model into Bedrock geometry
+and draws its icon: each corner of a cube has to land where Java puts it, on the head and in the hand. Blocks, worn items
+and the Pokedex take the tilt of a cube and the corner a top or bottom texture starts from out of the same file. Bedrock
+turns a cube the other way from Java about x and y and the same way about z, and reads those two faces from the opposite
+corner.
+
+`python -m unittest tools/test_block_shapes.py` fails when a block names a shape that is missing or has no cubes. One such
+block makes the client stop drawing every custom-shaped block in its chunk.
+
+`python -m unittest tools/test_translate_texts.py` also measures the texts on the Trainer's Bag's footer buttons. Bedrock cuts
+a text wider than its button short with three dots, so each language has to stay within 62 font pixels. The title has 150 with a
+pocket's name in it, and an empty bag's hint has to name the store button by the text on it.
 
 `python tools/measure_memory.py --out captures/memory/<name>.csv` samples the Minecraft client's and the server's memory
 once a second while a world loads, and prints each one's peak: how a change to the packs is checked against what the
@@ -368,6 +392,21 @@ opens a box to type one. The Bank button shows only at a Cobble Merchant. Every 
 bank open at a time (`alone` in `cobbledollars.js`): a second right click while the first shop was still on its way used
 to stack another over it, and then no click in the shop did anything.
 
+The Trainer's Bag is a backpack with a pocket for each kind of item: balls, medicine, berries, TMs and the rest, as in the
+Pokemon games. Use the bag to open it and tap an item to take it in hand. Using an item from the bag while sneaking puts it
+back, and what a player picks up can go straight in. The bag's contents belong to the player, so a lost bag loses
+nothing. It holds plain items by count; one with an enchantment or a record of its own (a rod with bait, a Zygarde Cube)
+stays in the inventory. The relic coins in it are counted at the top, with the CobbleDollars balance beside them where
+that add-on is installed. Its screen has a slot of its own, on a third route: a form that ends with a divider element.
+`port.py`'s `create_trainers_bag` sorts the items of every add-on into the pockets by the mod's own tags, and the script is
+`trainers_bag.js`.
+
+Two add-ons put hats on the player. CobbleHats has 32 Pokemon hats, 23 of them with a shiny version, and they come out of a
+Mystery Pokebag: craft one from red wool, iron nuggets and white wool, or now and then fish one up. Collecting 1, 10 and
+25 different hats earns a reward. Poke Clothing has 17 caps, bandanas and hats worn by the games' and the show's
+trainers, crafted from dyed cloth; they give one point of armor and are mended with cloth. The rest of that mod's outfits
+are not ported. All of these go in the head slot. `port.py`'s `create_cobblehats` and `create_pokeclothing` build them.
+
 Add-ons put screens of their own into Cobblemon's forms through `ui/cobblemon_addon_screens.json`. Cobblemon's copy holds
 an empty `header` panel, listed in `ui/_ui_defs.json` and placed in the route that serves forms ending with a header
 element. An add-on's resource pack carries its own copy of that file, with its screens in `header`, and that copy
@@ -381,6 +420,12 @@ On a touch screen a tap on a character hits it, unless its entity has `minecraft
 shows a button. `port.py`'s `touch_button` gives every trainer, the Trainer Association, the dojo's characters and the
 Cobble Merchant one, "Talk" or "Trade"; before it, a phone player could only attack them. `tools/test_touch_button.py`
 fails when a character is added without one.
+
+The creative menu lists each thing once. An item that comes once for every move or every Pokemon (the filled balls,
+Cobblemon's and SimpleTMs' TMs and TRs, TMCraft's move items) is not listed: Bedrock builds the whole menu each time the
+inventory opens, and thousands of near-equal items froze it for seconds. The unlisted items still craft, smelt, drop and
+trade as before, but the game's `/give` does not know them, so operators have
+`/cobblemon:give <player> <item> [amount]`. `UNLISTED` in `port.py` and in `scripts/rules.js` is the rule.
 
 Pokemon Centers are placed in villages when the villagers load, and a player who builds in Creative
 or far from villages may never meet one. Each center comes as a kit in the creative menu's Construction tab

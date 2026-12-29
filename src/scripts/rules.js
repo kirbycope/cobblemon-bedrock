@@ -237,6 +237,17 @@ export function tmStacks(quantity) {
     return stacks;
 }
 
+// The items port.py keeps out of the creative menu (its UNLISTED), one a move or one a Pokemon: the game's own commands
+// do not know them, so what a command does with an item leaves them alone.
+export const UNLISTED = /^(cobblemon:(tm_(?!machine$)|poke_ball_\d{4}_)|simpletms:t[mr]_(?!blank$)|tmcraft:(tm|egg|tutor|star|legacy)_(?!move_recorder$))/;
+// the item a player names to /cobblemon:give: its whole id, or its name alone in whichever pack has it, ids being every
+// item id the world knows (an id given in full, then Cobblemon's own, then the first by name)
+export function namedItem(text, ids) {
+    const want = String(text ?? "").toLowerCase();
+    if (want.includes(":")) return ids.includes(want) ? want : undefined;
+    return ids.includes(`cobblemon:${want}`) ? `cobblemon:${want}` : ids.filter((id) => id.slice(id.indexOf(":") + 1) === want).sort()[0];
+}
+
 // PokedexCommand: grant or revoke a whole dex ("all", with a dex named or the National one), one species (every form)
 // or one form of it, and printcalculations (SeenCount, CaughtCount, SeenPercent and CaughtPercent for a dex, or
 // every dex). Returns the message for the caller, or null when the words name nothing

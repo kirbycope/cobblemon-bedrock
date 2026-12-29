@@ -84,7 +84,7 @@ installWorld({ prop: (e, k) => prop(e, k), setProp: (e, k, v) => setProp(e, k, v
 import { registerItemBehaviours, handBack, regionalFoodInteract, COMPOSTABLES } from "./item_behaviours.js";
 import { startApiHost, apiEmit, apiWants, apiRule, apiError, apiRequest, apiAnswering, spawnExcluded } from "./api_host.js";
 import { initBlockLogic, machineSignals, fossilBroken, recallPartyToHealer, healerParticles, REVIVED_LEVEL } from "./block_logic.js";
-import { ruleOn, registerRuleCommands, registerExtraCommands, battleGuard, watchNaturalSpawns, healPcBoxes, PROP_KEYS, PROP_FLAGS, parseExtraProp, parseExtraFlag, extraRecord, extraEntity, pcMatches, canLearn, tmStacks, dexCommand, fillPokecenterChest } from "./rules.js";
+import { ruleOn, registerRuleCommands, registerExtraCommands, battleGuard, watchNaturalSpawns, healPcBoxes, PROP_KEYS, PROP_FLAGS, parseExtraProp, parseExtraFlag, extraRecord, extraEntity, pcMatches, canLearn, tmStacks, UNLISTED, namedItem, dexCommand, fillPokecenterChest } from "./rules.js";
 
 // One screen per form (port.py's route_forms): a form whose screen is in FORM_ROUTES ends with one label or header
 // carrying its title, padded to ROUTE_TITLE_WIDTH bytes, then its body, so the client builds only that kind's screens
@@ -12991,14 +12991,15 @@ function showHeld(entity) {
 // A wild Pokemon that picks items up (port.py's pickup_group) drops what is in its mainhand for what it takes, as a
 // Pokemon in Java drops its held item for one it picks up; the dropped one is then the item, so the held item is
 // cleared rather than kept as well, and what it took stays in its mouth to be eaten. A script cannot read a mob's hand,
-// so a held item shown there is checked with hasitem, every two seconds, on wild Pokemon near a player only.
+// so a held item shown there is checked with hasitem, every two seconds, on wild Pokemon near a player only. An item no
+// command knows (UNLISTED, a TM) is never drawn in its hand, so there is nothing to check and it keeps it.
 system.runInterval(() => {
     for (const player of world.getPlayers()) {
         let near;
         try { near = player.dimension.getEntities({ families: ["pokemon"], location: player.location, maxDistance: 64 }); } catch (e) { continue; }
         for (const e of near) {
             const id = prop(e, HELD_SHOWN);
-            if (!id || HELD_WORN[id] || prop(e, OWNER)) continue;
+            if (!id || HELD_WORN[id] || UNLISTED.test(id) || prop(e, OWNER)) continue;
             let kept = true;
             try { kept = e.runCommand(`testfor @s[hasitem={item=${id},location=slot.weapon.mainhand}]`).successCount > 0; } catch (err) { kept = false; }
             if (kept || prop(e, HELD) !== id) continue;
@@ -15047,6 +15048,18 @@ function registerCommands(registry) {
             for (const n of tmStacks(quantity)) { const left = inv?.addItem(new ItemStack(`cobblemon:tm_${id}`, n)); if (left) player.dimension.spawnItem(left, player.location); }
         });
         return ok(`Gave ${tmStacks(quantity).reduce((a, b) => a + b, 0)} TM ${MOVES[id]?.name ?? id} to ${player.name}`);
+    });
+    // the game's /give for the items it does not know (UNLISTED), and any other: a player, an item, how many
+    add("give", "Gives a player any item, the TMs and filled Poke Balls the creative menu leaves out too", [{ type: P.PlayerSelector, name: "player" }, { type: P.String, name: "item" }], [{ type: P.Integer, name: "quantity" }], (origin, players, item, quantity) => {
+        const player = commandPlayer(origin, players), id = namedItem(item, ItemTypes.getAll().map((t) => t.id));
+        if (!player) return bad("No player");
+        if (!id) return bad(`No such item: ${item}`);
+        const count = Math.max(1, Math.min(2304, quantity ?? 1));
+        later(() => {
+            const inv = player.getComponent("minecraft:inventory")?.container, max = new ItemStack(id, 1).maxAmount;
+            for (let left = count; left > 0; left -= max) { const rest = inv?.addItem(new ItemStack(id, Math.min(max, left))); if (rest) player.dimension.spawnItem(rest, player.location); }
+        });
+        return ok(`Gave ${count} ${id} to ${player.name}`);
     });
     add("technicalmachine", "Unlocks or locks a TM for a player's TM Machine: unlock|lock, player, move or all; check unlocks what their Pokemon can learn", [{ type: P.Enum, name: "cobblemon:tmaction" }, { type: P.PlayerSelector, name: "player" }], [{ type: P.String, name: "move" }], (origin, action, players, move) => {
         const player = commandPlayer(origin, players), id = (move ?? "all").toLowerCase().replace(/[^a-z0-9]/g, ""), all = id === "all";
@@ -17750,6 +17763,13 @@ startApiHost({ version: CORE_VERSION, ops: {
     "item.icons": ({ items }) => {
         if (!Array.isArray(items)) throw apiError("bad_args", "items: a list of item ids");
         return { icons: Object.fromEntries(items.map((id) => [String(id), potIcon(String(id))])) };
+    },
+    // the same icons with each item's name in English and the tooltip Cobblemon sets on it (lore lines, as setLore takes
+    // them), so an add-on that keeps items as counts can make the stack again: { items } -> { items: id -> { icon, name,
+    // lore } } (the Trainer's Bag)
+    "item.info": ({ items }) => {
+        if (!Array.isArray(items)) throw apiError("bad_args", "items: a list of item ids");
+        return { items: Object.fromEntries(items.map(String).map((id) => [id, { icon: potIcon(id), name: itemName(id), lore: tooltipLore(id) ?? [] }])) };
     },
     // a Display Case's item, as a player puts one in: { dimension, location, item (an id, or none to empty it) } ->
     // { loaded, set }: loaded false when its chunk is not, set false when the block there is no Display Case

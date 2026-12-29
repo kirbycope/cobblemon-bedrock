@@ -137,3 +137,11 @@ check("the aliases and the new commands are registered", ["pokegive", "pokegiveo
     check("healpokemon refuses a player in battle", M.battles ? String(r.message).includes("in battle") : true, r.message);
     M.battles?.delete?.(p.id);
 }
+{   // /cobblemon:give's item, and the items the creative menu and the game's own commands leave out (port.py's UNLISTED)
+    const ids = ["simpletms:tm_blank", "tmcraft:potion", "cobblemon:potion", "cobblemon:tm_thunderbolt", "minecraft:stone"];
+    check("give takes a whole id, or a name alone, Cobblemon's own first", R.namedItem("cobblemon:tm_thunderbolt", ids) === "cobblemon:tm_thunderbolt" && R.namedItem("Potion", ids) === "cobblemon:potion"
+        && R.namedItem("tm_blank", ids) === "simpletms:tm_blank" && R.namedItem("stone", ids) === "minecraft:stone");
+    check("and nothing it does not know", R.namedItem("cobblemon:nothing", ids) === undefined && R.namedItem("nothing", ids) === undefined);
+    check("the move items and filled balls are unlisted", ["cobblemon:tm_thunderbolt", "cobblemon:poke_ball_0025_pikachu", "simpletms:tm_absorb", "simpletms:tr_absorb", "tmcraft:legacy_absorb", "tmcraft:tm_absorb"].every((id) => R.UNLISTED.test(id)));
+    check("the blanks, the machine, the recorder and the balls are not", ["simpletms:tm_blank", "simpletms:tr_blank", "cobblemon:tm_machine", "cobblemon:poke_ball", "tmcraft:tm_move_recorder", "tmcraft:blank_tm"].every((id) => !R.UNLISTED.test(id)));
+}

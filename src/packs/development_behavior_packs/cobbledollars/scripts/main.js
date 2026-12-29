@@ -6,7 +6,8 @@
 //   wild Pokemon's caught in it (CobbleDollarsEvents.battleVictory);
 // - rule.shop and shop.open: a click on Cobblemon's Poke Mart clerk opens this add-on's shop (Shift, the bank) instead of
 //   Cobblemon's own emerald Poke Mart;
-// - earn: another add-on pays a player (Raid Dens' rewards).
+// - earn: another add-on pays a player (Raid Dens' rewards); balance: another add-on shows what a player has (the
+//   Trainer's Bag).
 // The money box on the HUD is Cobblemon's (its hud_screen.json shows a title starting cbm:money, which this pack sends).
 import { world, system } from "@minecraft/server";
 import { createAddon } from "./cobblemon-api.js";
@@ -35,6 +36,13 @@ api.answer("earn", ({ player, amount }) => {
     if (!p) throw Object.assign(new Error(`${player} is not online`), { code: "not_found" });
     if (!cd.earn(p, BigInt(Math.max(0, Math.floor(Number(amount) || 0))))) throw Object.assign(new Error("a negative amount"), { code: "bad_args" });
     return { balance: String(cd.balanceOf(p)) };
+});
+// what a player has, for another add-on's screen (the Trainer's Bag): { player }, the balance as a string and as it is shown
+api.answer("balance", ({ player }) => {
+    const p = playerOf(player);
+    if (!p) throw Object.assign(new Error(`${player} is not online`), { code: "not_found" });
+    const balance = cd.balanceOf(p), full = cd.formatFull(balance);
+    return { balance: String(balance), text: full.length <= 12 ? full : cd.formatMoney(balance) };
 });
 
 // CobbleDollarsEvents.battleVictory: the winner of a battle against the wild or an NPC trainer is paid (cobbledollars.js)
