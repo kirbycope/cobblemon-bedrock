@@ -73,3 +73,20 @@ check("a Pokedex stat is its name and value in a row", JSON.stringify(named("sta
 check("the move info's words are Java's keys", named("ml_power")?.text === "cobblemon.ui.power" && named("moves_title")?.text === "cbm.bold.moves");
 check("the Pokedex's titles are rows of key, number, key", JSON.stringify(named("l_items")?.controls?.map((c) => Object.keys(c)[0])) === JSON.stringify(["ltitle", "lval", "lpost"]));
 check("the ride behaviour line is its name and kind by Java's keys", JSON.stringify(named("sstyle")?.controls?.map((c) => Object.keys(c)[0])) === JSON.stringify(["sname", "sbar", "skind"]));
+
+{
+    const p = player("dex-reopen"), state = { region: 0, page: 0, filter: 0, chosen: null, tab: "i" };
+    M.openDex(p, "red", state);
+    const first = state.dexView;
+    state.page++;
+    M.openDex(p, "red", state);
+    check("a page turn reuses the region search and counts", state.dexView === first && state.page === 1);
+    p.setDynamicProperty("cobblemon:dex_n", "2");
+    M.openDex(p, "red", state);
+    check("a new catch refreshes the region", state.dexView !== first && state.dexView.s.includes("2"));
+    const old = state.dexView;
+    state.search = "missing";
+    M.openDex(p, "red", state);
+    check("changing the search discards old results", state.dexView !== old && !state.dexView.entries.length);
+    check("field padding preserves multibyte characters", M.padBytes("abc", 2) === "ab" && M.padBytes("é中", 4) === "é  " && M.padBytes("⚡", 4, "`") === "⚡`");
+}

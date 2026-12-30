@@ -92,7 +92,7 @@ class PartyRecord(unittest.TestCase):
         with open(MAIN_JS, encoding="utf-8") as f:
             src = f.read()
         self.assertIn('import { PARTY_FACES } from "./party_faces.js";', src)
-        self.assertRegex(src, r"partyIcon\(iconOf\(e\.typeId, variantOf\(e\)\)\)")
+        self.assertRegex(src, r"pictureCode\(partyIcon\(portraitCode\(e\.typeId, variantOf\(e\)\)\)\)")
         # the field stays five bytes: "f" for "i" and the same four base-36 digits
         self.assertIn('function partyIcon(icon) { return FACES.has("f" + icon.slice(1)) ? "f" + icon.slice(1) : icon; }', src)
 

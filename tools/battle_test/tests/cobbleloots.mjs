@@ -210,3 +210,39 @@ const main = readFileSync(new URL(`${BP}/scripts/main.js`, root), "utf-8");
 check("cl: main.js starts it, registers the spot and the command, and its settings event", /cl\.start\(\)/.test(main) && /cl\.registerComponents/.test(main) && /cl\.registerCommands/.test(main)
     && main.includes("${ns}:cobbleloots_config"));
 check("cl: the licence", readFileSync(new URL(`${BP}/COBBLELOOTS_LICENSE.txt`, root), "utf-8").includes("Copyright (c) 2026 Ripio (@ResistorCat)"));
+
+// Discovery comes from lifecycle events between occasional dimension scans.
+{
+    const { world, system } = await import("@minecraft/server");
+    const before = world.beforeEvents, after = world.afterEvents, dimension = world.getDimension;
+    const run = system.run, every = system.runInterval, tick = system.currentTick, time = clock.ticks;
+    const listeners = {};
+    const capture = () => new Proxy({}, { get: (_, event) => ({ subscribe(fn) { listeners[event] = fn; } }) });
+    let scans = 0, step;
+    try {
+        world.afterEvents = capture();
+        world.beforeEvents = capture();
+        system.run = () => 0;
+        system.runInterval = (fn, n) => { if (n === 2) step = fn; };
+        world.getDimension = () => ({ getEntities() { scans++; return []; } });
+        L.start();
+        clock.ticks = 100;
+        step();
+        const cold = scans;
+        const expired = ball({ "cl:despawn": 50 }), unloaded = ball({ "cl:despawn": 20 });
+        listeners.entitySpawn({ entity: expired });
+        listeners.entityLoad({ entity: unloaded });
+        listeners.entityRemove({ removedEntity: unloaded });
+        step();
+        check("cl: only a loaded ball expires, without another scan", cold > 0 && scans === cold && expired.removed && !unloaded.removed);
+        listeners.entityLoad({ entity: unloaded });
+        step();
+        check("cl: reloading a ball resumes expiry checks", unloaded.removed && scans === cold);
+        system.currentTick += 100;
+        step();
+        check("cl: periodic reconciliation picks up missed events", scans === 2 * cold);
+    } finally {
+        system.run = run; system.runInterval = every; system.currentTick = tick; clock.ticks = time;
+        world.afterEvents = after; world.beforeEvents = before; world.getDimension = dimension;
+    }
+}

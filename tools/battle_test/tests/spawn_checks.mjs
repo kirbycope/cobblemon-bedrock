@@ -6,7 +6,7 @@ import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { M, F, check } from "../harness.mjs";
+import { M, F, check, mod } from "../harness.mjs";
 
 // the module is an ES module in a folder with no package.json, which this Node reads as CommonJS: a copy beside one that
 // says so loads it, as the harness loads main.js
@@ -139,8 +139,8 @@ const store = () => { const m = new Map(); return { getDynamicProperty: (k) => m
     const read = (name) => readFileSync(new URL(scripts + name, import.meta.url), "utf-8");
     // (EX's table ends with compose_ex.py's PINNED export)
     const table = (text) => JSON.parse(text.replace(/\n\/\/ Cobblemon EX:[^\n]*\nexport const PINNED = true;\s*$/, "").slice(text.indexOf("= ") + 2).trim().replace(/;$/, ""));
-    let mults = {}, herds = [];
-    try { mults = table(read("spawn_multipliers.js")); herds = table(read("herds.js")); } catch (e) { }
+    const { HERDS: herds } = await mod("herds.js");
+    const mults = table(read("spawn_multipliers.js"));
     const pinsir = mults["cobblemon:p0127_pinsir"] ?? [];
     check("after the port: Pinsir's wild anticondition (a village with concrete about) rides its spawn event", pinsir.some((e) => e.anti?.some((a) => a.village && a.near)), "needs a port run");
     check("after the port: Gastly's Nether entry carries its own drops", (mults["cobblemon:p0092_gastly"] ?? []).some((e) => e.drops), "needs a port run");

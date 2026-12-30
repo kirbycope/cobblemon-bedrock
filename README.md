@@ -220,17 +220,59 @@ unused animations. Files with duplicate definition names stay separate. The edit
 and the Small and Full texture choices keep their existing layouts. The builder warns with fewer than 2,000 ZIP
 entries to spare and stops before writing a 65,536th entry.
 
+The downloads share identical trainer pictures, Pokémon portraits and interaction loot tables within each
+pack. You can still use Cobblemon alone or install individual add-ons above it. Install matching versions of
+the base and add-ons together so their portrait codes agree. EX remains an optional download that includes
+the add-ons. Keep using EX by itself in an EX world.
+
+The pack builder keeps the default portraits used by PokéNav, paths overridden by other packs, and base loot
+tables named by add-on entities. It resolves party faces before sharing images so a form can keep its own face
+even when it shares a full-body picture. The original files remain in the editable pack folders. Rebuild with
+`python tools/build_addon.py --all` after generating all packs, including the species add-ons.
+
 Generated Pokémon now share `loot_tables/entities/cobblemon_empty.json` in the base behavior pack. The battle
 and wild fainting scripts still roll the species-specific drops. Rebuild the base and species add-ons together
 and use matching versions. Wild type gems generated on deepslate and tuff now face up and start fully grown.
 Explore newly generated cave chunks to see the change. Existing clusters keep their saved orientation, and
 crystal cores still grow buds on other faces.
 
-When a phone hosts a world, each spawn selection reads inventory and party contents at most once per player.
-Spawn searches reuse light readings at the same spot and read each height once while checking a column.
+For local play, import the base `.mcaddon` and any matching optional add-ons, or import EX on its own.
+Activate the behavior pack in the world's settings. The phone runs the spawn scripts and generates the terrain
+itself. The dedicated server's `--server-chunks` option has no effect here. If the first session stutters after
+import, save and quit, close Minecraft fully and reopen it before trying the world again. If EX still struggles,
+try the base pack in a separate world and add only the optional packs you want. Keep an existing world's
+packs enabled so its blocks, items and entities remain available.
+
+Both the base and EX downloads share repeated biome and placement rules across their spawn entries.
+Herd selection looks up the species that started the herd, then checks its form and whether it is an alpha.
+Each spawn selection reads inventory and party contents at most once per player. Spawn searches reuse biome
+checks and light readings at the same spot and read each height once while checking a column.
 Nearby players share pose updates. Structure searches limit attempts even in unloaded
 chunks, so a building can take another scan to appear. Party data stays in memory after a failed write until a retry
 succeeds. A departing player's cached party is released after a successful save.
+
+Natural habitat blocks in newly generated structures now keep their Java pool and radius as Bedrock block states.
+The loaded block influences eligible wild encounters within its range after the population and exclusion checks.
+A habitat replaces an encounter when it has a species for that spot, time and phase. It does not guarantee a
+spawn or a rare Pokémon. The current natural pools contain no fishing entries. Creative settings still work
+and replace the natural settings at that block. Already generated blocks without pool information keep their
+previous behavior. The saved IDs in `tools/nbt_to_mcstructure.py` must stay in order when adding pools.
+
+Water-only swimmers now use gravity after leaving water and stop trying to breach while pathfinding. Boat
+mounts keep their jump. TMCraft's Psychic Noise and Secret Power recipes each take one extra redstone dust
+so that Psybeam and Nature Power can keep their original recipes.
+
+Opening another PC box reuses the last two boxes' preview strings while the PC is open. Changes to the
+stored Pokémon, stat page or cosmetic toggle invalidate that preview. The Pokédex reuses region searches
+and counts across page turns. A new catch or search refreshes the results, and the TM filter always checks
+current levels and learned moves.
+
+The packaged scripts check the ground for sand only for Pokémon with poses that use it. Head submersion and
+held items are still checked for all nearby Pokémon. Step counting and defense share a search for owned Pokémon.
+Predators and Loot Balls are tracked as they spawn, load and unload. A scan every 100 ticks catches any
+missed loads. These scripts run on the host, including the dedicated server when a phone joins it.
+If an external add-on reads `cobblemon:on_sand` for an existing species, include its full entity identifier in
+the `sandPoses` array in `content.register`. Species registered without a pose list keep the ground checks.
 
 Nothing generated is committed. [port.py](port.py) writes every pack from the Java sources, which it clones or downloads
 into git-ignored `java*/` folders, and from the hand-written files under [src/](src); [tools/build_addon.py](tools/build_addon.py)
@@ -315,6 +357,20 @@ script modules, so a battle, a catch or a spawn can be checked without the game.
 EX in `build/ex`. `python tools/deploy.py` puts EX on the local Bedrock Dedicated Server's world, and
 `python tools/deploy.py --vanilla` puts Cobblemon and every add-on there as separate packs.
 
+### Hosting for phones
+
+If distant terrain stutters during fast travel and your server has capacity, try
+`python tools/deploy.py --server-chunks`. This sets `client-side-chunk-generation-enabled=false` in
+BDS's `server.properties` so the server generates visual chunks for all clients. It keeps the existing
+view and simulation distances. The server may need more processing time and bandwidth. Check movement
+on your own network before using it for a busy server.
+
+Use `python tools/deploy.py --allow-client-chunks` to allow client generation again. Without either flag,
+deployment leaves the setting alone. Both flags work with the usual pack selection and `--no-restart`
+options. Changes apply on the next server start. If you manage BDS yourself, edit the same property
+while the server is stopped, then restart. The setting applies to the server and stays there when you
+switch worlds. Installing EX on a client does not change it.
+
 `python -m unittest tools/test_wild_roaming.py` checks that looking around ranks below walking, flying, swimming and
 following a herd leader in every Pokemon's entity. In Bedrock a look goal that is running keeps the goals below it from
 starting, so with looking on top a wild Pokemon stood still whenever a player or another mob was within 15 blocks.
@@ -360,6 +416,14 @@ Showdown 2.0.3 made that 3.23 GB and 710 MB, and the phone fell to about 100 MB 
 anything black and purple. The first join with no packs cached took over five minutes to get from the download into
 the world.
 
+For a repeatable EX travel test, start with a cached join after restarting Minecraft. Record the peak while
+the phone joins, then stop the memory sampler before measuring frames. Repeated Android memory dumps can
+introduce frame stalls. Use a separate pass to measure memory during travel. On the same saved terrain,
+start in spectator mode, move 350 blocks along one axis every six seconds for six jumps and turn the camera
+throughout. Collect presentation times from the Minecraft SurfaceView in SurfaceFlinger, remove overlapping
+samples and record any gaps in collection. Compare intervals above 55 ms and 100 ms as well as frame rate.
+Keep render distance, weather, time of day and server settings fixed across builds.
+
 Held items were the larger cost. Each Pokemon used to carry an extra model and about 610 item textures so it could show
 whatever it held; now the game draws the held item itself, in the Pokemon's hand slot, from the item textures it
 already has, and a Pokemon holds glasses, bands and helmets in its off hand as a plain copy of the item drawn at its
@@ -387,6 +451,34 @@ did the same three times out of three. One entry failed: Android ended the game 
 earlier in the session (`captures/memory/phone_local_host.csv`). EX is still at the edge of what a 4 GB phone can host, so
 Cobblemon on its own is the safer one there. The largest cost left is the models, about 730 MB of EX's resource pack on the phone,
 then the textures and the animations (160 MB).
+
+The EX packager also groups models with the same format version in small batches and shares identical
+geometry and animation definitions. The builder keeps conflicting IDs separate, protects scripted names
+and rewrites the corresponding references in the composed pack. EX also shares identical animation and
+render controllers between actors. Controllers used together by one actor stay separate, as do those named
+in scripts. For flat, unmirrored entity boxes on whole texture pixels, the packager writes just the two
+visible faces with their original UV coordinates. It leaves inflated, mirrored and fractional boxes alone.
+EX leaves out unreferenced textures in numbered species folders and points display-case slots at
+existing item images with the same dimensions and pixels. It keeps an index of model folders with
+the same license alongside the full notice. Add-ons in EX import one copy of the API factory and
+still create their own instances, settings and subscriptions. Vanilla and the individual downloads
+keep their own assets, controller IDs and API copies.
+
+For EX, `tools/pack_rigs.py` checks every form sharing a species model, including moves played by
+scripts. Bones that only group cubes or child bones can be removed when they have no transform,
+animation, material or visibility rule, locator or attachment. Their children keep their model-space
+pivots and cube coordinates. This geometry pass leaves animation data unchanged.
+Run `python -m unittest tools.test_pack_rigs tools.test_pack_compaction` to check these rules.
+
+After generating the packs, build EX with `python tools/build_addon.py --part ex`. The packager checks
+the locale files listed in each pack's `texts/languages.json`. It supplies item and NPC name keys for
+script lookups, reuses localized display names where available and falls back to English for missing
+values or messages with incompatible arguments. EX packaging stops on empty English entries,
+unresolved literal `tr` and `keyed` calls, or missing keys for items, numbered species and battle
+data such as moves and abilities. When adding a new dynamic key, check it in the game too.
+Run `python -m unittest tools.test_pack_compaction tools.test_pack_text tools.test_translate_texts`
+for the archive and localization checks, and `python -m unittest tools.test_natural_habitats tools.test_ex_encounters`
+for habitat IDs, fish movement and conflicting disc recipes.
 
 Menus were slow to reopen on the same phone. Every box arrow, Pokedex entry and battle choice closes the form and opens
 a new one, and the game built all twelve Cobblemon screens (about 10,000 controls) for each form, then slid and faded

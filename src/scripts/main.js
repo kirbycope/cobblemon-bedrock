@@ -2678,6 +2678,8 @@ system.runInterval(() => {
 // A flier that breathes under water (port.py's add_water_flight) swims while its head is under and nobody rides it,
 // and flies again out of the water; a rider's own events take both away, so a ridden one is left alone and checked
 // afresh once the rider is off
+// Only skip sand probes when the pack builder has inspected the client poses.
+const SAND_POSES = null;
 const waterMode = new Map();
 function swimOrFly(e, under) {
     if (!e.matches({ families: ["water_flier"] })) return;
@@ -2704,12 +2706,14 @@ system.runInterval(() => {
                 if (e.getProperty("cobblemon:submerged") !== under) e.setProperty("cobblemon:submerged", under);
                 swimOrFly(e, under);
                 // the sand underfoot, within two blocks, as Cobblemon's is_standing_on_blocks(2, sand, red sand) reads it
-                let sand = 0;
-                for (let dy = 1; dy <= 2 && !sand; dy++) {
-                    const below = e.dimension.getBlock({ x: e.location.x, y: e.location.y - dy + 0.5, z: e.location.z })?.typeId;
-                    sand = below === "minecraft:sand" ? 1 : below === "minecraft:red_sand" ? 2 : 0;
+                if (!SAND_POSES || !POKEMON[e.typeId] || SAND_POSES.has(e.typeId)) {
+                    let sand = 0;
+                    for (let dy = 1; dy <= 2 && !sand; dy++) {
+                        const below = e.dimension.getBlock({ x: e.location.x, y: e.location.y - dy + 0.5, z: e.location.z })?.typeId;
+                        sand = below === "minecraft:sand" ? 1 : below === "minecraft:red_sand" ? 2 : 0;
+                    }
+                    if (e.getProperty("cobblemon:on_sand") !== sand) e.setProperty("cobblemon:on_sand", sand);
                 }
-                if (e.getProperty("cobblemon:on_sand") !== sand) e.setProperty("cobblemon:on_sand", sand);
                 const holding = !!prop(e, "cobblemon:held");   // the poses that show a held item
                 if (e.getProperty("cobblemon:holding") !== holding) e.setProperty("cobblemon:holding", holding);
                 if ((prop(e, HELD_SHOWN) ?? "") !== heldShown(e)) showHeld(e);
@@ -5019,6 +5023,9 @@ function activeCode(e, player) {
 }
 // the party slot's picture: the face close-up PartyOverlay draws where one was rendered (port.py's party_faces; an
 // add-on's own, a Mega's or a MissingMons species', through content.register's PARTY_FACES), else the full-body portrait
+// Choose the original variant's party face before resolving equivalent images.
+const PORTRAIT_ALIASES = {};
+const pictureCode = (key) => PORTRAIT_ALIASES[key] ?? key;
 const FACES = new Set(PARTY_FACES);
 function partyIcon(icon) { return FACES.has("f" + icon.slice(1)) ? "f" + icon.slice(1) : icon; }
 // the party record's name field (port.py's PARTY_FIELDS): the species' lang key, which the HUD's label shows in the
@@ -5044,7 +5051,7 @@ function partyRecord(e, selected, player) {
     const ball = Math.max(0, BALL_INDEX.indexOf(prop(e, "cobblemon:caught_ball") ?? "cobblemon:poke_ball"));
     const gender = { male: "m", female: "f" }[genderOf(e)] ?? "o";
     return padTicks(name, PARTY_NAME) + padBytes(`§r${level}`, 6) + "h" + steps(fainted ? 0 : share) + "e" + steps(level >= 100 ? 1 : (exp - expFor(group, level)) / span)
-        + "b" + String(ball).padStart(2, "0") + (fainted ? "x" : "n") + gender + partyIcon(iconOf(e.typeId, variantOf(e)))
+        + "b" + String(ball).padStart(2, "0") + (fainted ? "x" : "n") + gender + pictureCode(partyIcon(portraitCode(e.typeId, variantOf(e))))
         + partyNotes(e) + heldCode(e) + (fainted ? "non" : statusOf(e) ?? "non") + (selected ? "a" : "i") + (fainted ? "x" : "n") + (selected ? "a" : "i")
         + "b" + String(ball).padStart(2, "0") + (e.isProxy ? "c" : "o") + activeCode(e, player) + "Lv." + scrollCode(e);
 }
@@ -8543,7 +8550,8 @@ function setPcScreen(block, on) {
 const PC_UI = "textures/ui/cobblemon";
 // a portrait's texture (portrait_code in port.py): "i", the National number and the variant in two base-36 digits each
 const B36 = (n) => n.toString(36).padStart(2, "0").slice(-2);
-const iconOf = (typeId, variant = 0) => (typeId ? `i${B36(Number(typeId.slice("cobblemon:p".length, "cobblemon:p".length + 4)))}${B36(variant ?? 0)}` : "i----");
+const iconOf = (typeId, variant) => pictureCode(portraitCode(typeId, variant));
+const portraitCode = (typeId, variant = 0) => (typeId ? `i${B36(Number(typeId.slice("cobblemon:p".length, "cobblemon:p".length + 4)))}${B36(variant ?? 0)}` : "i----");
 // a Pokemon just sent out of its ball takes its record's variant a tick later (sendOutMember); until then that is its variant
 const pendingVariant = new Map();
 const variantOf = (e) => { if (pendingVariant.has(e?.id)) return pendingVariant.get(e.id); try { return e?.getComponent("minecraft:variant")?.value ?? 0; } catch (err) { return 0; } };
@@ -9092,16 +9100,62 @@ function habitatSettings(player, block, pool) {
             const [t, chance, range, max, per, min, maxLevel] = r.formValues;
             const fresh = habitats();
             fresh[key] = { pool, trigger: HABITAT_TRIGGERS[t], chance: chance / 100, range, max: max || -1, per, min: Math.min(min, maxLevel), maxLevel: Math.max(min, maxLevel), power: 0 };
+            if (naturalCode(block)) {
+                block.setPermutation(block.permutation.withState("cobblemon:pool_low", 0).withState("cobblemon:pool_high", 0)
+                    .withState("cobblemon:cancels_regular_spawns", false));
+                naturalBlocks.delete(key);
+            }
             saveHabitats(fresh);
             player.sendMessage(join("§a", tr("cbm.habitat.spawns_from", "The Habitat Block spawns from %1$s.", HABITAT_POOLS[pool]?.name ?? pool)));
         }).catch(() => { });
 }
 // the pool's spawns for the day's phase and the time of day, a bucket by weight, then a spawn by weight
-function habitatPick(pool, day, night) {
+// The pool and range travel with the structure in its block states. Loaded blocks
+// refresh a short-lived spatial index, so wild spawns never search terrain for them.
+const naturalPools = new Map(), naturalBlocks = new Map(), habitatSpecies = new Map();
+for (const [pool, data] of Object.entries(HABITAT_POOLS)) {
+    for (const [code, radius] of data.natural ?? []) naturalPools.set(code, { pool, radius });
+}
+function naturalCode(block) {
+    return (block.permutation.getState("cobblemon:pool_low") ?? 0) + 16 * (block.permutation.getState("cobblemon:pool_high") ?? 0);
+}
+function rememberHabitat(block) {
+    const code = naturalCode(block), def = naturalPools.get(code);
+    if (!def) return;
+    const key = habitatKey(block);
+    const old = naturalBlocks.get(key);
+    if (old?.code === code) { old.tick = system.currentTick; return; }
+    naturalBlocks.set(key, { ...def, code, at: block.location, dimension: block.dimension.id, tick: system.currentTick });
+}
+system.runInterval(() => {
+    for (const [key, h] of naturalBlocks) if (system.currentTick - h.tick > 100) naturalBlocks.delete(key);
+}, 100);
+function habitatAt(dim, at) {
+    let best, distance = Infinity;
+    for (const [key, h] of naturalBlocks) {
+        if (h.dimension !== dim.id) continue;
+        const d = (h.at.x - at.x) ** 2 + (h.at.y - at.y) ** 2 + (h.at.z - at.z) ** 2;
+        if (d >= distance || d > h.radius ** 2) continue;
+        let block;
+        try { block = dim.getBlock(h.at); } catch (e) { }
+        if (block?.typeId !== "cobblemon:habitat_block" || naturalCode(block) !== h.code) { naturalBlocks.delete(key); continue; }
+        best = h; distance = d;
+    }
+    return best;
+}
+function habitatType(name) {
+    if (!habitatSpecies.has(name)) {
+        const id = speciesNamed(name);
+        if (id) habitatSpecies.set(name, id);
+        return id;
+    }
+    return habitatSpecies.get(name);
+}
+function habitatPick(pool, day, night, accepts = () => true) {
     const spawns = HABITAT_POOLS[pool]?.spawns ?? [];
     const phases = Math.max(1, ...spawns.flatMap((sp) => sp[5]));
     const phase = (day % phases) + 1;
-    const open = spawns.filter((sp) => sp[5].includes(phase) && (sp[6] === "any" || (sp[6] === "night") === night) && speciesNamed(sp[0]));
+    const open = spawns.filter((sp) => sp[5].includes(phase) && (sp[6] === "any" || (sp[6] === "night") === night) && accepts(sp[7]) && habitatType(sp[0]));
     if (!open.length) return null;
     const buckets = [...new Set(open.map((sp) => sp[1]))];
     const bucketTotal = buckets.reduce((n, b) => n + (HABITAT_BUCKETS[b] ?? 1), 0);
@@ -9111,6 +9165,33 @@ function habitatPick(pool, day, night) {
     roll = Math.random() * total;
     for (const sp of inBucket) { roll -= sp[2]; if (roll <= 0) return sp; }
     return inBucket[inBucket.length - 1];
+}
+// Natural pools replace a regular spawn, never add an independent timer. Only
+// switch after the usual population limit, exclusion and ownership checks.
+function naturalHabitatSpawn(entity) {
+    if (!naturalBlocks.size) return false;
+    const dim = entity.dimension, at = entity.location, h = habitatAt(dim, at);
+    if (!h) return false;
+    const water = (dy) => /:water$|:flowing_water$/.test(dim.getBlock({ x: at.x, y: at.y + dy, z: at.z })?.typeId);
+    const wet = water(0), below = water(-1);
+    const fits = (pos) => pos === "grounded" ? !wet && !below : pos === "surface" ? !wet && below
+        : pos === "seafloor" ? wet && !below : pos === "submerged" && wet && below;
+    // FULL_RANDOM selects a phase per day and location, stable across reloads.
+    const day = Math.abs(Math.imul(world.getDay() + 1, 1103515245) ^ Math.imul(h.at.x, 73856093) ^ Math.imul(h.at.z, 19349663));
+    const sp = habitatPick(h.pool, day, world.getTimeOfDay() % 24000 >= 12000, fits);
+    if (!sp) return false;
+    const pokemon = dim.spawnEntity(habitatType(sp[0]), at);
+    const level = ri(sp[3], sp[4]);
+    setProp(pokemon, LEVEL, level);
+    entity.remove();
+    system.run(() => {
+        if (!pokemon.isValid) return;
+        if (sp[8]) applyProps(pokemon, { form: sp[8] });
+        setProp(pokemon, EXP, expFor(POKEMON[pokemon.typeId].expGroup, level));
+        setProp(pokemon, MOVESET, JSON.stringify(movesAt(formInfo(pokemon.typeId, variantOf(pokemon)), level)));
+        apiEmit("pokemon.spawned", { entity: pokemon.id, species: pokemon.typeId, ...apiLook(pokemon.typeId, variantOf(pokemon)), cause: "natural", player: null, bucket: sp[1], spawn: null });
+    });
+    return true;
 }
 function activateHabitat(key, h, block) {
     if (Math.random() >= h.chance) return;
@@ -9270,6 +9351,17 @@ function propertyMatches(rec, info, w) {
 const PC_NAMES = "cobblemon:pc_names";
 
 // a stored Pokemon's info for its slot's preview (PC_SLOT_LAYOUT), as the info panel shows it on the page shown
+// Keep two boxes only for this open PC. A write, a different stats page or
+// switching between held and cosmetic items invalidates the prepared strings.
+function boxPreviews(player, contents, state, page) {
+    const cache = state.previews ??= new Map(), raw = boxText(player, state.box);
+    const cosmetic = showCosmetic.has(player.id), old = cache.get(state.box);
+    if (old && old.raw === raw && old.page === page && old.cosmetic === cosmetic) return old.lines;
+    const lines = contents.map((rec) => rec ? pcSlotText(player, rec, null, page) : "");
+    if (!cache.has(state.box) && cache.size >= 2) cache.delete(cache.keys().next().value);
+    cache.set(state.box, { raw, page, cosmetic, lines });
+    return lines;
+}
 function pcSlotText(player, rec, entity, page) {
     const v = { page };
     pcInfo(v, rec, entity);
@@ -9332,7 +9424,8 @@ function openPc(block, player, state) {
     // with one chosen, the panel keeps to it, as Java's keeps to the grabbed Pokemon
     const previews = Array(36).fill("");
     if (!sel) {
-        for (let n = 0; n < 30; n++) if (contents[n] && pcPasses(contents[n], state.filter)) previews[n] = pcSlotText(player, contents[n], null, v.page);
+        const stored = boxPreviews(player, contents, state, v.page);
+        for (let n = 0; n < 30; n++) if (v[`b${n}`] !== "i----") previews[n] = stored[n];
         for (let n = 0; n < 6; n++) if (party[n]) previews[30 + n] = pcSlotText(player, null, party[n], v.page);
     }
     for (let n = 0; n < 36; n++) form.button(previews[n], `${PC_UI}/pc/slot${v[`s${n}`] === "y" ? "_on" : ""}`);
@@ -9650,12 +9743,26 @@ world.afterEvents.entityHurt.subscribe(({ hurtEntity, damageSource }) => {
     if (hurtEntity?.typeId !== "minecraft:player" || !by?.isValid || by.typeId === "minecraft:player" || POKEMON[by.typeId]) return;
     ownerAttacker.set(hurtEntity.id, { id: by.id });
 });
+// Travel and defense use the same owned entities every second pass.
+const stepsFrom = new Map();
+function countSteps(e) {
+    if (!POKEMON[e.typeId] || !needsSteps(e.typeId)) return;
+    const at = { x: Math.floor(e.location.x), y: Math.floor(e.location.y), z: Math.floor(e.location.z) }, from = stepsFrom.get(e.id);
+    stepsFrom.set(e.id, at);
+    if (!from || e.isFalling || e.getComponent("minecraft:riding")) return;
+    const d = (at.x - from.x) ** 2 + (at.y - from.y) ** 2 + (at.z - from.z) ** 2;
+    if (d > 0 && d < 64) setProp(e, STEPS, (prop(e, STEPS) ?? 0) + d);
+}
+let stepsOnly = false;
 system.runInterval(() => {
+    stepsOnly = !stepsOnly;
     for (const { typeId: dim } of DimensionTypes.getAll()) {
         let owned = [];
         try { owned = world.getDimension(dim).getEntities({ families: ["owned"] }); } catch (e) { continue; }
         for (const e of owned) {
-            if (prop(e, FAINTED)) continue;
+            if (!e.isValid) continue;
+            countSteps(e);
+            if (stepsOnly || prop(e, FAINTED)) continue;
             let foe;
             if (prop(e, PASTURE_AT)) {
                 if (!prop(e, CONFLICT) || !DEFENDERS_SET.has(e.typeId)) continue;
@@ -9678,8 +9785,8 @@ system.runInterval(() => {
             if (foe) chaseAndStrike(e, foe);
         }
     }
-    predation();
-}, 4);
+    if (!stepsOnly) predation();
+}, 2);
 // a mob that hurt the trainer is fought while it is alive, in the Pokemon's dimension and within DEFEND_RANGE of it
 function defendsAgainst(e, attacker) { return isAlive(attacker) && attacker.dimension.id === e.dimension.id && dist(attacker, e) <= DEFEND_RANGE; }
 function isAlive(e) {
@@ -9730,26 +9837,42 @@ function chaseAndStrike(e, foe) {
 // game rule)
 const PREDATION = "cobblemon:do_pokemon_predation", hunting = new Map();   // entity id -> target id
 function predationOn() { return world.getDynamicProperty(PREDATION) !== false; }
+// A periodic rescan covers entities that were loaded before subscription.
+const predators = new Map();
+let refreshPredators = 0;
+function trackPredator({ entity }) {
+    if (PREDATORS[entity?.typeId]) predators.set(entity.id, entity);
+}
+world.afterEvents.entitySpawn.subscribe(trackPredator);
+world.afterEvents.entityLoad.subscribe(trackPredator);
+world.beforeEvents.entityRemove.subscribe(({ removedEntity }) => {
+    const id = removedEntity.id;
+    predators.delete(id); hunting.delete(id); stepsFrom.delete(id); waterMode.delete(id);
+});
 function predation() {
     if (!predationOn()) { hunting.clear(); return; }
-    for (const { typeId: dim } of DimensionTypes.getAll()) {
-        for (const [type, [targets, range, chance, need]] of Object.entries(PREDATORS)) {
-            let hunters = [];
-            try { hunters = world.getDimension(dim).getEntities({ type }); } catch (e) { continue; }
-            for (const e of hunters) {
-                if (!e.isValid || prop(e, FAINTED) || battling(e)) { hunting.delete(e.id); continue; }
-                let foe = hunting.has(e.id) ? world.getEntity(hunting.get(e.id)) : undefined;
-                if (!foe?.isValid || battling(foe) || prop(foe, FAINTED) || dist(foe, e) > range) {
-                    hunting.delete(e.id);
-                    let near = [];
-                    try { near = e.dimension.getEntities({ location: e.location, maxDistance: range, families: ["pokemon"] }).filter((o) => targets.includes(o.typeId) && !battling(o) && (need !== "air_above" || airAbove(o))); } catch (err) { }   // TargetEntityTaskConfig: Pidgeotto's beached Magikarp
-                    foe = near.sort((a, b) => dist(a, e) - dist(b, e))[0];
-                    if (!foe || (chance < 1 && Math.random() >= chance)) continue;
-                    hunting.set(e.id, foe.id);
-                }
-                chaseAndStrike(e, foe);
+    if (system.currentTick >= refreshPredators) {
+        refreshPredators = system.currentTick + 100;
+        for (const { typeId: dim } of DimensionTypes.getAll()) {
+            for (const type of Object.keys(PREDATORS)) {
+                try { for (const entity of world.getDimension(dim).getEntities({ type })) trackPredator({ entity }); } catch (err) { }
             }
         }
+    }
+    for (const [id, e] of predators) {
+        if (!e.isValid) { predators.delete(id); hunting.delete(id); continue; }
+        const [targets, range, chance, need] = PREDATORS[e.typeId];
+        if (prop(e, FAINTED) || battling(e)) { hunting.delete(e.id); continue; }
+        let foe = hunting.has(e.id) ? world.getEntity(hunting.get(e.id)) : undefined;
+        if (!foe?.isValid || foe.dimension.id !== e.dimension.id || battling(foe) || prop(foe, FAINTED) || dist(foe, e) > range) {
+            hunting.delete(e.id);
+            let near = [];
+            try { near = e.dimension.getEntities({ location: e.location, maxDistance: range, families: ["pokemon"] }).filter((o) => targets.includes(o.typeId) && !battling(o) && (need !== "air_above" || airAbove(o))); } catch (err) { }   // TargetEntityTaskConfig: Pidgeotto's beached Magikarp
+            foe = near.sort((a, b) => dist(a, e) - dist(b, e))[0];
+            if (!foe || (chance < 1 && Math.random() >= chance)) continue;
+            hunting.set(e.id, foe.id);
+        }
+        chaseAndStrike(e, foe);
     }
 }
 function battling(e) { try { return !!e.getProperty("cobblemon:battle"); } catch (err) { return false; } }
@@ -10137,9 +10260,17 @@ function lureLevel(item) {
 
 // Cobblemon's time ranges, in ticks of the day, are TIME_RANGES from data.js (TimeRange.kt)
 
+// Packaged tables share biome filters. A spot's tags stay fixed for one roll.
+function spawnBiome(filter, tags, cache) {
+    if (!filter || !cache) return filterPasses(filter, tags);
+    if (!cache.has(filter)) cache.set(filter, filterPasses(filter, tags));
+    return cache.get(filter);
+}
+
 function spawnAllowed(spawn, cast, bobber, tags, lightAtSpot) {
     const at = bobber.location;
-    if (!filterPasses(spawn.biome, tags) || (spawn.notBiome && filterPasses(spawn.notBiome, tags))) return false;
+    if (!spawnBiome(spawn.biome, tags, lightAtSpot?.biomes) ||
+        (spawn.notBiome && spawnBiome(spawn.notBiome, tags, lightAtSpot?.biomes))) return false;
     if (spawn.minLureLevel !== undefined && cast.lure < spawn.minLureLevel) return false;
     if (spawn.maxLureLevel !== undefined && cast.lure > spawn.maxLureLevel) return false;
     if (spawn.minY !== undefined && at.y < spawn.minY) return false;
@@ -10415,7 +10546,27 @@ function herdMemberLevel(m, level) {
     if (m.off) l = ri(l + m.off[0], l + m.off[1]);
     return Math.min(100, Math.max(1, l));
 }
-const herdFirsts = (h) => h.members.filter((m) => (h.members.some((x) => x.leader) ? m.leader : m.follower));
+function herdFirsts(h) {
+    const leaders = h.members.some((m) => m.leader);
+    return h.members.filter((m) => leaders ? m.leader : m.follower);
+}
+// Index the fixed herd definitions on first use. Different forms of a species
+// can start the same herd, but it must enter the weighted draw only once.
+let herdsBySeed;
+function seedHerds(entity, form, alpha) {
+    if (!herdsBySeed) {
+        herdsBySeed = new Map();
+        for (const h of HERDS) {
+            for (const m of herdFirsts(h)) {
+                if (!herdsBySeed.has(m.entity)) herdsBySeed.set(m.entity, []);
+                const list = herdsBySeed.get(m.entity);
+                if (list[list.length - 1] !== h) list.push(h);
+            }
+        }
+    }
+    return (herdsBySeed.get(entity) ?? []).filter((h) => !!h.boss === alpha &&
+        herdFirsts(h).some((m) => m.entity === entity && (m.event ?? null) === form));
+}
 // a herd's member told to the add-ons, with its herd ({ id: the first member's entity, leader, alpha: an alpha herd's })
 function herdSpawned(e, herd) {
     try {
@@ -10441,7 +10592,7 @@ function fillHerd(seed, eventId) {
     try { tags = BIOME_TAGS[dim.getBiome(at).id] ?? []; } catch (e) { }
     const fits = (h) => herdFirsts(h).filter((m) => m.entity === seed.typeId && (m.event ?? null) === form);
     const share = (h, ms) => h.weight * ms.reduce((a, m) => a + m.w, 0) / (herdFirsts(h).reduce((a, m) => a + m.w, 0) || 1);
-    let options = HERDS.filter((h) => !!h.boss === alpha && fits(h).length);
+    let options = seedHerds(seed.typeId, form, alpha);
     // a herd's moon phase (SpawningCondition.moonPhase: Basculin's stripes each under their own moon, Clefable's alpha herd
     // under a full one), which the seed's spawn rule cannot test: with every herd the seed could start at the wrong
     // phase, the seed goes, as Cobblemon would not have spawned it
@@ -10710,7 +10861,7 @@ function spawnsAt(dim, where, naturalToo, extra = []) {
     let tags = [];
     try { tags = BIOME_TAGS[dim.getBiome(spot).id] ?? []; } catch (e) { return null; }
     const at = { dimension: dim, location: spot, sky: where.sky }, cast = { effects: [], luck: 0, lure: 0 };
-    const lightAtSpot = {};
+    const lightAtSpot = { biomes: new Map() };
     const allowed = (sp) => (sp.pos ?? "grounded") === pos && spawnAllowed(sp, cast, at, tags, lightAtSpot);
     // and an add-on's spawns this player meets the items and party of (extra: playerSpawnsFor)
     const special = (extra.length ? SPECIAL_SPAWNS.concat(extra) : SPECIAL_SPAWNS).filter(allowed);
@@ -11216,7 +11367,9 @@ system.runInterval(() => {
 // world that loses an add-on keeps what its species had. 1.x kept a character per entry of its National list
 // (cobblemon:dex), moved over once (dex_v1.js).
 const DEX = "cobblemon:dex_n", DEX_V1_KEY = "cobblemon:dex", DEX_INDEX = new Map(), DEX_NUMBERS = [];
+let dexVersion = 0;
 function indexDex() {
+    dexVersion++;
     DEX_INDEX.clear(); DEX_NUMBERS.length = 0;
     NATIONAL.forEach((id, n) => { DEX_INDEX.set(id, n); DEX_NUMBERS.push(DEX_INFO[id]?.n ?? Number(/:p(\d+)_/.exec(id)?.[1] ?? 0)); });
 }
@@ -11488,17 +11641,33 @@ function dexHeightStep(decimetres) {
 }
 function openDex(player, colour = "red", state = { region: 0, page: 0, filter: 0, chosen: null, tab: "i" }) {
     if (!state.kept) { registerKept(player); state.kept = true; }
-    const s = dexString(player), region = REGIONS[state.region];
+    const raw = dexByNumber(player), region = REGIONS[state.region];
+    const old = state.dexView;
+    const same = old && old.raw === raw && old.region === region && old.version === dexVersion;
+    const s = same ? old.s : DEX_NUMBERS.map((number) => raw[number - 1] ?? "0").join("");
     state.by ??= 0;
     // what Undiscovered TM Move reads: the TMs learned and the highest level of each species the player keeps
-    const ctx = { learned: learnedTms(player), levels: new Map() };
+    const ctx = { levels: new Map() };
     if (state.filter === 4 || state.tab === "m") {
+        ctx.learned = learnedTms(player);
         const note = (t, lv) => ctx.levels.set(t, Math.max(ctx.levels.get(t) ?? 0, lv ?? 0));
         for (let b = 0; b < pcBoxes(player); b++) for (const rec of box(player, b)) if (rec?.t) note(rec.t, rec.lv);
         for (const slot of partyOf(player.id)) note(slot.rec.t, slot.rec.lv);
         try { for (const e of player.dimension.getEntities({ families: ["owned"] })) if (prop(e, OWNER) === player.id) note(e.typeId, prop(e, LEVEL)); } catch (e) { }
     }
-    const entries = region.entries.filter((n) => DEX_FILTERS[state.filter][1](s[n], n, ctx) && dexMatches(n, s[n], state.search, state.by));
+    // Page changes reuse the current region. The TM filter also depends on
+    // inventory and live party levels and must always run again.
+    if (!same || state.filter === 4 || old.filter !== state.filter || old.search !== state.search || old.by !== state.by) {
+        let seen = 0, caught = 0;
+        const entries = [];
+        for (const n of region.entries) {
+            if (s[n] !== "0") seen++;
+            if (s[n] === "2") caught++;
+            if (DEX_FILTERS[state.filter][1](s[n], n, ctx) && dexMatches(n, s[n], state.search, state.by)) entries.push(n);
+        }
+        state.dexView = { raw, region, s, version: dexVersion, filter: state.filter, search: state.search, by: state.by, entries, seen, caught };
+    }
+    const { entries, seen, caught } = state.dexView;
     const pages = Math.max(1, Math.ceil(entries.length / 25));
     state.page = Math.min(state.page, pages - 1);
     const shown = entries.slice(state.page * 25, state.page * 25 + 25);
@@ -11506,7 +11675,7 @@ function openDex(player, colour = "red", state = { region: 0, page: 0, filter: 0
         colour: { red: "r", blue: "b", green: "g", pink: "p", yellow: "y", black: "k", white: "w" }[colour] ?? "r", region: keyed(region.key, region.name),
         filter: keyed(`cobblemon.ui.pokedex.filter.${DEX_FILTER_KEYS[state.filter]}`, DEX_FILTERS[state.filter][0]),
         search: state.search ? `§f${state.search}` : "",
-        seen: num(region.entries.filter((n) => s[n] !== "0").length), caught: num(region.entries.filter((n) => s[n] === "2").length),
+        seen: num(seen), caught: num(caught),
     };
     for (let i = 0; i < 25; i++) {
         const n = shown[i];
@@ -13683,21 +13852,6 @@ function stashItem(entity, id) {
     }
     return false;
 }
-const stepsFrom = new Map();   // entity id -> its last block position
-system.runInterval(() => {
-    for (const { typeId: dim } of DimensionTypes.getAll()) {
-        let owned = [];
-        try { owned = world.getDimension(dim).getEntities({ families: ["owned"] }); } catch (e) { continue; }
-        for (const e of owned) {
-            if (!POKEMON[e.typeId] || !needsSteps(e.typeId)) continue;
-            const at = { x: Math.floor(e.location.x), y: Math.floor(e.location.y), z: Math.floor(e.location.z) }, from = stepsFrom.get(e.id);
-            stepsFrom.set(e.id, at);
-            if (!from || e.isFalling || e.getComponent("minecraft:riding")) continue;
-            const d = (at.x - from.x) ** 2 + (at.y - from.y) ** 2 + (at.z - from.z) ** 2;
-            if (d > 0 && d < 64) setProp(e, STEPS, (prop(e, STEPS) ?? 0) + d);
-        }
-    }
-}, 2);
 // FormData.baseFriendship: its form's when the form has its own (Galarian Stunfisk's 50 to the species' 70)
 function friendshipOf(entity) { return prop(entity, "cobblemon:friendship") ?? formInfo(entity.typeId, entity.isProxy ? entity.slot?.rec?.v : variantOf(entity))?.friendship ?? 50; }
 
@@ -13719,7 +13873,9 @@ const SUMMARY_UI = "textures/ui/cobblemon/summary";
 function utf8Length(ch) { const c = ch.codePointAt(0); return c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4; }
 function padBytes(value, width, fill = " ") {
     let out = "", used = 0;
-    for (const ch of String(value ?? "")) { const n = utf8Length(ch); if (used + n > width) break; out += ch; used += n; }
+    const text = String(value ?? "");
+    if (!/[^\x00-\x7f]/.test(text)) return text.slice(0, width).padEnd(width, fill);
+    for (const ch of text) { const n = utf8Length(ch); if (used + n > width) break; out += ch; used += n; }
     return out + fill.repeat(width - used);
 }
 // a form's body from its layout (port.py's SUMMARY_LAYOUT, PC_LAYOUT): each field padded to its width in bytes, the last
@@ -15185,6 +15341,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry, customCommandRe
         // a fossil let out of a broken machine is a wild Pokemon put in the world (Size Variations' onFossilRevived)
         fossilReleased: (e) => apiEmit("pokemon.spawned", { entity: e.id, species: e.typeId, ...apiLook(e.typeId, variantOf(e)), cause: "fossil", player: null, bucket: null, spawn: null }) };
     initBlockLogic(blockLogic);
+    blockComponentRegistry.registerCustomComponent("cobblemon:natural_habitat", { onTick({ block }) { rememberHabitat(block); } });
     blockComponentRegistry.registerCustomComponent("cobblemon:jigsaw_start", { onTick({ block }) { growJigsaw(block); }, onRandomTick({ block }) { growJigsaw(block); } });
     blockComponentRegistry.registerCustomComponent("cobblemon:pokecenter_kit", { onPlace({ block }) { noteKit(block); }, onPlayerInteract({ block, player }) { if (player) buildKit(block, player); } });
     blockComponentRegistry.registerCustomComponent("cobblemon:display_case", { onPlayerInteract({ block, player, face }) { if (player) useDisplayCase(block, player, face); } });
@@ -15450,6 +15607,7 @@ world.afterEvents.entitySpawn.subscribe(({ entity, cause }) => {
             const cx = Math.floor(entity.location.x / 16) * 16, cz = Math.floor(entity.location.z / 16) * 16;
             const near = entity.dimension.getEntities({ families: ["pokemon"], location: { x: cx - 16, y: -64, z: cz - 16 }, volume: { x: 48, y: 384, z: 48 } });
             if (near.filter((e) => e.id !== entity.id).length >= POKEMON_PER_AREA) { entity.remove(); return; }
+            if (!announced.has(entity.id) && naturalHabitatSpawn(entity)) return;
             // the spawn it came by, its bucket and id, as Cobblemon's spawner names the ones it draws
             const drawn = spawnById(prop(entity, NATURAL_SPAWN)) ?? naturalSpawnOf(entity);
             if (drawn) setProp(entity, NATURAL_SPAWN, drawn.id);
@@ -15479,14 +15637,21 @@ function announceSpawn(pokemon, drawn, player, cause = "natural") {
         } catch (e) { }
     }, 2);
 }
+function spawnLists() {
+    return [WORLD_SPAWNS, SPECIAL_SPAWNS, FISHING_SPAWNS, SNACK_SPAWNS, Object.values(PLAYER_SPAWNS)];
+}
 function spawnById(id) {
-    spawnsById ??= new Map([WORLD_SPAWNS, SPECIAL_SPAWNS, FISHING_SPAWNS, SNACK_SPAWNS, Object.values(PLAYER_SPAWNS)].flat().filter((sp) => sp?.id).map((sp) => [sp.id, sp]));
-    return typeof id === "string" ? spawnsById.get(id) : undefined;
+    if (typeof id !== "string") return undefined;
+    if (!spawnsById) {
+        spawnsById = new Map();
+        for (const list of spawnLists()) for (const sp of list) if (sp?.id) spawnsById.set(sp.id, sp);
+    }
+    return spawnsById.get(id);
 }
 function naturalSpawnOf(entity) {
     if (!spawnsByEntity) {
         spawnsByEntity = new Map();
-        for (const sp of [...WORLD_SPAWNS, ...SPECIAL_SPAWNS]) {
+        for (const list of [WORLD_SPAWNS, SPECIAL_SPAWNS]) for (const sp of list) {
             if (!sp?.id) continue;
             if (!spawnsByEntity.has(sp.entity)) spawnsByEntity.set(sp.entity, []);
             spawnsByEntity.get(sp.entity).push(sp);
@@ -17736,7 +17901,7 @@ function addToDex(regions) {
     });
     indexDex();
 }
-function apiContent({ tables, lists, dex }) {
+function apiContent({ tables, lists, dex, portraitAliases, sandPoses }) {
     const named = (given, known, what) => {
         if (given !== undefined && (!given || typeof given !== "object")) throw apiError("bad_args", `${what}: { NAME: ... }`);
         for (const name of Object.keys(given ?? {})) if (!known[name]) throw apiError("bad_args", `content.register cannot extend ${name}; it extends ${Object.keys(known).join(", ")}`);
@@ -17762,6 +17927,14 @@ function apiContent({ tables, lists, dex }) {
             if (at >= 0) list[at] = x; else list.push(x);
         }
         counts[name] = added.length;
+    }
+    if (portraitAliases) {
+        for (const [key, value] of Object.entries(portraitAliases)) {
+            if (/^[fi][a-z0-9]{4}$/.test(key) && typeof value === "string" && value[0] === key[0] && /^[fi][a-z0-9]{4}$/.test(value)) PORTRAIT_ALIASES[key] = value;
+        }
+    }
+    if (SAND_POSES) {
+        for (const id of (Array.isArray(sandPoses) ? sandPoses : Object.keys(tables?.POKEMON ?? {}))) SAND_POSES.add(id);
     }
     if (dex) addToDex(dex.regions);
     // what the core works out from those tables when it loads
@@ -18187,9 +18360,12 @@ function apiSpawnFishing({ player }) {
 }
 // every spawn detail id the tables carry, or one species' (by the species' name as a spawn writes it: pikachu)
 function apiSpawnIds({ species }) {
-    const all = [WORLD_SPAWNS, SPECIAL_SPAWNS, FISHING_SPAWNS, SNACK_SPAWNS, Object.values(PLAYER_SPAWNS)].flat().filter((sp) => sp?.id);
+    const ids = new Set();
     const key = species === undefined || species === null ? null : String(species).toLowerCase().replace(/^[^:]*:/, "").replace(/^p\d+_/, "");
-    return [...new Set(all.filter((sp) => key === null || String(sp.entity).replace(/^[^:]*:/, "").replace(/^p\d+_/, "") === key).map((sp) => sp.id))];
+    for (const list of spawnLists()) for (const sp of list) {
+        if (sp?.id && (key === null || String(sp.entity).replace(/^[^:]*:/, "").replace(/^p\d+_/, "") === key)) ids.add(sp.id);
+    }
+    return [...ids];
 }
 // An add-on's natural spawns for species Cobblemon spawns by no rule of its own (Legendary Encounters' legendaries):
 // { species: { typeId: { levels: [low, high], conditions: [{ top, wm }] } } }. The add-on's spawn rules fire the

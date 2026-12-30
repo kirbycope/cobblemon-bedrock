@@ -4,8 +4,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { M, mon, check, flush, mod } from "../harness.mjs";
 
-const herdsJs = readFileSync(new URL("../../../development_behavior_packs/cobblemon/scripts/herds.js", import.meta.url), "utf-8");
-const HERDS = JSON.parse(herdsJs.slice(herdsJs.indexOf("[")).trim().replace(/;$/, ""));
+const { HERDS } = await mod("herds.js");
 
 {
     const plain = M.herdSeedOf("cobblemon:herd_seed"), form = M.herdSeedOf("cobblemon:herd_seed_alolan");

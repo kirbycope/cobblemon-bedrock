@@ -302,7 +302,12 @@ def data_names(scripts):
     and type. text.js names them by these keys, so each has its line even where Java has no translation."""
     path = f"{scripts}/data.js"
     if not os.path.exists(path): return {}
-    with open(path, encoding="utf-8") as file: source = file.read()
+    with open(path, encoding="utf-8") as file:
+        return battle_names(file.read())
+
+
+def battle_names(source):
+    """Derive the same dynamic keys at generation and at final archive validation."""
     def const(name):
         found = re.search(rf"^export const {name} = (.*?);?\s*$", source, re.M)
         return json.loads(found.group(1)) if found else {}

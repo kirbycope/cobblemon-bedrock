@@ -114,3 +114,19 @@ const { MARKS } = await mod("marks.js");
 // (an add-on's marks, laid in at run time, by their own mod's keys: Pokerus's pokerus.mark.<id>.desc)
 const unkeyed = Object.entries(MARKS).filter(([, m]) => m[4] && !/^[a-z]+\.mark\..+\.desc$/.test(m[8])).map(([id]) => id);
 check("every mark with a description carries its key", unkeyed.length === 0, JSON.stringify(unkeyed));
+
+{
+    const data = new Map();
+    const viewer = { id: "cache-owner", getDynamicProperty: (k) => data.get(k), setDynamicProperty: (k, v) => data.set(k, v) };
+    const state = { box: 0 };
+    M.saveBox(viewer, 0, [rec]);
+    const first = M.boxPreviews(viewer, [rec], state, "i");
+    check("reopening the unchanged PC box reuses the preview text", M.boxPreviews(viewer, [rec], state, "i") === first);
+    const changed = { ...rec, n: "New name" };
+    M.saveBox(viewer, 0, [changed]);
+    const next = M.boxPreviews(viewer, [changed], state, "i");
+    check("a saved nickname invalidates cached previews", next !== first && decode(next[0]).name === "New name");
+    check("a page change recomputes previews", M.boxPreviews(viewer, [changed], state, "v") !== next);
+    for (state.box = 1; state.box < 8; state.box++) M.boxPreviews(viewer, [], state, "i");
+    check("the session retains at most two boxes", state.previews.size === 2);
+}

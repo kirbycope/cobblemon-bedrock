@@ -190,3 +190,14 @@ check("the HUD is on unless the player turned it off", C.hudOn(undefined) && !C.
         check("the mod's licence ships with the pack", read("development_behavior_packs/catchrate_display/CATCH_RATE_DISPLAY_LICENSE.txt").includes("Akkiruk"));
     }
 }
+
+// Full health, awake and not already caught. Level 11 gets Java's integer bonus of 1.
+{
+    const eevee = D.POKEMON["cobblemon:p0133_eevee"];
+    const ball = "cobblemon:ultra_ball", foe = { level: 11, info: eevee };
+    const rate = (inBattle) => M.modifiedCatchRate({ maxHp: 35, hp: 35, catchRate: eevee.catchRate, inBattle,
+        mult: inBattle ? M.ballMultiplier({ foe }, ball) : M.worldBallMultiplier({}, foe, ball), level: 11 });
+    check("Eevee keeps its base 45 and the Ultra Ball's battle and overworld rates", eevee.catchRate === 45 && rate(false) === 15 && rate(true) === 30);
+    const chance = (b) => (M.shakeProbability(rate(b)) / 65537) ** 4;
+    check("four normal shakes for level 11 Eevee", Math.abs(chance(false) - 0.1194) < 0.001 && Math.abs(chance(true) - 0.2009) < 0.001);
+}

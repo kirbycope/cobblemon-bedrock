@@ -737,7 +737,21 @@ export function start() {
         system.run(() => { try { placeFromItem(player, block, faceLocation, copy, String(blockFace)); } catch (err) { console.warn(`[cobbleloots] place: ${err}`); } });
     });
     system.runInterval(openingTick, 1);
-    system.runInterval(() => { try { ballTick(balls()); } catch (err) { } }, 2);
+    // Keep two-tick effects and expiry, even for balls in newly loaded chunks.
+    const loaded = new Map();
+    const remember = ({ entity }) => { if (entity?.typeId === BALL) loaded.set(entity.id, entity); };
+    world.afterEvents.entitySpawn.subscribe(remember);
+    world.afterEvents.entityLoad.subscribe(remember);
+    world.beforeEvents.entityRemove.subscribe(({ removedEntity }) => loaded.delete(removedEntity.id));
+    let refresh = 0;
+    system.runInterval(() => {
+        if (system.currentTick >= refresh) {
+            refresh = system.currentTick + 100;
+            for (const e of balls()) loaded.set(e.id, e);
+        }
+        for (const [id, e] of loaded) if (!e.isValid) loaded.delete(id);
+        try { ballTick(loaded.values()); } catch (err) { }
+    }, 2);
     // CobblelootsEventManager.onServerTick: a try near a random player every 6000 to 36000 ticks
     system.runInterval(() => {
         if (!nextSpawn) nextSpawn = system.currentTick + cooldown();

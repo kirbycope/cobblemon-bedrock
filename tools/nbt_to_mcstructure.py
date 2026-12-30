@@ -676,6 +676,89 @@ def entity(nbt, pos, rng):
 _read = [None, None]   # the last template read, as a wide one is converted a tile at a time
 
 
+# Saved-world IDs, append only. Zero denotes a player-configured block. A few pools
+# occur with two different radii, so the key includes the range saved on each block.
+NATURAL_HABITATS = (
+    ("abandoned_fortress", 16),
+    ("abandoned_fortress", 20),
+    ("abandoned_village_house", 16),
+    ("ancient_wellspring", 16),
+    ("badlands_shaded_rock", 16),
+    ("berry_patch", 16),
+    ("birch_wildfire_scar", 16),
+    ("bug_mound", 12),
+    ("carved_ice_spikes", 16),
+    ("chorus_briar", 12),
+    ("crimson_fungal_dwelling", 20),
+    ("deep_roots", 16),
+    ("deep_sea_spire", 12),
+    ("desert_oasis", 16),
+    ("desert_shaded_rock", 16),
+    ("drifting_icebergs", 16),
+    ("earthen_hives", 16),
+    ("exposed_geode", 16),
+    ("fae_mounds", 12),
+    ("fae_mounds", 16),
+    ("flowerbed_clearing", 16),
+    ("freshwater_pond", 16),
+    ("fungal_dwelling", 16),
+    ("lost_cave_ruins", 16),
+    ("lush_canopy", 16),
+    ("lush_cenote", 16),
+    ("lush_peat_bog", 16),
+    ("meteorite_impact", 12),
+    ("natural_lightning_rod", 16),
+    ("oak_wildfire_scar", 16),
+    ("parched_peat_bog", 16),
+    ("pinkflowerbed_clearing", 16),
+    ("quartz_spikes", 16),
+    ("reclaimed_desert_monument", 16),
+    ("reclaimed_lush_monument", 16),
+    ("rocky_outcrop", 12),
+    ("rocky_tide_pool", 16),
+    ("root_nursery", 16),
+    ("sandpit_clearing", 16),
+    ("sandy_tide_pool", 16),
+    ("skeletal_fall", 20),
+    ("snowy_burrow", 12),
+    ("snowy_grotto", 16),
+    ("snowy_thermal_vents", 16),
+    ("spruce_wildfire_scar", 16),
+    ("strange_fungal_dwelling", 20),
+    ("sunflowerbed_clearing", 16),
+    ("sunscorched_clearing", 16),
+    ("thermal_crevices", 16),
+    ("treasure_hoard", 16),
+    ("volcanic_plume", 16),
+    ("warped_fungal_dwelling", 20),
+    ("zen_garden", 16),
+)
+
+
+def habitat_states(nbt):
+    if nbt.get("SpawningStyle") != "cobblemon:natural":
+        return {}
+    pool = nbt["PoolId"].removeprefix("cobblemon:")
+    code = NATURAL_HABITATS.index((pool, nbt["RangeOfInfluence"])) + 1
+    if code >= 64 or not nbt.get("ReplaceSpawns"):
+        raise ValueError(f"Unsupported natural habitat settings for {pool}")
+    return {"cobblemon:pool_low": Tag(INT, code % 16), "cobblemon:pool_high": Tag(INT, code // 16),
+            "cobblemon:cancels_regular_spawns": Tag(BYTE, 1)}
+
+
+def configure_habitat(block):
+    states = block["description"]["states"]
+    states["cobblemon:pool_low"] = list(range(16))
+    states["cobblemon:pool_high"] = list(range(4))
+    block["components"]["minecraft:tick"] = {"interval_range": [20, 40], "looping": True}
+    block["components"]["cobblemon:natural_habitat"] = {}
+
+
+def register_habitats(pools):
+    for code, (pool, radius) in enumerate(NATURAL_HABITATS, 1):
+        pools[pool].setdefault("natural", []).append([code, radius])
+
+
 def read_template(src):
     if _read[0] != src:
         with open(src, "rb") as file: _read[:] = [src, read_nbt(gzip.decompress(file.read()))]
@@ -756,6 +839,10 @@ def convert(src, dst, invalid=None, unmapped=None, processors=None, air_as_void=
             name, states = overrides[(x, y, z)]; names.add(name)
             key = (name, json.dumps({k: (t.kind, t.value) for k, t in states.items()}, sort_keys=True))
         if key == -1: continue
+        if key[0] == "cobblemon:habitat_block":
+            states = json.loads(key[1])
+            states.update({k: (t.kind, t.value) for k, t in habitat_states(block.get("nbt") or {}).items()})
+            key = (key[0], json.dumps(states, sort_keys=True))
         if loot and key[0].startswith("cobblemon:") and key[0].endswith(("gilded_chest", "gimmighoul_chest")) and loot in CHEST_LOOT:
             key = (key[0], json.dumps({k: (t.kind, t.value) for k, t in chest_loot_states(loot).items()}, sort_keys=True))
         index = ((x - x0) * sy + y) * sz + (z - z0)

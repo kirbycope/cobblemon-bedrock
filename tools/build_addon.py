@@ -58,6 +58,9 @@ import re
 import zipfile
 
 import numpy
+import pack_compaction
+import pack_rigs
+import pack_text
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "split"))
 import compose_ex  # noqa: E402
@@ -213,6 +216,12 @@ def unused_texture(relative: str, names: set[str], starts: dict[str, list[str]])
 ENTITY_TEXTURES = "textures/entity/"
 
 
+def pixel_digest(data):
+    with Image.open(io.BytesIO(data)) as image:
+        rgba = image.convert("RGBA")
+    return hashlib.sha256(repr(rgba.size).encode() + rgba.tobytes()).digest()
+
+
 def duplicate_textures(listed: dict[str, list[str]], keep: set[str], names: set[str], starts: dict[str, list[str]]) -> dict[str, str]:
     """{texture name: the name of the first texture with the same pixels} for the entity textures the archive carries:
     the client builds each texture an entity names when the world loads, by its name, so two files with one image cost
@@ -345,7 +354,7 @@ def group_definitions(kind, files):
 
 
 def build(packs: dict[str, str] = PACKS, names_from: dict[str, list[str]] | None = None,
-          elsewhere: dict[str, list[str]] | None = None, small_textures: bool = False) -> bytes:
+          elsewhere: dict[str, list[str]] | None = None, small_textures: bool = False, part: str | None = None) -> bytes:
     """The archive of packs (folder in the archive to pack folder). A texture is kept when the packs, or names_from (the
     packs an add-on's textures may be named by: Vanilla's, whose entities name a model's texture an add-on replaces),
     name it. A texture names_from or elsewhere (every other download's packs) names is never folded into a copy, since
@@ -360,25 +369,74 @@ def build(packs: dict[str, str] = PACKS, names_from: dict[str, list[str]] | None
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED, allowZip64=False) as archive:
         listed = {pack: tracked(pack) for pack in packs.values()}
+        compact = pack_compaction.Compaction(ROOT, SOURCE, listed, part)
         names, starts = named_textures({**(names_from or {}), **listed})
         # named by packs outside the archive, or by a script or lang file, which the folding does not rewrite
         outside = named_textures({p: f for p, f in {**(names_from or {}), **(elsewhere or {})}.items() if p not in listed})[0]
         scripted = named_textures({p: [f for f in fs if not f.endswith((".json", ".material"))] for p, fs in listed.items()})[0]
+        extras = {}
+
+        def reader(pack):
+            def read(path):
+                with open(os.path.join(SOURCE, pack, path), "rb") as handle:
+                    return handle.read()
+            return read
+
+        bp = next((p for p in listed if "behavior_packs/" in p), None)
+        rp = next((p for p in listed if "resource_packs/" in p), None)
+        if bp and rp:
+            compact.replacements.update(pack_text.language_files(listed[bp], listed[rp], reader(bp), reader(rp), part == "ex"))
+        if part == "ex":
+            removed, edits, extras = pack_compaction.ex_files(listed[bp], listed[rp], reader(bp), reader(rp))
+            compact.replacements.update(edits)
+            unused, slots = pack_compaction.ex_textures(listed[rp], reader(rp), names, scripted, pixel_digest if Image else None)
+            listed = {pack: [p for p in paths if p not in removed and p not in unused] for pack, paths in listed.items()}
         folds = duplicate_textures(listed, outside | scripted, names, starts)
+        if part == "ex":
+            folds.update(slots)
         pattern = re.compile(rb'"(' + b"|".join(re.escape(k.encode()) for k in sorted(folds, key=len, reverse=True)) + rb')(?:\.png)?"') if folds else None
         # an animation is kept when anything in this archive, Vanilla's packs or another download names it
         played, played_starts = named_animations({**(names_from or {}), **(elsewhere or {}), **listed})
+        aliases, controllers = {}, {}
+        if part == "ex":
+            rp = packs["cobblemon_ex_resource_pack"]
+            def source_file(path):
+                with open(os.path.join(SOURCE, rp, path), "rb") as handle: return handle.read()
+            script_names = set()
+            actor_clips, shared_clips = {}, set()
+            for pack, files in listed.items():
+                for path in files:
+                    if path.endswith(".js"):
+                        with open(os.path.join(SOURCE, pack, path), "rb") as handle:
+                            raw = handle.read()
+                            script_names.update(n.decode() for n in pack_compaction.SCRIPT_NAME.findall(raw))
+                            pack_rigs.script_clips(raw, actor_clips, shared_clips)
+            controllers = pack_compaction.shared_controllers(listed[rp], source_file, script_names)
+            aliases = pack_compaction.client_aliases(listed[rp], source_file, played, played_starts, script_names)
+            guards = pack_rigs.rig_guards(listed[rp], source_file, aliases, shared_clips, actor_clips)
         for folder, pack in packs.items():
             files = listed[pack]
+            for path, data in extras.items():
+                if path.startswith("scripts/") == (pack == bp):
+                    add(f"{folder}/{path}", data)
             resource = "resource_packs" in pack.replace(os.sep, "/")
-            groups = {k: [] for k in GROUPABLE} if folder == "cobblemon_ex_resource_pack" else {}
+            groups = {k: [] for k in (*GROUPABLE, "models")} if folder == "cobblemon_ex_resource_pack" else {}
             for relative in files:
-                if unused_texture(relative, names, starts) or relative[:-4] in folds: continue
+                if relative in compact.redirects or unused_texture(relative, names, starts) or relative[:-4] in folds: continue
                 with open(os.path.join(SOURCE, pack, relative), "rb") as handle: data = handle.read()
+                data = compact.rewrite(relative, data)
                 if resource and relative.startswith("animations/") and relative.endswith(".json"):
                     data = played_animations(data, played, played_starts)
                     if data is None: continue
                 if relative == "sounds/sound_definitions.json": data = present_sounds(pack, files, data)
+                # Block definitions in the behavior pack reference client geometry too.
+                # Server-side animations are in a different namespace from client animations.
+                if aliases and (resource or relative.startswith("blocks/")):
+                    data = pack_compaction.compact_client(relative, data, aliases)
+                    if data is None: continue
+                if part == "ex" and resource:
+                    data = pack_compaction.compact_resource(relative, data, controllers, guards)
+                    if data is None: continue
                 if relative.endswith(".json"): data = compact_json(fold_names(data, folds, pattern))
                 elif relative.lower().endswith(".png"): data = smaller_png(data)
                 if small_textures and resource and relative == "manifest.json":
@@ -392,7 +450,8 @@ def build(packs: dict[str, str] = PACKS, names_from: dict[str, list[str]] | None
                     small = half_size(data) if relative.startswith(ENTITY_TEXTURES) else small_block(data)
                     if small: add(f"{folder}/subpacks/small/{relative}", small)
             for kind, candidates in groups.items():
-                for path, data in group_definitions(kind, candidates):
+                grouped = pack_compaction.group_models(candidates) if kind == "models" else group_definitions(kind, candidates)
+                for path, data in grouped:
                     add(f"{folder}/{path}", data)
             if small_textures and resource: add(f"{folder}/subpacks/full/readme.txt", b"The full textures are the pack's own files.")
     return buffer.getvalue()
@@ -416,7 +475,7 @@ def write(data: bytes, output: str, packs: dict[str, str], check: bool) -> bool:
     return True
 
 
-def build_part(key: str, output_dir: str, check: bool) -> bool:
+def build_part(key: str, output_dir: str, check: bool, output: str | None = None) -> bool:
     """One download by its key: vanilla, ex (composed first, at Vanilla's version) or an add-on's id."""
     global SOURCE
     name, source, packs = archives()[key]
@@ -432,7 +491,7 @@ def build_part(key: str, output_dir: str, check: bool) -> bool:
             vanilla = {pack: tracked(pack) for pack in PACKS.values()}
         # EX is one composed pack; every other download sits beside the others, whose entities may name its textures
         others = None if key == "ex" else {pack: tracked(pack) for k, (_, _, ps) in archives().items() if k not in ("ex", key) for pack in ps.values()}
-        return write(build(packs, vanilla, others, small_textures=key == "ex"), os.path.join(output_dir, name), packs, check)
+        return write(build(packs, vanilla, others, small_textures=key == "ex", part=key), output or os.path.join(output_dir, name), packs, check)
     finally:
         SOURCE = ROOT
 
@@ -457,7 +516,9 @@ def main() -> int:
             return 2
         results = [build_part(key, os.path.abspath(args.dir), args.check) for key in keys]
         return 0 if all(results) else 1
-    if args.source: SOURCE = os.path.abspath(args.source)
+    if not args.source:
+        return 0 if build_part("vanilla", ROOT, args.check, args.output) else 1
+    SOURCE = os.path.abspath(args.source)
     return 0 if write(build(), args.output, PACKS, args.check) else 1
 
 

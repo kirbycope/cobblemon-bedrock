@@ -156,10 +156,11 @@ function rest(npcId, cooldown) {
 }
 
 // the trainer's dialogue, on Cobblemon's dialogue screen (the core's cbm:dialogue form) with the face from its skin
+const TRAINER_FACES = {};
 export function gymSay(player, npc, text, options = []) {
     const id = trainerOf(npc), n = RCT_TRAINER_IDS.indexOf(id);
     const layout = !options.length ? "n" : options.length <= 2 ? "h" : "v";
-    const form = new ActionFormData().title("cbm:dialogue" + (RCT_TRAINERS[id]?.name ?? "Trainer")).body(padBytes(`rct_${n}`, 16) + layout + text.replace(/%/g, "%%"));
+    const form = new ActionFormData().title("cbm:dialogue" + (RCT_TRAINERS[id]?.name ?? "Trainer")).body(padBytes(`rct_${TRAINER_FACES[n] ?? n}`, 16) + layout + text.replace(/%/g, "%%"));
     if (layout === "n") form.button("", "textures/ui/cobblemon/hit");
     for (const [label] of options) form.button(label, `textures/ui/cobblemon/dialogue/${layout === "h" ? "button" : "button_full"}`);
     form.show(player).then((r) => { if (!r.canceled && layout !== "n") options[r.selection]?.[1]?.(); }).catch(() => { });

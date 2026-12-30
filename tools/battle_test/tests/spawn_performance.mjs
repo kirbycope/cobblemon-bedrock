@@ -133,3 +133,78 @@ import { world, system } from "@minecraft/server";
         system.currentTick = tick;
     }
 }
+
+// Discovery should recover a missed load without polling every type every pass.
+{
+    const saved = world.getDimension, tick = system.currentTick;
+    let scans = 0, nearby = 0;
+    const dim = { id: "test:another_world", getEntities(query) {
+        if (query.type) scans++;
+        else nearby++;
+        return [];
+    } };
+    const hunter = { typeId: "cobblemon:p0336_seviper", id: "test-seviper", dimension: dim, isValid: true,
+        location: { x: 0, y: 0, z: 0 }, getProperty: () => false, getDynamicProperty: () => undefined };
+    try {
+        system.currentTick = tick + 1000;
+        world.getDimension = () => dim;
+        M.predation();
+        const first = scans;
+        M.trackPredator({ entity: hunter });
+        M.trackPredator({ entity: hunter });
+        M.trackPredator({ entity: { ...hunter, typeId: "minecraft:cow", id: "other" } });
+        system.currentTick += 4;
+        M.predation();
+        check("one newly loaded predator hunts once without another dimension scan", first > 0 && scans === first && nearby === 1, [first, scans, nearby]);
+        hunter.isValid = false;
+        M.predation();
+        hunter.isValid = true;
+        M.predation();
+        check("an invalid predator is dropped until reloaded", nearby === 1);
+        system.currentTick += 100;
+        M.predation();
+        check("periodic predator reconciliation still scans all dimensions", scans === 2 * first);
+    } finally {
+        system.currentTick = tick;
+        world.getDimension = saved;
+    }
+}
+
+{
+    const { HERDS } = await mod("herds.js");
+    const seeds = new Map();
+    for (const herd of HERDS) {
+        const leaders = herd.members.filter((m) => m.leader);
+        const firsts = leaders.length ? leaders : herd.members.filter((m) => m.follower);
+        for (const member of firsts) {
+            const key = JSON.stringify([member.entity, member.event ?? null, !!herd.boss]);
+            if (!seeds.has(key)) seeds.set(key, new Set());
+            seeds.get(key).add(herd);
+        }
+    }
+    check("each seed keeps every eligible herd once, in draw order", seeds.size > 0 && [...seeds].every(([key, expected]) => {
+        const actual = M.seedHerds(...JSON.parse(key));
+        return actual.length === expected.size && [...expected].every((h, i) => h === actual[i]);
+    }));
+    check("unknown species cannot start a herd", !M.seedHerds("test:missing", null, false).length);
+}
+
+{
+    let tests = 0;
+    const tags = { includes(key) { tests++; return key === "forest"; } };
+    const forest = { test: "has_biome_tag", value: "forest" };
+    const sea = { test: "has_biome_tag", value: "ocean" };
+    const rule = { biome: forest, notBiome: sea };
+    const spot = { biomes: new Map() };
+    check("shared biome conditions including false are tested once per spot",
+        M.spawnAllowed(rule, {}, {}, tags, spot) && M.spawnAllowed(rule, {}, {}, tags, spot) && tests === 2);
+    check("the next biome uses fresh conditions", !M.spawnAllowed(rule, {}, {}, ["ocean"], { biomes: new Map() }));
+}
+
+{
+    const all = M.spawnLists().flat().filter((sp) => sp?.id);
+    const ids = new Map(all.map((sp) => [sp.id, sp]));
+    check("spawn ids preserve first position and last definition", ids.size > 0 &&
+        JSON.stringify(M.apiSpawnIds({})) === JSON.stringify([...ids.keys()]) &&
+        [...ids].every(([key, sp]) => M.spawnById(key) === sp));
+}

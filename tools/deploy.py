@@ -5,6 +5,9 @@
     python tools/deploy.py --vanilla       point the world at the committed packs instead: Cobblemon Vanilla and every
                                            extracted add-on's own packs (tools/split/parts.json); refused for a world
                                            that plays EX, whose data stays under EX's UUIDs (set BDS_WORLD)
+    python tools/deploy.py --server-chunks  let BDS generate distant terrain for phones and other clients
+    python tools/deploy.py --allow-client-chunks
+                                           allow clients to generate visual chunks again
     python tools/deploy.py --no-restart    only point the world and sync its pack lists
     EX_DIR=build/rel-2.0.7/ex python tools/deploy.py --no-compose
                                            EX from another folder laid out as build/ex (a release's archive unpacked),
@@ -18,7 +21,10 @@ unlinked (the link only).
 """
 import json
 import os
+from pathlib import Path
+import re
 import stat
+import tempfile
 import subprocess
 import sys
 import time
@@ -27,6 +33,36 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BDS = os.environ.get("BDS", r"C:\GitHub\bedrock-server")
 WORLD = os.path.join(BDS, "worlds", os.environ.get("BDS_WORLD", "cobblemon"))
 BRIDGE_PACK = "fa013817-66f2-4a5f-a724-1347f912bd40"
+
+
+def chunk_setting(arguments):
+    server = "--server-chunks" in arguments
+    client = "--allow-client-chunks" in arguments
+    if server and client:
+        sys.exit("Choose either --server-chunks or --allow-client-chunks.")
+    if server or client:
+        return client
+    return None
+
+
+def configure_chunks(properties, allow_client):
+    """Change only the BDS visual chunk option when explicitly requested."""
+    if allow_client is None:
+        return
+    path = Path(properties).resolve(strict=True)
+    data = path.read_bytes()
+    setting = rb"(?m)^([ \t]*client-side-chunk-generation-enabled[ \t]*=[ \t]*)(true|false)(?=[ \t]*(?:#.*)?\r?$)"
+    value = b"true" if allow_client else b"false"
+    updated, count = re.subn(setting, lambda m: m[1] + value, data)
+    if count != 1:
+        sys.exit(f"Expected one client-side-chunk-generation-enabled setting in {path}, found {count}.")
+    if updated != data:
+        with tempfile.TemporaryDirectory(dir=path.parent) as temp:
+            staged = Path(temp) / "server.properties"
+            staged.write_bytes(updated)
+            staged.chmod(path.stat().st_mode)
+            staged.replace(path)
+    print(f"{path}: client-side-chunk-generation-enabled={value.decode()}")
 
 
 def manifest(path):
@@ -121,6 +157,7 @@ def restart():
 
 
 if __name__ == "__main__":
+    allow_client = chunk_setting(sys.argv[1:])
     vanilla = "--vanilla" in sys.argv
     world_bp = os.path.join(WORLD, "world_behavior_packs.json")
     if vanilla and os.path.exists(world_bp):
@@ -133,4 +170,5 @@ if __name__ == "__main__":
     if not vanilla and "--no-compose" not in sys.argv:
         subprocess.run([sys.executable, os.path.join(REPO, "tools", "split", "compose_ex.py")], check=True)
     sync(packs(vanilla))
+    configure_chunks(os.path.join(BDS, "server.properties"), allow_client)
     if "--no-restart" not in sys.argv: restart()
