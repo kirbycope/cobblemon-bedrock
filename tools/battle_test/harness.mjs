@@ -17,7 +17,7 @@ const copy = mkdtempSync(join(tmpdir(), "cobblemon-battle-"));
 cpSync(scripts, copy, { recursive: true });
 writeFileSync(join(copy, "package.json"), JSON.stringify({ type: "module" }));   // the scripts are ES modules
 const main = readFileSync(join(copy, "main.js"), "utf-8");
-const names = [...main.matchAll(/^(?:async )?function (\w+)/gm)].map((m) => m[1]);
+const names = [...main.matchAll(/^(?:(?:async )?function (\w+)|const (\w+) = (?:async )?(?:\([^)\n]*\)|\w+) =>)/gm)].map((m) => m[1] ?? m[2]);
 writeFileSync(join(copy, "main.js"), `${main}\nexport { ${[...new Set(names)].join(", ")} };\n`);
 export const M = await import(pathToFileURL(join(copy, "main.js")).href);
 export const D = await import(pathToFileURL(join(copy, "data.js")).href);

@@ -486,10 +486,24 @@ it in. Now a form ends with one label or header after its buttons, and the game 
 kind of element (`FORM_ROUTES` in `port.py`, `scripts/form_routes.js`); script forms also open without the slide and
 fade. Each screen's text reads are moved past the title once: the PC and the pasture share controls in `port.py`, 2.0.5
 moved theirs two or four times, and both screens drew their fields from the wrong bytes until 2.0.6
-(`tests/form_routes.mjs` checks it). The summary and the dialogue screens are still built for every form. Timed from the frame the form closes to the
+(`tests/form_routes.mjs` checks it). Timed from the frame the form closes to the
 frame it is back, the median of six reopens, release 2.0.4 against this change: pasture 2.27 s and 1.10 s, PC 2.31 s
 and 1.10 s, Pokedex 2.62 s and 1.59 s, battle menu 2.05 s and 0.95 s (`captures/menutime`, recorded with
 `screenrecord`).
+
+Since January 2027 a form builds only its own screen of that list. Before, a PC form also built the pasture, trade,
+starter, interact and challenge screens and hid them. Each listed screen now sits in a factory whose length is 1 when
+the form's title names it and 0 otherwise (`build_on_demand` in `port.py`). The Summary and the dialogue are still built
+with every form: they read `#form_text`, which Bedrock leaves empty inside a factory's item, and built on demand they
+opened with no text and every tab drawn at once. The build stops if an on-demand screen reads it. On the same phone,
+from one tap on a PC box arrow to the next that the server answers, the median went from 1,401 ms (13 changes) to 1,294
+ms (18). The same runs showed where the rest goes: about 0.7 s is the game closing one form and opening the next, and
+every control a form's definitions can reach costs a little even when it is never built, so a screen's size in
+`ui/server_form.json` still counts.
+
+A texture name that reads as a number does not draw in a form: `inf00`, Silicobra's portrait, is infinity to the game and
+came out as the pink and black square. `number_safe_portraits` in `port.py` writes a copy under `i-f00` and
+`scripts/main.js` asks for that one.
 
 On that phone a battle menu sometimes opens as an empty screen: no menu, no hotbar, and taps do nothing. The phone's
 Back button closes it and sneaking brings the battle back. On 26 December 2026 it happened 6 times in 319 openings, with
@@ -518,6 +532,10 @@ five minutes (12-minute runs, `captures/memory/phone_faces_*.csv`), the client p
 graphics with their faces, 2,888 MB and 779 MB with the same build and no faces, and 2,882 MB and 779 MB with release
 2.0.7. With a face for every Pokemon the same run peaked at 2,910 MB and 781 MB, and the client was never killed.
 That is one run each, so a gap of 28 MB is not shown to be real.
+
+A wild trainer is not saved with the world, as in the mod. Bedrock saves it with its chunk, and only loaded trainers
+count against the 12 a player can have about, so old ones used to pile up with the new; one that comes back with its
+chunk is now removed (`dropSaved` in the trainer pack's `scripts/rct_world.js`). Gym leaders and a spawner's trainer stay.
 
 Radical Cobblemon Trainers holds a player's Pokemon at a level cap, 15 before a series, and two of the mod's settings
 change that. An operator (cheats on) types them in chat, or puts them in a command block; they are kept with the world:
@@ -612,9 +630,25 @@ which `lay_sources` copies into each pack that imports it, looks through the chu
 works out which way the building was turned from where the other marker lies, puts both back to the plinth block above
 them, and fits the ground in an 8-block skirt round the footprint. It fills under the plinth, sloping down a block for
 each block out, and cuts the hill back from the walls and roof, sloping up the same way. Raised or cut ground is
-topped with the column's own grass, sand or snow again. `/scriptevent radical_gyms:fit_log` logs each gym it fits. A
+topped with the column's own grass, sand or snow again. A
+tree that stood in the skirt goes with its stump and with the leaves that reached past the skirt, which used to stay
+hanging in the air. `/scriptevent radical_gyms:fit_log` logs each gym it fits. A
 block that world generation places gets no scheduled tick, so the den's Alpha Spawner never turned into its Alpha. The
 same chunk scan now finds spawners and ticks them every 40 ticks, as the block would.
+
+Bedrock writes a feature only into its own chunk and the eight round it, and drops the rest without a word. A building 25
+blocks wide that started late in its chunk therefore lost one or two sides at a chunk's edge: gyms, dens, ruins and
+habitats stood sliced open. `keep_structures_whole` in `port.py` works out how far each feature's structures reach and
+moves the spot its rule starts at so the whole building fits (up to 48 blocks wide); it stops the port for anything wider.
+On one seed with the gyms and dens at 1 in 40, 12 of 52 buildings had 98% or more of their blocks before and 37 of 48
+after; the others lost blocks to ore veins and to each other.
+
+Bedrock also turns a structure whose `facing_direction` is `random` about its corner, so a turned one reaches the other
+way. The turn goes with the rule's own chance: at 1 in 40 none was turned, at 1 in 45 all four ways came up (the plains
+den is 1 in 1,225). A building small enough to fit every way may still be turned; one too wide for that is placed the
+way it was built. At 1 in 45, 25 of 41 gyms and dens had under 70% of their blocks with only the unturned way worked
+out, and 3 of 54 with this, where buildings that common land on one another. Chunks a world has already generated keep
+what they have.
 
 A converted structure keeps the way each block faces (`detail_states` in the same converter: ladders, doors, trapdoors,
 chests, walls, vines and the rest). Bedrock tells every block of its neighbours as a structure lands, which Java does not,

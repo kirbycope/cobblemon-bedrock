@@ -97,6 +97,26 @@ class PartyRecord(unittest.TestCase):
         self.assertIn('function partyIcon(icon) { return FACES.has("f" + icon.slice(1)) ? "f" + icon.slice(1) : icon; }', src)
 
 
+class NumberSafePortraits(unittest.TestCase):
+    def test_silicobra_gets_copies_no_screen_reads_as_infinity(self):
+        import tempfile
+        sys.path.insert(0, REPO)
+        import port
+        self.assertEqual(port.portrait_code(843, 0), "inf00")
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("inf00", "inf01", "ine00"):
+                with open(os.path.join(tmp, f"{name}.png"), "w", encoding="utf-8") as f: f.write(name)
+            port.number_safe_portraits(tmp)
+            self.assertEqual(sorted(os.listdir(tmp)), ["i-f00.png", "i-f01.png", "ine00.png", "inf00.png", "inf01.png"])
+            with open(os.path.join(tmp, "i-f01.png"), encoding="utf-8") as f: self.assertEqual(f.read(), "inf01")
+
+    def test_no_other_portrait_code_starts_like_a_number(self):
+        sys.path.insert(0, REPO)
+        import port
+        codes = [port.portrait_code(n, 0) for n in range(1296)]
+        self.assertEqual([c for c in codes if c.startswith(("inf", "nan"))], ["inf00"])
+
+
 MM_POSERS = os.path.join(REPO, "java_missingmons", "res", "assets", "cobblemon", "bedrock", "pokemon", "posers")
 
 

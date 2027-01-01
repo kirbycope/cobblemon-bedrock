@@ -3,7 +3,7 @@
 // textures went with Mega Showdown, so every one of Cobblemon's own textures a form names, written out or as the start
 // of a path its bindings finish, must be in the resource pack.
 import { readFileSync, readdirSync } from "node:fs";
-import { check } from "../harness.mjs";
+import { M, D, check } from "../harness.mjs";
 
 const RP = new URL("../../../development_resource_packs/cobblemon/", import.meta.url);
 const ui = JSON.parse(readFileSync(new URL("ui/server_form.json", RP), "utf-8"));
@@ -33,3 +33,11 @@ check("every texture a form names is in the pack", named.size > 50 && !missing.l
 const unmatched = [...prefixes].filter((p) => !files.some((f) => f.startsWith(p)));
 check("every texture path a form's bindings finish starts some texture in the pack", prefixes.size > 20 && !unmatched.length,
     unmatched.slice(0, 5).join(", ") || `${prefixes.size} paths`);
+
+// a portrait's code goes to the screens as a slice of the form's text, and a slice that starts like a number is read as
+// one: "inf00", Silicobra's, came out as infinity and drew the missing texture
+const codes = Object.entries(D.POKEMON).flatMap(([id, info]) => [0, ...Object.keys(info.variants ?? {}).map(Number)].map((v) => M.iconOf(id, v)));
+const numbers = codes.filter((c) => /^(inf|nan|[-+.]?\d)/i.test(c));
+check("no portrait's code reads as a number", codes.length > 1000 && !numbers.length, numbers.join(", ") || `${codes.length} codes`);
+const undrawn = ["cobblemon:p0843_silicobra"].flatMap((id) => [0, 1].map((v) => `textures/ui/cobblemon/icons/${M.iconOf(id, v)}`)).filter((t) => !have.has(t));
+check("Silicobra's portrait and its shiny's are in the pack under the names the screens ask for", !undrawn.length, undrawn.join(", "));

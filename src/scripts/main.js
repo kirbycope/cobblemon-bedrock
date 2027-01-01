@@ -5025,7 +5025,9 @@ function activeCode(e, player) {
 // add-on's own, a Mega's or a MissingMons species', through content.register's PARTY_FACES), else the full-body portrait
 // Choose the original variant's party face before resolving equivalent images.
 const PORTRAIT_ALIASES = {};
-const pictureCode = (key) => PORTRAIT_ALIASES[key] ?? key;
+// A screen reads a slice that starts like a number as one, and "inf" is infinity: Silicobra's code (843 is "nf") drew no
+// picture, so the screens use the copies port.py's number_safe_portraits names "i-f".
+const pictureCode = (key) => (PORTRAIT_ALIASES[key] ?? key).replace(/^inf/, "i-f");
 const FACES = new Set(PARTY_FACES);
 function partyIcon(icon) { return FACES.has("f" + icon.slice(1)) ? "f" + icon.slice(1) : icon; }
 // the party record's name field (port.py's PARTY_FIELDS): the species' lang key, which the HUD's label shows in the

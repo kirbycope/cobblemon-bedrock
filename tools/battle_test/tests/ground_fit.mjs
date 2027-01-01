@@ -13,7 +13,7 @@ function fakeDim(ground) {
         location: { x, y, z }, below: () => block(x, y - 1, z), dimension: dim,
         get permutation() { const t = id(x, y, z), s = states.get(`${x},${y},${z}`) ?? {}; return { type: t, getState: (k) => s[k] }; },
         setPermutation(p) { blocks.set(`${x},${y},${z}`, p.type); states.delete(`${x},${y},${z}`); },
-        setType(type) { blocks.set(`${x},${y},${z}`, type); },
+        setType(type) { if (type === "minecraft:air") blocks.delete(`${x},${y},${z}`); else blocks.set(`${x},${y},${z}`, type); },
     });
     const states = new Map();
     const dim = {
@@ -23,6 +23,12 @@ function fakeDim(ground) {
         setBlockType: ({ x, y, z }, type) => blocks.set(`${x},${y},${z}`, type),
         // (the game's own passes over leaves)
         getTopmostBlock: ({ x, z }) => { for (let y = 200; y > -64; y--) if (!/air$|leaves/.test(id(x, y, z))) return block(x, y, z); return undefined; },
+        getBlocks(volume, filter) {
+            const found = [];
+            for (let x = volume.from.x; x <= volume.to.x; x++) for (let y = volume.from.y; y <= volume.to.y; y++) for (let z = volume.from.z; z <= volume.to.z; z++)
+                if (filter.includeTypes.includes(id(x, y, z))) found.push({ x, y, z });
+            return { getBlockLocationIterator: () => found[Symbol.iterator]() };
+        },
         fillBlocks(volume, type, options) {
             const only = options?.blockFilter?.includeTypes;
             for (let x = volume.from.x; x <= volume.to.x; x++) for (let y = volume.from.y; y <= volume.to.y; y++) for (let z = volume.from.z; z <= volume.to.z; z++) {
@@ -90,4 +96,30 @@ check("the building's own blocks are not touched", dim.getBlock({ x: 2, y: floor
     check("a tree on it goes with its whole crown, the leaves beside its trunk too", [...land.blocks].every(([at, type]) => !/spruce/.test(type)), [...land.blocks].filter(([, type]) => /spruce/.test(type)).join(" "));
     check("ground made ready first is level with the floor inside, raised or cut", top(land, 5, 10) === 63 && top(land, 15, 10) === 63, `${top(land, 5, 10)} ${top(land, 15, 10)}`);
     check("a round footprint slopes from its rim, not from its box's sides", top(land, 10, 10 + 8 + 3) === 63 + 3 && top(land, 0, 10) === 63 - 2 && top(land, 0, 0) === 58, `${top(land, 10, 21)} ${top(land, 0, 10)} ${top(land, 0, 0)}`);
+}
+
+// trees at the skirt's edge: one that stood in it goes with the crown that reached past it, and nothing else does
+{
+    const cols = [], hall = { x0: 0, x1: 9, z0: 0, z1: 9 };
+    for (let x = -24; x <= 33; x++) for (let z = -24; z <= 33; z++) cols.push([x, z, 60]);
+    const land = fakeDim(cols);
+    const tree = (x, z, leaf = "minecraft:jungle_leaves") => {
+        for (let y = 61; y < 75; y++) land.set(x, y, z, "minecraft:jungle_log");
+        for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) for (let y = 73; y < 77; y++) if (i || j || y > 74) land.set(x + i, y, z + j, leaf);
+    };
+    tree(17, 4);    // its trunk in the last column of the skirt, half its crown past it
+    tree(-13, 4);   // its trunk past the skirt, its crown reaching in
+    for (let y = 80; y < 83; y++) land.set(21, y, 20, "minecraft:oak_leaves", { persistent_bit: true });   // a player's
+    for (let x = 0; x <= 9; x++) for (let z = 0; z <= 9; z++) for (let y = 58; y < 70; y++) land.set(x, y, z, "minecraft:stone_bricks");
+    for (const _ of G.fitGround(land, hall, 58, 61, 69));
+    const left = [...land.blocks].filter(([, type]) => /leaves|_log$/.test(type)).map(([at]) => at.split(",").map(Number));
+    check("a tree felled at the skirt's edge leaves no leaves hanging past it", !left.some(([x, y]) => x > 13 && y < 80), `${left.filter(([x, y]) => x > 13 && y < 80).length} left`);
+    check("a tree past the skirt keeps its trunk and the crown on its side", left.filter(([x, y, z]) => x === -13 && z === 4 && y < 75).length === 14 && left.some(([x]) => x === -16), `${left.length}`);
+    check("leaves a player put there stay", left.filter(([, y]) => y >= 80).length === 3);
+    // with a chunk of it not loaded a trunk could be missed: nothing is taken for hanging
+    const part = fakeDim(cols), whole = part.getBlocks;
+    for (let x = 21; x <= 23; x++) part.set(x, 75, 4, "minecraft:jungle_leaves");
+    part.getBlocks = (volume, filter) => { if (volume.from.x > 10) throw new Error("UnloadedChunksError"); return whole(volume, filter); };
+    for (const _ of G.dropHanging(part, hall, 58, 90));
+    check("leaves stay while part of the land about the building is not loaded", [...part.blocks.values()].filter((t) => /leaves/.test(t)).length === 3);
 }

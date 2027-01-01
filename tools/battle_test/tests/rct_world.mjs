@@ -192,6 +192,14 @@ W.initRctWorld({ level: () => 1, series: R.rctSeries, levelCap: R.rctLevelCap, u
     const leader = stand([watcher(20)], true);
     W.despawnUnseen(leader, 9000);
     check("a summoned leader from before (no lastTimeSeen) starts its count rather than going", !leader.removed && leader.getDynamicProperty("cobblemon:rct_near") === 9000);
+    // shouldBeSaved: a wild trainer that comes back with its chunk goes; a leader, a spawner's and one in a battle stay
+    const back = (wild) => { const npc = Object.assign(stand([]), { typeId: W.TRAINER }); if (wild) npc.setDynamicProperty("cobblemon:rct_wild", true); return npc; };
+    const saved = back(true), summoned = back(false), fighting = back(true);
+    check("a wild trainer saved with its chunk goes as the chunk loads, as RCT saves none", W.dropSaved(saved) && saved.removed);
+    check("a building's leader or a spawner's trainer stays as its chunk loads", !W.dropSaved(summoned) && !summoned.removed);
+    W.initRctWorld({ inBattle: () => true });
+    check("a wild trainer in a battle stays", !W.dropSaved(fighting) && !fighting.removed);
+    W.initRctWorld({ inBattle: () => false });
     const behavior = JSON.parse(readFileSync(new URL("../../../development_behavior_packs/rctmod/entities/rct_trainer.behavior.json", import.meta.url), "utf8"));
     check("the trainer entity has no minecraft:despawn (no simulation edge): the script's despawns are the only ones", !JSON.stringify(behavior).includes("minecraft:despawn"));
     W.initRctWorld({ level: () => 1, series: R.rctSeries, levelCap: R.rctLevelCap, unlocked: R.rctUnlocked, next: R.rctNext, canBattle: () => null, startBattle() { }, inBattle: () => false });

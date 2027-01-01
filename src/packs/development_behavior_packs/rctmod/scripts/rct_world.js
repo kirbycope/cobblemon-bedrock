@@ -242,6 +242,15 @@ export function despawnUnseen(npc, now) {
     npc.remove();
     return true;
 }
+// TrainerMob.shouldBeSaved: a wild trainer is not saved, so it is gone once its chunk unloads or the world closes. Bedrock
+// saves it with the chunk, outside the cap of 12 (only loaded trainers are counted), so walking away and back left the
+// old ones standing among the new: one that comes back with its chunk goes. A building's leader and a spawner's stay
+export function dropSaved(npc) {
+    if (npc?.typeId !== TRAINER || !isWild(npc) || H.inBattle?.(npc)) return false;
+    try { npc.remove(); } catch (e) { return false; }
+    return true;
+}
+world.afterEvents.entityLoad.subscribe(({ entity }) => { try { dropSaved(entity); } catch (e) { } });
 // every second, for every trainer about: TrainerMob.aiStep's regeneration (a point about every 20 seconds, 1 in 400 a
 // tick), shouldDespawn, and every other second checkDespawnIfUnseen
 let passes = 0;

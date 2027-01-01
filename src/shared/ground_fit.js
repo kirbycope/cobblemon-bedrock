@@ -28,6 +28,7 @@ const NATURAL = ["dirt", "grass_block", "podzol", "coarse_dirt", "mycelium", "di
     "brown_mushroom", "red_mushroom", "pumpkin", "oak_leaves", "spruce_leaves", "birch_leaves", "jungle_leaves", "acacia_leaves", "dark_oak_leaves",
     "mangrove_leaves", "cherry_leaves", "azalea_leaves", "azalea_leaves_flowered", "pale_oak_leaves", "oak_log", "spruce_log", "birch_log", "jungle_log",
     "acacia_log", "dark_oak_log", "mangrove_log", "cherry_log", "pale_oak_log"].map((n) => `minecraft:${n}`);
+const LEAVES = NATURAL.filter((t) => /leaves/.test(t)), LOGS = NATURAL.filter((t) => /_log$/.test(t));
 // what the raised ground may fill: the open air and water under and round the building, and the plants in it
 const OPEN = ["air", "water", "short_grass", "tall_grass", "fern", "large_fern", "snow_layer", "seagrass", "kelp", "dandelion", "poppy", "vine",
     "deadbush", "short_dry_grass", "tall_dry_grass", "bush", "leaf_litter", "glow_lichen"].map((n) => `minecraft:${n}`);
@@ -89,6 +90,9 @@ export function* fitGround(dim, box, base, floorY, top, { first = false, round =
             }
             let high;
             try { high = dim.getTopmostBlock({ x, z })?.location.y; } catch (e) { }
+            // a trunk that goes over the cut goes from its foot, or a stump was left standing
+            if (high > cut && cut > g && LOGS.includes(dim.getBlock({ x, y: high, z })?.typeId))
+                dim.fillBlocks(new BlockVolume({ x, y: g + 1, z }, { x, y: cut, z }), "minecraft:air", { blockFilter: { includeTypes: LOGS } });
             const last = Math.min(Math.max(high ?? g, Math.max(g, cut) + CROWN), cut + 64, dim.heightRange.max - 1);
             if (last > cut) dim.fillBlocks(new BlockVolume({ x, y: cut + 1, z }, { x, y: last, z }), "minecraft:air", { blockFilter: { includeTypes: NATURAL } });
             if (high !== undefined && high > cut) {
@@ -97,6 +101,49 @@ export function* fitGround(dim, box, base, floorY, top, { first = false, round =
             }
         } catch (e) { }
         yield;
+    }
+    yield* dropHanging(dim, box, lowest, top + CROWN);
+}
+// how far past the skirt the crown of a tree that stood in it can reach
+const DROOP = 10;
+// the leaves of a tree the fit felled that lay past the skirt, left hanging in the air: every clump of leaves about the
+// building that touches no log is taken away. A clump that runs on out of the volume looked through, or that a player put
+// there (persistent_bit), stays
+export function* dropHanging(dim, box, y0, y1) {
+    const out = FIT_SKIRT + DROOP, x0 = box.x0 - out, x1 = box.x1 + out, z0 = box.z0 - out, z1 = box.z1 + out;
+    y0 = Math.max(y0, dim.heightRange.min); y1 = Math.min(y1, dim.heightRange.max - 1);
+    const leaves = new Map(), logs = new Set();
+    for (let x = x0; x <= x1; x += 16) for (let z = z0; z <= z1; z += 16) for (let y = y0; y <= y1; y += 32) {
+        const part = new BlockVolume({ x, y, z }, { x: Math.min(x + 15, x1), y: Math.min(y + 31, y1), z: Math.min(z + 15, z1) });
+        try {
+            for (const at of dim.getBlocks(part, { includeTypes: LEAVES }).getBlockLocationIterator()) leaves.set(`${at.x},${at.y},${at.z}`, at);
+            for (const at of dim.getBlocks(part, { includeTypes: LOGS }).getBlockLocationIterator()) logs.add(`${at.x},${at.y},${at.z}`);
+        } catch (e) { return; }   // not all of it is loaded: a trunk could be missed, and its crown taken for a hanging one
+        yield;
+    }
+    let n = 0;
+    while (leaves.size) {
+        const [first] = leaves.values(), clump = [first];
+        let held = false;
+        leaves.delete(`${first.x},${first.y},${first.z}`);
+        for (let i = 0; i < clump.length; i++) {
+            const { x, y, z } = clump[i];
+            if (x === x0 || x === x1 || z === z0 || z === z1 || y === y0 || y === y1) held = true;
+            for (const key of [`${x + 1},${y},${z}`, `${x - 1},${y},${z}`, `${x},${y + 1},${z}`, `${x},${y - 1},${z}`, `${x},${y},${z + 1}`, `${x},${y},${z - 1}`]) {
+                if (logs.has(key)) held = true;
+                const next = leaves.get(key);
+                if (next) { leaves.delete(key); clump.push(next); }
+            }
+            if (++n % 200 === 0) yield;
+        }
+        if (held) continue;
+        for (const at of clump) {
+            try {
+                const b = dim.getBlock(at);
+                if (b && !b.permutation.getState("persistent_bit")) b.setType("minecraft:air");
+            } catch (e) { }
+            if (++n % 50 === 0) yield;
+        }
     }
 }
 // whether every chunk under a footprint and its skirt is loaded

@@ -22,16 +22,34 @@ check("each routed screen has one kind", Object.values(FORM_ROUTES).flat().lengt
 
 // the resource pack: each kind's screens in its own group, gone from the screens every form builds
 const ui = JSON.parse(readFileSync(new URL("../../../development_resource_packs/cobblemon/ui/server_form.json", import.meta.url), "utf-8"));
-const base = ui.cobblemon_forms.controls.map((c) => Object.keys(c)[0]);
+// a routed screen is the one item of a factory (port.py's build_on_demand), so its entry is a name and the screen it builds
+const screenOf = (c) => { const [key, v] = Object.entries(c)[0]; return v.factory?.control_name?.match(/^server_form\.cobblemon_(\w+)_page$/)?.[1] ?? key.split("@server_form.cobblemon_")[1] ?? key; };
+const base = ui.cobblemon_forms.controls.map(screenOf);
 for (const [kind, screens] of Object.entries(FORM_ROUTES)) {
     // the header group also holds the add-on screen slots' panels (port.py ADDON_SCREEN_SLOTS), last
-    const keys = ui[`cobblemon_route_${kind}`].controls.map((c) => Object.keys(c)[0]);
+    const keys = ui[`cobblemon_route_${kind}`].controls.map(screenOf);
     const addons = kind === "header" ? keys.splice(-3).join() : undefined;
-    const group = keys.map((k) => k.split("@server_form.cobblemon_")[1]);
+    const group = keys;
     check(`the ${kind} group builds ${screens.join(", ")}`, JSON.stringify(group) === JSON.stringify(screens), group.join(", "));
     if (kind === "header") check("the header group ends with every add-on screen slot", addons === "addons@cobblemon_addon_screens.header,addons1@cobblemon_addon_screens_nav.header,addons2@cobblemon_addon_screens_card.header", addons);
-    check(`none of the ${kind} group's screens is left in cobblemon_forms`, !screens.some((s) => base.includes(`${s}@server_form.cobblemon_${s}`)));
+    check(`none of the ${kind} group's screens is left in cobblemon_forms`, !screens.some((s) => base.includes(s)));
 }
+// a form builds its own screen of its route group and no other: each sits in a factory of one or no items, on the title
+// test the screen itself shows by, and inside a panel the size of the window (a stack lays its items out from the corner)
+const lazy = Object.keys(FORM_ROUTES).flatMap((k) => ui[`cobblemon_route_${k}`].controls.filter((c) => !Object.keys(c)[0].includes("@cobblemon_addon_screens")));
+const shownTest = (c, target) => (c?.bindings ?? []).filter((b) => b.target_property_name === target).map((b) => b.source_property_name);
+const eager = lazy.filter((c) => {
+    const v = Object.values(c)[0], ref = `cobblemon_${screenOf(c)}`, page = ui[`${ref}_page`], length = shownTest(v, "#collection_length"), shows = shownTest(ui[ref], "#visible");
+    return !(page?.size?.join() === "100%,100%" && Object.keys(page.controls[0])[0].endsWith(`@server_form.${ref}`) && length.length === 1 && shows.length === 1 && length[0] === `(${shows[0]} * 1)`);
+});
+check("a form builds its own screen and no other", lazy.length === Object.values(FORM_ROUTES).flat().length && eager.length === 0, `${lazy.length} on demand, not: ${eager.map((c) => Object.keys(c)[0]).join(", ")}`);
+// Bedrock gives #form_text to nothing inside a factory's item: the summary and the talk screen, which read it, came up
+// with no text and every tab at once when they were built on demand (seen on a phone, January 2027)
+const readsForm = (node, seen = new Set()) => Array.isArray(node) ? node.some((v) => readsForm(v, seen)) : !!node && typeof node === "object" && (node.binding_name === "#form_text"
+    || Object.entries(node).some(([key, v]) => { const ref = key.split("@server_form.")[1]; if (ref && ui[ref] && !seen.has(ref)) { seen.add(ref); if (readsForm(ui[ref], seen)) return true; } return readsForm(v, seen); }));
+const made = Object.keys(ui).filter((k) => k.endsWith("_page") && ui[k.slice(0, -5)]);
+const blind = made.filter((k) => readsForm(ui[k]));
+check("no screen built on demand reads the form's text", made.length === lazy.length && !blind.length && readsForm(ui.cobblemon_summary), blind.join(", ") || `${made.length} screens`);
 const routes = ui.cobblemon_forms.controls.find((c) => c.routes)?.routes;
 check("the routes factory covers the form's elements", routes?.collection_name === "form_buttons" && routes.factory.control_ids.button === "@server_form.cobblemon_route_none");
 // in a routed screen #form_text is the element's text, never the form's body, and the title is read from it
