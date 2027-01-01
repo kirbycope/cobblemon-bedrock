@@ -3,6 +3,7 @@ python -m unittest tools/test_held_items.py"""
 import json
 import os
 import sys
+import shutil
 import tempfile
 import unittest
 import unittest.mock
@@ -56,6 +57,7 @@ class Wearables(unittest.TestCase):
 
     def tearDown(self):
         for k, v in self.saved.items(): setattr(port, k, v)
+        shutil.rmtree(self.rp)
 
     def test_a_player_wears_it_or_holds_it(self):
         with open(f"{port.animationControllersBedrock}/wearable.animation_controllers.json") as f:

@@ -2,13 +2,13 @@
 // the trainer's hurt memory and dialogue hooks, Professor Sacchi's landing page
 import { M, check } from "../harness.mjs";
 import { system } from "../stub_server.mjs";
-import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { tempFolder } from "../temp.mjs";
 
 // the module is a .js ES module in a folder without a package.json, so it is read from a copy that has one, as main.js is
-const copy = mkdtempSync(join(tmpdir(), "cobblemon-storage-npc-"));
+const copy = tempFolder("cobblemon-storage-npc-");
 writeFileSync(join(copy, "package.json"), JSON.stringify({ type: "module" }));
 copyFileSync(fileURLToPath(new URL("../../../development_behavior_packs/cobblemon/scripts/storage_npc.js", import.meta.url)), join(copy, "storage_npc.js"));
 copyFileSync(fileURLToPath(new URL("../../../development_behavior_packs/cobblemon/scripts/text.js", import.meta.url)), join(copy, "text.js"));   // its messages' keys

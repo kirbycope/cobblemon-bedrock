@@ -357,6 +357,9 @@ script modules, so a battle, a catch or a spawn can be checked without the game.
 EX in `build/ex`. `python tools/deploy.py` puts EX on the local Bedrock Dedicated Server's world, and
 `python tools/deploy.py --vanilla` puts Cobblemon and every add-on there as separate packs.
 
+The tests load the scripts from copies in the system's temporary folder. `tempFolder` in `tools/battle_test/temp.mjs` makes
+each copy and deletes it when the run ends, so a new test that needs one should use it too.
+
 ### Hosting for phones
 
 If distant terrain stutters during fast travel and your server has capacity, try

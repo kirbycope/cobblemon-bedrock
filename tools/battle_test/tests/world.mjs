@@ -2,14 +2,14 @@
 // send-out over water, the trainer's bed, lightning, the Mooshtank's stew, alphas off the shoulder and retaliating, and
 // the wariness after a capture fails
 import { M, D, check, flush } from "../harness.mjs";
-import { cpSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { tempFolder } from "../temp.mjs";
 
 // world.js and its tables, as the harness loads main.js: a copy beside a package.json that makes them ES modules
 const here = dirname(fileURLToPath(import.meta.url));
-const copy = mkdtempSync(join(tmpdir(), "cobblemon-world-"));
+const copy = tempFolder("cobblemon-world-");
 cpSync(join(here, "..", "..", "..", "development_behavior_packs", "cobblemon", "scripts"), copy, { recursive: true });
 writeFileSync(join(copy, "package.json"), JSON.stringify({ type: "module" }));
 const W = await import(pathToFileURL(join(copy, "world.js")).href);

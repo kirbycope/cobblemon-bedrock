@@ -2,14 +2,14 @@
 // showdown_moves): a form's own abilities, learnset, egg moves and yields (FormData's getters), fighter()'s merge of them,
 // the female forms, moveset_builders/wild.json on every spawn that is not an alpha, and the move table's read of Showdown
 import { M, D, check, battle, move, flush } from "../harness.mjs";
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { tempFolder } from "../temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)), root = join(here, "..", "..", "..");
 const scripts = join(root, "development_behavior_packs", "cobblemon", "scripts");
-const copy = mkdtempSync(join(tmpdir(), "cobblemon-forms-"));
+const copy = tempFolder("cobblemon-forms-");
 for (const f of ["progression.js", "progression_data.js", "marks.js", "variants.js"]) cpSync(join(scripts, f), join(copy, f));
 writeFileSync(join(copy, "package.json"), JSON.stringify({ type: "module" }));
 const { buildMoveset, WILD_SLOTS } = await import(pathToFileURL(join(copy, "progression.js")).href);

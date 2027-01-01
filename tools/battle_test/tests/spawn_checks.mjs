@@ -2,15 +2,15 @@
 // and x checks a spawn rule cannot make, herd moon phases, the fishing wait in rain and shade (and the biomes it rains in),
 // the rod's and the snack's bucket rolls and levelling, the no-bite reel, the open water the treasure needs, the template
 // and experience orb of a reel, and the Poke Snack's cap
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { M, F, check, mod } from "../harness.mjs";
+import { tempFolder } from "../temp.mjs";
 
 // the module is an ES module in a folder with no package.json, which this Node reads as CommonJS: a copy beside one that
 // says so loads it, as the harness loads main.js
-const copy = mkdtempSync(join(tmpdir(), "cobblemon-spawn-checks-"));
+const copy = tempFolder("cobblemon-spawn-checks-");
 cpSync(new URL("../../../development_behavior_packs/cobblemon/scripts/spawn_checks.js", import.meta.url), join(copy, "spawn_checks.js"));
 writeFileSync(join(copy, "package.json"), JSON.stringify({ type: "module" }));
 const { ENTRY_DROPS, markEntryDrops, entryDrops, moonPhaseOk, inBounds, fishStep, NO_BITE_HOOK, NO_BITE_TEXT, rodLoot, isOpenWater, SNACK_PER_AREA } =

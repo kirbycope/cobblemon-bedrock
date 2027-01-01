@@ -2,14 +2,14 @@
 // the revived fossil's marks, the alpha moveset builder, TM unlocks through pre-evolutions, the moves kept across an
 // evolution and the PP a relearned move arrives with
 import { M, D, F, mon, check } from "../harness.mjs";
-import { cpSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { tempFolder } from "../temp.mjs";
 
 // the module and the tables it reads, copied beside a package.json that makes them ES modules, as the harness does for main.js
 const scripts = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "development_behavior_packs", "cobblemon", "scripts");
-const copy = mkdtempSync(join(tmpdir(), "cobblemon-progression-"));
+const copy = tempFolder("cobblemon-progression-");
 for (const f of ["progression.js", "progression_data.js", "marks.js", "variants.js", "tms.js"]) cpSync(join(scripts, f), join(copy, f));
 writeFileSync(join(copy, "package.json"), JSON.stringify({ type: "module" }));
 const { seasonFor, seasonLook, isSeasonal, revivalPotentialMarks, buildMoveset, ALPHA_SLOTS, evolutionMovesOf, preEvolutionsOf, exchangePp, weightedPick } = await import(pathToFileURL(join(copy, "progression.js")).href);

@@ -2,15 +2,15 @@
 // tab's height step (SizeWidget), the PC info panel's shiny icon and status (PCGUI), the scanner's name frame extras
 // (PokedexScannerRenderer), the HUD toast (CobblemonToast) and the request icon's fade (ClientPlayerIcon)
 import { M, D, check, flush, mon, mod } from "../harness.mjs";
-import { cpSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { tempFolder } from "../temp.mjs";
 
 // the pack's own modules, read from a copy that is an ES module package as the harness reads main.js (the scripts
 // folder has no package.json, so Node would take a .js there for CommonJS)
 const here = dirname(fileURLToPath(import.meta.url)), scripts = join(here, "..", "..", "..", "development_behavior_packs", "cobblemon", "scripts");
-const copy = mkdtempSync(join(tmpdir(), "cobblemon-ui-"));
+const copy = tempFolder("cobblemon-ui-");
 for (const name of ["request_icons.js", "variants.js"]) cpSync(join(scripts, name), join(copy, name));
 writeFileSync(join(copy, "package.json"), JSON.stringify({ type: "module" }));
 const { requestIconAlpha } = await import(pathToFileURL(join(copy, "request_icons.js")).href);

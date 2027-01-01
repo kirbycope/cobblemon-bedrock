@@ -1,17 +1,12 @@
 // The item behaviours of scripts/item_behaviours.js and the item code of main.js it hooks into: containers handed back,
 // the Ability Patch's way back to a standard ability, the regional foods, the apples' Leftovers, composting, type gems
 // and apricorn sprouts placed on a block, the Aprijuice's boosts, and what port.py writes for the mint seeds and Hopo Berry
-import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { M, mon, battle, check, flush, textOf } from "../harness.mjs";
+import { M, mod, mon, battle, check, flush, textOf } from "../harness.mjs";
 
-// the module as main.js loaded it: the harness's copy of the scripts (the newest cobblemon-battle-* folder, whose
-// package.json makes the .js files modules), so its hooks into main.js's helpers are the registered ones
-const copy = readdirSync(tmpdir()).filter((d) => d.startsWith("cobblemon-battle-")).map((d) => join(tmpdir(), d))
-    .filter((d) => existsSync(join(d, "item_behaviours.js"))).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
-const IB = await import(pathToFileURL(join(copy, "item_behaviours.js")).href);
+// the module as main.js loaded it, so its hooks into main.js's helpers are the registered ones
+const IB = await mod("item_behaviours.js");
 
 // a Pokemon in the world for an item to be used on: the harness's entity with the name tag nicknameOf reads
 function pokemon(species, ability) {

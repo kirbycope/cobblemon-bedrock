@@ -1,16 +1,16 @@
 // The game rules as world settings (rules.js) and the command surface they came with: PokemonProperties' other keys
 // landing in a record and on a Pokemon, pcsearch by any property, teach's learnset check, givetm's 2304, the
 // Pokedex command's dexes and forms, takepokemon into the caller's party, and the aliases
-import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { M, D, mon, check, flush } from "../harness.mjs";
+import { tempFolder } from "../temp.mjs";
 
 // the pack's modules are .js with no package.json beside them, so Node 20 takes them for CommonJS from their own folder:
 // the three this file needs go to a folder of their own with one, as the harness does for main.js
 const scripts = fileURLToPath(new URL("../../../development_behavior_packs/cobblemon/scripts/", import.meta.url));
-const copy = mkdtempSync(join(tmpdir(), "cobblemon-rules-"));
+const copy = tempFolder("cobblemon-rules-");
 writeFileSync(join(copy, "package.json"), JSON.stringify({ type: "module" }));
 for (const f of ["rules.js", "dex.js", "tms.js"]) copyFileSync(join(scripts, f), join(copy, f));
 const R = await import(pathToFileURL(join(copy, "rules.js")).href);

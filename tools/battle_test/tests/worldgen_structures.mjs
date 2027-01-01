@@ -1,16 +1,16 @@
 // Worldgen: the height range a jigsaw piece must stand in, a gravity processor's offset, the Pokemon Centers a village
 // draws, and the generated files for the feature-placed structures, the structure odds and the galarica ages (the
 // checks on generated files pass once port.py has run)
-import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { check } from "../harness.mjs";
+import { tempFolder } from "../temp.mjs";
 
 const pack = join(dirname(fileURLToPath(import.meta.url)), "../../../development_behavior_packs/cobblemon");
 const json = (path) => (existsSync(join(pack, path)) ? JSON.parse(readFileSync(join(pack, path), "utf-8")) : undefined);
 // worldgen.js imports @minecraft/server, so like main.js it is loaded from a copy in a folder marked as ES modules
-const copy = mkdtempSync(join(tmpdir(), "cobblemon-worldgen-"));
+const copy = tempFolder("cobblemon-worldgen-");
 writeFileSync(join(copy, "package.json"), JSON.stringify({ type: "module" }));
 for (const file of ["worldgen.js", "jigsaw.js"]) if (existsSync(join(pack, "scripts", file))) cpSync(join(pack, "scripts", file), join(copy, file));
 const { heightRangeOk, groundOffset, pokecenterRolls, SEA_LEVEL, kitSite, kitOutline, kitDoorstep, KIT_TURN, NURSE_TYPE } = await import(pathToFileURL(join(copy, "worldgen.js")).href);

@@ -2,18 +2,18 @@
 // The scripts are copied to a temporary folder and the copy of main.js exports every top-level function, so a test
 // can build two Pokemon, put them in a battle and call useMove, boost, endOfTurn and the rest directly; the add-on's
 // own files are not changed. Battle text goes into battle.log.
-import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { queue, checkProperty } from "./stub_server.mjs";
+import { tempFolder } from "./temp.mjs";
 export { checkProperty };
 
 const here = dirname(fileURLToPath(import.meta.url));
 // COBBLEMON_SCRIPTS points the tests at another copy of the scripts, such as Cobblemon's own built without the add-ons
 // (tools/split/build_vanilla.py scripts)
 const scripts = process.env.COBBLEMON_SCRIPTS ?? join(here, "..", "..", "development_behavior_packs", "cobblemon", "scripts");
-const copy = mkdtempSync(join(tmpdir(), "cobblemon-battle-"));
+const copy = tempFolder("cobblemon-battle-");
 cpSync(scripts, copy, { recursive: true });
 writeFileSync(join(copy, "package.json"), JSON.stringify({ type: "module" }));   // the scripts are ES modules
 const main = readFileSync(join(copy, "main.js"), "utf-8");
@@ -35,7 +35,7 @@ export function addonMod(id, name) {
     // in EX an add-on's modules are the ones beside Cobblemon's, one instance, as ex.js loads them
     if (exAddons && existsSync(join(copy, "addons", id))) return mod(`addons/${id}/${name}`);
     if (!addonCopies.has(id)) {
-        const to = mkdtempSync(join(tmpdir(), `cobblemon-${id}-`));
+        const to = tempFolder(`cobblemon-${id}-`);
         const inEx = join(scripts, "addons", id);
         cpSync(existsSync(inEx) ? inEx : join(here, "..", "..", "development_behavior_packs", id, "scripts"), to, { recursive: true });
         writeFileSync(join(to, "package.json"), JSON.stringify({ type: "module" }));

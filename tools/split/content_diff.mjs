@@ -9,11 +9,11 @@
 // An exported object is diffed by key, a key whose value differs (deep) or is new going into the add-on's table; an
 // exported array or scalar that differs is reported, since content.register replaces entries by key only.
 import { pathToFileURL } from "node:url";
-import { writeFileSync, existsSync, mkdtempSync, cpSync } from "node:fs";
+import { writeFileSync, existsSync, cpSync } from "node:fs";
 import { register } from "node:module";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { tempFolder } from "../battle_test/temp.mjs";
 
 const arg = (name, fallback) => {
     const i = process.argv.indexOf(`--${name}`);
@@ -26,7 +26,7 @@ register("../battle_test/loader.mjs", import.meta.url);
 const copies = {};
 const scripts = (root) => {
     if (!copies[root]) {
-        copies[root] = mkdtempSync(join(tmpdir(), "content-diff-"));
+        copies[root] = tempFolder("content-diff-");
         cpSync(join(root, "development_behavior_packs", "cobblemon", "scripts"), copies[root], { recursive: true });
         writeFileSync(join(copies[root], "package.json"), JSON.stringify({ type: "module" }));
     }

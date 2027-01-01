@@ -2,13 +2,13 @@
 // rider's air, who may mount and drive, the double jump, the Party item's dismount, the style changes and the hints
 import { M, check } from "../harness.mjs";
 import { system } from "../stub_server.mjs";
-import { cpSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { tempFolder } from "../temp.mjs";
 
 // riding.js imports @minecraft/server, so like main.js it is loaded from a copy in a folder marked as ES modules
-const copy = mkdtempSync(join(tmpdir(), "cobblemon-riding-"));
+const copy = tempFolder("cobblemon-riding-");
 cpSync(fileURLToPath(new URL("../../../development_behavior_packs/cobblemon/scripts/riding.js", import.meta.url)), join(copy, "riding.js"));
 writeFileSync(join(copy, "package.json"), JSON.stringify({ type: "module" }));
 const R = await import(pathToFileURL(join(copy, "riding.js")).href);
