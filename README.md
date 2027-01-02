@@ -494,15 +494,13 @@ frame it is back, the median of six reopens, release 2.0.4 against this change: 
 and 1.10 s, Pokedex 2.62 s and 1.59 s, battle menu 2.05 s and 0.95 s (`captures/menutime`, recorded with
 `screenrecord`).
 
-Since January 2027 a form builds only its own screen of that list. Before, a PC form also built the pasture, trade,
-starter, interact and challenge screens and hid them. Each listed screen now sits in a factory whose length is 1 when
-the form's title names it and 0 otherwise (`build_on_demand` in `port.py`). The Summary and the dialogue are still built
-with every form: they read `#form_text`, which Bedrock leaves empty inside a factory's item, and built on demand they
-opened with no text and every tab drawn at once. The build stops if an on-demand screen reads it. On the same phone,
-from one tap on a PC box arrow to the next that the server answers, the median went from 1,401 ms (13 changes) to 1,294
-ms (18). The same runs showed where the rest goes: about 0.7 s is the game closing one form and opening the next, and
-every control a form's definitions can reach costs a little even when it is never built, so a screen's size in
-`ui/server_form.json` still counts.
+Each form still builds all the screens listed for its kind of element and hides the ones its title does not name. v2.0.34
+built only the one it needed, through a factory of its own, which took a PC box change on the phone from 1,401 ms to
+1,294 ms. The game draws such a screen before its bindings are filled, so on a PC the moves opened with every hidden
+panel showing, pink and black squares and a second copy of each move for as long as the mouse moved, and the PC opened
+half drawn. Do not build a screen that way again (`tests/form_routes.mjs` checks it). The phone runs also showed where the
+rest of the time goes: about 0.7 s is the game closing one form and opening the next, and every control a form's
+definitions can reach costs a little even when it is never built, so a screen's size in `ui/server_form.json` still counts.
 
 A texture name that reads as a number does not draw in a form: `inf00`, Silicobra's portrait, is infinity to the game and
 came out as the pink and black square. `number_safe_portraits` in `port.py` writes a copy under `i-f00` and
